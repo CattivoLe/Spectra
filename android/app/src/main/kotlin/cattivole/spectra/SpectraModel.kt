@@ -68,6 +68,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("spectra", Context.MODE_PRIVATE)
 
+    /** The lock of the whole app; off until the user turns it on. */
+    val lock = cattivole.spectra.core.AppLock(cattivole.spectra.platform.AppLockPrefs(prefs))
+
     /** When on, finished Wi‑Fi/LAN/Bluetooth scans are kept in History on their own. */
     var autosaveHistory: Boolean
         get() = prefs.getBoolean(AUTOSAVE_HISTORY, true)

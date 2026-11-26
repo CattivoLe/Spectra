@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import cattivole.spectra.platform.OwnerCheck
+import cattivole.spectra.ui.AppLockGate
 import cattivole.spectra.ui.SpectraApp
 import cattivole.spectra.ui.SpectraTheme
 
@@ -17,12 +19,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val ownerCheck = OwnerCheck(this)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
+                model.lock.appDidBecomeActive()
                 model.onForeground()
             }
 
             override fun onStop(owner: LifecycleOwner) {
+                // A rotation or a fold rebuilds the screen; nobody left the app.
+                if (!isChangingConfigurations) model.lock.appDidEnterBackground()
                 model.onBackground()
             }
         })
@@ -32,7 +38,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             SpectraTheme {
-                SpectraApp(model)
+                AppLockGate(model, ownerCheck, this) {
+                    SpectraApp(model)
+                }
             }
         }
     }

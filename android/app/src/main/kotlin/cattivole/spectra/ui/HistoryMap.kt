@@ -240,7 +240,7 @@ internal fun HistoryPlaceMap(entries: List<HistoryEntry>, onOpen: (String) -> Un
                 )
             }
             Text(
-                "© OpenStreetMap",
+                "© OpenStreetMap contributors",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier

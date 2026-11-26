@@ -5,6 +5,9 @@
 
     Kept: scan history, settings, the assistant's notes.
     Left out:
+    - spectra-known-wifi.xml: the saved Wi-Fi networks with their passwords,
+      sealed by a Keystore key that stays on this phone. A copy could not be
+      opened anywhere else.
     - traffic/: decrypted HTTP from the traffic inspector, and where earlier
       versions kept the local certificate authority. The authority itself now
       lives in no_backup (never copied) with its keys sealed by the Keystore.
@@ -16,6 +19,7 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="spectra-known-wifi.xml" />
         <exclude domain="file" path="traffic/" />
         <exclude domain="file" path="assistant/models/" />
         <exclude domain="file" path="assistant/secrets/" />
@@ -26,6 +30,7 @@
         <exclude domain="file" path="assistant/chats.sqlite-shm" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="spectra-known-wifi.xml" />
         <exclude domain="file" path="traffic/" />
         <exclude domain="file" path="assistant/secrets/" />
         <exclude domain="file" path="assistant/database.key" />

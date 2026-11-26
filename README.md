@@ -236,6 +236,10 @@ cd android
 Open `android/` in Android Studio. Requires Android 8 or newer. The package
 id is `cattivole.spectra`.
 
+The whole app can be locked behind the fingerprint, the face or the phone's
+screen lock: **App lock…** in the menu of the Sensor screen and of the
+Assistant.
+
 If the matching `firmware/.pio/build/` directory is present, the Android build
 packs `bootloader.bin`, `partitions.bin`, `boot_app0.bin` and `firmware.bin`
 for the Cardputer, the ESP32-C5 and the WROOM-32. **Flash over USB** on the

@@ -5,6 +5,7 @@
     exclusion; keep the two in step.
 -->
 <full-backup-content>
+    <exclude domain="sharedpref" path="spectra-known-wifi.xml" />
     <exclude domain="file" path="traffic/" />
     <exclude domain="file" path="assistant/models/" />
     <exclude domain="file" path="assistant/secrets/" />

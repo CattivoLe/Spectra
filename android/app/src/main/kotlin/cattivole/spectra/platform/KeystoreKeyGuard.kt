@@ -10,10 +10,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Seals the local certificate authority's private keys with an AES key that
- * lives in the Android Keystore. That key is created inside the phone's
- * secure storage and cannot be read out, so sealed files copied to another
- * device, or out of a backup, are useless there.
+ * Seals what must stay on this phone (the local certificate authority's
+ * private keys, the saved Wi-Fi passwords; each under an alias of its own) with
+ * an AES key that lives in the Android Keystore. That key is created inside the
+ * phone's secure storage and cannot be read out, so sealed data copied to
+ * another device, or out of a backup, is useless there.
  */
 class KeystoreKeyGuard(private val alias: String = "Spectra.traffic-ca") : KeyGuard {
     override fun seal(plain: ByteArray): ByteArray {

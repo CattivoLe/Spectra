@@ -58,7 +58,7 @@ release binary.
 |-----------|---------|----------------|---------|------------------|
 | [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) (via [pioarduino](https://github.com/pioarduino/platform-espressif32)) | platform 55.03.37 | PlatformIO | LGPL-2.1-or-later | Firmware binaries link it statically: whoever ships a binary must let users relink, which publishing the full source with build instructions satisfies |
 | ESP-IDF and Espressif Wi-Fi/Bluetooth libraries | bundled with the platform | PlatformIO | Apache-2.0; the radio libraries are Espressif binary blobs under Espressif's own redistribution terms | License text |
-| [M5Cardputer](https://github.com/m5stack/M5Cardputer), [M5Unified](https://github.com/m5stack/M5Unified), [M5GFX](https://github.com/m5stack/M5GFX) | git `HEAD` (unpinned) | PlatformIO | MIT | Notice in binaries |
+| [M5Cardputer](https://github.com/m5stack/M5Cardputer), [M5Unified](https://github.com/m5stack/M5Unified), [M5GFX](https://github.com/m5stack/M5GFX) | M5Cardputer at commit `f139285` (1.1.1); the other two at the newest version it accepts | PlatformIO | MIT | Notice in binaries |
 | [IRremote](https://github.com/Arduino-IRremote/Arduino-IRremote) (pulled in by M5Cardputer) | — | PlatformIO | MIT | Notice in binaries |
 | [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) | ^2.3.0 | PlatformIO | Apache-2.0 | License text |
 | [RadioLib](https://github.com/jgromes/RadioLib) | 7.8.1 | PlatformIO | MIT | Notice in binaries |

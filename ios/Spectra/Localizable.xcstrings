@@ -19851,6 +19851,17 @@
           }
         }
       }
+    },
+    "The server did not send a whole answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер не прислал ответ целиком"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

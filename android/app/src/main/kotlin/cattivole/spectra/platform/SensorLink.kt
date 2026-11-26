@@ -126,7 +126,7 @@ class SensorLink(
     val isConnected: Boolean get() = state is State.Connected || state is State.Demo
 
     private val app = context.applicationContext
-    private val knownNetworks = KnownNetworks(context)
+    private val knownNetworks = savedNetworksOf(context)
 
     /** SSIDs the phone can rejoin because a password was stored for them. */
     fun knownSsids(): Set<String> = knownNetworks.all().mapNotNull { (ssid, pass) ->

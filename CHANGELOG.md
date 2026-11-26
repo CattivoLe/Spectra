@@ -30,8 +30,33 @@ Assistant:
 - The local network summary counts devices the sensor hears on your Wi-Fi
   that the network scan did not find.
 
+Saved networks:
+
+- The Wi-Fi passwords the app keeps are no longer stored as plain text in its
+  settings. On iPhone the list is in the Keychain, on Android it is sealed by a
+  key of the Android Keystore; either way it stays on this phone and is left
+  out of backups, so it does not move to a new phone. The list an earlier
+  version saved is moved on the first start and its plain copy erased.
+
+App lock:
+
+- Android: the whole app can be locked, as on iPhone. It opens with your
+  fingerprint or face, or with the phone's screen lock, and locks again after
+  the app has been out of sight: at once, after a minute (the default) or after
+  five. With the lock on, Spectra can also be kept out of the recent apps. The
+  switch is under **App lock…** in the Sensor screen's menu and the Assistant's.
+
+Traffic recording:
+
+- Repeat works for a request that went over plain HTTP, on Android and iPhone.
+  Neither system lets an app's usual connection send one, so such a request
+  never left the phone and the screen showed only an error. It now goes over a
+  connection of the app's own. An answer that never ends, such as a camera's
+  picture stream, is cut at 4 MB.
+
 Other:
 
+- Android: the maps are signed "© OpenStreetMap contributors".
 - The app opens on the tab it was left on.
 - The icon is now Spectra's own: the beam is amber and the scattering pixels
   are red, so it no longer looks the same as Probe Lab's on the home screen.

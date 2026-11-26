@@ -1883,3 +1883,21 @@ First seen on %s.	Впервые замечено %s.
 Ask the router where the open ports lead	Спросить роутер, куда ведут открытые порты
 The server is a device on your network: %s (%s).	Сервер — устройство вашей сети: %s (%s).
 The phone talked to devices on your network: %s.	Телефон обращался к устройствам вашей сети: %s.
+The server did not send a whole answer	Сервер не прислал ответ целиком
+App lock…	Блокировка приложения…
+App lock	Блокировка приложения
+Spectra is locked	Spectra заблокирована
+Unlock	Разблокировать
+Unlock Spectra	Разблокировать Spectra
+Turn on the app lock	Включить блокировку приложения
+Turn off the app lock	Выключить блокировку приложения
+Lock Spectra	Блокировать Spectra
+The lock covers the whole of Spectra. It opens with your fingerprint or face, or with the phone's screen lock.	Блокировка закрывает всё приложение. Она снимается отпечатком пальца или лицом, а также кодом блокировки экрана телефона.
+No screen lock is set on this phone, so the app lock cannot be turned on.	На телефоне не задана блокировка экрана, поэтому блокировку приложения включить нельзя.
+Lock again	Блокировать снова
+How long Spectra may stay out of sight before it asks again. A file picker, the QR scanner and the system's Wi‑Fi sheet take it off the screen too.	Сколько Spectra может не быть на экране, прежде чем спросит снова. Выбор файла, сканер QR-кодов и системное окно Wi‑Fi тоже убирают её с экрана.
+Immediately	Сразу
+After a minute	Через минуту
+After 5 minutes	Через 5 минут
+Hide Spectra in the recent apps	Скрывать Spectra в недавних приложениях
+On this version of Android that also forbids screenshots of Spectra.	На этой версии Android это также запрещает снимки экрана Spectra.

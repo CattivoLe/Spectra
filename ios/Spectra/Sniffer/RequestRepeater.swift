@@ -53,6 +53,8 @@ nonisolated enum RequestRepeater {
     static func send(_ request: RepeatRequest) async -> RepeatResult {
         let started = Date()
         func elapsed() -> Int64 { Int64(Date().timeIntervalSince(started) * 1000) }
+        // Plain HTTP goes over a connection of the app's own; see `PlainHttpCall` for why.
+        if let call = PlainHttpCall(request) { return await PlainHttpTransport(call, started: started).run() }
         guard let url = URL(string: request.url) else {
             return RepeatResult(status: nil, headers: [], body: [], cut: false, durationMs: 0, error: String(localized: "Not a URL"))
         }
