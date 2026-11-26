@@ -20,15 +20,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val ownerCheck = OwnerCheck(this)
+        cattivole.spectra.platform.NetworkWatcher.ensureScheduled(this)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 model.lock.appDidBecomeActive()
+                cattivole.spectra.platform.NetworkWatcher.inForeground = true
                 model.onForeground()
             }
 
             override fun onStop(owner: LifecycleOwner) {
                 // A rotation or a fold rebuilds the screen; nobody left the app.
                 if (!isChangingConfigurations) model.lock.appDidEnterBackground()
+                cattivole.spectra.platform.NetworkWatcher.inForeground = false
                 model.onBackground()
             }
         })

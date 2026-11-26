@@ -52,6 +52,10 @@ data class DnsReport(
     val liesAboutMissingNames: Boolean? = null,
     val dohReachable: Boolean? = null,
     val dotReachable: Boolean? = null,
+    /** How many of [DnsCompare.NAMES] could be compared with an independent resolver; null when none was tried. */
+    val compared: Int? = null,
+    /** The names of those whose answer is not the real one. */
+    val substituted: List<DnsSubstitution>? = null,
 ) {
     enum class Path {
         /** The lookups leave from this network's own public address. */
@@ -228,6 +232,10 @@ internal object InspectJson {
         .putOpt("liesAboutMissingNames", report.liesAboutMissingNames)
         .putOpt("dohReachable", report.dohReachable)
         .putOpt("dotReachable", report.dotReachable)
+        .putOpt("compared", report.compared)
+        .putOpt("substituted", report.substituted?.let { items ->
+            JSONArray().apply { items.forEach { put(JSONObject().put("name", it.name).put("got", it.got).put("local", it.local)) } }
+        })
 
     fun dns(json: JSONObject): DnsReport = DnsReport(
         configured = json.optJSONArray("configured").strings().orEmpty(),
@@ -237,6 +245,13 @@ internal object InspectJson {
         liesAboutMissingNames = json.flag("liesAboutMissingNames"),
         dohReachable = json.flag("dohReachable"),
         dotReachable = json.flag("dotReachable"),
+        compared = if (json.has("compared") && !json.isNull("compared")) json.optInt("compared") else null,
+        substituted = json.optJSONArray("substituted")?.let { array ->
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                DnsSubstitution(item.optString("name"), item.optString("got"), item.optBoolean("local"))
+            }
+        },
     )
 
     fun exposure(report: ExposureReport): JSONObject = JSONObject()

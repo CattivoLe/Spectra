@@ -242,6 +242,9 @@ object CrossLinks {
                 "Connection check on this network: the DNS resolver answers for names that do not exist",
             )
         }
+        InternetCards.dnsFindings(link, quiet = true).zip(AssistantDigest.dnsLines(link)).forEach { (finding, line) ->
+            links += CrossLink(finding, "Connection check on this network: " + line.drop(2))
+        }
         if (link.exposedPorts.isNotEmpty()) {
             val ports = link.exposedPorts.take(6).joinToString(", ")
             links += CrossLink(
@@ -249,7 +252,7 @@ object CrossLinks {
                 "Connection check on this network: ports of its public address reachable from the internet: $ports",
             )
         }
-        if (link.status == "online" && link.intercepted == false && link.resolverLies != true && link.exposedPorts.isEmpty()) {
+        if (link.status == "online" && link.intercepted == false && link.resolverLies != true && link.dnsSubstituted.isEmpty() && link.exposedPorts.isEmpty()) {
             links += CrossLink(
                 CardFinding(CardRisk.OK, tr("The connection check on it: the internet works, HTTPS is not intercepted.")),
                 "Connection check on this network: the internet works and HTTPS certificates are genuine",
@@ -334,6 +337,100 @@ object CrossLinks {
             .groupBy { it.destination }
             .map { (address, group) -> AssistantSnapshot.LocalPeer(address, group.size, group.any { it.kind() == TrafficKind.HTTP && !it.tls }) }
             .sortedWith(compareByDescending<AssistantSnapshot.LocalPeer> { it.connections }.thenBy { it.address })
+
+    /** The servers the phone's recorded traffic named (TLS server name, Host header or DNS answer), busiest first. */
+    fun trafficHosts(flows: List<TrafficFlow>, limit: Int = 300): List<AssistantSnapshot.TrafficHost> =
+        flows.filter { it.kind() != TrafficKind.DNS }
+            .mapNotNull { it.host?.lowercase()?.takeIf(String::isNotEmpty) }
+            .groupingBy { it }.eachCount()
+            .map { (host, count) -> AssistantSnapshot.TrafficHost(host, count) }
+            .sortedWith(compareByDescending<AssistantSnapshot.TrafficHost> { it.connections }.thenBy { it.host })
+            .take(limit)
+
+    // MARK: - A capture of Wi‑Fi frames or packets
+
+    /** How many of a capture's busiest addresses are looked up on the other screens. */
+    const val CAPTURE_TALKERS = 12
+
+    /** Whose the busiest addresses of the last capture are, from what the other screens know. */
+    fun capture(s: AssistantSnapshot): List<CrossLink> {
+        val busiest = s.captureTalkers.take(CAPTURE_TALKERS)
+        val links = mutableListOf<CrossLink>()
+        val shown = mutableListOf<String>()
+        for (talker in busiest) {
+            val owner = owner(s, talker.address) ?: continue
+            shown += "${owner.first} ×${talker.packets}"
+            links += CrossLink(null, "Capture address ${talker.address} (${talker.packets} packets) is ${owner.second}")
+        }
+        if (links.isEmpty()) return emptyList()
+        val summary = CrossLink(
+            CardFinding(CardRisk.INFO, tr("Known from the app's other screens: %s.", shown.take(4).joinToString(", "))),
+            "${links.size} of the ${busiest.size} busiest addresses of the capture are known from the app's other screens; the rest are not",
+        )
+        return listOf(summary) + links
+    }
+
+    /** The device, access point or Wi‑Fi client an address belongs to: as the card names it, and for the model. */
+    fun owner(s: AssistantSnapshot, address: String): Pair<String, String>? {
+        s.hosts.firstOrNull { it.ip == address || it.mac?.let { mac -> same(mac, address) } == true }?.let { host ->
+            val role = if (host.isGateway) ", the router" else if (host.isThisPhone) ", this phone" else ""
+            return who(host) to "the device ${who(host)} of the local network$role"
+        }
+        s.wifi.firstOrNull { same(it.bssid, address) }?.let { ap ->
+            val name = label(ap)
+            return tr("access point “%s”", name) to "the access point of Wi-Fi network \"$name\" (channel ${ap.channel}, ${ap.security})"
+        }
+        station(s, address)?.let { (ap, _) ->
+            val name = label(ap)
+            return tr("client of “%s”", name) to "a client of Wi-Fi network \"$name\""
+        }
+        return null
+    }
+
+    // MARK: - One link
+
+    /** Endings a home router gives the names of its own network. */
+    private val HOME_ZONES = listOf(".local", ".lan", ".home", ".home.arpa", ".internal")
+
+    /**
+     * What the app's own screens know about where a link leads: a device of the user's network, or a site the
+     * phone's recorded traffic already went to. [host] is the link's host as written, [site] its registered domain.
+     */
+    fun link(s: AssistantSnapshot, host: String, site: String): List<CrossLink> {
+        val links = mutableListOf<CrossLink>()
+        val wanted = host.lowercase()
+        if (wanted.isNotEmpty()) lanHost(s, wanted)?.let { device ->
+            val role = if (device.isGateway) ", the router" else ""
+            val ports = if (device.ports.isEmpty()) "" else "; open ports: ${device.ports.take(8).joinToString(", ")}"
+            links += CrossLink(
+                CardFinding(CardRisk.INFO, tr("The link leads to a device of your own network: %s.", who(device))),
+                "Local network: the link's address is the device ${who(device)}$role$ports",
+            )
+        }
+        val domain = site.lowercase()
+        val visits = s.trafficHosts.filter { visit ->
+            val name = visit.host.lowercase()
+            name == wanted || (domain.isNotEmpty() && (name == domain || name.endsWith(".$domain")))
+        }
+        if (visits.isNotEmpty() && wanted.isNotEmpty()) {
+            val count = visits.sumOf { it.connections }
+            val names = visits.take(4).joinToString(", ") { AssistantDigest.clean(it.host, 60) }
+            links += CrossLink(
+                CardFinding(CardRisk.INFO, tr("The phone already talks to this site: %d connections in the recorded traffic.", count)),
+                "Recorded traffic of the phone: $count connections to this site already ($names)",
+            )
+        }
+        return links
+    }
+
+    /** The host of the LAN scan a link's address names: by IP address, or by its name when exactly one host carries it. */
+    private fun lanHost(s: AssistantSnapshot, wanted: String): AssistantSnapshot.Host? {
+        s.hosts.firstOrNull { it.ip == wanted }?.let { return it }
+        var bare = wanted.removeSuffix(".")
+        HOME_ZONES.firstOrNull { bare.endsWith(it) }?.let { bare = bare.removeSuffix(it) }
+        if (bare.isEmpty() || "." in bare) return null
+        return s.hosts.filter { it.name != it.ip && it.name.lowercase() == bare }.singleOrNull()
+    }
 
     // MARK: - Matching
 

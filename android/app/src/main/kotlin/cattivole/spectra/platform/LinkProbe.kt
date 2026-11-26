@@ -9,6 +9,8 @@ import cattivole.spectra.core.AccessReport
 import cattivole.spectra.core.ProbeRoute
 import cattivole.spectra.core.ResourceReach
 import cattivole.spectra.core.DnsReport
+import cattivole.spectra.core.DnsSubstitution
+import cattivole.spectra.core.DnsCompare
 import cattivole.spectra.core.ExposedPort
 import cattivole.spectra.core.ExposureReport
 import cattivole.spectra.core.TlsCheck
@@ -448,6 +450,7 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
                 httpText(network, "https://cloudflare-dns.com/dns-query?name=example.com&type=A", accept = "application/dns-json") != null
             }
             val dot = async { tcpMillis(network, "1.1.1.1", 853, 3000) != null }
+            val answers = async { compareAnswers(network) }
             val resolverIp = egress.await()
             val owner = resolverIp?.let { ip ->
                 httpText(network, "https://ipwho.is/${encode(ip)}")?.let { LinkParse.mergeWhois(it, ExternalAddress(ip)) }
@@ -460,9 +463,59 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
                 liesAboutMissingNames = lies.await(),
                 dohReachable = doh.await(),
                 dotReachable = dot.await(),
+                compared = answers.await()?.first,
+                substituted = answers.await()?.second,
             )
         }
     }
+
+    /**
+     * Asks the phone's resolver and Cloudflare's, over HTTPS, for the same few names. Null when the independent side
+     * answered for none of them (blocked, or offline): then nothing was compared.
+     */
+    private suspend fun compareAnswers(network: Network): Pair<Int, List<DnsSubstitution>>? = coroutineScope {
+        val verdicts = DnsCompare.NAMES.map { name ->
+            async {
+                val mine = runCatching { network.getAllByName(name).filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
+                val theirs = httpText(network, "https://cloudflare-dns.com/dns-query?name=${encode(name)}&type=A", accept = "application/dns-json")
+                    ?.let(DnsCompare::addresses).orEmpty()
+                name to DnsCompare.judge(mine, theirs)
+            }
+        }.map { it.await() }
+        var compared = 0
+        val substituted = mutableListOf<DnsSubstitution>()
+        for ((name, verdict) in verdicts) {
+            when (verdict) {
+                DnsCompare.Verdict.Unknown -> continue
+                DnsCompare.Verdict.Same -> Unit
+                is DnsCompare.Verdict.Local -> substituted += DnsSubstitution(name, verdict.address, local = true)
+                // Two honest resolvers may point at different servers of one site; the certificate tells them apart.
+                is DnsCompare.Verdict.Differs ->
+                    if (!showsCertificate(network, name, verdict.address)) substituted += DnsSubstitution(name, verdict.address, local = false)
+            }
+            compared += 1
+        }
+        if (compared == 0) null else compared to substituted
+    }
+
+    /**
+     * Whether the server at [address] completes a TLS handshake as [name] with a certificate this phone trusts for
+     * that name. A stand-in server cannot, unless it also holds a certificate the phone trusts.
+     */
+    private fun showsCertificate(network: Network, name: String, address: String, timeoutMs: Int = 5000): Boolean = runCatching {
+        val plain = network.socketFactory.createSocket()
+        plain.use { socket ->
+            socket.connect(java.net.InetSocketAddress(java.net.InetAddress.getByAddress(DnsCompare.ipv4(address)!!.map { it.toByte() }.toByteArray()), 443), timeoutMs)
+            socket.soTimeout = timeoutMs
+            val factory = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
+            (factory.createSocket(socket, name, 443, true) as javax.net.ssl.SSLSocket).use { tls ->
+                // Without this the chain is checked and the name is not.
+                tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+                tls.startHandshake()
+            }
+        }
+        true
+    }.getOrDefault(false)
 
     /** The first address of a name, IPv4 preferred: "" when the name does not exist, null when the lookup failed. */
     private fun lookup(network: Network, name: String): String? = try {

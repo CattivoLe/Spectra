@@ -130,6 +130,7 @@ object InternetCards {
             found += CardFinding(CardRisk.WARNING, tr("Name lookups are slow: %d ms.", link.dnsMs))
         }
         if (link.resolverLies == true) found += CardFinding(CardRisk.WARNING, tr("The DNS resolver answers for names that do not exist."))
+        found += dnsFindings(link)
         if (link.gatewayMs != null && link.gatewayMs >= SLOW_GATEWAY_MS) {
             found += CardFinding(CardRisk.WARNING, tr("The router answers slowly (%d ms): weak Wi‑Fi signal or a busy router.", link.gatewayMs))
         }
@@ -239,7 +240,34 @@ object InternetCards {
 
     // MARK: - One link
 
-    fun link(text: String, site: SiteReport?, redirects: RedirectTrace?, now: Long = System.currentTimeMillis()): CardFacts {
+    /**
+     * What comparing the phone's name lookups with an independent resolver showed. [quiet] leaves out the good news,
+     * for cards that are not about the connection itself.
+     */
+    fun dnsFindings(link: AssistantSnapshot.Link, quiet: Boolean = false): List<CardFinding> {
+        val compared = link.dnsCompared ?: return emptyList()
+        if (link.dnsSubstituted.isEmpty()) {
+            return if (quiet) emptyList() else listOf(CardFinding(CardRisk.OK, tr("Name lookups give the real addresses: %d well-known sites match an independent resolver.", compared)))
+        }
+        return link.dnsSubstituted.map { item ->
+            if (item.local) {
+                CardFinding(CardRisk.WARNING, tr("The DNS resolver answers %s with a local address (%s): a filter or a redirect on the router or the phone.", item.name, item.got))
+            } else {
+                CardFinding(
+                    CardRisk.CRITICAL,
+                    tr("Name lookups are being redirected: %s gets the address %s, which an independent resolver does not give and which does not prove to be that site.", item.name, item.got),
+                )
+            }
+        }
+    }
+
+    fun link(
+        text: String,
+        site: SiteReport?,
+        redirects: RedirectTrace?,
+        now: Long = System.currentTimeMillis(),
+        ties: List<CrossLink> = emptyList(),
+    ): CardFacts {
         val inspection = LinkInspector.inspect(text)
             ?: return CardFacts(
                 CardSubject.Link(text),
@@ -264,6 +292,7 @@ object InternetCards {
         val web = LinkShelf.isWeb(inspection)
         if (site != null) for (finding in site.findings(now)) found += finding.card()
         redirects?.let { redirectFindings(inspection, it, found) }
+        found += CrossLinks.findings(ties)
         val steps = mutableListOf<CardStep>()
         if (web && site == null) {
             found += CardFinding(CardRisk.INFO, tr("The certificate and the domain's age have not been checked yet."))
@@ -273,7 +302,7 @@ object InternetCards {
             found += CardFinding(CardRisk.INFO, tr("Where the link really leads has not been checked yet."))
             steps += CardStep(call(AssistantActions.Name.EXPAND_REDIRECTS, inspection.link), tr("Expand redirects"))
         }
-        val data = linkData(inspection, site, redirects, now)
+        val data = linkData(inspection, site, redirects, now) + CrossLinks.block(ties)
         return CardFacts(
             CardSubject.Link(inspection.link),
             inspection.site.ifEmpty { inspection.host.ifEmpty { inspection.link } },
@@ -418,10 +447,10 @@ class LinkShelf {
         entries = if (next.size > KEEP) next.entries.drop(next.size - KEEP).associate { it.key to it.value } else next
     }
 
-    fun facts(link: String, now: Long = System.currentTimeMillis()): CardFacts {
+    fun facts(link: String, now: Long = System.currentTimeMillis(), ties: List<CrossLink> = emptyList()): CardFacts {
         val key = LinkInspector.inspect(link)?.link ?: link
         val entry = entry(key)
-        return InternetCards.link(link, entry.site, entry.redirects, now)
+        return InternetCards.link(link, entry.site, entry.redirects, now, ties)
     }
 
     companion object {

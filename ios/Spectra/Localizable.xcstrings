@@ -19862,6 +19862,540 @@
           }
         }
       }
+    },
+    "Known from the app's other screens: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известны по другим экранам приложения: %@."
+          }
+        }
+      }
+    },
+    "access point “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "точка доступа «%@»"
+          }
+        }
+      }
+    },
+    "client of “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "клиент сети «%@»"
+          }
+        }
+      }
+    },
+    "The link leads to a device of your own network: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылка ведёт на устройство вашей сети: %@."
+          }
+        }
+      }
+    },
+    "The phone already talks to this site: %lld connections in the recorded traffic.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон уже обращается к этому сайту: соединений в записанном трафике — %lld."
+          }
+        }
+      }
+    },
+    "Required": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обязательна"
+          }
+        }
+      }
+    },
+    "Optional": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательна"
+          }
+        }
+      }
+    },
+    "pmf.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No"
+          }
+        }
+      }
+    },
+    "Not known": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неизвестно"
+          }
+        }
+      }
+    },
+    "Protected management frames": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защита управляющих кадров"
+          }
+        }
+      }
+    },
+    "The network requires protected management frames (802.11w), so its devices ignore them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть требует защиты управляющих кадров (802.11w), поэтому её устройства на них не реагируют."
+          }
+        }
+      }
+    },
+    "Management frames are protected (802.11w): forged “disconnect” frames do not work on this network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Управляющие кадры защищены (802.11w): поддельные кадры «отключиться» в этой сети не действуют."
+          }
+        }
+      }
+    },
+    "Protected management frames (802.11w) are optional here: a device that joined the old way (WPA2) can still be knocked off by forged frames.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защита управляющих кадров (802.11w) здесь необязательна: устройство, подключённое по-старому (WPA2), по-прежнему можно выбить из сети поддельными кадрами."
+          }
+        }
+      }
+    },
+    "This kind of security cannot protect management frames (802.11w), so forged “disconnect” frames work on the network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Такая защита сети не умеет защищать управляющие кадры (802.11w), поэтому поддельные кадры «отключиться» в этой сети действуют."
+          }
+        }
+      }
+    },
+    "Nothing shows that this network protects its management frames (802.11w); without that, forged “disconnect” frames work. WPA3, or PMF turned on in the router, stops them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничто не говорит о том, что сеть защищает управляющие кадры (802.11w); без этого поддельные кадры «отключиться» действуют. Их останавливает WPA3 или включённая в роутере защита PMF."
+          }
+        }
+      }
+    },
+    "The app cannot tell whether your network protects management frames (802.11w). Without it anyone nearby can knock devices off; the router's Wi‑Fi settings have the switch (PMF or WPA3).": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение не может определить, защищает ли ваша сеть управляющие кадры (802.11w). Без этого любой поблизости может выбивать устройства из сети; переключатель есть в настройках Wi‑Fi роутера (PMF или WPA3)."
+          }
+        }
+      }
+    },
+    "Name lookups give the real addresses: %lld well-known sites match an independent resolver.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена разрешаются в настоящие адреса: %lld известных сайтов совпали с независимым резолвером."
+          }
+        }
+      }
+    },
+    "The DNS resolver answers %@ with a local address (%@): a filter or a redirect on the router or the phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS‑резолвер отвечает на %@ локальным адресом (%@): фильтр или перенаправление на роутере либо на телефоне."
+          }
+        }
+      }
+    },
+    "Name lookups are being redirected: %@ gets the address %@, which an independent resolver does not give and which does not prove to be that site.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы имён перенаправляются: %@ получает адрес %@, которого не даёт независимый резолвер и который не подтверждается сертификатом этого сайта."
+          }
+        }
+      }
+    },
+    "Answers match an independent resolver (%lld sites)": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответы совпадают с независимым резолвером (сайтов: %lld)"
+          }
+        }
+      }
+    },
+    "Answers are substituted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответы подменяются"
+          }
+        }
+      }
+    },
+    "The answers for a few well-known sites are compared with Cloudflare's; an answer that differs counts as substituted only when the server there cannot show the site's certificate.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответы для нескольких известных сайтов сравниваются с ответами Cloudflare; отличающийся ответ считается подменой, только если сервер по этому адресу не может предъявить сертификат сайта."
+          }
+        }
+      }
+    },
+    "The vulnerability database has no entries for %@. That is not proof there are none.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В базе уязвимостей нет записей о %@. Это не доказывает, что уязвимостей нет."
+          }
+        }
+      }
+    },
+    "Known vulnerabilities that name %@: %lld, used in real attacks: %@. Whether this device is affected depends on its firmware: update it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известных уязвимостей, где названа модель %1$@: %2$lld, из них используются в реальных атаках: %3$@. Затронуто ли это устройство, зависит от прошивки: обновите её."
+          }
+        }
+      }
+    },
+    "%@ has known vulnerabilities: %lld, used in real attacks: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %1$@ известных уязвимостей: %2$lld, из них используются в реальных атаках: %3$@."
+          }
+        }
+      }
+    },
+    "Known vulnerabilities that name %@: %lld, the worst is rated %@ of 10 (%@). Whether this device is affected depends on its firmware: update it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известных уязвимостей, где названа модель %1$@: %2$lld, самая серьёзная оценена в %3$@ из 10 (%4$@). Затронуто ли это устройство, зависит от прошивки: обновите её."
+          }
+        }
+      }
+    },
+    "%@ has known vulnerabilities: %lld, the worst is rated %@ of 10 (%@).": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %1$@ известных уязвимостей: %2$lld, самая серьёзная оценена в %3$@ из 10 (%4$@)."
+          }
+        }
+      }
+    },
+    "Known vulnerabilities that name %@: %lld, none rated high.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известных уязвимостей, где названа модель %1$@: %2$lld, с высокой оценкой нет."
+          }
+        }
+      }
+    },
+    "%@ has known vulnerabilities: %lld, none rated high.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %1$@ известных уязвимостей: %2$lld, с высокой оценкой нет."
+          }
+        }
+      }
+    },
+    "Look up known vulnerabilities": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти известные уязвимости"
+          }
+        }
+      }
+    },
+    "vulnerability lookup": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "поиск уязвимостей"
+          }
+        }
+      }
+    },
+    "Asking the vulnerability database…": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваю базу уязвимостей…"
+          }
+        }
+      }
+    },
+    "Asking the database…": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваю базу…"
+          }
+        }
+      }
+    },
+    "Look up again": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить ещё раз"
+          }
+        }
+      }
+    },
+    "Look up in the NVD database": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти в базе NVD"
+          }
+        }
+      }
+    },
+    "Known vulnerabilities": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известные уязвимости"
+          }
+        }
+      }
+    },
+    "Sent to nvd.nist.gov: %@. Nothing else about the device or your network goes out. A model is found by its name, so an entry may already be fixed in the firmware this device runs; a program is found by its version.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В nvd.nist.gov уходит: %@. Больше ничего об устройстве и вашей сети не передаётся. Модель ищется по названию, поэтому запись может быть уже исправлена в прошивке этого устройства; программа ищется по версии."
+          }
+        }
+      }
+    },
+    "The database limits how often it is asked. Try again in half a minute.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База ограничивает частоту запросов. Попробуйте через полминуты."
+          }
+        }
+      }
+    },
+    "No answer: check the internet connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответа нет: проверьте подключение к интернету."
+          }
+        }
+      }
+    },
+    "The database's answer could not be read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответ базы не удалось прочитать."
+          }
+        }
+      }
+    },
+    "All entries read (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все прочитанные записи (%lld)"
+          }
+        }
+      }
+    },
+    "No entries. That is not proof there are none.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записей нет. Это не доказывает, что уязвимостей нет."
+          }
+        }
+      }
+    },
+    "Entries: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записей: %lld"
+          }
+        }
+      }
+    },
+    "used in real attacks: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "используются в реальных атаках: %lld"
+          }
+        }
+      }
+    },
+    "rated high: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "с высокой оценкой: %lld"
+          }
+        }
+      }
+    },
+    "not rated": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без оценки"
+          }
+        }
+      }
+    },
+    "used in real attacks": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "используется в реальных атаках"
+          }
+        }
+      }
+    },
+    "The descriptions are the database's own, in English. A tap opens the entry at nvd.nist.gov.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Описания взяты из базы как есть, на английском. Касание открывает запись на nvd.nist.gov."
+          }
+        }
+      }
     }
   },
   "version": "1.1"

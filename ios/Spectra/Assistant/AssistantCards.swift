@@ -306,6 +306,10 @@ nonisolated enum AssistantCards {
         // Every port already checked: nothing left to offer but the same scan again.
         if !host.isThisPhone && !host.allPortsScanned { steps.append(portScan(host.ip, all: host.portsScanned)) }
         if host.isGateway && host.forwarding == nil { steps.append(step(.checkPortForwarding)) }
+        found += vulnerabilityFindings(host.vulnerabilities)
+        if !host.unasked.isEmpty { steps.append(vulnerabilityLookup(host.ip)) }
+        let known = AssistantDigest.vulnerabilityLines(host.vulnerabilities)
+        let knownBlock = known.isEmpty ? "" : "\n\n" + known.joined(separator: "\n")
         var title = AssistantDigest.clean(host.name)
         if let maker = host.maker, !host.name.contains(maker) { title += " · " + AssistantDigest.clean(maker) }
         // The same device on the app's other screens: its Wi‑Fi link, ports opened to it, its Bluetooth side.
@@ -318,9 +322,43 @@ nonisolated enum AssistantCards {
             title: "\(title) · \(ip)",
             findings: ranked(found),
             steps: Array(steps.prefix(3)),
-            data: AssistantDigest.section(.lan, snapshot: alone, now: now) + linkLines(s, host) + CrossLinks.block(ties),
-            deepData: sections(s, now: now, .lan, .threats) + linkLines(s, host) + CrossLinks.block(ties)
+            data: AssistantDigest.section(.lan, snapshot: alone, now: now) + linkLines(s, host) + CrossLinks.block(ties) + knownBlock,
+            deepData: sections(s, now: now, .lan, .threats) + linkLines(s, host) + CrossLinks.block(ties) + knownBlock
         )
+    }
+
+    /// What the NVD knows of a device's model and of the programs it names. A program is matched by its version,
+    /// so one used in real attacks is an alarm; a model is matched by its name alone, and the firmware the device
+    /// runs may already have the fix, so it is a warning at most.
+    static func vulnerabilityFindings(_ answers: [VulnAnswer]) -> [CardFinding] {
+        answers.map { answer in
+            let label = AssistantDigest.clean(answer.query.label, limit: 60)
+            let model = answer.query.kind == .model
+            guard answer.total > 0, let worst = answer.worst else {
+                return CardFinding(risk: .info, text: String(localized: "The vulnerability database has no entries for \(label). That is not proof there are none."))
+            }
+            let attacked = answer.items.filter(\.exploited).prefix(2).map(\.id).joined(separator: ", ")
+            let rated = worst.score.map { String(format: "%.1f", $0) } ?? "?"
+            if answer.exploited > 0 {
+                return CardFinding(risk: model ? .warning : .critical, text: model
+                    ? String(localized: "Known vulnerabilities that name \(label): \(answer.total), used in real attacks: \(attacked). Whether this device is affected depends on its firmware: update it.")
+                    : String(localized: "\(label) has known vulnerabilities: \(answer.total), used in real attacks: \(attacked)."))
+            }
+            if answer.serious > 0 {
+                return CardFinding(risk: .warning, text: model
+                    ? String(localized: "Known vulnerabilities that name \(label): \(answer.total), the worst is rated \(rated) of 10 (\(worst.id)). Whether this device is affected depends on its firmware: update it.")
+                    : String(localized: "\(label) has known vulnerabilities: \(answer.total), the worst is rated \(rated) of 10 (\(worst.id))."))
+            }
+            return CardFinding(risk: .info, text: model
+                ? String(localized: "Known vulnerabilities that name \(label): \(answer.total), none rated high.")
+                : String(localized: "\(label) has known vulnerabilities: \(answer.total), none rated high."))
+        }
+    }
+
+    private static func vulnerabilityLookup(_ ip: String) -> CardStep {
+        let quoted = jsonString(ip) ?? "\"\(ip)\""
+        let tool = AssistantActions.Name.lookUpVulnerabilities.rawValue
+        return CardStep(call: "{\"tool\": \"\(tool)\", \"host\": \(quoted)}", label: String(localized: "Look up known vulnerabilities"))
     }
 
     /// What a host's own ports and the user's mark say, most serious first.
@@ -349,6 +387,7 @@ nonisolated enum AssistantCards {
         if link.resolverLies == true {
             found.append(.init(risk: .warning, text: String(localized: "The DNS resolver answers for names that do not exist.")))
         }
+        found += InternetCards.dnsFindings(link, quiet: true)
         if !link.exposedPorts.isEmpty {
             let ports = link.exposedPorts.prefix(6).map(String.init).joined(separator: ", ")
             found.append(.init(risk: .critical, text: String(localized: "Ports reachable from the internet: \(ports).")))
@@ -491,6 +530,8 @@ nonisolated enum AssistantCards {
         case .ok: found.append(.init(risk: .ok, text: String(localized: "Encryption: \(ap.security).")))
         case .info: found.append(.init(risk: .info, text: String(localized: "Encryption: \(ap.security).")))
         }
+        let knocked = threats.contains { $0.kind == Threats.Kind.deauthAttack.rawValue }
+        if let finding = protectionFinding(ap, knocked: knocked) { found.append(finding) }
         if ap.streaming && threats.isEmpty {
             found.append(.init(risk: .warning, text: String(localized: "Data moves the whole time, as a camera or microphone feed would.")))
         }
@@ -518,16 +559,38 @@ nonisolated enum AssistantCards {
         alone.wifi = [ap]
         alone.findings = threats
         let focus = ap.bssid.lowercased()
+        let protection = "\nProtected management frames (802.11w, PMF) on this network: \(ap.frameProtection.words)."
         return CardFacts(
             subject: .wifi(bssid: bssid),
             title: ap.isHidden ? String(localized: "Hidden network") + " · " + ap.bssid : AssistantDigest.clean(ap.name),
             findings: ranked(found),
             steps: steps,
-            data: AssistantDigest.section(.wifi, snapshot: alone, now: now, focus: focus) + "\n" + AssistantDigest.section(.threats, snapshot: alone, now: now)
-                + CrossLinks.block(ties),
-            deepData: AssistantDigest.section(.wifi, snapshot: s, now: now, focus: focus) + "\n\n" + sections(s, now: now, .threats)
+            data: AssistantDigest.section(.wifi, snapshot: alone, now: now, focus: focus) + protection + "\n"
+                + AssistantDigest.section(.threats, snapshot: alone, now: now) + CrossLinks.block(ties),
+            deepData: AssistantDigest.section(.wifi, snapshot: s, now: now, focus: focus) + protection + "\n\n" + sections(s, now: now, .threats)
                 + CrossLinks.block(ties) + through + (s.capture.map { "\n\n" + $0 } ?? "")
         )
+    }
+
+    /// What the protection of management frames (802.11w) means for a network. Open, WEP and WPA have worse trouble
+    /// than this, said by the encryption finding; they are named here only while deauthentication frames are flying.
+    /// A network that is not the user's and is not under attack is left alone when nothing is known.
+    static func protectionFinding(_ ap: AssistantSnapshot.Wifi, knocked: Bool) -> CardFinding? {
+        switch ap.frameProtection {
+        case .required:
+            return .init(risk: .ok, text: String(localized: "Management frames are protected (802.11w): forged “disconnect” frames do not work on this network."))
+        case .optional:
+            return .init(risk: knocked ? .warning : .info, text: String(localized: "Protected management frames (802.11w) are optional here: a device that joined the old way (WPA2) can still be knocked off by forged frames."))
+        case .none:
+            guard knocked else { return nil }
+            return .init(risk: .warning, text: String(localized: "This kind of security cannot protect management frames (802.11w), so forged “disconnect” frames work on the network."))
+        case .unknown:
+            if knocked {
+                return .init(risk: .warning, text: String(localized: "Nothing shows that this network protects its management frames (802.11w); without that, forged “disconnect” frames work. WPA3, or PMF turned on in the router, stops them."))
+            }
+            guard ap.isCurrent else { return nil }
+            return .init(risk: .info, text: String(localized: "The app cannot tell whether your network protects management frames (802.11w). Without it anyone nearby can knock devices off; the router's Wi‑Fi settings have the switch (PMF or WPA3)."))
+        }
     }
 
     /// How the security name the snapshot carries ranks: Open and WEP are broken, WPA is old, the rest is fine.
@@ -605,7 +668,7 @@ nonisolated enum AssistantCards {
     /// Plain-text protocols in a capture: logins and pages there can be read by anyone who records them.
     private static let cleartext: Set<String> = ["HTTP", "Telnet", "FTP", "POP3", "IMAP", "SMTP"]
 
-    static func capture(_ analysis: CaptureAnalysis, name: String, digest: String) -> CardFacts {
+    static func capture(_ analysis: CaptureAnalysis, name: String, digest: String, ties: [CrossLink] = []) -> CardFacts {
         let summary = analysis.summary
         var found: [CardFinding] = []
         if summary.packetCount == 0 {
@@ -638,7 +701,9 @@ nonisolated enum AssistantCards {
                 found.append(.init(risk: .ok, text: String(localized: "No deauthentication frames or plain-text protocols.")))
             }
         }
-        return CardFacts(subject: .capture, title: name, findings: ranked(found), steps: [], data: digest, deepData: digest)
+        if summary.packetCount > 0 { found += CrossLinks.findings(ties) }
+        let data = digest + CrossLinks.block(ties)
+        return CardFacts(subject: .capture, title: name, findings: ranked(found), steps: [], data: data, deepData: data)
     }
 
     // MARK: - Helpers
@@ -771,6 +836,7 @@ nonisolated enum CardPrompts {
         case .checkSite: "This check read the site's certificate and asked the domain's registry: say what it found about the certificate (who issued it and when, only if the result names them) and how old the domain is, and whether that is a warning sign (phishing sites are usually only days or weeks old). When no certificate was received or the registry has no record, say exactly that: it matters in itself. Never name an issuer, a registrar or a date that is not in the result."
         case .expandRedirects: "This check followed the link's redirects without opening the page: say where the link really leads and whether the final site differs from the one in the link."
         case .repeatRequest: "This check sent the recorded request once more: say whether the answer is the same as the recorded one (status, time, size) and whether the problem is still there. A status of 401 or 403 now can simply mean that the recorded sign-in has expired."
+        case .lookUpVulnerabilities: "This check asked the NVD, the public vulnerability database, about the device's model and the programs it names: say how many entries there are, which are used in real attacks, and what the worst ones let an attacker do, each with its CVE number. Entries found by a model's name may already be fixed in the firmware the device runs: say that the firmware should be updated, not that the device is broken into. No entries is not proof of safety. Never name a CVE that is not in the result."
         case .scanLAN, .scanWifi, .scanBluetooth: "This check scanned again: say only what changed or what is new."
         default: nil
         }

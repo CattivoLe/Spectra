@@ -315,6 +315,25 @@ struct LinkView: View {
                 }
                 .font(.subheadline)
             }
+            if let compared = resolver.compared {
+                let substituted = resolver.substituted ?? []
+                Label {
+                    if substituted.isEmpty {
+                        Text("Answers match an independent resolver (\(compared) sites)")
+                    } else {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Answers are substituted")
+                            ForEach(substituted, id: \.self) { item in
+                                Text(verbatim: "\(item.name) → \(item.got)").font(.caption).monospacedDigit()
+                            }
+                        }
+                    }
+                } icon: {
+                    Image(systemName: substituted.isEmpty ? "checkmark.circle" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(substituted.isEmpty ? Color.secondary : substituted.contains { !$0.local } ? Color.red : Color.orange)
+                }
+                .font(.subheadline)
+            }
             if let doh = resolver.dohReachable {
                 LabeledContent("DNS over HTTPS") {
                     Text(doh ? "Reachable" : "Blocked").foregroundStyle(doh ? Color.secondary : Color.orange)
@@ -329,6 +348,8 @@ struct LinkView: View {
             Text("DNS")
         } footer: {
             Text("The address the lookups come from is learned by resolving whoami.akamai.net; ipwho.is names its owner. Encrypted DNS is tried against Cloudflare over HTTPS and over TLS on port 853.")
+                + Text(verbatim: " ")
+                + Text("The answers for a few well-known sites are compared with Cloudflare's; an answer that differs counts as substituted only when the server there cannot show the site's certificate.")
         }
     }
 

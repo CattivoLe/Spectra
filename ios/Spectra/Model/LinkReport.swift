@@ -141,6 +141,10 @@ struct DNSReport: Codable, Equatable, Sendable {
     var liesAboutMissingNames: Bool?
     var dohReachable: Bool?
     var dotReachable: Bool?
+    /// How many of `DNSCompare.names` could be compared with an independent resolver; nil when none was tried.
+    var compared: Int?
+    /// The names of those whose answer is not the real one.
+    var substituted: [DNSSubstitution]?
 }
 
 /// One port on the public address, tried from the internet.

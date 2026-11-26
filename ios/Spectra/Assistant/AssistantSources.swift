@@ -20,6 +20,8 @@ struct AssistantSources {
     var tracer = RouteTracer()
     /// What the Check a link screen and the link card's buttons found about recent links.
     var links = LinkShelf()
+    /// What the NVD answered about devices' models and programs.
+    var vulnerabilities = VulnerabilityShelf(file: nil)
 
     /// What a summary card shows: its findings and steps, and the data its model actions read. `nil` when there is
     /// nothing to summarize (no recorded traffic or capture handed over).
@@ -30,9 +32,11 @@ struct AssistantSources {
         case .capture:
             guard let entry = captures.latest else { return nil }
             return AssistantCards.capture(entry.analysis, name: entry.name,
-                                          digest: CaptureDigest.text(entry.analysis, name: entry.name, origin: entry.origin, describe: describe))
+                                          digest: CaptureDigest.text(entry.analysis, name: entry.name, origin: entry.origin, describe: describe),
+                                          ties: CrossLinks.capture(snapshot(now: now)))
         case .link(let link):
-            return links.facts(link, now: now)
+            let ties = LinkInspector.inspect(link).map { CrossLinks.link(snapshot(now: now), host: $0.host, site: $0.site) } ?? []
+            return links.facts(link, now: now, ties: ties)
         default:
             return AssistantCards.facts(subject, snapshot: snapshot(now: now), now: now)
         }
@@ -105,6 +109,7 @@ struct AssistantSources {
                 clients: network.clients.count,
                 streaming: network.movesDataSteadily || store.steadySenders.contains { $0.traffic.bssid == network.id },
                 stations: network.clients.map { AssistantSnapshot.Station(mac: $0.mac.description, rssi: $0.rssi) },
+                frameProtection: FrameProtection(auth: reading.auth),
                 firstSeen: network.firstSeen
             )
         }
@@ -113,7 +118,7 @@ struct AssistantSources {
         }
         snapshot.findings = Threats.assess(networks: networks, deauths: store.deauthEvents, senders: store.steadySenders, lanName: lan.name(of:)).map {
             AssistantSnapshot.Finding(severity: $0.severity == .critical ? "critical" : "warning", title: $0.title, detail: $0.detail,
-                                      bssids: $0.networks.map(\.description))
+                                      bssids: $0.networks.map(\.description), kind: $0.kind.rawValue)
         }
         snapshot.deauthFrames = store.deauthEvents.reduce(0) { $0 + $1.count }
         snapshot.probingDevices = store.probingDevices.count
@@ -121,6 +126,7 @@ struct AssistantSources {
         snapshot.lanScanning = lan.isScanning
         snapshot.hosts = lan.sortedDevices.map { device in
             let risks = PortRisk.findings(for: device).filter { $0.level >= .medium }
+            let questions = Vulnerabilities.queries(for: device)
             return AssistantSnapshot.Host(
                 ip: device.ipAddress,
                 mac: device.macAddress?.description,
@@ -146,7 +152,9 @@ struct AssistantSources {
                         }
                     )
                 } : nil,
-                firstSeen: device.firstSeen
+                firstSeen: device.firstSeen,
+                vulnerabilities: questions.compactMap { vulnerabilities.answers[$0.key] },
+                unasked: questions.filter { vulnerabilities.answers[$0.key] == nil }.map(\.label)
             )
         }
 
@@ -193,6 +201,8 @@ struct AssistantSources {
             info.jitterMs = fresher ? (measured?.jitterMs ?? report.speed?.jitterMs) : (report.speed?.jitterMs ?? measured?.jitterMs)
             info.intercepted = report.tls?.intercepted
             info.resolverLies = report.resolver?.liesAboutMissingNames
+            info.dnsCompared = report.resolver?.compared
+            info.dnsSubstituted = report.resolver?.substituted ?? []
             info.exposedPorts = report.exposure?.openPorts.map(\.port) ?? []
             info.access = report.access.map { $0.verdict == .whitelistOnly ? "whitelist_only" : $0.verdict.rawValue }
             info.gatewayOk = report.gateway?.ok
@@ -236,6 +246,7 @@ struct AssistantSources {
         }
         snapshot.capture = captureText()
         snapshot.localPeers = Self.localPeers(captures.currentRecording?.flows ?? [], hosts: Set(snapshot.hosts.map(\.ip)))
+        snapshot.trafficHosts = Self.trafficHosts(captures.currentRecording?.flows ?? [])
         if let entry = captures.latest {
             snapshot.captureName = entry.name
             snapshot.captureTalkers = entry.analysis.summary.talkers.map { AssistantSnapshot.CaptureTalker(address: $0.endpoint, packets: $0.packets) }
@@ -271,6 +282,17 @@ struct AssistantSources {
             peers[flow.destination] = peer
         }
         return peers.values.sorted { ($0.connections, $1.address) > ($1.connections, $0.address) }
+    }
+
+    /// The servers the phone's recorded traffic named (TLS server name, Host header or DNS answer), busiest first.
+    nonisolated static func trafficHosts(_ flows: [TrafficFlow], limit: Int = 300) -> [AssistantSnapshot.TrafficHost] {
+        var counts: [String: Int] = [:]
+        for flow in flows where flow.kind != .dns {
+            guard let host = flow.host?.lowercased(), !host.isEmpty else { continue }
+            counts[host, default: 0] += 1
+        }
+        return counts.map { AssistantSnapshot.TrafficHost(host: $0.key, connections: $0.value) }
+            .sorted { ($0.connections, $1.host) > ($1.connections, $0.host) }.prefix(limit).map { $0 }
     }
 
     /// What the cards of recorded traffic call a server that is a device of the local network: by its address.

@@ -19,6 +19,8 @@ nonisolated struct AssistantSnapshot: Equatable, Sendable {
         var streaming = false
         /// The devices the sensor heard connected to it: what ties a network to the hosts of the LAN scan.
         var stations: [Station] = []
+        /// Whether its management frames are protected (802.11w), as far as the security type says.
+        var frameProtection: FrameProtection = .unknown
         /// When the app first heard it, in any session.
         var firstSeen: Date?
     }
@@ -53,6 +55,12 @@ nonisolated struct AssistantSnapshot: Equatable, Sendable {
     }
 
     /// An address among the busiest of the last decoded capture: a MAC in a Wi‑Fi capture, an IP otherwise.
+    /// A server the phone's recorded traffic went to, by name.
+    struct TrafficHost: Equatable, Sendable {
+        var host: String
+        var connections: Int
+    }
+
     struct CaptureTalker: Equatable, Sendable {
         var address: String
         var packets: Int
@@ -64,6 +72,8 @@ nonisolated struct AssistantSnapshot: Equatable, Sendable {
         var detail: String
         /// The access points the finding is about.
         var bssids: [String] = []
+        /// `Threats.Kind` by its name: "deauthAttack", "evilTwin", "streaming".
+        var kind = ""
     }
 
     /// One characteristic of the last GATT read. `vendor`: in a service the Bluetooth catalog does not name, i.e.
@@ -141,6 +151,9 @@ nonisolated struct AssistantSnapshot: Equatable, Sendable {
         var forwarding: Forwarding?
         /// When the app first met it, in any session.
         var firstSeen: Date?
+        /// What the NVD answered about its model and the programs it names, and the questions not asked yet.
+        var vulnerabilities: [VulnAnswer] = []
+        var unasked: [String] = []
     }
 
     struct Bluetooth: Equatable, Sendable {
@@ -185,6 +198,10 @@ nonisolated struct AssistantSnapshot: Equatable, Sendable {
         var jitterMs: Int?
         var intercepted: Bool?
         var resolverLies: Bool?
+        /// How many well-known names were compared with an independent resolver; `nil` when the comparison did not run.
+        var dnsCompared: Int?
+        /// Those of them the phone's resolver answered with an address that is not the site's.
+        var dnsSubstituted: [DNSSubstitution] = []
         var exposedPorts: [Int] = []
         var access: String?
         /// Whether the router, the name lookup and a web page answered at all; `nil` when not asked.
@@ -242,6 +259,8 @@ nonisolated struct AssistantSnapshot: Equatable, Sendable {
     /// The last decoded capture's name and its busiest addresses.
     var captureName: String?
     var captureTalkers: [CaptureTalker] = []
+    /// The named servers of the phone's current traffic recording, busiest first.
+    var trafficHosts: [TrafficHost] = []
 }
 
 /// The parts of the app's data a summary card reads.
@@ -267,6 +286,46 @@ nonisolated enum AssistantDigest {
         return lines.joined(separator: "\n")
     }
 
+    /// What comparing the phone's name lookups with an independent resolver showed, for the model.
+    static func dnsLines(_ link: AssistantSnapshot.Link) -> [String] {
+        guard let compared = link.dnsCompared else { return [] }
+        if link.dnsSubstituted.isEmpty {
+            return ["- Name lookups of \(compared) well-known sites give the same addresses as an independent resolver (Cloudflare over HTTPS), or addresses that show the site's own certificate"]
+        }
+        return link.dnsSubstituted.map { item in
+            item.local
+                ? "- DNS substitution: \(item.name) is answered with the local address \(item.got) instead of the site's (a filter or a redirect on the router or the phone)"
+                : "- DNS substitution: \(item.name) is answered with \(item.got), which an independent resolver does not give and where no server shows the site's certificate (lookups are redirected)"
+        }
+    }
+
+    /// What the NVD answered about a device's model and programs, for the model. A model is found by its name
+    /// alone, so its entries may be fixed in the firmware the device runs; a program is found by its version.
+    static func vulnerabilityLines(_ answers: [VulnAnswer]) -> [String] {
+        guard !answers.isEmpty else { return [] }
+        var lines = ["Known vulnerabilities, from the NVD (the US national vulnerability database):"]
+        for answer in answers {
+            let label = clean(answer.query.label, limit: 60)
+            guard answer.total > 0 else {
+                lines.append("- \(answer.query.kind == .model ? "Model" : "Program") \"\(label)\": no entries. That is not proof there are none")
+                continue
+            }
+            var parts = ["\(answer.total) entries"]
+            if answer.read < answer.total { parts.append("\(answer.read) of them read") }
+            parts.append(answer.exploited > 0 ? "\(answer.exploited) on CISA's list of vulnerabilities used in real attacks" : "none on CISA's list of vulnerabilities used in real attacks")
+            parts.append("\(answer.serious) rated high or critical")
+            lines.append(answer.query.kind == .model
+                ? "- Model \"\(label)\", entries that name it: \(parts.joined(separator: ", ")). Whether this device is affected depends on its firmware version, which the scan does not see"
+                : "- Program \"\(label)\" named by the device, entries for this version: \(parts.joined(separator: ", ")). A maker that patches an old version without renaming it may have fixed some")
+            for item in answer.items.prefix(4) {
+                var marks = [item.score.map { String(format: "%.1f", $0) } ?? "not rated", item.year]
+                if item.exploited { marks.append("used in real attacks") }
+                lines.append("  \(item.id) (\(marks.joined(separator: ", "))): \(clean(item.summary, limit: 170))")
+            }
+        }
+        return lines
+    }
+
     // MARK: - Sections
 
     /// `focus` is a lower-cased BSSID: that network goes first, so a card about one network in a crowded place still
@@ -286,6 +345,11 @@ nonisolated enum AssistantDigest {
         for ap in ranked.prefix(limit) {
             var parts = [ap.isHidden ? "(hidden)" : "\"\(clean(ap.name))\"", "\(ap.band) ch\(ap.channel)", "\(ap.rssi) dBm", ap.security]
             if let maker = ap.maker { parts.append(clean(maker)) }
+            switch ap.frameProtection {
+            case .required: parts.append("PMF required")
+            case .optional: parts.append("PMF optional")
+            case .none, .unknown: break
+            }
             if ap.isCurrent { parts.append("CURRENT") }
             if ap.clients > 0 { parts.append("\(ap.clients) clients") }
             if ap.streaming { parts.append("steady traffic") }
@@ -319,6 +383,7 @@ nonisolated enum AssistantDigest {
         if let link = s.link {
             if link.intercepted == true { lines.append("- HTTPS certificates look re-signed on this connection (possible interception).") }
             if link.resolverLies == true { lines.append("- The DNS resolver answers for names that do not exist.") }
+            lines += dnsLines(link).filter { _ in !link.dnsSubstituted.isEmpty }
             if !link.exposedPorts.isEmpty { lines.append("- Ports reachable from the internet: \(link.exposedPorts.prefix(8).map(String.init).joined(separator: ", ")).") }
         }
         if lines.isEmpty {
@@ -435,6 +500,7 @@ nonisolated enum AssistantDigest {
         if link.resolverLies == true {
             lines.append("- The DNS resolver answers for names that do not exist (redirects typos to its own page or filters)")
         }
+        lines += dnsLines(link)
         switch link.intercepted {
         case true?: lines.append("- HTTPS: certificates are re-signed on the way — interception by a proxy, an antivirus or an attacker")
         case false?: lines.append("- HTTPS: genuine certificates\(link.tlsReached.map { " on \($0) reference sites" } ?? ""), nothing re-signs them")

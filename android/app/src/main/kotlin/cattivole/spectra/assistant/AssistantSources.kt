@@ -28,9 +28,15 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
         CardSubject.Traffic, is CardSubject.Request, is CardSubject.Endpoint, is CardSubject.Connection ->
             captures.prepared(subject) ?: trafficWork(subject, bodies = false)?.invoke()
         CardSubject.Capture -> captures.latest?.let { entry ->
-            AssistantCards.capture(entry.analysis, entry.name, CaptureDigest.text(entry.analysis, entry.name, entry.origin, ::describe))
+            AssistantCards.capture(
+                entry.analysis, entry.name, CaptureDigest.text(entry.analysis, entry.name, entry.origin, ::describe),
+                CrossLinks.capture(snapshot(now)),
+            )
         }
-        is CardSubject.Link -> links.facts(subject.link, now)
+        is CardSubject.Link -> links.facts(
+            subject.link, now,
+            cattivole.spectra.core.LinkInspector.inspect(subject.link)?.let { CrossLinks.link(snapshot(now), it.host, it.site) }.orEmpty(),
+        )
         else -> AssistantCards.facts(subject, snapshot(now), now)
     }
 
@@ -96,12 +102,14 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
                 streaming = network.movesDataSteadily || senders.any { it.traffic.bssid == network.id },
                 stations = network.clients.map { AssistantSnapshot.Station(it.mac.text, it.rssi) },
                 firstSeen = network.firstSeen,
+                frameProtection = cattivole.spectra.core.FrameProtection.of(reading),
             )
         }
         val findings = Threats.assess(networks, model.store.deauthEvents, senders, model.lan::nameOf).map { finding ->
             val (title, detail) = when (finding.kind) {
                 Threats.Kind.DEAUTH_ATTACK -> "Deauthentication attack" to
-                    "${finding.frames} deauth frames on channel ${finding.channel}${if (finding.broadcast) " sent to everyone" else ""}${finding.name?.let { " against \"$it\"" } ?: ""}"
+                    "${finding.frames} deauth frames on channel ${finding.channel}${if (finding.broadcast) " sent to everyone" else ""}${finding.name?.let { " against \"$it\"" } ?: ""}" +
+                    if (finding.shielded) "; the network requires protected management frames (802.11w), so its devices ignore them" else ""
                 Threats.Kind.EVIL_TWIN -> "Possible evil twin" to
                     "\"${finding.ssid ?: "?"}\" is broadcast by ${finding.apCount} access points${if (finding.differByAuth) " with different security" else ""}"
                 Threats.Kind.STREAMING -> if (finding.sender != null) "A device keeps sending data" to
@@ -114,10 +122,17 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
                 title,
                 detail,
                 finding.networks.map { it.text },
+                when (finding.kind) {
+                    Threats.Kind.DEAUTH_ATTACK -> "deauthAttack"
+                    Threats.Kind.EVIL_TWIN -> "evilTwin"
+                    Threats.Kind.STREAMING -> "streaming"
+                },
             )
         }
         val hosts = model.lan.devices.map { device ->
             val risks = PortRisk.findings(device).filter { it.level >= RiskLevel.MEDIUM }
+            val questions = CardWeb.vulnerabilityQueries(device)
+            val known = model.vulnerabilities.answers
             AssistantSnapshot.Host(
                 ip = device.ipAddress,
                 mac = device.macAddress?.text,
@@ -142,6 +157,8 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
                     )
                 },
                 firstSeen = device.firstSeen,
+                vulnerabilities = questions.mapNotNull { known[it.key] },
+                unasked = questions.filter { it.key !in known }.map { it.label },
             )
         }
         val bluetooth = model.ble.devices.values.map { device ->
@@ -186,6 +203,8 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
                 jitterMs = speed?.jitterMs,
                 intercepted = report.tls?.intercepted,
                 resolverLies = report.resolver?.liesAboutMissingNames,
+                dnsCompared = report.resolver?.compared,
+                dnsSubstituted = report.resolver?.substituted.orEmpty(),
                 exposedPorts = report.exposure?.openPorts?.map { it.port }.orEmpty(),
                 access = report.access?.verdict?.name?.lowercase(),
                 gatewayOk = report.gateway?.ok,
@@ -276,6 +295,7 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
             localPeers = CrossLinks.localPeers(captures.currentRecording?.flows.orEmpty(), hosts.map { it.ip }.toSet()),
             captureName = captures.latest?.name,
             captureTalkers = captures.latest?.analysis?.summary?.talkers.orEmpty().map { AssistantSnapshot.CaptureTalker(it.endpoint, it.packets) },
+            trafficHosts = CrossLinks.trafficHosts(captures.currentRecording?.flows.orEmpty()),
         )
     }
 

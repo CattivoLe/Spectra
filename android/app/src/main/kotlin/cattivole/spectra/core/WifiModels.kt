@@ -162,6 +162,8 @@ class AccessPointReading(
      * 40 MHz and wider; the sensor says which side the second half is on instead.
      */
     val centreChannel: Double? = null,
+    /** Protected management frames as the phone's own scan states them; null from the sensor (see [FrameProtection.of]). */
+    val frameProtection: FrameProtection? = null,
 ) {
     val ssid: String?
         get() {

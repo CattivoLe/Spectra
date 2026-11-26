@@ -16,6 +16,7 @@ struct DeviceDetailView: View {
 
     @Environment(LANScanner.self) private var scanner
     @Environment(WebLinks.self) private var webLinks
+    @Environment(VulnerabilityShelf.self) private var vulnerabilities
     @State private var editingLabel = false
     @Environment(\.openURL) private var openURL
     /// A stream address no app on this iPhone would open.
@@ -90,6 +91,8 @@ struct DeviceDetailView: View {
             if device.isGateway, device.profile.portForwarding != nil || snapshot == nil {
                 forwardingSection(device)
             }
+
+            vulnerabilitySection(device)
 
             // Network info
             Section("Network") {
@@ -487,6 +490,44 @@ struct DeviceDetailView: View {
             }
         } footer: {
             Text("Judged by which ports answer. The scan does not try passwords or exploits, so a service can be safer or worse than it looks here.")
+        }
+    }
+
+    /// What the NVD knows of the device's model and of the programs its services name. Asked only by the button;
+    /// the footer shows every word that goes out.
+    @ViewBuilder
+    private func vulnerabilitySection(_ device: LANDevice) -> some View {
+        let questions = Vulnerabilities.queries(for: device)
+        if !questions.isEmpty {
+            let answered = questions.contains { vulnerabilities.answers[$0.key] != nil }
+            let busy = vulnerabilities.isAsking(questions)
+            Section {
+                ForEach(questions, id: \.key) { question in
+                    if let answer = vulnerabilities.answers[question.key] {
+                        VulnerabilityAnswerRows(answer: answer)
+                    } else if let failure = vulnerabilities.failed[question.key], !busy {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(question.label)
+                            Text(failure.words)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Button {
+                    Task { await vulnerabilities.look(up: questions, again: answered) }
+                } label: {
+                    HStack(spacing: 10) {
+                        if busy { ProgressView() }
+                        Text(busy ? "Asking the database…" : answered ? "Look up again" : "Look up in the NVD database")
+                    }
+                }
+                .disabled(busy)
+            } header: {
+                Text("Known vulnerabilities")
+            } footer: {
+                Text("Sent to nvd.nist.gov: \(questions.map { "«\($0.label)»" }.joined(separator: ", ")). Nothing else about the device or your network goes out. A model is found by its name, so an entry may already be fixed in the firmware this device runs; a program is found by its version.")
+            }
         }
     }
 

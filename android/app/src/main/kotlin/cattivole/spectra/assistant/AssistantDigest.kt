@@ -1,5 +1,6 @@
 package cattivole.spectra.assistant
 
+import cattivole.spectra.core.FrameProtection
 import cattivole.spectra.ui.tr
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -43,7 +44,12 @@ data class AssistantSnapshot(
     /** The last decoded capture's name and its busiest addresses. */
     val captureName: String? = null,
     val captureTalkers: List<CaptureTalker> = emptyList(),
+    /** The named servers of the phone's current traffic recording, busiest first. */
+    val trafficHosts: List<TrafficHost> = emptyList(),
 ) {
+    /** A server the phone's recorded traffic went to, by name. */
+    data class TrafficHost(val host: String, val connections: Int)
+
     /** A device the sensor heard connected to an access point. */
     data class Station(val mac: String, val rssi: Int)
 
@@ -85,10 +91,18 @@ data class AssistantSnapshot(
         val stations: List<Station> = emptyList(),
         /** When the app first heard it, in any session. */
         val firstSeen: Long? = null,
+        /** Whether its management frames are protected (802.11w), as far as the scan says. */
+        val frameProtection: FrameProtection = FrameProtection.UNKNOWN,
     )
 
-    /** [bssids]: the access points the finding is about. */
-    data class Finding(val severity: String, val title: String, val detail: String, val bssids: List<String> = emptyList())
+    /** [bssids]: the access points the finding is about. [kind]: "deauthAttack", "evilTwin" or "streaming", as on iOS. */
+    data class Finding(
+        val severity: String,
+        val title: String,
+        val detail: String,
+        val bssids: List<String> = emptyList(),
+        val kind: String = "",
+    )
 
     data class Host(
         val ip: String,
@@ -113,6 +127,9 @@ data class AssistantSnapshot(
         val forwarding: Forwarding? = null,
         /** When the app first met it, in any session. */
         val firstSeen: Long? = null,
+        /** What the NVD answered about its model and the programs it names, and the questions not asked yet. */
+        val vulnerabilities: List<cattivole.spectra.core.VulnAnswer> = emptyList(),
+        val unasked: List<String> = emptyList(),
     )
 
     data class PortRiskItem(val title: String, val high: Boolean)
@@ -152,6 +169,10 @@ data class AssistantSnapshot(
         val jitterMs: Int? = null,
         val intercepted: Boolean? = null,
         val resolverLies: Boolean? = null,
+        /** How many well-known names were compared with an independent resolver; null when the comparison did not run. */
+        val dnsCompared: Int? = null,
+        /** Those of them the phone's resolver answered with an address that is not the site's. */
+        val dnsSubstituted: List<cattivole.spectra.core.DnsSubstitution> = emptyList(),
         val exposedPorts: List<Int> = emptyList(),
         val access: String? = null,
         /** Whether the router, the name lookup and a web page answered at all; null when not asked. */
@@ -222,6 +243,52 @@ object AssistantDigest {
 
     // MARK: - Sections
 
+    /**
+     * What the NVD answered about a device's model and programs, for the model. A model is found by its name
+     * alone, so its entries may be fixed in the firmware the device runs; a program is found by its version.
+     */
+    fun vulnerabilityLines(answers: List<cattivole.spectra.core.VulnAnswer>): List<String> {
+        if (answers.isEmpty()) return emptyList()
+        val lines = mutableListOf("Known vulnerabilities, from the NVD (the US national vulnerability database):")
+        for (answer in answers) {
+            val label = clean(answer.query.label, 60)
+            val model = answer.query.kind == cattivole.spectra.core.VulnQuery.Kind.MODEL
+            if (answer.total <= 0) {
+                lines += "- ${if (model) "Model" else "Program"} \"$label\": no entries. That is not proof there are none"
+                continue
+            }
+            val parts = mutableListOf("${answer.total} entries")
+            if (answer.read < answer.total) parts += "${answer.read} of them read"
+            parts += if (answer.exploited > 0) "${answer.exploited} on CISA's list of vulnerabilities used in real attacks" else "none on CISA's list of vulnerabilities used in real attacks"
+            parts += "${answer.serious} rated high or critical"
+            lines += if (model) {
+                "- Model \"$label\", entries that name it: ${parts.joinToString(", ")}. Whether this device is affected depends on its firmware version, which the scan does not see"
+            } else {
+                "- Program \"$label\" named by the device, entries for this version: ${parts.joinToString(", ")}. A maker that patches an old version without renaming it may have fixed some"
+            }
+            for (item in answer.items.take(4)) {
+                val marks = listOfNotNull(item.rated ?: "not rated", item.year, if (item.exploited) "used in real attacks" else null)
+                lines += "  ${item.id} (${marks.joinToString(", ")}): ${clean(item.summary, 170)}"
+            }
+        }
+        return lines
+    }
+
+    /** What comparing the phone's name lookups with an independent resolver showed, for the model. */
+    fun dnsLines(link: AssistantSnapshot.Link): List<String> {
+        val compared = link.dnsCompared ?: return emptyList()
+        if (link.dnsSubstituted.isEmpty()) {
+            return listOf("- Name lookups of $compared well-known sites give the same addresses as an independent resolver (Cloudflare over HTTPS), or addresses that show the site's own certificate")
+        }
+        return link.dnsSubstituted.map { item ->
+            if (item.local) {
+                "- DNS substitution: ${item.name} is answered with the local address ${item.got} instead of the site's (a filter or a redirect on the router or the phone)"
+            } else {
+                "- DNS substitution: ${item.name} is answered with ${item.got}, which an independent resolver does not give and where no server shows the site's certificate (lookups are redirected)"
+            }
+        }
+    }
+
     /** [focus] is a lower-cased BSSID: that network goes first. */
     private fun wifiSection(s: AssistantSnapshot, focus: String = ""): List<String> {
         val present = s.wifi.filter { it.inRange }
@@ -238,6 +305,11 @@ object AssistantDigest {
         for (ap in ranked.take(limit)) {
             val parts = mutableListOf(if (ap.isHidden) "(hidden)" else "\"${clean(ap.name)}\"", "${ap.band} ch${ap.channel}", "${ap.rssi} dBm", ap.security)
             ap.maker?.let { parts.add(clean(it)) }
+            when (ap.frameProtection) {
+                FrameProtection.REQUIRED -> parts.add("PMF required")
+                FrameProtection.OPTIONAL -> parts.add("PMF optional")
+                FrameProtection.NONE, FrameProtection.UNKNOWN -> Unit
+            }
             if (ap.isCurrent) parts.add("CURRENT")
             if (ap.clients > 0) parts.add("${ap.clients} clients")
             if (ap.streaming) parts.add("steady traffic")
@@ -265,6 +337,7 @@ object AssistantDigest {
         s.link?.let { link ->
             if (link.intercepted == true) lines.add("- HTTPS certificates look re-signed on this connection (possible interception).")
             if (link.resolverLies == true) lines.add("- The DNS resolver answers for names that do not exist.")
+            if (link.dnsSubstituted.isNotEmpty()) lines.addAll(dnsLines(link))
             if (link.exposedPorts.isNotEmpty()) lines.add("- Ports reachable from the internet: ${link.exposedPorts.take(8).joinToString(", ")}.")
         }
         if (lines.isEmpty()) {
@@ -377,6 +450,7 @@ object AssistantDigest {
             lines.add("- DNS resolver the servers see: ${clean(name, 40)}${link.resolverCountry?.let { " · $it" } ?: ""}")
         }
         if (link.resolverLies == true) lines.add("- The DNS resolver answers for names that do not exist (redirects typos to its own page or filters)")
+        lines.addAll(dnsLines(link))
         when (link.intercepted) {
             true -> lines.add("- HTTPS: certificates are re-signed on the way — interception by a proxy, an antivirus or an attacker")
             false -> lines.add("- HTTPS: genuine certificates${link.tlsReached?.let { " on $it reference sites" } ?: ""}, nothing re-signs them")

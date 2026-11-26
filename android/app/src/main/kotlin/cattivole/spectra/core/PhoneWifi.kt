@@ -62,6 +62,7 @@ object PhoneWifi {
             widthMHz = widthMHz,
             visibility = shown,
             phyNote = parsed.phyNote,
+            frameProtection = FrameProtection.fromScan(capabilities.uppercase()),
             centreChannel = if (widthMHz > 20 && centreFrequencyMHz > 0) centreChannel(centreFrequencyMHz) else null,
         )
     }
@@ -74,13 +75,17 @@ object PhoneWifi {
         val phyNote: String?,
     )
 
+    private val RSN_WPA2 = Regex("""RSN-[^\]]*(PSK|EAP)""")
+
     fun parseCapabilities(raw: String): ParsedCapabilities {
         val text = raw.uppercase()
         val sae = "SAE" in text || "WPA3" in text
         val owe = "OWE" in text
         val eap = "EAP" in text || "ENTERPRISE" in text
         val wpa = "WPA-PSK" in text || "WPA-EAP" in text
-        val wpa2 = "WPA2" in text || "RSN-" in text
+        // "RSN" alone is not WPA2: a WPA3-only network is `[RSN-SAE-CCMP]`. WPA2 is an RSN that takes a password
+        // (PSK, also as `PSK+SAE` or `FT/PSK`) or a sign-in (EAP).
+        val wpa2 = "WPA2" in text || RSN_WPA2.containsMatchIn(text)
         val wep = "WEP" in text
         val auth = when {
             owe -> AuthMode.OWE

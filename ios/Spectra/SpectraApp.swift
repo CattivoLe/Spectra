@@ -19,6 +19,7 @@ struct SpectraApp: App {
     @State private var resourceWatch = ResourceWatch()
     @State private var routeTracer = RouteTracer()
     @State private var linkShelf = LinkShelf()
+    @State private var vulnerabilities = VulnerabilityShelf()
     @State private var assistant = AssistantModel()
     /// The capture last decoded, for the assistant to talk about.
     @State private var captures = CaptureShelf()
@@ -58,6 +59,7 @@ struct SpectraApp: App {
                 .environment(resourceWatch)
                 .environment(routeTracer)
                 .environment(linkShelf)
+                .environment(vulnerabilities)
                 .environment(bleScanner)
                 .environment(location)
                 .environment(watchList)
@@ -78,7 +80,7 @@ struct SpectraApp: App {
                     let sources = AssistantSources(
                         store: store, lan: lanScanner, ble: bleScanner, history: history,
                         link: link, probe: linkProbe, joiner: joiner, speed: speedTester, captures: captures,
-                        resources: resourceWatch, tracer: routeTracer, links: linkShelf
+                        resources: resourceWatch, tracer: routeTracer, links: linkShelf, vulnerabilities: vulnerabilities
                     )
                     captures.recordedTraffic = { [weak sniffer] in sniffer?.assistantRecording }
                     captures.library = sniffer.library

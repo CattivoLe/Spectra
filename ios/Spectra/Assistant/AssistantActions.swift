@@ -34,6 +34,9 @@ struct AssistantActions {
         case expandRedirects = "expand_redirects"
         /// The recorded request "text" points to (a `TrafficRef`), sent once more as it was. GET and HEAD only.
         case repeatRequest = "repeat_request"
+        /// The NVD is asked about the model of the device at "host" and the programs it names. Only those words
+        /// go out, never an address. Card steps only.
+        case lookUpVulnerabilities = "look_up_vulnerabilities"
         /// These three run nothing: their button opens a screen of the sniffer, filled in, where the user decides.
         case openRepeat = "open_repeat"
         case openMapLocal = "open_map_local"
@@ -89,6 +92,7 @@ struct AssistantActions {
         case .checkSite: String(localized: "certificate and domain check")
         case .expandRedirects: String(localized: "redirects")
         case .repeatRequest: String(localized: "repeated request")
+        case .lookUpVulnerabilities: String(localized: "vulnerability lookup")
         case .openRepeat, .openMapLocal, .openTLSHosts, nil: name
         }
     }
@@ -109,6 +113,7 @@ struct AssistantActions {
         case .checkSite: String(localized: "Asking the site and the registry…")
         case .expandRedirects: String(localized: "Following redirects…")
         case .repeatRequest: String(localized: "Sending the request again…")
+        case .lookUpVulnerabilities: String(localized: "Asking the vulnerability database…")
         case .openRepeat, .openMapLocal, .openTLSHosts, nil: String(localized: "Running \(name)…")
         }
     }
@@ -210,6 +215,23 @@ struct AssistantActions {
             try? await Task.sleep(for: .milliseconds(400))
             await waitWhile(timeout: everyPort ? 240 : 20) { sources.lan.devices[host]?.portScanFraction != nil }
             return section(.lan, sources: sources)
+
+        case .lookUpVulnerabilities:
+            guard let host = decodeArg(argsJSON, keys: ["host"]), let device = sources.lan.devices[host] else {
+                return "Missing or invalid \"host\". Name an IP address already seen in the LAN hosts list."
+            }
+            let questions = Vulnerabilities.queries(for: device)
+            guard !questions.isEmpty else {
+                return "The scan learned neither a model nor a program version of this device, so there is nothing to ask the vulnerability database about."
+            }
+            await sources.vulnerabilities.look(up: questions)
+            let answers = questions.compactMap { sources.vulnerabilities.answers[$0.key] }
+            let unanswered = questions.filter { sources.vulnerabilities.answers[$0.key] == nil }.map(\.label)
+            var lines = AssistantDigest.vulnerabilityLines(answers)
+            if !unanswered.isEmpty {
+                lines.append("The NVD did not answer about: \(unanswered.joined(separator: ", ")) (no internet, or it limits how often it is asked). Say so; it is not a result.")
+            }
+            return lines.joined(separator: "\n")
 
         case .checkPortForwarding:
             guard sources.lan.gateway != nil else {

@@ -615,7 +615,8 @@ fun ThreatRow(finding: Threats.Finding, expanded: Boolean = false, onClick: (() 
     }
     val detail = when (finding.kind) {
         Threats.Kind.DEAUTH_ATTACK ->
-            tr("%d frames on channel %d — devices are being forced off.", finding.frames, finding.channel)
+            tr("%d frames on channel %d — devices are being forced off.", finding.frames, finding.channel) +
+                if (finding.shielded) " " + tr("The network requires protected management frames (802.11w), so its devices ignore them.") else ""
         Threats.Kind.EVIL_TWIN ->
             if (finding.differByAuth) {
                 tr("“%s” is on %d access points with different security.", finding.ssid ?: "", finding.apCount)
@@ -911,6 +912,7 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
                 { InfoRow(tr("Authentication"), reading.auth.shownName()) },
                 { InfoRow(tr("Pairwise cipher"), tr(reading.pairwiseCipher.name)) },
                 { InfoRow(tr("Group cipher"), tr(reading.groupCipher.name)) },
+                { InfoRow(tr("Protected management frames"), frameProtectionTitle(cattivole.spectra.core.FrameProtection.of(reading))) },
                 { InfoRow("WPS", if (reading.capabilities and Capabilities.WPS != 0) tr("On") else tr("Off")) },
             ),
         )
@@ -1447,4 +1449,12 @@ private fun wideDomain(readings: List<AccessPointReading>): ClosedFloatingPointR
     val low = readings.minOf { it.occupiedChannels.start }
     val high = readings.maxOf { it.occupiedChannels.endInclusive }
     return (low - 2)..(high + 2)
+}
+
+/** The value on a network's screen. */
+private fun frameProtectionTitle(protection: cattivole.spectra.core.FrameProtection): String = when (protection) {
+    cattivole.spectra.core.FrameProtection.REQUIRED -> tr("Required")
+    cattivole.spectra.core.FrameProtection.OPTIONAL -> tr("Optional")
+    cattivole.spectra.core.FrameProtection.NONE -> tr("No##pmf")
+    cattivole.spectra.core.FrameProtection.UNKNOWN -> tr("Not known")
 }

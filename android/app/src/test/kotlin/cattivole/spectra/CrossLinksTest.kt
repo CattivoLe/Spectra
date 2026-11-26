@@ -323,4 +323,102 @@ class CrossLinksTest {
         assertFalse(CrossLinks.near("50:FF:20:11:22:30", "50:FF:20:11:23:30"))
         assertFalse(CrossLinks.near("50:FF:20:11:22:30", "not an address"))
     }
+
+    // A capture and a link.
+
+    @Test
+    fun aCaptureNamesItsBusiestAddresses() {
+        val talkers = listOf(
+            AssistantSnapshot.CaptureTalker("44:19:b6:00:00:64", 310), // the camera, by its hardware address
+            AssistantSnapshot.CaptureTalker("52:FF:20:11:22:31", 120), // the access point
+            AssistantSnapshot.CaptureTalker("192.168.1.1", 80), // the router, by its IP address
+            AssistantSnapshot.CaptureTalker("aa:aa:aa:00:00:07", 40), // a client of the network the scan did not find
+            AssistantSnapshot.CaptureTalker("DE:AD:BE:EF:00:01", 9), // nobody the app knows
+        )
+        val s = snapshot(hosts = listOf(router, camera), wifi = listOf(home(listOf(AssistantSnapshot.Station("AA:AA:AA:00:00:07", -70)))))
+            .copy(captureName = "evening.pcap", captureTalkers = talkers)
+        val links = CrossLinks.capture(s)
+        assertEquals(
+            listOf("Known from the app's other screens: IPC-Yard (192.168.1.64) ×310, access point “Home” ×120, Keenetic (192.168.1.1) ×80, client of “Home” ×40."),
+            texts(links),
+        )
+        assertTrue(links[0].line.startsWith("4 of the 5 busiest addresses"))
+        assertEquals(5, links.size)
+        assertTrue(links[1].line.contains("the device IPC-Yard (192.168.1.64) of the local network"))
+        assertTrue(links[3].line.endsWith("of the local network, the router"))
+        assertFalse(links.any { "DE:AD:BE:EF" in it.line })
+        // Nothing known: no tie at all, not a line saying so.
+        assertTrue(CrossLinks.capture(snapshot().copy(captureTalkers = talkers)).isEmpty())
+    }
+
+    @Test
+    fun theCaptureCardCarriesItsTies() {
+        val ties = listOf(CrossLink(CardFinding(CardRisk.INFO, "known"), "Capture address x is y"))
+        fun analysis(packets: Int) = cattivole.spectra.core.CaptureAnalysis(
+            "pcap",
+            cattivole.spectra.core.CaptureSummary(
+                packets, 900, 900, 0.0, 3.0, listOf("802.11 radiotap"), emptyList(), emptyList(),
+                listOf(cattivole.spectra.core.Talker("x", 12, 900)), emptyList(),
+            ),
+            emptyList(),
+            false,
+        )
+        val facts = AssistantCards.capture(analysis(12), "a.pcap", "DIGEST", ties)
+        assertTrue(facts.findings.any { it.text == "known" })
+        assertEquals("DIGEST\n\n" + CrossLinks.HEADING + "\n- Capture address x is y", facts.data)
+        // An empty capture shows only that it is empty.
+        assertFalse(AssistantCards.capture(analysis(0), "a.pcap", "D", ties).findings.any { it.text == "known" })
+    }
+
+    @Test
+    fun aLinkToADeviceOfTheNetworkSaysSo() {
+        val nas = AssistantSnapshot.Host(ip = "192.168.1.10", name = "DiskStation", maker = "Synology", ports = listOf("5000 (DSM)", "445 (SMB)"))
+        val s = snapshot(hosts = listOf(router, nas, camera))
+        val byAddress = CrossLinks.link(s, "192.168.1.10", "")
+        assertEquals(listOf("The link leads to a device of your own network: DiskStation (192.168.1.10)."), texts(byAddress))
+        assertTrue(byAddress[0].line.contains("open ports: 5000 (DSM), 445 (SMB)"))
+        // The name the router gives it, in any case, with a home ending or none.
+        assertEquals(1, CrossLinks.link(s, "diskstation.local", "diskstation.local").size)
+        assertEquals(1, CrossLinks.link(s, "DiskStation.lan.", "").size)
+        assertEquals(1, CrossLinks.link(s, "diskstation", "").size)
+        assertTrue(CrossLinks.link(s, "192.168.1.1", "")[0].line.contains(", the router"))
+        // A name on the internet that merely starts the same is not the device.
+        assertTrue(CrossLinks.link(s, "diskstation.example.com", "example.com").isEmpty())
+        // Two hosts with one name: the name alone does not say which.
+        assertTrue(CrossLinks.link(snapshot(hosts = listOf(nas, nas.copy(ip = "192.168.1.11"))), "diskstation.local", "").isEmpty())
+        assertTrue(CrossLinks.link(s, "", "").isEmpty())
+    }
+
+    @Test
+    fun aLinkToASiteThePhoneAlreadyTalksToSaysSo() {
+        fun named(id: Long, host: String?, port: Int = 443) =
+            TrafficFlow(id, if (port == 53) "UDP" else "TCP", "10.0.0.2", 50_000, "93.184.216.34", port, host, null, null, port != 53, 0, 0, 0, 1000, false)
+        val hosts = CrossLinks.trafficHosts(
+            listOf(named(1, "api.Shop.example"), named(2, "api.shop.example"), named(3, "cdn.shop.example"), named(4, "other.example"),
+                named(5, null), named(6, "shop.example", port = 53)),
+        )
+        assertEquals(
+            listOf(
+                AssistantSnapshot.TrafficHost("api.shop.example", 2), AssistantSnapshot.TrafficHost("cdn.shop.example", 1),
+                AssistantSnapshot.TrafficHost("other.example", 1),
+            ),
+            hosts,
+        )
+        val s = snapshot().copy(trafficHosts = hosts)
+        val links = CrossLinks.link(s, "www.shop.example", "shop.example")
+        assertEquals(listOf("The phone already talks to this site: 3 connections in the recorded traffic."), texts(links))
+        assertTrue(links[0].line.contains("api.shop.example, cdn.shop.example"))
+        // Another site whose name only ends alike is not this one.
+        assertTrue(CrossLinks.link(s, "notshop.example", "notshop.example").isEmpty())
+        assertTrue(CrossLinks.link(s, "evil-shop.example.com", "example.com").isEmpty())
+    }
+
+    @Test
+    fun theLinkCardCarriesItsTies() {
+        val ties = listOf(CrossLink(CardFinding(CardRisk.INFO, "known"), "Local network: the link's address is the device X"))
+        val facts = InternetCards.link("http://192.168.1.10:5000/", null, null, now, ties)
+        assertTrue(facts.findings.any { it.text == "known" })
+        assertTrue(facts.data.endsWith(CrossLinks.HEADING + "\n- Local network: the link's address is the device X"))
+        assertFalse(InternetCards.link("http://192.168.1.10:5000/", null, null, now).data.contains(CrossLinks.HEADING))
+    }
 }
