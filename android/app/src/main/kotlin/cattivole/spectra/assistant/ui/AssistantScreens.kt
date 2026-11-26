@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -120,6 +121,8 @@ interface AssistantNav {
     fun card(id: UUID)
     fun models()
     fun internet()
+    /** The lock of the whole app. */
+    fun appLock()
     /** Every search that went out. */
     fun searches()
     /** What one search found. */
@@ -264,6 +267,10 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
                     DropdownMenuItem(text = { Text(tr("Internet…")) }, leadingIcon = { Icon(Icons.Rounded.Public, null) }, onClick = {
                         menu = false
                         nav.internet()
+                    })
+                    DropdownMenuItem(text = { Text(tr("App lock…")) }, leadingIcon = { Icon(Icons.Rounded.Lock, null) }, onClick = {
+                        menu = false
+                        nav.appLock()
                     })
                     if (chats.isNotEmpty()) {
                         HorizontalDivider()

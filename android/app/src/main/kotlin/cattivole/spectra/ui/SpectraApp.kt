@@ -102,6 +102,9 @@ private enum class Tab(
     /** The licenses, opened from this tab's history menu. */
     val licensesRoute: String get() = "$start/licenses"
 
+    /** The app lock's settings, opened from the Sensor screen's menu and the Assistant's. */
+    val lockRoute: String get() = "$start/lock"
+
     companion object {
         fun of(area: HistoryArea): Tab = entries.first { it.area == area }
     }
@@ -225,6 +228,7 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     /** The licenses open inside the tab whose history menu asked for them. */
     fun licenses() = nav.navigate(currentTab().licensesRoute)
     fun license(index: Int) = nav.navigate("${currentTab().licensesRoute}/$index")
+    override fun appLock() = nav.navigate(currentTab().lockRoute)
 
     private fun currentTab(): Tab {
         val hierarchy = nav.currentBackStackEntry?.destination?.hierarchy?.mapNotNull { it.route }?.toList().orEmpty()
@@ -345,7 +349,7 @@ fun SpectraApp(model: SpectraModel) {
                         PcapScreen(navigator::back, onAsk = assistantAsk(model, navigator))
                     }
                     composable("sensor") {
-                        SensorScreen(model, onBack = navigator::back, onFlash = { nav.navigate("flash") }, onLicenses = navigator::licenses)
+                        SensorScreen(model, onBack = navigator::back, onFlash = { nav.navigate("flash") }, onLicenses = navigator::licenses, onAppLock = navigator::appLock)
                     }
                     composable("flash") { FlashScreen(model) { nav.popBackStack() } }
                     composable("capture-pcap/{name}") {
@@ -462,6 +466,7 @@ fun SpectraApp(model: SpectraModel) {
                 navigation(startDestination = Tab.Assistant.start, route = Tab.Assistant.graph) {
                     composable(Tab.Assistant.start) { cattivole.spectra.assistant.ui.AssistantHomeScreen(model, navigator) }
                     composable("${Tab.Assistant.cardRoute}/{id}") { summaryCard(model, navigator, it) }
+                    composable(Tab.Assistant.lockRoute) { AppLockScreen(model, navigator::back) }
                     composable("assistant/models") { cattivole.spectra.assistant.ui.AssistantModelsScreen(model, navigator) }
                     composable("assistant/searches") { cattivole.spectra.assistant.ui.AssistantSearchesScreen(model, navigator) }
                     composable("assistant/searches/{id}") {
@@ -515,6 +520,7 @@ private fun androidx.navigation.NavGraphBuilder.historyScreens(model: SpectraMod
     composable(tab.historyRoute) { HistoryScreen(model, navigator, area) }
     composable("${tab.historyRoute}/{id}") { HistoryDetail(model, navigator, it.text("id"), area) }
     composable(tab.licensesRoute) { LicensesScreen(navigator) }
+    composable(tab.lockRoute) { AppLockScreen(model, navigator::back) }
     composable("${tab.licensesRoute}/{index}") { LicenseDetail(navigator, it.arguments?.getString("index")?.toIntOrNull() ?: -1) }
 }
 

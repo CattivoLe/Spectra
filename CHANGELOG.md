@@ -29,9 +29,82 @@ Assistant:
   recorded traffic names a server that is a device of your own network.
 - The local network summary counts devices the sensor hears on your Wi-Fi
   that the network scan did not find.
+- The summary of a capture names whose its busiest addresses are: a device of
+  the LAN scan, an access point, a client of a network. The summary of a link
+  says when the link leads to a device of your own network, and when the
+  phone's recorded traffic already goes to that site.
+
+LAN:
+
+- Android: **Watch this network in the background** in the LAN menu. About once
+  an hour the network is scanned without the app being open, and a device the
+  earlier scans did not show gets a notification, once. In the background
+  Android does not say which Wi-Fi the phone is on, so the network is known by
+  its router: the name of its UPnP device and the certificate of its web page.
+  A network whose router answers otherwise, or not at all, is not scanned, even
+  with the same addresses; a router that offers neither cannot be watched. No
+  new permission is asked for. The iPhone app does not have this yet.
+
+- **Known vulnerabilities** on a device's screen, on Android and iPhone. A
+  button asks the NVD, the public vulnerability database, about the device's
+  model and about the programs its web, UPnP and RTSP services name with a
+  version (lighttpd, nginx, Apache, MiniUPnPd, GoAhead, RomPager and others).
+  The screen lists the entries, the worst first, with their rating, and marks
+  the ones on CISA's list of vulnerabilities used in real attacks; a tap opens
+  the entry. Only those words go out, and the screen shows them beforehand;
+  never an address or a name someone gave the device. A model is found by its
+  name, so an entry may already be fixed in the firmware the device runs; a
+  program is found by its version. The device's ✨ summary offers the same
+  lookup as a step and counts what was found.
+
+Wi-Fi:
+
+- A network's screen and its ✨ summary say whether its management frames are
+  protected (802.11w, PMF): required with WPA3 and OWE, optional on a
+  WPA2/WPA3 network, impossible with WEP and WPA, not known for plain WPA2.
+  Forged "disconnect" frames, which is what a deauthentication attack sends,
+  only work without that protection. On Android the phone's own scan states it
+  outright when the system reports it.
+- Deauthentication frames against a network that requires the protection are a
+  warning, not an alarm, and the finding says that its devices ignore them.
+- Android: a WPA3-only network heard by the phone's own scan was shown as
+  WPA2/WPA3.
+
+Internet:
+
+- The connection check compares the phone's name lookups with an independent
+  resolver (Cloudflare over HTTPS) for a few well-known sites, on Android and
+  iPhone. An answer that is a local address, or one that differs and where the
+  server cannot show the site's certificate, is reported as a substitution; a
+  different server of the same site is not.
+
+Saved networks:
+
+- The Wi-Fi passwords the app keeps are no longer stored as plain text in its
+  settings. On iPhone the list is in the Keychain, on Android it is sealed by a
+  key of the Android Keystore; either way it stays on this phone and is left
+  out of backups, so it does not move to a new phone. The list an earlier
+  version saved is moved on the first start and its plain copy erased.
+
+App lock:
+
+- Android: the whole app can be locked, as on iPhone. It opens with your
+  fingerprint or face, or with the phone's screen lock, and locks again after
+  the app has been out of sight: at once, after a minute (the default) or after
+  five. With the lock on, Spectra can also be kept out of the recent apps. The
+  switch is under **App lock…** in the Sensor screen's menu and the Assistant's.
+
+Traffic recording:
+
+- Repeat works for a request that went over plain HTTP, on Android and iPhone.
+  Neither system lets an app's usual connection send one, so such a request
+  never left the phone and the screen showed only an error. It now goes over a
+  connection of the app's own. An answer that never ends, such as a camera's
+  picture stream, is cut at 4 MB.
 
 Other:
 
+- Android: the maps are signed "© OpenStreetMap contributors".
 - The app opens on the tab it was left on.
 - The icon is now Spectra's own: the beam is amber and the scattering pixels
   are red, so it no longer looks the same as Probe Lab's on the home screen.

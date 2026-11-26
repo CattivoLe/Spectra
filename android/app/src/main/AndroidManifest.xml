@@ -10,6 +10,10 @@
          the app never appears under Location because it never asked. -->
     <!-- A short tap when the assistant finishes writing. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The background watch of the user's own network keeps its hourly job across a restart of the phone. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The app lock: the system's fingerprint and face prompt. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission
         android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation" />
@@ -54,6 +58,11 @@
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Spectra">
+        <service
+            android:name=".platform.NetworkWatchService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".platform.AssistantDownloadService"
             android:exported="false"

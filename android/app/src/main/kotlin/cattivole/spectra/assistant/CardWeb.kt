@@ -51,8 +51,20 @@ object CardWeb {
         return Product(cleanMaker, cleanName)
     }
 
+    /**
+     * What the NVD can be asked about a device of the local network: its model, by the same rule as a web search
+     * (a product's name, never a person's), and the programs its services name in their banners.
+     */
+    fun vulnerabilityQueries(device: LanDevice): List<cattivole.spectra.core.VulnQuery> {
+        if (device.isLocalDevice) return emptyList()
+        val product = host(device)
+        val profile = device.profile
+        val banners = listOf(profile.upnp?.server) + profile.banners.flatMap { listOf(it.server, it.poweredBy) } + profile.rtsp.map { it.server }
+        return cattivole.spectra.core.Vulnerabilities.queries(product?.maker, product?.name?.takeIf { it != MIIO_UNKNOWN }, banners.filterNotNull())
+    }
+
     /** A LAN host by what identified it: UPnP model, the mDNS model id, the recognized model, the maker. */
-    private fun host(device: LanDevice): Product? {
+    internal fun host(device: LanDevice): Product? {
         if (device.isLocalDevice) return null
         val identity = device.identity
         val maker = identity.manufacturer ?: device.manufacturer ?: device.profile.upnp?.manufacturer

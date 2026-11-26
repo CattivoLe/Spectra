@@ -48,6 +48,8 @@ object Threats {
         val sender: ClientTraffic? = null,
         /** [sender] as it is called to the reader: "Front door (Hikvision, 44:19:B6:10:20:30)". */
         val senderName: String? = null,
+        /** Deauth frames against a network that requires protected management frames: its devices ignore them. */
+        val shielded: Boolean = false,
     )
 
     /**
@@ -63,19 +65,25 @@ object Threats {
     ): List<Finding> {
         val present = networks.filter { it.isInRange }
         val findings = mutableListOf<Finding>()
-        findings += deauthFindings(deauths)
+        findings += deauthFindings(deauths, networks)
         findings += evilTwinFindings(present)
         findings += senderFindings(senders, networks, lanName)
         findings += streamingFindings(present)
         return findings.sortedByDescending { it.severity }
     }
 
-    private fun deauthFindings(deauths: List<DeauthEvent>): List<Finding> =
+    /**
+     * A network that requires protected management frames (WPA3) is told apart: the frames are still in the air,
+     * but its devices ignore them, so the finding is a warning at most and says so.
+     */
+    private fun deauthFindings(deauths: List<DeauthEvent>, networks: List<TrackedNetwork>): List<Finding> =
         deauths.filter { it.severity >= DeauthEvent.Severity.WARNING }.map { event ->
+            val shielded = networks.firstOrNull { it.latest.bssid == event.bssid }?.let { FrameProtection.of(it.latest) == FrameProtection.REQUIRED } ?: false
             Finding(
                 id = "deauth-${event.id}",
                 kind = Kind.DEAUTH_ATTACK,
-                severity = if (event.severity == DeauthEvent.Severity.CRITICAL) Severity.CRITICAL else Severity.WARNING,
+                severity = if (event.severity == DeauthEvent.Severity.CRITICAL && !shielded) Severity.CRITICAL else Severity.WARNING,
+                shielded = shielded,
                 frames = event.count,
                 channel = event.channel,
                 broadcast = event.isBroadcast,

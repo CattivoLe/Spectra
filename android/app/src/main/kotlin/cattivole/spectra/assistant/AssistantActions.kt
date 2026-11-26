@@ -44,6 +44,11 @@ class AssistantActions(val sources: AssistantSources) {
         EXPAND_REDIRECTS("expand_redirects"),
         /** The recorded request "text" points to (a [TrafficRef]), sent once more as it was. GET and HEAD only. */
         REPEAT_REQUEST("repeat_request"),
+        /**
+         * The NVD is asked about the model of the device at "host" and the programs it names. Only those words go
+         * out, never an address.
+         */
+        LOOK_UP_VULNERABILITIES("look_up_vulnerabilities"),
         /** These three run nothing: their button opens a screen of the sniffer, filled in, where the user decides. */
         OPEN_REPEAT("open_repeat"),
         OPEN_MAP_LOCAL("open_map_local"),
@@ -130,6 +135,23 @@ class AssistantActions(val sources: AssistantSources) {
                 InternetCards.redirectText(trace)
             }
             Name.REPEAT_REQUEST -> repeatRequest(argsJson)
+            Name.LOOK_UP_VULNERABILITIES -> {
+                val host = argument(argsJson, "host")
+                val device = model.lan.devices.firstOrNull { it.ipAddress == host }
+                    ?: return "Missing or invalid \"host\". Name an IP address already seen in the LAN hosts list."
+                val questions = CardWeb.vulnerabilityQueries(device)
+                if (questions.isEmpty()) {
+                    return "The scan learned neither a model nor a program version of this device, so there is nothing to ask the vulnerability database about."
+                }
+                model.vulnerabilities.lookUp(questions) { cattivole.spectra.platform.NvdClient.ask(it) }
+                val known = model.vulnerabilities.answers
+                val unanswered = questions.filter { it.key !in known }.map { it.label }
+                val lines = AssistantDigest.vulnerabilityLines(questions.mapNotNull { known[it.key] }).toMutableList()
+                if (unanswered.isNotEmpty()) {
+                    lines += "The NVD did not answer about: ${unanswered.joinToString(", ")} (no internet, or it limits how often it is asked). Say so; it is not a result."
+                }
+                lines.joinToString("\n")
+            }
             Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS -> "This step opens a screen."
             Name.SCAN_PORTS -> {
                 val host = argument(argsJson, "host", "bssid")
@@ -324,6 +346,7 @@ class AssistantActions(val sources: AssistantSources) {
             Name.CHECK_SITE -> tr("certificate and domain check")
             Name.EXPAND_REDIRECTS -> tr("redirects")
             Name.REPEAT_REQUEST -> tr("repeated request")
+            Name.LOOK_UP_VULNERABILITIES -> tr("vulnerability lookup")
             Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, null -> name
         }
 
@@ -342,6 +365,7 @@ class AssistantActions(val sources: AssistantSources) {
             Name.CHECK_SITE -> tr("Asking the site and the registry…")
             Name.EXPAND_REDIRECTS -> tr("Following redirects…")
             Name.REPEAT_REQUEST -> tr("Sending the request again…")
+            Name.LOOK_UP_VULNERABILITIES -> tr("Asking the vulnerability database…")
             Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, null -> tr("Running %s…", name)
         }
 

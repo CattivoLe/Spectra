@@ -30,15 +30,19 @@
 
 Spectra shows what is around you and what it says about your security, in
 plain words. Nothing is sent to a server: scans, history and the on-device
-assistant (llama.cpp) all stay on the phone. The one exception is opt-in: with
-web search turned on, the assistant sends a short query (a device's maker and
-model, never an address or a name) to the search service you pick.
+assistant (llama.cpp) all stay on the phone. Two things go out, and only when
+you ask: with web search turned on, the assistant sends a short query (a
+device's maker and model, never an address or a name) to the search service you
+pick; and the **Look up in the NVD database** button on a device's screen sends
+the device's model and the programs it names to the public vulnerability
+database.
 
 ## What it does
 
 - **Wi‑Fi.** Networks with channel, security, Wi‑Fi generation, signal over
-  time and the clients on them. With the sensor: deauthentication attacks,
-  hidden networks, a device that keeps sending like a camera or a microphone
+  time and the clients on them, and whether the network protects its
+  management frames (802.11w) against forged "disconnect" frames. With the
+  sensor: deauthentication attacks, hidden networks, a device that keeps sending like a camera or a microphone
   (named by its maker and address), and phones probing for networks they joined
   before. On Android the phone joins a network through the system's own "save
   network" sheet. **Saved networks** keeps the passwords that worked (they go
@@ -47,10 +51,15 @@ model, never an address or a name) to the search service you pick.
   mean: Telnet, open shares, camera streams, unencrypted web pages, UPnP port
   forwarding on the router. Smart-home appliances that open no TCP port at all,
   such as Xiaomi Mi Home devices, are found by their own UDP hello. A device
-  new to the network gets a notification. The web pages of your own devices can
-  be kept in a list that opens them with a tap.
+  new to the network gets a notification; on Android the network can also be
+  watched in the background, scanned about once an hour. The web pages of your own devices can
+  be kept in a list that opens them with a tap. A device's known
+  vulnerabilities can be looked up in the NVD by its model and by the versions
+  of the programs it names, with the ones used in real attacks marked.
 - **Internet.** A connection check, a link checker for phishing and look-alike
-  names, a speed test and traceroute on a map. Wi‑Fi, the mobile network and a
+  names, a speed test and traceroute on a map. The connection check also asks
+  who answers the name lookups and compares the answers for a few well-known
+  sites with an independent resolver, to catch substituted ones. Wi‑Fi, the mobile network and a
   VPN are measured apart; when a VPN lets no app around it, the Android app
   says so instead of passing the VPN off as Wi‑Fi.
 - **Traffic.** A recording of the phone's own traffic, like Charles on the
@@ -236,6 +245,10 @@ cd android
 Open `android/` in Android Studio. Requires Android 8 or newer. The package
 id is `cattivole.spectra`.
 
+The whole app can be locked behind the fingerprint, the face or the phone's
+screen lock: **App lock…** in the menu of the Sensor screen and of the
+Assistant.
+
 If the matching `firmware/.pio/build/` directory is present, the Android build
 packs `bootloader.bin`, `partitions.bin`, `boot_app0.bin` and `firmware.bin`
 for the Cardputer, the ESP32-C5 and the WROOM-32. **Flash over USB** on the
@@ -284,6 +297,16 @@ for a day, what it found: a similar query is answered from there. On a summary
 card only the device's maker and model (or a link's domain) is searched: never
 an IP or MAC address, a network name or a name someone gave their device.
 Nothing from recorded traffic is searched for.
+
+The vulnerability lookup is separate from web search and needs no key. A
+device's screen, and the step on its ✨ summary, ask the NVD
+(`services.nvd.nist.gov`) two kinds of question: the words of the model
+(«DCS-932L», «TP-LINK AX21») and a program with its version from a banner
+(«lighttpd 1.4.35»). The screen shows the exact words before anything is sent.
+Entries found by a model's name may already be fixed in the firmware the device
+runs, which a scan cannot see; a program is matched by its version. Entries on
+CISA's list of vulnerabilities used in real attacks are marked. The answers are
+kept on the phone.
 
 Spectra and Probe Lab, its App Store sibling, share one icon design: Spectra's
 has an amber beam and red pixels, Probe Lab's is all cyan.

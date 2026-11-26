@@ -2,11 +2,15 @@ package cattivole.spectra.platform
 
 import cattivole.spectra.core.HttpAssembler
 import cattivole.spectra.core.HttpField
+import cattivole.spectra.core.PlainHttpCall
 import cattivole.spectra.core.RepeatRequest
 import cattivole.spectra.core.RepeatResult
 import cattivole.spectra.core.decodeBody
+import cattivole.spectra.ui.tr
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URL
 
 /**
@@ -17,6 +21,7 @@ import java.net.URL
 object RequestRepeater {
     fun send(request: RepeatRequest): RepeatResult {
         val started = System.currentTimeMillis()
+        PlainHttpCall.of(request)?.let { return sendPlain(it, started) }
         var connection: HttpURLConnection? = null
         return try {
             connection = URL(request.url).openConnection() as HttpURLConnection
@@ -61,4 +66,31 @@ object RequestRepeater {
             connection?.disconnect()
         }
     }
+
+    /** Plain HTTP over a socket of the app's own; see [PlainHttpCall] for why. */
+    private fun sendPlain(call: PlainHttpCall, started: Long): RepeatResult {
+        fun elapsed() = System.currentTimeMillis() - started
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(call.host, call.port), 15_000)
+                socket.soTimeout = 30_000
+                socket.getOutputStream().apply { write(call.wire); flush() }
+                val input = socket.getInputStream()
+                val buffer = ByteArray(16 * 1024)
+                while (!call.done && !call.over && elapsed() < PLAIN_DEADLINE_MS) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    call.feed(buffer.copyOf(count))
+                }
+                if (!call.done) call.closed()
+            }
+            call.result(elapsed())
+                ?: RepeatResult(null, null, emptyList(), ByteArray(0), false, elapsed(), tr("The server did not send a whole answer"))
+        } catch (error: Exception) {
+            RepeatResult(null, null, emptyList(), ByteArray(0), false, elapsed(), error.message ?: error.javaClass.simpleName)
+        }
+    }
+
+    /** The longest a plain answer is read for, however slowly it keeps coming. */
+    private const val PLAIN_DEADLINE_MS = 60_000L
 }

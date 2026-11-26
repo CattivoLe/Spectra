@@ -125,6 +125,7 @@ nonisolated enum InternetCards {
         if link.resolverLies == true {
             found.append(.init(risk: .warning, text: String(localized: "The DNS resolver answers for names that do not exist.")))
         }
+        found += dnsFindings(link)
         if let gateway = link.gatewayMs, gateway >= slowGatewayMs {
             found.append(.init(risk: .warning, text: String(localized: "The router answers slowly (\(gateway) ms): weak Wi‑Fi signal or a busy router.")))
         }
@@ -224,7 +225,21 @@ nonisolated enum InternetCards {
 
     // MARK: - One link
 
-    static func link(_ text: String, site: SiteReport?, redirects: RedirectTrace?, now: Date = .now) -> CardFacts {
+    /// What comparing the phone's name lookups with an independent resolver showed. `quiet` leaves out the good news,
+    /// for cards that are not about the connection itself.
+    static func dnsFindings(_ link: AssistantSnapshot.Link, quiet: Bool = false) -> [CardFinding] {
+        guard let compared = link.dnsCompared else { return [] }
+        if link.dnsSubstituted.isEmpty {
+            return quiet ? [] : [.init(risk: .ok, text: String(localized: "Name lookups give the real addresses: \(compared) well-known sites match an independent resolver."))]
+        }
+        return link.dnsSubstituted.map { item in
+            item.local
+                ? .init(risk: .warning, text: String(localized: "The DNS resolver answers \(item.name) with a local address (\(item.got)): a filter or a redirect on the router or the phone."))
+                : .init(risk: .critical, text: String(localized: "Name lookups are being redirected: \(item.name) gets the address \(item.got), which an independent resolver does not give and which does not prove to be that site."))
+        }
+    }
+
+    static func link(_ text: String, site: SiteReport?, redirects: RedirectTrace?, now: Date = .now, ties: [CrossLink] = []) -> CardFacts {
         guard let inspection = LinkInspector.inspect(text) else {
             return CardFacts(
                 subject: .link(text), title: String(localized: "Check a link"),
@@ -249,6 +264,7 @@ nonisolated enum InternetCards {
         let web = LinkShelf.isWeb(inspection)
         if let site { for finding in site.findings(now: now) { found.append(card(finding)) } }
         if let redirects { redirectFindings(inspection, redirects, into: &found) }
+        found += CrossLinks.findings(ties)
         var steps: [CardStep] = []
         if web && site == nil {
             found.append(.init(risk: .info, text: String(localized: "The certificate and the domain's age have not been checked yet.")))
@@ -258,7 +274,7 @@ nonisolated enum InternetCards {
             found.append(.init(risk: .info, text: String(localized: "Where the link really leads has not been checked yet.")))
             steps.append(CardStep(call: call(.expandRedirects, inspection.link), label: String(localized: "Expand redirects")))
         }
-        let data = linkData(inspection, site: site, redirects: redirects, now: now)
+        let data = linkData(inspection, site: site, redirects: redirects, now: now) + CrossLinks.block(ties)
         let title = !inspection.site.isEmpty ? inspection.site : !inspection.host.isEmpty ? inspection.host : inspection.link
         return CardFacts(subject: .link(inspection.link), title: title, findings: AssistantCards.ranked(found), steps: steps, data: data, deepData: data)
     }

@@ -224,7 +224,7 @@ private fun RouteMap(path: List<Pair<Int, HopPlace>>, modifier: Modifier) {
             },
         )
         Text(
-            "© OpenStreetMap",
+            "© OpenStreetMap contributors",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier

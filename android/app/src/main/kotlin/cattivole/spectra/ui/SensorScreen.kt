@@ -2,6 +2,7 @@ package cattivole.spectra.ui
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -130,7 +131,7 @@ private fun List<BundledFirmware>.matching(chip: String): BundledFirmware? =
     firstOrNull { it.chip == chip } ?: if (any { it.chip != null }) null else firstOrNull()
 
 @Composable
-fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () -> Unit = {}, onLicenses: () -> Unit = {}) {
+fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () -> Unit = {}, onLicenses: () -> Unit = {}, onAppLock: () -> Unit = {}) {
     model.generation
     // USB attach is not always delivered while the screen is up, so the port is
     // re-read here. An unchanged list does not redraw.
@@ -184,6 +185,14 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = tr("More")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(tr("App lock…")) },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+                        onClick = {
+                            menu = false
+                            onAppLock()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(tr("Licenses…")) },
                         leadingIcon = { Icon(Icons.Rounded.Gavel, null) },

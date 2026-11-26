@@ -198,7 +198,8 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
     card(
         header = "DNS",
         key = "resolver",
-        footer = tr("The address the lookups come from is learned by resolving whoami.akamai.net; ipwho.is names its owner. Encrypted DNS is tried against Cloudflare over HTTPS and over TLS on port 853."),
+        footer = tr("The address the lookups come from is learned by resolving whoami.akamai.net; ipwho.is names its owner. Encrypted DNS is tried against Cloudflare over HTTPS and over TLS on port 853.") + " " +
+            tr("The answers for a few well-known sites are compared with Cloudflare's; an answer that differs counts as substituted only when the server there cannot show the site's certificate."),
         rows = buildList {
             if (resolver.configured.isNotEmpty()) {
                 add { InfoRow(tr("Configured"), resolver.configured.take(2).joinToString(", "), mono = true) }
@@ -232,6 +233,19 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                     NoteRow(
                         if (lies) tr("Invents addresses for names that do not exist") else tr("Does not invent addresses for missing names"),
                         warning = lies,
+                    )
+                }
+            }
+            resolver.compared?.let { compared ->
+                val substituted = resolver.substituted.orEmpty()
+                add {
+                    NoteRow(
+                        if (substituted.isEmpty()) {
+                            tr("Answers match an independent resolver (%d sites)", compared)
+                        } else {
+                            tr("Answers are substituted") + "\n" + substituted.joinToString("\n") { "${it.name} → ${it.got}" }
+                        },
+                        warning = substituted.isNotEmpty(),
                     )
                 }
             }

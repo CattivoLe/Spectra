@@ -49,24 +49,28 @@ enum Threats {
                        lanName: (BSSID) -> String? = { _ in nil }) -> [Finding] {
         let present = networks.filter(\.isInRange)
         var findings: [Finding] = []
-        findings += deauthFindings(deauths)
+        findings += deauthFindings(deauths, networks: networks)
         findings += evilTwinFindings(present)
         findings += senderFindings(senders, networks: networks, lanName: lanName)
         findings += streamingFindings(present)
         return findings.sorted { $0.severity > $1.severity }
     }
 
-    private static func deauthFindings(_ deauths: [DeauthEvent]) -> [Finding] {
+    /// A network that requires protected management frames (WPA3) is told apart: the frames are still in the air,
+    /// but its devices ignore them, so the finding is a warning at most and says so.
+    private static func deauthFindings(_ deauths: [DeauthEvent], networks: [TrackedNetwork]) -> [Finding] {
         deauths.filter { $0.severity >= .warning }.map { event in
-            Finding(
+            let shielded = networks.first { $0.latest.bssid == event.bssid }.map { FrameProtection(auth: $0.latest.auth) == .required } ?? false
+            let detail = String(
+                format: String(localized: "%d frames on channel %d — devices are being forced off %@."),
+                event.count, event.channel, event.isBroadcast ? String(localized: "the network") : event.bssid.description
+            )
+            return Finding(
                 id: "deauth-\(event.id)",
                 kind: .deauthAttack,
-                severity: event.severity == .critical ? .critical : .warning,
+                severity: event.severity == .critical && !shielded ? .critical : .warning,
                 title: event.isBroadcast ? String(localized: "Deauth attack") : String(localized: "Deauth frames"),
-                detail: String(
-                    format: String(localized: "%d frames on channel %d — devices are being forced off %@."),
-                    event.count, event.channel, event.isBroadcast ? String(localized: "the network") : event.bssid.description
-                ),
+                detail: shielded ? detail + " " + String(localized: "The network requires protected management frames (802.11w), so its devices ignore them.") : detail,
                 networks: [event.bssid],
                 deauth: event
             )

@@ -289,4 +289,92 @@ struct CrossLinksTests {
         #expect(!CrossLinks.near("50:FF:20:11:22:30", "50:FF:20:11:23:30"))
         #expect(!CrossLinks.near("50:FF:20:11:22:30", "not an address"))
     }
+
+    // MARK: - A capture and a link
+
+    @Test func aCaptureNamesItsBusiestAddresses() {
+        var s = snapshot(hosts: [router, camera], wifi: [home(stations: [.init(mac: "AA:AA:AA:00:00:07", rssi: -70)])])
+        s.captureName = "evening.pcap"
+        s.captureTalkers = [
+            .init(address: "44:19:b6:00:00:64", packets: 310),  // the camera, by its hardware address
+            .init(address: "52:FF:20:11:22:31", packets: 120),  // the access point
+            .init(address: "192.168.1.1", packets: 80),         // the router, by its IP address
+            .init(address: "aa:aa:aa:00:00:07", packets: 40),   // a client of the network the scan did not find
+            .init(address: "DE:AD:BE:EF:00:01", packets: 9),    // nobody the app knows
+        ]
+        let links = CrossLinks.capture(s)
+        let ap = String(localized: "access point “\("Home")”")
+        #expect(texts(links) == [String(localized: "Known from the app's other screens: \("IPC-Yard (192.168.1.64) ×310, \(ap) ×120, Keenetic (192.168.1.1) ×80, \(String(localized: "client of “\("Home")”")) ×40").")])
+        #expect(links[0].line.hasPrefix("4 of the 5 busiest addresses"))
+        #expect(links.count == 5)
+        #expect(links[1].line.contains("the device IPC-Yard (192.168.1.64) of the local network"))
+        #expect(links[3].line.hasSuffix("of the local network, the router"))
+        #expect(!links.contains { $0.line.contains("DE:AD:BE:EF") })
+        // Nothing known: no tie at all, not a line saying so.
+        var bare = snapshot()
+        bare.captureTalkers = s.captureTalkers
+        #expect(CrossLinks.capture(bare).isEmpty)
+    }
+
+    @Test func theCaptureCardCarriesItsTies() {
+        let ties = [CrossLink(finding: .init(risk: .info, text: "known"), line: "Capture address x is y")]
+        var summary = CaptureSummary(packetCount: 12, capturedBytes: 900, wireBytes: 900, start: Date(timeIntervalSince1970: 0),
+                                     end: Date(timeIntervalSince1970: 3), linkTypes: ["802.11 radiotap"], protocols: [], apps: [],
+                                     talkers: [Talker(endpoint: "x", packets: 12, bytes: 900)], conversations: [])
+        func analysis() -> CaptureAnalysis { CaptureAnalysis(format: "pcap", summary: summary, rows: [], rowsTruncated: false) }
+        let facts = AssistantCards.capture(analysis(), name: "a.pcap", digest: "DIGEST", ties: ties)
+        #expect(facts.findings.contains { $0.text == "known" })
+        #expect(facts.data == "DIGEST\n\n" + CrossLinks.heading + "\n- Capture address x is y")
+        // An empty capture shows only that it is empty.
+        summary.packetCount = 0
+        #expect(!AssistantCards.capture(analysis(), name: "a.pcap", digest: "D", ties: ties).findings.contains { $0.text == "known" })
+    }
+
+    @Test func aLinkToADeviceOfTheNetworkSaysSo() {
+        var nas = AssistantSnapshot.Host(ip: "192.168.1.10", name: "DiskStation", maker: "Synology")
+        nas.ports = ["5000 (DSM)", "445 (SMB)"]
+        let s = snapshot(hosts: [router, nas, camera])
+        let byAddress = CrossLinks.link(s, host: "192.168.1.10", site: "")
+        #expect(texts(byAddress) == [String(localized: "The link leads to a device of your own network: \("DiskStation (192.168.1.10)").")])
+        #expect(byAddress[0].line.contains("open ports: 5000 (DSM), 445 (SMB)"))
+        // The name the router gives it, in any case, with a home ending or none.
+        #expect(CrossLinks.link(s, host: "diskstation.local", site: "diskstation.local").count == 1)
+        #expect(CrossLinks.link(s, host: "DiskStation.lan.", site: "").count == 1)
+        #expect(CrossLinks.link(s, host: "diskstation", site: "").count == 1)
+        #expect(CrossLinks.link(s, host: "192.168.1.1", site: "")[0].line.contains(", the router"))
+        // A name on the internet that merely starts the same is not the device.
+        #expect(CrossLinks.link(s, host: "diskstation.example.com", site: "example.com").isEmpty)
+        // Two hosts with one name: the name alone does not say which.
+        var twin = nas
+        twin.ip = "192.168.1.11"
+        #expect(CrossLinks.link(snapshot(hosts: [nas, twin]), host: "diskstation.local", site: "").isEmpty)
+        #expect(CrossLinks.link(s, host: "", site: "").isEmpty)
+    }
+
+    @Test func aLinkToASiteThePhoneAlreadyTalksToSaysSo() {
+        func flow(_ id: Int64, _ host: String?, port: Int = 443) -> TrafficFlow {
+            TrafficFlow(id: id, proto: port == 53 ? "UDP" : "TCP", source: "10.0.0.2", sourcePort: 50_000, destination: "93.184.216.34",
+                        destinationPort: port, host: host, tls: port != 53, startedAt: 0, lastAt: 1000)
+        }
+        let hosts = AssistantSources.trafficHosts([flow(1, "api.Shop.example"), flow(2, "api.shop.example"), flow(3, "cdn.shop.example"),
+                                                   flow(4, "other.example"), flow(5, nil), flow(6, "shop.example", port: 53)])
+        #expect(hosts == [.init(host: "api.shop.example", connections: 2), .init(host: "cdn.shop.example", connections: 1),
+                          .init(host: "other.example", connections: 1)])
+        var s = snapshot()
+        s.trafficHosts = hosts
+        let links = CrossLinks.link(s, host: "www.shop.example", site: "shop.example")
+        #expect(texts(links) == [String(localized: "The phone already talks to this site: \(3) connections in the recorded traffic.")])
+        #expect(links[0].line.contains("api.shop.example, cdn.shop.example"))
+        // Another site whose name only ends alike is not this one.
+        #expect(CrossLinks.link(s, host: "notshop.example", site: "notshop.example").isEmpty)
+        #expect(CrossLinks.link(s, host: "evil-shop.example.com", site: "example.com").isEmpty)
+    }
+
+    @Test func theLinkCardCarriesItsTies() {
+        let ties = [CrossLink(finding: .init(risk: .info, text: "known"), line: "Local network: the link's address is the device X")]
+        let facts = InternetCards.link("http://192.168.1.10:5000/", site: nil, redirects: nil, now: now, ties: ties)
+        #expect(facts.findings.contains { $0.text == "known" })
+        #expect(facts.data.hasSuffix(CrossLinks.heading + "\n- Local network: the link's address is the device X"))
+        #expect(!InternetCards.link("http://192.168.1.10:5000/", site: nil, redirects: nil, now: now).data.contains(CrossLinks.heading))
+    }
 }

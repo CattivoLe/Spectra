@@ -149,6 +149,7 @@ struct NetworkDetailView: View {
                 InfoRow("Authentication", value: reading.auth.name)
                 InfoRow("Pairwise cipher", value: reading.pairwiseCipher.name)
                 InfoRow("Group cipher", value: reading.groupCipher.name)
+                InfoRow("Protected management frames", value: FrameProtection(auth: reading.auth).title)
                 InfoRow("WPS", value: reading.capabilities.contains(.wps) ? String(localized: "On") : String(localized: "Off"))
             }
 

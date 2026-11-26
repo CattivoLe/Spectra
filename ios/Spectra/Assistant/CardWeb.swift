@@ -65,7 +65,7 @@ enum CardWeb {
     }
 
     /// A LAN host by what identified it: UPnP model, the mDNS model id, the recognized model, the maker.
-    private static func host(_ device: LANDevice) -> Product? {
+    static func host(_ device: LANDevice) -> Product? {
         guard !device.isLocalDevice else { return nil }
         let identity = device.identity
         let maker = identity.manufacturer ?? device.manufacturer ?? device.profile.upnp?.manufacturer
@@ -103,6 +103,19 @@ enum CardWeb {
         // A maker alone shows its logo, not the device: a picture only when the model is known.
         let picture = product.name != nil && product.name != miioUnknown ? name : nil
         return WebLookup(query: name + kind + topic, imageQuery: picture)
+    }
+}
+
+extension Vulnerabilities {
+    /// What the NVD can be asked about a device of the local network: its model, by the same rule as a web search
+    /// (a product's name, never a person's), and the programs its services name in their banners.
+    @MainActor static func queries(for device: LANDevice) -> [VulnQuery] {
+        guard !device.isLocalDevice else { return [] }
+        let product = CardWeb.host(device)
+        let profile = device.profile
+        let banners = [profile.upnp?.server] + profile.banners.flatMap { [$0.server, $0.poweredBy] } + profile.rtsp.map(\.server)
+        return queries(maker: product?.maker, model: product?.name == CardWeb.miioUnknown ? nil : product?.name,
+                       banners: banners.compactMap { $0 })
     }
 }
 

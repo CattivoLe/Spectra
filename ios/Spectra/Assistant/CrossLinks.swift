@@ -212,12 +212,15 @@ nonisolated enum CrossLinks {
             links.append(.init(finding: .init(risk: .warning, text: String(localized: "The DNS resolver answers for names that do not exist.")),
                                line: "Connection check on this network: the DNS resolver answers for names that do not exist"))
         }
+        for (finding, line) in zip(InternetCards.dnsFindings(link, quiet: true), AssistantDigest.dnsLines(link)) {
+            links.append(.init(finding: finding, line: "Connection check on this network: " + String(line.dropFirst(2))))
+        }
         if !link.exposedPorts.isEmpty {
             let ports = link.exposedPorts.prefix(6).map(String.init).joined(separator: ", ")
             links.append(.init(finding: .init(risk: .critical, text: String(localized: "Ports reachable from the internet: \(ports).")),
                                line: "Connection check on this network: ports of its public address reachable from the internet: \(ports)"))
         }
-        if link.status == "online", link.intercepted == false, link.resolverLies != true, link.exposedPorts.isEmpty {
+        if link.status == "online", link.intercepted == false, link.resolverLies != true, link.dnsSubstituted.isEmpty, link.exposedPorts.isEmpty {
             links.append(.init(finding: .init(risk: .ok, text: String(localized: "The connection check on it: the internet works, HTTPS is not intercepted.")),
                                line: "Connection check on this network: the internet works and HTTPS certificates are genuine"))
         }
@@ -280,6 +283,88 @@ nonisolated enum CrossLinks {
     static func asksForwarding(_ s: AssistantSnapshot) -> Bool {
         guard !exposed(s).isEmpty, let gateway = s.hosts.first(where: \.isGateway) else { return false }
         return gateway.forwarding == nil
+    }
+
+    // MARK: - A capture of Wi‑Fi frames or packets
+
+    /// How many of a capture's busiest addresses are looked up on the other screens.
+    static let captureTalkers = 12
+
+    /// Whose the busiest addresses of the last capture are, from what the other screens know.
+    static func capture(_ s: AssistantSnapshot) -> [CrossLink] {
+        let busiest = s.captureTalkers.prefix(captureTalkers)
+        var links: [CrossLink] = []
+        var shown: [String] = []
+        for talker in busiest {
+            guard let owner = owner(s, of: talker.address) else { continue }
+            shown.append("\(owner.shown) ×\(talker.packets)")
+            links.append(.init(finding: nil, line: "Capture address \(talker.address) (\(talker.packets) packets) is \(owner.line)"))
+        }
+        guard !links.isEmpty else { return [] }
+        let list = shown.prefix(4).joined(separator: ", ")
+        links.insert(.init(
+            finding: .init(risk: .info, text: String(localized: "Known from the app's other screens: \(list).")),
+            line: "\(links.count) of the \(busiest.count) busiest addresses of the capture are known from the app's other screens; the rest are not"), at: 0)
+        return links
+    }
+
+    /// The device, access point or Wi‑Fi client an address belongs to: as the card names it, and for the model.
+    static func owner(_ s: AssistantSnapshot, of address: String) -> (shown: String, line: String)? {
+        if let host = s.hosts.first(where: { $0.ip == address || $0.mac.map { same($0, address) } == true }) {
+            let role = host.isGateway ? ", the router" : host.isThisPhone ? ", this phone" : ""
+            return (who(host), "the device \(who(host)) of the local network\(role)")
+        }
+        if let ap = s.wifi.first(where: { same($0.bssid, address) }) {
+            let name = label(ap)
+            return (String(localized: "access point “\(name)”"), "the access point of Wi-Fi network \"\(name)\" (channel \(ap.channel), \(ap.security))")
+        }
+        if let (ap, _) = station(s, mac: address) {
+            let name = label(ap)
+            return (String(localized: "client of “\(name)”"), "a client of Wi-Fi network \"\(name)\"")
+        }
+        return nil
+    }
+
+    // MARK: - One link
+
+    /// Endings a home router gives the names of its own network.
+    private static let homeZones = [".local", ".lan", ".home", ".home.arpa", ".internal"]
+
+    /// What the app's own screens know about where a link leads: a device of the user's network, or a site the
+    /// phone's recorded traffic already went to. `host` is the link's host as written, `site` its registered domain.
+    static func link(_ s: AssistantSnapshot, host: String, site: String) -> [CrossLink] {
+        var links: [CrossLink] = []
+        let wanted = host.lowercased()
+        if !wanted.isEmpty, let device = lanHost(s, named: wanted) {
+            let role = device.isGateway ? ", the router" : ""
+            let ports = device.ports.isEmpty ? "" : "; open ports: \(device.ports.prefix(8).joined(separator: ", "))"
+            links.append(.init(
+                finding: .init(risk: .info, text: String(localized: "The link leads to a device of your own network: \(who(device)).")),
+                line: "Local network: the link's address is the device \(who(device))\(role)\(ports)"))
+        }
+        let domain = site.lowercased()
+        let visits = s.trafficHosts.filter { visit in
+            let name = visit.host.lowercased()
+            return name == wanted || (!domain.isEmpty && (name == domain || name.hasSuffix("." + domain)))
+        }
+        if !visits.isEmpty, !wanted.isEmpty {
+            let count = visits.reduce(0) { $0 + $1.connections }
+            let names = visits.prefix(4).map { AssistantDigest.clean($0.host, limit: 60) }.joined(separator: ", ")
+            links.append(.init(
+                finding: .init(risk: .info, text: String(localized: "The phone already talks to this site: \(count) connections in the recorded traffic.")),
+                line: "Recorded traffic of the phone: \(count) connections to this site already (\(names))"))
+        }
+        return links
+    }
+
+    /// The host of the LAN scan a link's address names: by IP address, or by its name when exactly one host carries it.
+    private static func lanHost(_ s: AssistantSnapshot, named wanted: String) -> AssistantSnapshot.Host? {
+        if let byAddress = s.hosts.first(where: { $0.ip == wanted }) { return byAddress }
+        var bare = wanted.hasSuffix(".") ? String(wanted.dropLast()) : wanted
+        if let zone = homeZones.first(where: { bare.hasSuffix($0) }) { bare = String(bare.dropLast(zone.count)) }
+        guard !bare.isEmpty, !bare.contains(".") else { return nil }
+        let matches = s.hosts.filter { $0.name != $0.ip && $0.name.lowercased() == bare }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     // MARK: - Matching

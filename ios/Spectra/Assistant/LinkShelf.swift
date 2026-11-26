@@ -39,10 +39,10 @@ final class LinkShelf {
     }
 
     /// The link card for `link` with whatever either side found about it.
-    func facts(_ link: String, now: Date = .now) -> CardFacts {
+    func facts(_ link: String, now: Date = .now, ties: [CrossLink] = []) -> CardFacts {
         let key = LinkInspector.inspect(link)?.link ?? link
         let found = entry(key)
-        return InternetCards.link(link, site: found.site, redirects: found.redirects, now: now)
+        return InternetCards.link(link, site: found.site, redirects: found.redirects, now: now, ties: ties)
     }
 
     /// Only a web link with a name has a certificate and a registry record to ask about.

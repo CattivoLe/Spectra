@@ -1,5 +1,6 @@
 package cattivole.spectra.assistant
 
+import cattivole.spectra.core.FrameProtection
 import alexcattivo.localchat.kit.web.SearchPayload
 import cattivole.spectra.core.CaptureAnalysis
 import cattivole.spectra.core.EndpointGroup
@@ -279,6 +280,15 @@ object AssistantCards {
         // Every port already checked: nothing left to offer but the same scan again.
         if (!host.isThisPhone && !host.allPortsScanned) steps += portScan(host.ip, all = host.portsScanned)
         if (host.isGateway && host.forwarding == null) steps += step(AssistantActions.Name.CHECK_PORT_FORWARDING)
+        found += vulnerabilityFindings(host.vulnerabilities)
+        if (host.unasked.isNotEmpty()) {
+            steps += CardStep(
+                "{\"tool\": \"${AssistantActions.Name.LOOK_UP_VULNERABILITIES.raw}\", \"host\": ${JSONObject.quote(host.ip)}}",
+                tr("Look up known vulnerabilities"),
+            )
+        }
+        val known = AssistantDigest.vulnerabilityLines(host.vulnerabilities)
+        val knownBlock = if (known.isEmpty()) "" else "\n\n" + known.joinToString("\n")
         val title = listOfNotNull(AssistantDigest.clean(host.name), host.maker?.takeIf { !host.name.contains(it) }?.let(AssistantDigest::clean))
             .joinToString(" · ")
         // The same device on the app's other screens: its Wi‑Fi link, ports opened to it, its Bluetooth side.
@@ -290,9 +300,48 @@ object AssistantCards {
             "$title · $ip",
             ranked(found),
             steps.take(3),
-            AssistantDigest.section(AssistantTopic.LAN, alone, now) + linkLines(s, host) + CrossLinks.block(ties),
-            sections(s, now, AssistantTopic.LAN, AssistantTopic.THREATS) + linkLines(s, host) + CrossLinks.block(ties),
+            AssistantDigest.section(AssistantTopic.LAN, alone, now) + linkLines(s, host) + CrossLinks.block(ties) + knownBlock,
+            sections(s, now, AssistantTopic.LAN, AssistantTopic.THREATS) + linkLines(s, host) + CrossLinks.block(ties) + knownBlock,
         )
+    }
+
+    /**
+     * What the NVD knows of a device's model and of the programs it names. A program is matched by its version,
+     * so one used in real attacks is an alarm; a model is matched by its name alone, and the firmware the device
+     * runs may already have the fix, so it is a warning at most.
+     */
+    fun vulnerabilityFindings(answers: List<cattivole.spectra.core.VulnAnswer>): List<CardFinding> = answers.map { answer ->
+        val label = AssistantDigest.clean(answer.query.label, 60)
+        val model = answer.query.kind == cattivole.spectra.core.VulnQuery.Kind.MODEL
+        val worst = answer.worst
+        if (answer.total <= 0 || worst == null) {
+            return@map CardFinding(CardRisk.INFO, tr("The vulnerability database has no entries for %s. That is not proof there are none.", label))
+        }
+        val attacked = answer.items.filter { it.exploited }.take(2).joinToString(", ") { it.id }
+        val rated = worst.rated ?: "?"
+        when {
+            answer.exploited > 0 -> CardFinding(
+                if (model) CardRisk.WARNING else CardRisk.CRITICAL,
+                if (model) {
+                    tr("Known vulnerabilities that name %s: %d, used in real attacks: %s. Whether this device is affected depends on its firmware: update it.", label, answer.total, attacked)
+                } else {
+                    tr("%s has known vulnerabilities: %d, used in real attacks: %s.", label, answer.total, attacked)
+                },
+            )
+            answer.serious > 0 -> CardFinding(
+                CardRisk.WARNING,
+                if (model) {
+                    tr("Known vulnerabilities that name %s: %d, the worst is rated %s of 10 (%s). Whether this device is affected depends on its firmware: update it.", label, answer.total, rated, worst.id)
+                } else {
+                    tr("%s has known vulnerabilities: %d, the worst is rated %s of 10 (%s).", label, answer.total, rated, worst.id)
+                },
+            )
+            else -> CardFinding(
+                CardRisk.INFO,
+                if (model) tr("Known vulnerabilities that name %s: %d, none rated high.", label, answer.total)
+                else tr("%s has known vulnerabilities: %d, none rated high.", label, answer.total),
+            )
+        }
     }
 
     /** What a host's own ports and the user's mark say, most serious first. */
@@ -316,6 +365,7 @@ object AssistantCards {
         val link = s.link ?: return
         if (link.intercepted == true) found += CardFinding(CardRisk.CRITICAL, tr("HTTPS certificates look re-signed on this connection: possible interception."))
         if (link.resolverLies == true) found += CardFinding(CardRisk.WARNING, tr("The DNS resolver answers for names that do not exist."))
+        found += InternetCards.dnsFindings(link, quiet = true)
         if (link.exposedPorts.isNotEmpty()) {
             found += CardFinding(CardRisk.CRITICAL, tr("Ports reachable from the internet: %s.", link.exposedPorts.take(6).joinToString(", ")))
         }
@@ -446,6 +496,8 @@ object AssistantCards {
             CardRisk.OK -> found += CardFinding(CardRisk.OK, tr("Encryption: %s.", ap.security))
             CardRisk.INFO -> found += CardFinding(CardRisk.INFO, tr("Encryption: %s.", ap.security))
         }
+        val knocked = s.findings.any { it.kind == "deauthAttack" && it.bssids.any { b -> b.equals(bssid, ignoreCase = true) } }
+        protectionFinding(ap, knocked)?.let { found += it }
         if (ap.streaming && found.none { it.text.contains("stream", ignoreCase = true) }) {
             found += CardFinding(CardRisk.WARNING, tr("Data moves the whole time, as a camera or microphone feed would."))
         }
@@ -468,16 +520,44 @@ object AssistantCards {
         found += CrossLinks.findings(ties)
         val through = if (ap.isCurrent && s.link?.let(CrossLinks::onWifi) == true) "\n\n" + AssistantDigest.section(AssistantTopic.LINK, s, now) else ""
         val alone = s.copy(wifi = listOf(ap), findings = s.findings.filter { it.bssids.any { b -> b.equals(bssid, ignoreCase = true) } })
+        val protection = "\nProtected management frames (802.11w, PMF) on this network: ${ap.frameProtection.words}."
         return CardFacts(
             CardSubject.Wifi(bssid),
             if (ap.isHidden) tr("Hidden network") + " · " + ap.bssid else AssistantDigest.clean(ap.name),
             ranked(found),
             steps,
-            AssistantDigest.section(AssistantTopic.WIFI, alone, now, ap.bssid.lowercase()) + "\n" + AssistantDigest.section(AssistantTopic.THREATS, alone, now) +
-                CrossLinks.block(ties),
-            AssistantDigest.section(AssistantTopic.WIFI, s, now, ap.bssid.lowercase()) + "\n\n" +
+            AssistantDigest.section(AssistantTopic.WIFI, alone, now, ap.bssid.lowercase()) + protection + "\n" +
+                AssistantDigest.section(AssistantTopic.THREATS, alone, now) + CrossLinks.block(ties),
+            AssistantDigest.section(AssistantTopic.WIFI, s, now, ap.bssid.lowercase()) + protection + "\n\n" +
                 sections(s, now, AssistantTopic.THREATS) + CrossLinks.block(ties) + through + (s.capture?.let { "\n\n$it" } ?: ""),
         )
+    }
+
+    /**
+     * What the protection of management frames (802.11w) means for a network. Open, WEP and WPA have worse trouble
+     * than this, said by the encryption finding; they are named here only while deauthentication frames are flying.
+     * A network that is not the user's and is not under attack is left alone when nothing is known.
+     */
+    fun protectionFinding(ap: AssistantSnapshot.Wifi, knocked: Boolean): CardFinding? = when (ap.frameProtection) {
+        FrameProtection.REQUIRED ->
+            CardFinding(CardRisk.OK, tr("Management frames are protected (802.11w): forged “disconnect” frames do not work on this network."))
+        FrameProtection.OPTIONAL -> CardFinding(
+            if (knocked) CardRisk.WARNING else CardRisk.INFO,
+            tr("Protected management frames (802.11w) are optional here: a device that joined the old way (WPA2) can still be knocked off by forged frames."),
+        )
+        FrameProtection.NONE ->
+            if (knocked) CardFinding(CardRisk.WARNING, tr("This kind of security cannot protect management frames (802.11w), so forged “disconnect” frames work on the network.")) else null
+        FrameProtection.UNKNOWN -> when {
+            knocked -> CardFinding(
+                CardRisk.WARNING,
+                tr("Nothing shows that this network protects its management frames (802.11w); without that, forged “disconnect” frames work. WPA3, or PMF turned on in the router, stops them."),
+            )
+            ap.isCurrent -> CardFinding(
+                CardRisk.INFO,
+                tr("The app cannot tell whether your network protects management frames (802.11w). Without it anyone nearby can knock devices off; the router's Wi‑Fi settings have the switch (PMF or WPA3)."),
+            )
+            else -> null
+        }
     }
 
     /** How the security name the snapshot carries ranks: Open and WEP are broken, WPA is old, the rest is fine. */
@@ -554,7 +634,7 @@ object AssistantCards {
     /** Plain-text protocols in a capture: logins and pages there can be read by anyone who records them. */
     private val CLEARTEXT = setOf("HTTP", "Telnet", "FTP", "POP3", "IMAP", "SMTP")
 
-    fun capture(analysis: CaptureAnalysis, name: String, digest: String): CardFacts {
+    fun capture(analysis: CaptureAnalysis, name: String, digest: String, ties: List<CrossLink> = emptyList()): CardFacts {
         val summary = analysis.summary
         val found = mutableListOf<CardFinding>()
         if (summary.packetCount == 0) {
@@ -579,7 +659,9 @@ object AssistantCards {
             summary.talkers.firstOrNull()?.let { found += CardFinding(CardRisk.INFO, tr("Busiest address: %s.", AssistantDigest.clean(it.endpoint, 40))) }
             if (deauth == 0 && plain.isEmpty()) found += CardFinding(CardRisk.OK, tr("No deauthentication frames or plain-text protocols."))
         }
-        return CardFacts(CardSubject.Capture, name, ranked(found), emptyList(), digest, digest)
+        if (summary.packetCount > 0) found += CrossLinks.findings(ties)
+        val data = digest + CrossLinks.block(ties)
+        return CardFacts(CardSubject.Capture, name, ranked(found), emptyList(), data, data)
     }
 
     // MARK: - Helpers
@@ -683,6 +765,7 @@ The <web> block holds results of a web search about the subject (its maker and m
         AssistantActions.Name.CHECK_PORT_FORWARDING -> "This check asked the router which ports it forwards from the internet: name each forwarded port and the device it leads to, or say that nothing is forwarded or that the router does not allow it."
         AssistantActions.Name.CONNECT_BLUETOOTH -> "This check connected to the device and read its GATT services: go through what each service and value tells (model, maker, firmware, battery, the maker's own services) and which of the maker's services accept writes without pairing."
         AssistantActions.Name.SCAN_PORTS -> "This check scanned the device's ports: say which are open and what each one is for, and which of them is a risk."
+        AssistantActions.Name.LOOK_UP_VULNERABILITIES -> "This check asked the NVD, the public vulnerability database, about the device's model and the programs it names: say how many entries there are, which are used in real attacks, and what the worst ones let an attacker do, each with its CVE number. Entries found by a model's name may already be fixed in the firmware the device runs: say that the firmware should be updated, not that the device is broken into. No entries is not proof of safety. Never name a CVE that is not in the result."
         AssistantActions.Name.CAPTURE_PCAP -> "This check captured a few seconds of the network's traffic: say what was in it and whether anything is unusual."
         AssistantActions.Name.CHECK_CONNECTION -> "This check tested the internet connection: say whether it works and anything wrong with it (DNS, HTTPS interception, services that do not open, ports open from the internet)."
         AssistantActions.Name.SPEED_TEST -> "This check measured the speed: say whether it is enough for video calls and streaming, and whether latency or latency under load (bufferbloat) is a problem."

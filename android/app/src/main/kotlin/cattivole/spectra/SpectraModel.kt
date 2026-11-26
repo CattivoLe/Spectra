@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import cattivole.spectra.platform.BleGattClient
 import cattivole.spectra.platform.BleRadio
 import cattivole.spectra.platform.DeviceBleScanner
@@ -41,6 +42,21 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     }
     val lan = LanScanner(app, cattivole.spectra.core.KnownHosts(hostStore), cattivole.spectra.core.DeviceLabels(hostStore))
 
+    /** What the NVD answered about devices' models and programs; a file, since the answers are long. */
+    val vulnerabilities = cattivole.spectra.core.VulnerabilityShelf(
+        object : cattivole.spectra.core.TextStore {
+            private fun file(key: String) = java.io.File(app.filesDir, "$key.json")
+            override fun read(key: String): String? = runCatching { file(key).takeIf { it.exists() }?.readText() }.getOrNull()
+            override fun write(key: String, value: String) {
+                runCatching { file(key).writeText(value) }
+            }
+        },
+    ) { generation += 1 }
+
+    fun lookUpVulnerabilities(questions: List<cattivole.spectra.core.VulnQuery>, again: Boolean) {
+        viewModelScope.launch { vulnerabilities.lookUp(questions, again) { cattivole.spectra.platform.NvdClient.ask(it) } }
+    }
+
     /** The web pages of devices the user kept. */
     val webLinks = cattivole.spectra.core.WebLinks(hostStore, icon = { it.icon().name })
     val traffic = TrafficSniffer(app)
@@ -68,6 +84,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("spectra", Context.MODE_PRIVATE)
 
+    /** The lock of the whole app; off until the user turns it on. */
+    val lock = cattivole.spectra.core.AppLock(cattivole.spectra.platform.AppLockPrefs(prefs))
+
     /** When on, finished Wi‑Fi/LAN/Bluetooth scans are kept in History on their own. */
     var autosaveHistory: Boolean
         get() = prefs.getBoolean(AUTOSAVE_HISTORY, true)
@@ -90,6 +109,32 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
             prefs.edit().putBoolean(HIDE_TRUSTED, value).apply()
             generation += 1
         }
+
+    /** The background watch of this network is on (see `NetworkWatcher`). */
+    val watchingNetwork: Boolean
+        get() {
+            generation
+            return cattivole.spectra.platform.NetworkWatcher.isOn(getApplication())
+        }
+
+    /** Turns the background watch on for the network the phone is on, or off. [done] gets why it could not, if so. */
+    fun watchNetwork(on: Boolean, done: (String?) -> Unit = {}) {
+        val app = getApplication<android.app.Application>()
+        if (!on) {
+            cattivole.spectra.platform.NetworkWatcher.turnOff(app)
+            generation += 1
+            done(null)
+            return
+        }
+        val scanned = lan.hasBaseline
+        viewModelScope.launch {
+            val problem = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                cattivole.spectra.platform.NetworkWatcher.turnOn(app, lan, scanned)
+            }
+            generation += 1
+            done(problem)
+        }
+    }
 
     /** A finished LAN scan that found hosts new to the network posts a notification. */
     var notifyNewDevices: Boolean

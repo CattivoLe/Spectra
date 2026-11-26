@@ -1883,3 +1883,76 @@ First seen on %s.	Впервые замечено %s.
 Ask the router where the open ports lead	Спросить роутер, куда ведут открытые порты
 The server is a device on your network: %s (%s).	Сервер — устройство вашей сети: %s (%s).
 The phone talked to devices on your network: %s.	Телефон обращался к устройствам вашей сети: %s.
+The server did not send a whole answer	Сервер не прислал ответ целиком
+App lock…	Блокировка приложения…
+App lock	Блокировка приложения
+Spectra is locked	Spectra заблокирована
+Unlock	Разблокировать
+Unlock Spectra	Разблокировать Spectra
+Turn on the app lock	Включить блокировку приложения
+Turn off the app lock	Выключить блокировку приложения
+Lock Spectra	Блокировать Spectra
+The lock covers the whole of Spectra. It opens with your fingerprint or face, or with the phone's screen lock.	Блокировка закрывает всё приложение. Она снимается отпечатком пальца или лицом, а также кодом блокировки экрана телефона.
+No screen lock is set on this phone, so the app lock cannot be turned on.	На телефоне не задана блокировка экрана, поэтому блокировку приложения включить нельзя.
+Lock again	Блокировать снова
+How long Spectra may stay out of sight before it asks again. A file picker, the QR scanner and the system's Wi‑Fi sheet take it off the screen too.	Сколько Spectra может не быть на экране, прежде чем спросит снова. Выбор файла, сканер QR-кодов и системное окно Wi‑Fi тоже убирают её с экрана.
+Immediately	Сразу
+After a minute	Через минуту
+After 5 minutes	Через 5 минут
+Hide Spectra in the recent apps	Скрывать Spectra в недавних приложениях
+On this version of Android that also forbids screenshots of Spectra.	На этой версии Android это также запрещает снимки экрана Spectra.
+Known from the app's other screens: %s.	Известны по другим экранам приложения: %s.
+access point “%s”	точка доступа «%s»
+client of “%s”	клиент сети «%s»
+The link leads to a device of your own network: %s.	Ссылка ведёт на устройство вашей сети: %s.
+The phone already talks to this site: %d connections in the recorded traffic.	Телефон уже обращается к этому сайту: соединений в записанном трафике — %d.
+Required	Обязательна
+Optional	Необязательна
+No##pmf	Нет
+Not known	Неизвестно
+Protected management frames	Защита управляющих кадров
+The network requires protected management frames (802.11w), so its devices ignore them.	Сеть требует защиты управляющих кадров (802.11w), поэтому её устройства на них не реагируют.
+Management frames are protected (802.11w): forged “disconnect” frames do not work on this network.	Управляющие кадры защищены (802.11w): поддельные кадры «отключиться» в этой сети не действуют.
+Protected management frames (802.11w) are optional here: a device that joined the old way (WPA2) can still be knocked off by forged frames.	Защита управляющих кадров (802.11w) здесь необязательна: устройство, подключённое по-старому (WPA2), по-прежнему можно выбить из сети поддельными кадрами.
+This kind of security cannot protect management frames (802.11w), so forged “disconnect” frames work on the network.	Такая защита сети не умеет защищать управляющие кадры (802.11w), поэтому поддельные кадры «отключиться» в этой сети действуют.
+Nothing shows that this network protects its management frames (802.11w); without that, forged “disconnect” frames work. WPA3, or PMF turned on in the router, stops them.	Ничто не говорит о том, что сеть защищает управляющие кадры (802.11w); без этого поддельные кадры «отключиться» действуют. Их останавливает WPA3 или включённая в роутере защита PMF.
+The app cannot tell whether your network protects management frames (802.11w). Without it anyone nearby can knock devices off; the router's Wi‑Fi settings have the switch (PMF or WPA3).	Приложение не может определить, защищает ли ваша сеть управляющие кадры (802.11w). Без этого любой поблизости может выбивать устройства из сети; переключатель есть в настройках Wi‑Fi роутера (PMF или WPA3).
+Name lookups give the real addresses: %d well-known sites match an independent resolver.	Имена разрешаются в настоящие адреса: %d известных сайтов совпали с независимым резолвером.
+The DNS resolver answers %s with a local address (%s): a filter or a redirect on the router or the phone.	DNS‑резолвер отвечает на %s локальным адресом (%s): фильтр или перенаправление на роутере либо на телефоне.
+Name lookups are being redirected: %s gets the address %s, which an independent resolver does not give and which does not prove to be that site.	Запросы имён перенаправляются: %s получает адрес %s, которого не даёт независимый резолвер и который не подтверждается сертификатом этого сайта.
+Answers match an independent resolver (%d sites)	Ответы совпадают с независимым резолвером (сайтов: %d)
+Answers are substituted	Ответы подменяются
+The answers for a few well-known sites are compared with Cloudflare's; an answer that differs counts as substituted only when the server there cannot show the site's certificate.	Ответы для нескольких известных сайтов сравниваются с ответами Cloudflare; отличающийся ответ считается подменой, только если сервер по этому адресу не может предъявить сертификат сайта.
+Watch this network in the background	Следить за этой сетью в фоне
+Watching this network: about once an hour it is scanned in the background, and a new device gets a notification.	Сеть под наблюдением: примерно раз в час она сканируется в фоне, о новом устройстве придёт уведомление.
+The network is no longer watched.	Наблюдение за сетью выключено.
+Join the Wi‑Fi network you want watched first.	Сначала подключитесь к сети Wi‑Fi, за которой нужно следить.
+This network has no router to recognise it by.	У этой сети нет роутера, по которому её можно узнать.
+Scan this network once first: the watch compares with what that scan found.	Сначала просканируйте эту сеть один раз: наблюдение сравнивает с тем, что нашёл этот скан.
+This router gives nothing to tell it from another one (no UPnP name, no certificate of its own), so its network cannot be watched in the background.	Роутер не сообщает ничего, что отличало бы его от другого (ни имени UPnP, ни собственного сертификата), поэтому следить за его сетью в фоне нельзя.
+The vulnerability database has no entries for %s. That is not proof there are none.	В базе уязвимостей нет записей о %s. Это не доказывает, что уязвимостей нет.
+Known vulnerabilities that name %s: %d, used in real attacks: %s. Whether this device is affected depends on its firmware: update it.	Известных уязвимостей, где названа модель %s: %d, из них используются в реальных атаках: %s. Затронуто ли это устройство, зависит от прошивки: обновите её.
+%s has known vulnerabilities: %d, used in real attacks: %s.	У %s известных уязвимостей: %d, из них используются в реальных атаках: %s.
+Known vulnerabilities that name %s: %d, the worst is rated %s of 10 (%s). Whether this device is affected depends on its firmware: update it.	Известных уязвимостей, где названа модель %s: %d, самая серьёзная оценена в %s из 10 (%s). Затронуто ли это устройство, зависит от прошивки: обновите её.
+%s has known vulnerabilities: %d, the worst is rated %s of 10 (%s).	У %s известных уязвимостей: %d, самая серьёзная оценена в %s из 10 (%s).
+Known vulnerabilities that name %s: %d, none rated high.	Известных уязвимостей, где названа модель %s: %d, с высокой оценкой нет.
+%s has known vulnerabilities: %d, none rated high.	У %s известных уязвимостей: %d, с высокой оценкой нет.
+Look up known vulnerabilities	Найти известные уязвимости
+vulnerability lookup	поиск уязвимостей
+Asking the vulnerability database…	Спрашиваю базу уязвимостей…
+Asking the database…	Спрашиваю базу…
+Look up again	Спросить ещё раз
+Look up in the NVD database	Найти в базе NVD
+Known vulnerabilities	Известные уязвимости
+Sent to nvd.nist.gov: %s. Nothing else about the device or your network goes out. A model is found by its name, so an entry may already be fixed in the firmware this device runs; a program is found by its version.	В nvd.nist.gov уходит: %s. Больше ничего об устройстве и вашей сети не передаётся. Модель ищется по названию, поэтому запись может быть уже исправлена в прошивке этого устройства; программа ищется по версии.
+The database limits how often it is asked. Try again in half a minute.	База ограничивает частоту запросов. Попробуйте через полминуты.
+No answer: check the internet connection.	Ответа нет: проверьте подключение к интернету.
+The database's answer could not be read.	Ответ базы не удалось прочитать.
+All entries read (%d)	Все прочитанные записи (%d)
+No entries. That is not proof there are none.	Записей нет. Это не доказывает, что уязвимостей нет.
+Entries: %d	Записей: %d
+used in real attacks: %d	используются в реальных атаках: %d
+rated high: %d	с высокой оценкой: %d
+not rated	без оценки
+used in real attacks	используется в реальных атаках
+The descriptions are the database's own, in English. A tap opens the entry at nvd.nist.gov.	Описания взяты из базы как есть, на английском. Касание открывает запись на nvd.nist.gov.

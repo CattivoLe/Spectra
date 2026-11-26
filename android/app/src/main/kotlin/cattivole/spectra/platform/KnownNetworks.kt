@@ -1,47 +1,24 @@
 package cattivole.spectra.platform
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
+import cattivole.spectra.core.KnownNetworks
 
 /**
- * Every network a linked sensor has joined and handed over. The sensor only
- * keeps a short unsent buffer; this is the list it draws from.
+ * The saved networks of this phone: the list sits in its own settings file
+ * (left out of backups, see `data_extraction_rules.xml`), sealed by a Keystore
+ * key of its own.
  */
-class KnownNetworks(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("spectra-known-wifi", Context.MODE_PRIVATE)
+fun savedNetworksOf(context: Context): KnownNetworks {
+    val prefs = context.applicationContext.getSharedPreferences(KNOWN_WIFI_FILE, Context.MODE_PRIVATE)
+    val store = object : KnownNetworks.Store {
+        override fun get(key: String): String? = prefs.getString(key, null)
 
-    fun remember(ssid: String, password: String) {
-        if (ssid.isEmpty()) return
-        val rows = all().filterNot { it.first == ssid }.toMutableList()
-        rows.add(0, ssid to password)
-        save(rows)
-    }
-
-    fun forget(ssid: String) {
-        save(all().filterNot { it.first == ssid })
-    }
-
-    /** Newest first. */
-    fun all(): List<Pair<String, String>> {
-        val text = prefs.getString(KEY, null) ?: return emptyList()
-        val array = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
-        return buildList {
-            for (index in 0 until array.length()) {
-                val obj = array.optJSONObject(index) ?: continue
-                val ssid = obj.optString("ssid")
-                if (ssid.isNotEmpty()) add(ssid to obj.optString("pass"))
-            }
+        override fun put(key: String, value: String?) {
+            prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
         }
     }
-
-    private fun save(rows: List<Pair<String, String>>) {
-        val array = JSONArray()
-        rows.forEach { (ssid, pass) -> array.put(JSONObject().put("ssid", ssid).put("pass", pass)) }
-        prefs.edit().putString(KEY, array.toString()).apply()
-    }
-
-    private companion object {
-        const val KEY = "list"
-    }
+    return KnownNetworks(store, KeystoreKeyGuard("Spectra.known-wifi"))
 }
+
+/** Named in both backup rule files as `spectra-known-wifi.xml`; keep them in step. */
+private const val KNOWN_WIFI_FILE = "spectra-known-wifi"

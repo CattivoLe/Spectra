@@ -35,6 +35,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import cattivole.spectra.core.DeviceLabel
+import cattivole.spectra.core.KnownVulnerability
+import cattivole.spectra.core.VulnAnswer
+import cattivole.spectra.core.VulnFailure
 import cattivole.spectra.core.DeviceTrust
 import cattivole.spectra.core.RiskFinding
 import cattivole.spectra.core.RiskLevel
@@ -143,6 +146,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
     var menu by rememberSaveable { mutableStateOf(false) }
     var onlyAtRisk by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val watchNotice = LocalNotify.current
     val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) {}
@@ -194,6 +198,28 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
                         onClick = {
                             model.notifyNewDevices = !model.notifyNewDevices
                             if (model.notifyNewDevices && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                !cattivole.spectra.platform.NewDeviceNotifier.allowed(context)
+                            ) {
+                                askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("Watch this network in the background")) },
+                        leadingIcon = { Icon(if (model.watchingNetwork) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null) },
+                        onClick = {
+                            menu = false
+                            val turningOn = !model.watchingNetwork
+                            model.watchNetwork(turningOn) { problem ->
+                                watchNotice(
+                                    problem ?: if (turningOn) {
+                                        tr("Watching this network: about once an hour it is scanned in the background, and a new device gets a notification.")
+                                    } else {
+                                        tr("The network is no longer watched.")
+                                    },
+                                )
+                            }
+                            if (turningOn && android.os.Build.VERSION.SDK_INT >= 33 &&
                                 !cattivole.spectra.platform.NewDeviceNotifier.allowed(context)
                             ) {
                                 askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -464,6 +490,68 @@ private fun LabelDialog(device: LanDevice, onSave: (DeviceLabel) -> Unit, onDism
     )
 }
 
+private const val VULNERABILITIES_SHOWN = 3
+
+private fun VulnFailure.words(): String = when (this) {
+    VulnFailure.LIMITED -> tr("The database limits how often it is asked. Try again in half a minute.")
+    VulnFailure.OFFLINE -> tr("No answer: check the internet connection.")
+    VulnFailure.UNREADABLE -> tr("The database's answer could not be read.")
+}
+
+/** «Entries: 12 · used in real attacks: 1 · rated high: 7». */
+internal fun vulnerabilityCount(answer: VulnAnswer): String {
+    if (answer.total <= 0) return tr("No entries. That is not proof there are none.")
+    return listOfNotNull(
+        tr("Entries: %d", answer.total),
+        if (answer.exploited > 0) tr("used in real attacks: %d", answer.exploited) else null,
+        if (answer.serious > 0) tr("rated high: %d", answer.serious) else null,
+    ).joinToString(" · ")
+}
+
+/** What was asked and how much there is. */
+@Composable
+private fun VulnerabilityAnswerRow(answer: VulnAnswer) {
+    val colors = Spectra.colors
+    ListRow(
+        title = answer.query.label,
+        subtitleContent = {
+            Text(
+                vulnerabilityCount(answer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (answer.exploited > 0) colors.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+    )
+}
+
+/** One entry; a tap opens its page at the NVD. */
+@Composable
+private fun VulnerabilityRow(item: KnownVulnerability, onOpen: () -> Unit) {
+    val colors = Spectra.colors
+    val tint = when {
+        item.exploited || item.severity == KnownVulnerability.Severity.CRITICAL -> colors.danger
+        item.severity == KnownVulnerability.Severity.HIGH -> colors.warning
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val marks = listOfNotNull(item.rated ?: tr("not rated"), item.year, if (item.exploited) tr("used in real attacks") else null)
+    ListRow(
+        title = item.id,
+        subtitleContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(marks.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = tint)
+                Text(
+                    item.summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        onClick = onOpen,
+    )
+}
+
 @Composable
 private fun FindingRow(finding: RiskFinding) {
     Row(
@@ -534,6 +622,8 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
     val snapshot = entryId != null
     val context = LocalContext.current
     var editing by rememberSaveable { mutableStateOf(false) }
+    /** The question whose every entry is shown, not only the worst few. */
+    var allEntries by rememberSaveable { mutableStateOf<String?>(null) }
     /** A stream address shown for editing before it opens: cameras often want a path such as /live. */
     var editableStream by rememberSaveable { mutableStateOf<String?>(null) }
     editableStream?.let { address ->
@@ -642,6 +732,55 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                             add { ProgressRow(tr("Asking the router…"), null) }
                         } else {
                             add { ActionRow(tr("Check again"), Icons.Rounded.Refresh, onClick = { lan.checkPortForwarding() }, enabled = !lan.scanning) }
+                        }
+                    }
+                },
+            )
+        }
+        val questions = cattivole.spectra.assistant.CardWeb.vulnerabilityQueries(device)
+        if (questions.isNotEmpty()) {
+            val shelf = model.vulnerabilities
+            val answered = questions.any { it.key in shelf.answers }
+            val busy = shelf.isAsking(questions)
+            card(
+                header = tr("Known vulnerabilities"),
+                key = "vulnerabilities",
+                footer = tr(
+                    "Sent to nvd.nist.gov: %s. Nothing else about the device or your network goes out. A model is found by its name, so an entry may already be fixed in the firmware this device runs; a program is found by its version.",
+                    questions.joinToString(", ") { "«${it.label}»" },
+                ),
+                rows = buildList {
+                    questions.forEach { question ->
+                        val answer = shelf.answers[question.key]
+                        val failure = shelf.failed[question.key]
+                        if (answer != null) {
+                            val all = allEntries == question.key
+                            add { VulnerabilityAnswerRow(answer) }
+                            answer.items.take(if (all) answer.items.size else VULNERABILITIES_SHOWN).forEach { item ->
+                                add { VulnerabilityRow(item) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.page))) } } }
+                            }
+                            if (!all && answer.items.size > VULNERABILITIES_SHOWN) {
+                                add {
+                                    ActionRow(
+                                        tr("All entries read (%d)", answer.items.size),
+                                        Icons.AutoMirrored.Rounded.ManageSearch,
+                                        onClick = { allEntries = question.key },
+                                    )
+                                }
+                            }
+                        } else if (failure != null && !busy) {
+                            add { ListRow(title = question.label, subtitle = failure.words(), subtitleLines = 3) }
+                        }
+                    }
+                    if (busy) {
+                        add { ProgressRow(tr("Asking the database…"), null) }
+                    } else {
+                        add {
+                            ActionRow(
+                                if (answered) tr("Look up again") else tr("Look up in the NVD database"),
+                                Icons.Rounded.Search,
+                                onClick = { model.lookUpVulnerabilities(questions, again = answered) },
+                            )
                         }
                     }
                 },

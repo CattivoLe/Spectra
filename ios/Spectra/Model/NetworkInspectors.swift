@@ -91,6 +91,11 @@ nonisolated enum DNSInspector {
         async let lie = liesAboutMissingNames()
         async let doh = dohReachable(interface: interface)
         async let dot = LinkHTTP.connectMillis(host: "1.1.1.1", port: 853, timeout: 3, interfaceType: interface)
+        async let answers = compare(interface: interface)
+        if let (compared, substituted) = await answers {
+            report.compared = compared
+            report.substituted = substituted
+        }
         report.resolverIP = await egress
         report.liesAboutMissingNames = await lie
         report.dohReachable = await doh
@@ -139,6 +144,121 @@ nonisolated enum DNSInspector {
             interfaceType: interface
         ) else { return false }
         return result.status == 200
+    }
+
+    /// Asks the phone's resolver and Cloudflare's, over HTTPS, for the same few names. Nil when the independent side
+    /// answered for none of them (blocked, or offline): then nothing was compared.
+    static func compare(interface: NWInterface.InterfaceType?) async -> (compared: Int, substituted: [DNSSubstitution])? {
+        let verdicts = await withTaskGroup(of: (String, DNSCompare.Verdict).self) { group in
+            for name in DNSCompare.names {
+                group.addTask {
+                    async let mine = addresses(of: name)
+                    async let theirs = independentAddresses(of: name, interface: interface)
+                    return (name, DNSCompare.judge(system: await mine, independent: await theirs))
+                }
+            }
+            var all: [(String, DNSCompare.Verdict)] = []
+            for await verdict in group { all.append(verdict) }
+            return all
+        }
+        var compared = 0
+        var substituted: [DNSSubstitution] = []
+        for (name, verdict) in verdicts.sorted(by: { $0.0 < $1.0 }) {
+            switch verdict {
+            case .unknown: continue
+            case .same: break
+            case .local(let address): substituted.append(DNSSubstitution(name: name, got: address, local: true))
+            case .differs(let address):
+                // Two honest resolvers may point at different servers of one site; the certificate tells them apart.
+                if await !showsCertificate(of: name, at: address) {
+                    substituted.append(DNSSubstitution(name: name, got: address, local: false))
+                }
+            }
+            compared += 1
+        }
+        return compared == 0 ? nil : (compared, substituted)
+    }
+
+    private static func independentAddresses(of name: String, interface: NWInterface.InterfaceType?) async -> [String] {
+        guard let result = try? await LinkHTTP.send(
+            host: "cloudflare-dns.com", path: "/dns-query?name=\(name)&type=A", accept: "application/dns-json",
+            timeout: 6, maxBytes: 16_000, interfaceType: interface
+        ), result.status == 200 else { return [] }
+        return DNSCompare.addresses(inJSON: Data(result.body))
+    }
+
+    /// Every IPv4 address the phone's own resolver gives a name; none when it fails or takes too long.
+    static func addresses(of name: String) async -> [String] {
+        await withTaskGroup(of: [String].self) { group in
+            group.addTask {
+                await Task.detached { () -> [String] in
+                    var hints = addrinfo()
+                    hints.ai_family = AF_INET
+                    hints.ai_socktype = SOCK_STREAM
+                    var info: UnsafeMutablePointer<addrinfo>?
+                    guard getaddrinfo(name, nil, &hints, &info) == 0 else { return [] }
+                    defer { if let info { freeaddrinfo(info) } }
+                    var found: [String] = []
+                    var cursor = info
+                    while let entry = cursor {
+                        if entry.pointee.ai_family == AF_INET, let address = entry.pointee.ai_addr {
+                            var text = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                            var sin = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+                            inet_ntop(AF_INET, &sin, &text, socklen_t(text.count))
+                            found.append(String(cString: text))
+                        }
+                        cursor = entry.pointee.ai_next
+                    }
+                    return found
+                }.value
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(4))
+                return []
+            }
+            let first = await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+    }
+
+    /// Whether the server at `address` completes a TLS handshake as `name` with a certificate this phone trusts
+    /// for that name. A stand-in server cannot, unless it also holds a certificate the phone trusts.
+    static func showsCertificate(of name: String, at address: String, timeout: TimeInterval = 5) async -> Bool {
+        let tls = NWProtocolTLS.Options()
+        sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, name)
+        let connection = NWConnection(host: NWEndpoint.Host(address), port: 443, using: NWParameters(tls: tls))
+        let queue = DispatchQueue(label: "spectra.dns.proof")
+        let once = OneAnswer()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let finish: @Sendable (Bool) -> Void = { ok in
+                guard once.take() else { return }
+                connection.stateUpdateHandler = nil
+                connection.cancel()
+                continuation.resume(returning: ok)
+            }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready: finish(true)
+                case .failed, .waiting, .cancelled: finish(false)
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) { finish(false) }
+        }
+    }
+
+    /// Lets one of several callbacks answer, and only once.
+    private final class OneAnswer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var taken = false
+        func take() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if taken { return false }
+            taken = true
+            return true
+        }
     }
 
     static func firstAddress(of name: String) async -> String? {
