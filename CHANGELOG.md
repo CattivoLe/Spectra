@@ -7,6 +7,13 @@ notes name.
 
 ## Unreleased
 
+Sensor:
+
+- The Cardputer's screen came up turned a quarter in a build made after
+  5 November 2026: M5GFX and M5Unified 0.3.0 changed what the same rotation
+  means for this board. Both are now held at the versions the firmware was
+  built with before.
+
 Web interfaces:
 
 - A list of your devices' web pages on the LAN tab, on Android and iPhone: a tap
