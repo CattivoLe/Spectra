@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -221,13 +222,16 @@ internal fun LazyListScope.resourcesCard(link: LinkProbe) {
         if (link.resources.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (host in link.resources) {
-                    ResourceChip(
-                        host,
-                        link.resourceResults[host],
-                        host in link.checkingResources,
-                        onCheck = { link.checkResource(host) },
-                        onRemove = { link.removeResource(host) },
-                    )
+                    // Keyed by site: the chip's menu state must follow its site when one before it goes.
+                    androidx.compose.runtime.key(host) {
+                        ResourceChip(
+                            host,
+                            link.resourceResults[host],
+                            host in link.checkingResources,
+                            onCheck = { link.checkResource(host) },
+                            onRemove = { link.removeResource(host) },
+                        )
+                    }
                 }
             }
             TextButton(
@@ -237,6 +241,12 @@ internal fun LazyListScope.resourcesCard(link: LinkProbe) {
             ) {
                 androidx.compose.material3.Icon(Icons.Rounded.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(tr("Check all"), modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+        if (link.missingDefaultResources.isNotEmpty()) {
+            TextButton(onClick = { link.restoreDefaultResources() }) {
+                androidx.compose.material3.Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(tr("Restore standard sites"), modifier = Modifier.padding(start = 6.dp))
             }
         }
         // A slim one-line field, the height of a chip: the card is about the sites, not the input.

@@ -173,6 +173,18 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         return true
     }
 
+    /** Standard sites that are not in the list now. */
+    val missingDefaultResources: List<String>
+        get() = AccessCheck.defaultResources.filter { it !in resources }
+
+    /** Puts the standard sites back, in their usual order ahead of the person's own. */
+    fun restoreDefaultResources() {
+        if (missingDefaultResources.isEmpty()) return
+        resources = AccessCheck.defaultResources + resources.filter { it !in AccessCheck.defaultResources }
+        saveResources()
+        publish()
+    }
+
     fun removeResource(host: String) {
         resources = resources - host
         resourceResults = resourceResults - host
@@ -243,7 +255,16 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
     private val guard = VpnGuard(app)
 
     init {
-        resources = AccessCheck.parseList(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(RESOURCES, null))
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        resources = AccessCheck.parseList(prefs.getString(RESOURCES, null))
+        // Standard sites may have gone by mistake while removing a chip: bring them back once.
+        if (!prefs.getBoolean(RESOURCES_RESTORED, false)) {
+            prefs.edit().putBoolean(RESOURCES_RESTORED, true).apply()
+            if (missingDefaultResources.isNotEmpty()) {
+                resources = AccessCheck.defaultResources + resources.filter { it !in AccessCheck.defaultResources }
+                saveResources()
+            }
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -1095,6 +1116,7 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         private const val VIA_VPN = "probeViaVpn"
         private const val VIA_CELLULAR = "probeCellular"
         private const val RESOURCES = "watchedResources"
+        private const val RESOURCES_RESTORED = "watchedResourcesDefaultsRestored"
         private const val DNS_NAME = "one.one.one.one"
 
         const val HELD_BY_VPN = "The VPN that is on does not let apps go around it, so Wi-Fi and the mobile network cannot be checked on their own. Turn the VPN off, or leave Spectra out of it in the VPN app (split tunneling)."
