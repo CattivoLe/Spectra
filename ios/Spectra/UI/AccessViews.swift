@@ -126,13 +126,10 @@ struct ResourcesSection: View {
             if !watch.hosts.isEmpty {
                 FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(watch.hosts, id: \.self) { host in
-                        ResourceChip(host: host, reach: watch.results[host], checking: watch.checking.contains(host)) {
-                            watch.check(host)
-                        }
-                        .contextMenu {
-                            Button("Check", systemImage: "arrow.clockwise") { watch.check(host) }
-                            Button("Remove", systemImage: "trash", role: .destructive) { watch.remove(host) }
-                        }
+                        ResourceChip(
+                            host: host, reach: watch.results[host], checking: watch.checking.contains(host),
+                            check: { watch.check(host) }, remove: { watch.remove(host) }
+                        )
                     }
                 }
                 .padding(.vertical, 4)
@@ -142,6 +139,13 @@ struct ResourcesSection: View {
                     Label("Check all", systemImage: "checklist")
                 }
                 .disabled(watch.isChecking)
+            }
+            if !watch.missingDefaults.isEmpty {
+                Button {
+                    watch.restoreDefaults()
+                } label: {
+                    Label("Restore standard sites", systemImage: "arrow.uturn.backward")
+                }
             }
             // A slim one-line field, the height of a chip: the section is about the sites, not the input.
             HStack(spacing: 8) {
@@ -199,7 +203,8 @@ private struct ResourceChip: View {
     var host: String
     var reach: ResourceReach?
     var checking: Bool
-    var action: () -> Void
+    var check: () -> Void
+    var remove: () -> Void
 
     private var color: Color {
         guard let reach else { return .secondary }
@@ -207,8 +212,12 @@ private struct ResourceChip: View {
     }
 
     var body: some View {
-        // Borderless: in a List row any other style makes every chip fire at once.
-        Button(action: action) {
+        // A menu of its own per chip, not .contextMenu: inside one List row
+        // SwiftUI handed a long press to the wrong chip and removed another site.
+        Menu {
+            Button("Check", systemImage: "arrow.clockwise", action: check)
+            Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+        } label: {
             HStack(spacing: 6) {
                 if checking {
                     ProgressView()
@@ -231,7 +240,13 @@ private struct ResourceChip: View {
             .padding(.vertical, 7)
             .foregroundStyle(.primary)
             .background(reach == nil || checking ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(color.opacity(0.16)), in: .capsule)
+        } primaryAction: {
+            check()
         }
+        .menuStyle(.button)
+        // A menu tints its label with the accent: the chip keeps plain text.
+        .tint(.primary)
+        // Borderless: in a List row any other style makes every chip fire at once.
         .buttonStyle(.borderless)
         .accessibilityLabel(Text(host))
         .accessibilityValue(Text(reach.map { $0.ok ? linkText("Opens") : linkText("Does not open") } ?? ""))

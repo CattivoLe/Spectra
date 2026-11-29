@@ -1021,6 +1021,7 @@ allow-list	белый список
 Resources	Ресурсы
 Your own list of sites: see which of them open.	Свой список сайтов: проверьте, какие из них открываются.
 Check all	Проверить все
+Restore standard sites	Вернуть стандартные сайты
 Add a site, like youtube.com	Добавить сайт, например youtube.com
 Add	Добавить
 That is not a site name, or it is already in the list.	Это не имя сайта, или он уже есть в списке.

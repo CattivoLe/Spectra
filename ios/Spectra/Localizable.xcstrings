@@ -9314,6 +9314,16 @@
         }
       }
     },
+    "Restore standard sites": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть стандартные сайты"
+          }
+        }
+      }
+    },
     "Result": {
       "extractionState": "manual",
       "localizations": {

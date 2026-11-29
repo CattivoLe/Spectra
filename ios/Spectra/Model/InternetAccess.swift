@@ -144,10 +144,27 @@ final class ResourceWatch {
 
     private let store: UserDefaults
     private let storageKey = "watchedResources"
+    private let restoredKey = "watchedResourcesDefaultsRestored"
 
     init(defaults store: UserDefaults = .standard) {
         self.store = store
         hosts = store.stringArray(forKey: storageKey) ?? Self.defaults
+        // Long-pressing a chip used to remove a different one, so standard
+        // sites may have gone without the person meaning it: bring them back once.
+        if !store.bool(forKey: restoredKey) {
+            store.set(true, forKey: restoredKey)
+            restoreDefaults()
+        }
+    }
+
+    /// Standard sites that are not in the list now.
+    var missingDefaults: [String] { Self.defaults.filter { !hosts.contains($0) } }
+
+    /// Puts the standard sites back, in their usual order ahead of the person's own.
+    func restoreDefaults() {
+        guard !missingDefaults.isEmpty else { return }
+        hosts = Self.defaults + hosts.filter { !Self.defaults.contains($0) }
+        persist()
     }
 
     var isChecking: Bool { !checking.isEmpty }
