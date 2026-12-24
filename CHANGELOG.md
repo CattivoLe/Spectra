@@ -13,6 +13,9 @@ Sensor:
   5 November 2026: M5GFX and M5Unified 0.3.0 changed what the same rotation
   means for this board. Both are now held at the versions the firmware was
   built with before.
+- A build for a bare ESP32-S3 board with 8 MB of flash (`esp32-s3-n8`), in
+  the release as `spectra-flash-esp32s3-n8-…zip`. The apps do not offer it the
+  Cardputer's firmware.
 
 Web interfaces:
 

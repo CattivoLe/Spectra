@@ -106,7 +106,7 @@ data/       Catalogs shared by both apps (MAC vendors, Bluetooth IDs, RDAP) and 
 
 ## Download
 
-Get the APK (arm64 phones) and the sensor firmware for all three boards from
+Get the APK (arm64 phones) and the sensor firmware for all four boards from
 [**Releases**](../../releases/latest), with checksums and build attestations.
 How they are built and how to check them: [docs/releasing.md](docs/releasing.md).
 
@@ -150,12 +150,18 @@ pio run -t upload
 ```
 
 Headless boards have no screen and no keyboard. The phone starts scans over
-Bluetooth. Flash them with their own environment (4 MB flash, two app slots):
+Bluetooth. Flash them with their own environment (4 MB flash, two app slots;
+8 MB on the bare S3):
 
 ```sh
 pio run -e esp32-c5-n4 -t upload          # ESP32-C5 N4, 2.4 and 5 GHz
 pio run -e esp32-wroom32-ch340 -t upload  # ESP32-WROOM-32, CH340 USB serial
+pio run -e esp32-s3-n8 -t upload          # a bare ESP32-S3 board with 8 MB of flash
 ```
+
+The bare ESP32-S3 build is for any S3 board plugged in by the chip's own USB
+port. It has the Cardputer's chip, so the apps tell it apart by its name,
+`ESP32-S3`, and carry no image for it yet: flash it from a computer.
 
 The C5 dev board uses its USB-Serial/JTAG port. The WROOM-32 board uses the
 CH340 UART; if the upload never starts, set `upload_speed = 115200` for that

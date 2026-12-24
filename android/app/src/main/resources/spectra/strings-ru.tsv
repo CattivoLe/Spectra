@@ -1957,3 +1957,4 @@ rated high: %d	с высокой оценкой: %d
 not rated	без оценки
 used in real attacks	используется в реальных атаках
 The descriptions are the database's own, in English. A tap opens the entry at nvd.nist.gov.	Описания взяты из базы как есть, на английском. Касание открывает запись на nvd.nist.gov.
+The app has no firmware for a bare ESP32-S3 board. Choose its own firmware.bin, or flash it from a computer.	В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin или прошейте с компьютера.
