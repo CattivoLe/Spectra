@@ -7,6 +7,18 @@ notes name.
 
 ## Unreleased
 
+LAN on iPhone, a new look:
+
+- The tab opens with the network as a small scene: the router in the middle and
+  up to seven devices around it, a red line leading to each that needs
+  attention. A tap on a device opens it, and rings run out from the router while
+  a scan is on.
+- Every kind of device has a drawing of its own instead of a system symbol; one
+  that could not be recognised is a plain box, no longer a computer.
+- Devices that need attention are in a section of their own, each with the
+  reason. It replaces the filter. MAC addresses and ports are on the device's
+  screen; search still finds a device by its MAC.
+
 Sensor:
 
 - The Cardputer's screen came up turned a quarter in a build made after

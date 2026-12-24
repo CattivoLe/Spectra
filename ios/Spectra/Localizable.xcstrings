@@ -1,6 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Need attention": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Требуют внимания"
+          }
+        }
+      }
+    },
+    "Other devices": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остальные"
+          }
+        }
+      }
+    },
+    "%lld new": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых: %lld"
+          }
+        }
+      }
+    },
+    "Devices around the router": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства вокруг роутера"
+          }
+        }
+      }
+    },
     "%.0f bit/s": {
       "extractionState": "manual",
       "localizations": {
@@ -10076,17 +10120,6 @@
         }
       }
     },
-    "Showing only those. Tap to show every device.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показаны только они. Нажмите, чтобы показать все устройства."
-          }
-        }
-      }
-    },
     "Showing the first %lld of %lld. Narrow the filters to see the rest.": {
       "localizations": {
         "ru": {
@@ -10860,17 +10893,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Через Telnet на роутере попадало большинство роутерных ботнетов. Выключите его в настройках роутера."
-          }
-        }
-      }
-    },
-    "Telnet, open shares, remote access and the like. Tap to show only those.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Telnet, открытые папки, удалённый доступ и подобное. Нажмите, чтобы показать только их."
           }
         }
       }

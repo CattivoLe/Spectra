@@ -14,8 +14,10 @@ struct LANView: View {
     @State private var confirmForget = false
     @State private var showHistory = false
     @State private var showWebLinks = false
-    /// Show only the hosts whose services need attention.
-    @State private var onlyAtRisk = false
+    /// The host tapped in the scene.
+    @State private var opened: OpenedHost?
+
+    private struct OpenedHost: Hashable { var ip: String }
 
     private var isOpenWiFi: Bool {
         guard let current = wifi.current else { return false }
@@ -25,12 +27,10 @@ struct LANView: View {
         return current.isOpen(savedPassword: link.knownPassword(for: current.ssid), heard: heard)
     }
 
-    private var atRisk: [LANDevice] { scanner.sortedDevices.filter(\.needsAttention) }
-
     private var visible: [LANDevice] {
         let query = search.trimmingCharacters(in: .whitespaces)
         return scanner.sortedDevices.filter { device in
-            (!onlyAtRisk || device.needsAttention) && !(hideTrusted && device.trust == .trusted && query.isEmpty) && (query.isEmpty
+            !(hideTrusted && device.trust == .trusted && query.isEmpty) && (query.isEmpty
                 || device.ipAddress.localizedStandardContains(query)
                 || device.displayName.localizedStandardContains(query)
                 || (device.macAddress?.description ?? "").localizedStandardContains(query)
@@ -41,7 +41,20 @@ struct LANView: View {
 
     var body: some View {
         NavigationStack {
+            let visible = visible
+            let atRisk = visible.filter(\.needsAttention)
+            let others = visible.filter { !$0.needsAttention }
             List {
+                if search.isEmpty, scanner.isScanning || !scanner.devices.isEmpty {
+                    Section {
+                        LANSceneView(devices: scanner.sortedDevices, scanning: scanner.isScanning) { opened = OpenedHost(ip: $0) }
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                    .listSectionSpacing(6)
+                }
+
                 if case .scanning(let progress, let phase) = scanner.state {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
@@ -56,6 +69,7 @@ struct LANView: View {
 
                 if !webLinks.links.isEmpty, search.isEmpty {
                     Section { webLinksRow }
+                        .listRowBackground(SpectraStyle.card)
                 }
 
                 if case .done = scanner.state, !scanner.devices.isEmpty, search.isEmpty {
@@ -76,36 +90,38 @@ struct LANView: View {
                                 )
                             }
                         }
-                        Button {
-                            withAnimation { onlyAtRisk.toggle() }
-                        } label: {
-                            riskSummary
+                        if !scanner.devices.values.contains(where: \.needsAttention) {
+                            summaryRow(
+                                "No risky services found",
+                                detail: "Open ports were checked against known weak services.",
+                                systemImage: "checkmark.shield.fill", color: .green
+                            )
                         }
-                        .buttonStyle(.plain)
-                        .contentShape(Rectangle())
-                        .disabled(atRisk.isEmpty)
                     }
                 }
 
                 if !visible.isEmpty {
-                    Section {
-                        ForEach(visible) { device in
-                            NavigationLink(value: device.ipAddress) {
-                                DeviceRow(device: device)
+                    if !atRisk.isEmpty {
+                        Section {
+                            rows(atRisk)
+                        } header: {
+                            Text("Need attention")
+                        }
+                    }
+                    if !others.isEmpty {
+                        Section {
+                            rows(others)
+                        } header: {
+                            let fresh = others.count(where: \.isNew)
+                            HStack {
+                                if atRisk.isEmpty { Text("\(others.count) devices") } else { Text("Other devices") }
+                                Spacer()
+                                if fresh > 0 { Text("\(fresh) new") }
                             }
-                        }
-                    } header: {
-                        let fresh = scanner.newDevices.count
-                        if onlyAtRisk {
-                            Text("\(visible.count) of \(scanner.devices.count) devices")
-                        } else if fresh > 0 {
-                            Text("\(scanner.devices.count) devices · \(fresh) new")
-                        } else {
-                            Text("\(scanner.devices.count) devices")
-                        }
-                    } footer: {
-                        if scanner.lastVerdict?.isBaseline == true {
-                            Text("First scan of this network. Devices that show up in later scans will be marked New.")
+                        } footer: {
+                            if scanner.lastVerdict?.isBaseline == true {
+                                Text("First scan of this network. Devices that show up in later scans will be marked New.")
+                            }
                         }
                     }
                 } else if scanner.devices.isEmpty, !scanner.isScanning, search.isEmpty {
@@ -158,15 +174,17 @@ struct LANView: View {
                     ContentUnavailableView.search(text: search)
                 }
             }
-            .onChange(of: atRisk.isEmpty) { _, empty in
-                if empty { onlyAtRisk = false }
-            }
+            .scrollContentBackground(.hidden)
+            .background { SpectraBackground() }
             .sensoryFeedback(trigger: scanner.scanCount) { old, new in new > old ? .success : nil }
             .searchable(text: $search, prompt: Text("IP, name or MAC"))
             .refreshable { await runScan() }
             .navigationTitle("LAN")
             .navigationDestination(for: String.self) { ip in
                 DeviceDetailView(ip: ip)
+            }
+            .navigationDestination(item: $opened) { host in
+                DeviceDetailView(ip: host.ip)
             }
             .navigationDestination(isPresented: $showHistory) {
                 HistoryView(area: .lan)
@@ -277,31 +295,13 @@ struct LANView: View {
         .buttonStyle(.plain)
     }
 
-    /// One line on the network's open services. Tapping filters the list.
-    private var riskSummary: some View {
-        let count = atRisk.count
-        let worst = atRisk.compactMap(\.riskLevel).max()
-        return HStack(spacing: 12) {
-            Image(systemName: worst?.systemImage ?? "checkmark.shield.fill")
-                .font(.title3)
-                .foregroundStyle(worst?.color ?? .green)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(count == 0 ? "No risky services found" : "\(count) devices need attention")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                Text(count == 0
-                     ? "Open ports were checked against known weak services."
-                     : (onlyAtRisk ? "Showing only those. Tap to show every device." : "Telnet, open shares, remote access and the like. Tap to show only those."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            if onlyAtRisk {
-                Image(systemName: "line.3.horizontal.decrease.circle.fill")
-                    .foregroundStyle(.tint)
+    private func rows(_ devices: [LANDevice]) -> some View {
+        ForEach(devices) { device in
+            NavigationLink(value: device.ipAddress) {
+                DeviceRow(device: device)
             }
         }
+        .listRowBackground(SpectraStyle.card)
     }
 
     private func runScan() async {
@@ -379,61 +379,27 @@ struct LANStatusBar: View {
 
 struct DeviceRow: View {
     var device: LANDevice
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// One line each, unless the person reads at an accessibility size: there text wraps instead of being cut.
+    private var lines: Int? { textSize.isAccessibilitySize ? nil : 1 }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: device.deviceIcon)
-                .font(.title3)
-                .foregroundStyle(device.isLocalDevice ? .teal : device.isGateway ? .orange : .secondary)
-                .frame(width: 30)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(device.displayName)
-                        .font(.body.weight(.medium))
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if device.isLocalDevice {
-                        badge("This device", color: .teal)
-                    } else if device.isGateway {
-                        badge("Gateway", color: .orange)
-                    } else if let notable = device.notable {
-                        badge(notable == .camera ? "Camera" : "IoT", color: notable == .camera ? .red : .orange)
-                    }
-                    if device.isNew {
-                        badge("New", color: .purple)
-                    }
-                    if device.trust == .trusted {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                            .accessibilityLabel(Text("Trusted"))
-                    } else if device.trust == .suspicious {
-                        badge("Suspicious", color: .red)
-                    }
+        HStack(spacing: 14) {
+            DeviceArtView(art: device.art)
+            // The reason stands at the end of the row, or under the address when the two do not fit side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    title
+                    Spacer(minLength: 8)
+                    reason
                 }
-                if !subtitleText.isEmpty {
-                    Text(subtitleText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(2)
+                VStack(alignment: .leading, spacing: 2) {
+                    title
+                    reason
                 }
-                if !portsText.isEmpty {
-                    Text(portsText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(2)
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            if let level = device.riskLevel, level >= .medium {
-                Image(systemName: level.systemImage)
-                    .foregroundStyle(level.color)
-                    .accessibilityLabel(Text(level.label))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .contextMenu {
@@ -448,44 +414,74 @@ struct DeviceRow: View {
         }
     }
 
-    private func badge(_ text: LocalizedStringKey, color: Color) -> some View {
+    private var title: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            let heading = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 7))
+            heading {
+                Text(device.displayName)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(lines)
+                    .layoutPriority(1)
+                if device.isLocalDevice { mark("This device", SpectraStyle.accentText) }
+                if device.isNew { mark("New", SpectraStyle.accentText) }
+                if device.trust == .trusted {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(Text("Trusted"))
+                } else if device.trust == .suspicious {
+                    mark("Suspicious", SpectraStyle.alertText)
+                }
+            }
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(lines)
+            }
+        }
+    }
+
+    /// The worst thing the open ports say about the host.
+    @ViewBuilder private var reason: some View {
+        if let finding = device.riskFindings.first, finding.level >= .medium {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Circle()
+                    .fill(SpectraStyle.alert)
+                    .frame(width: 7, height: 7)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.5 }
+                Text(finding.title)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(SpectraStyle.alertText)
+                    .lineLimit(lines)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func mark(_ text: LocalizedStringKey, _ color: Color) -> some View {
         Text(text)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(color, in: .capsule)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
             .lineLimit(1)
             .fixedSize()
-            .layoutPriority(-1)
     }
 
-    private var subtitleText: String {
+    /// What it is and where. The hardware address and the ports are on the device's own screen.
+    private var subtitle: String {
         var parts: [String] = []
-        if device.displayName != device.ipAddress {
-            parts.append(device.ipAddress)
+        if device.isGateway {
+            parts.append(String(localized: "Gateway"))
+        } else if device.notable == .camera {
+            parts.append(String(localized: "Camera"))
+        } else if let maker = device.identity.manufacturer ?? device.manufacturer ?? device.identity.operatingSystem,
+                  !device.displayName.localizedStandardContains(maker) {
+            parts.append(maker)
         }
-        if let mac = device.macAddress {
-            parts.append(mac.description)
-        }
-        for fact in [device.identity.manufacturer, device.identity.operatingSystem, device.identity.model] {
-            guard let fact, !device.displayName.localizedStandardContains(fact),
-                  !parts.contains(where: { $0.localizedStandardContains(fact) }) else { continue }
-            parts.append(fact)
-        }
-        if let mfr = device.manufacturer, device.identity.manufacturer == nil, device.displayName != mfr {
-            parts.append(mfr)
-        }
+        if device.displayName != device.ipAddress { parts.append(device.ipAddress) }
         return parts.joined(separator: " · ")
-    }
-
-    /// Open ports on a line of their own under the address.
-    private var portsText: String {
-        guard !device.openPorts.isEmpty else { return "" }
-        let shown = 8
-        let portList = device.openPorts.prefix(shown).map { "\($0.number)" }.joined(separator: ", ")
-        let rest = device.openPorts.count - shown
-        let suffix = rest > 0 ? " +\(rest)" : ""
-        return String(localized: "ports \(portList)\(suffix)")
     }
 }
