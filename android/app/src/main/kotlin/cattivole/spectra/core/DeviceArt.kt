@@ -136,3 +136,19 @@ private fun isMediaPlayerName(name: String): Boolean {
         "fire tv" in folded || "firestick" in folded || "fire stick" in folded ||
         "mi box" in folded || "mibox" in folded || "media player" in folded
 }
+
+/** The drawing for a device known only by the name or the maker the sensor heard. */
+fun stationArt(name: String): DeviceArt {
+    val folded = name.lowercase()
+    fun has(vararg words: String) = words.any { it in folded }
+    return when {
+        has("ipad") -> DeviceArt.TABLET
+        has("mac", "book") -> DeviceArt.LAPTOP
+        has("apple", "iphone", "samsung", "xiaomi", "huawei", "oneplus") -> DeviceArt.PHONE
+        has("amazon", "echo") -> DeviceArt.SPEAKER
+        has("google", "chromecast") -> DeviceArt.BOX
+        has("raspberry", "espressif") -> DeviceArt.BOARD
+        has("hikvision", "dahua", "reolink", "ezviz") -> DeviceArt.CAMERA
+        else -> DeviceArt.UNKNOWN
+    }
+}

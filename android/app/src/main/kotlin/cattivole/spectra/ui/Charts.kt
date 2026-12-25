@@ -56,35 +56,6 @@ private fun signalTrack(base: Color): Color =
         if (Spectra.colors.isDark) 0.32f else 0.22f,
     )
 
-/** The Wi-Fi fan, its arcs lit up to the signal level. */
-@Composable
-fun WifiGlyph(rssi: Int, inRange: Boolean = true, modifier: Modifier = Modifier, size: Dp = 24.dp) {
-    val lit = if (inRange) signalColor(rssi) else MaterialTheme.colorScheme.outline
-    val dim = signalTrack(lit)
-    val fraction = if (inRange) SignalQuality.fraction(rssi) else 0f
-    Canvas(modifier.size(size)) {
-        val centre = Offset(this.size.width / 2, this.size.height * 0.84f)
-        val stroke = this.size.width * 0.11f
-        val arcs = 3
-        // The dot counts as the first step, then each arc in turn.
-        val steps = arcs + 1
-        val shown = (fraction * steps + 0.25f).toInt().coerceIn(if (inRange) 1 else 0, steps)
-        drawCircle(if (shown >= 1) lit else dim, radius = stroke * 0.85f, center = centre)
-        for (index in 1..arcs) {
-            val radius = this.size.width * (0.16f + 0.155f * index)
-            drawArc(
-                color = if (shown > index) lit else dim,
-                startAngle = 225f,
-                sweepAngle = 90f,
-                useCenter = false,
-                topLeft = Offset(centre.x - radius, centre.y - radius),
-                size = Size(radius * 2, radius * 2),
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
-    }
-}
-
 /** Four bars for a signal that is not Wi-Fi: Bluetooth, a probing phone. */
 @Composable
 fun SignalBars(rssi: Int, inRange: Boolean = true, modifier: Modifier = Modifier, size: Dp = 18.dp) {
@@ -207,15 +178,6 @@ fun SignalHistoryChart(
     }
 }
 
-/** Hues for the humps of the spectrum, picked so neighbours differ. */
-private val SpectrumHues = listOf(
-    Color(0xFF38BDF8), Color(0xFFA78BFA), Color(0xFF34D399), Color(0xFFF472B6),
-    Color(0xFFFBBF24), Color(0xFF60A5FA), Color(0xFFFB923C), Color(0xFF2DD4BF),
-    Color(0xFFE879F9), Color(0xFFA3E635),
-)
-
-fun spectrumHue(index: Int): Color = SpectrumHues[index % SpectrumHues.size]
-
 /**
  * One hump per network: its width is the channels it covers, its height how
  * loud it is here. The loudest few carry their names, skipping any label that
@@ -230,6 +192,7 @@ fun ChannelSpectrum(
     height: Dp = 230.dp,
 ) {
     val measurer = rememberTextMeasurer()
+    val dark = Spectra.colors.isDark
     val axis = MaterialTheme.colorScheme.onSurfaceVariant
     val grid = MaterialTheme.colorScheme.outlineVariant
     val surface = MaterialTheme.colorScheme.surfaceContainer
@@ -267,9 +230,9 @@ fun ChannelSpectrum(
         }
         drawLine(grid, Offset(left, bottom), Offset(size.width, bottom), strokeWidth = 1.2f)
         // Quietest first, so a loud network is drawn over the faint ones.
-        val ordered = readings.withIndex().sortedBy { it.value.rssi }
-        for ((index, reading) in ordered) {
-            drawHump(reading, spectrumHue(index), ::x, ::y, floor, bottom)
+        val ordered = readings.sortedBy { it.rssi }
+        for (reading in ordered) {
+            drawHump(reading, airTint(reading.channel, dark), ::x, ::y, floor, bottom)
         }
         val placed = mutableListOf<Pair<Float, Float>>()
         for (reading in readings.sortedByDescending { it.rssi }) {
@@ -329,7 +292,7 @@ private fun DrawScope.drawHump(
 /** How busy a channel is, as a filled bar. */
 @Composable
 fun LevelBar(level: Double, modifier: Modifier = Modifier) {
-    val color = levelColor(level)
+    val color = if (level < 0.6) MaterialTheme.colorScheme.primary else Spectra.colors.warning
     Box(modifier.height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         Box(
             Modifier

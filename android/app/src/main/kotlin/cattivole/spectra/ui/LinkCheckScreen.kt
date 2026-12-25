@@ -126,7 +126,7 @@ private fun LinkInspection.Verdict.icon(): ImageVector = when (this) {
 @Composable
 private fun LinkInspection.Verdict.color(): Color = when (this) {
     LinkInspection.Verdict.NO_FLAGS -> Spectra.colors.success
-    LinkInspection.Verdict.CAUTION -> Spectra.colors.weak
+    LinkInspection.Verdict.CAUTION -> Spectra.colors.warning
     LinkInspection.Verdict.SUSPICIOUS -> Spectra.colors.warning
     LinkInspection.Verdict.DANGEROUS -> Spectra.colors.danger
 }

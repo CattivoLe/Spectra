@@ -371,7 +371,7 @@ private fun ColumnScope.HandshakeContent(messages: Map<Int, Int>) {
     val present = (1..4).filter { (messages[it] ?: 0) > 0 }.toSet()
     val complete = present.containsAll(listOf(1, 2, 3, 4))
     val status = when {
-        complete -> Triple(Icons.Rounded.VerifiedUser, Spectra.colors.good, tr("Full handshake captured"))
+        complete -> Triple(Icons.Rounded.VerifiedUser, Spectra.colors.success, tr("Full handshake captured"))
         present.isEmpty() -> Triple(Icons.Rounded.RadioButtonUnchecked, MaterialTheme.colorScheme.onSurfaceVariant, tr("No handshake seen"))
         else -> Triple(Icons.Rounded.Warning, Spectra.colors.warning, tr("Partial handshake"))
     }
@@ -392,7 +392,7 @@ private fun ColumnScope.HandshakeContent(messages: Map<Int, Int>) {
                 Icon(
                     if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                     contentDescription = null,
-                    tint = if (on) Spectra.colors.good else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    tint = if (on) Spectra.colors.success else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                     modifier = Modifier.size(24.dp),
                 )
                 Text("M$number", style = MaterialTheme.typography.labelLarge)

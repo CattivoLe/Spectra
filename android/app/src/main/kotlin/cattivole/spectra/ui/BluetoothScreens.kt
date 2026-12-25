@@ -58,7 +58,6 @@ import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Warning
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
-import cattivole.spectra.core.BleAdvertisement
 import cattivole.spectra.core.BleDevice
 import cattivole.spectra.core.BleServiceRef
 import cattivole.spectra.core.BeaconDecode
@@ -446,7 +445,7 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
     val now = if (snapshot) device.lastSeen else model.ble.now
     val nearby = device.isNearby(now)
     val quality = SignalQuality.of(device.rssi)
-    val color = if (nearby) Spectra.colors.of(quality) else MaterialTheme.colorScheme.outline
+    val color = if (nearby) quality.color() else MaterialTheme.colorScheme.outline
     SpectraScreen(
         title = device.shownName(),
         subtitle = if (snapshot) entry?.let { tr("Saved %s", dateTime(it.savedAt)) } else device.address,

@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -88,6 +87,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -126,28 +126,15 @@ fun rememberCopier(): (String, String) -> Unit {
 
 // Signal colours
 
-fun SpectraColors.of(quality: SignalQuality): Color = when (quality) {
-    SignalQuality.EXCELLENT -> excellent
-    SignalQuality.GOOD -> good
-    SignalQuality.FAIR -> fair
-    SignalQuality.WEAK -> weak
-    SignalQuality.POOR -> poor
+/** The accent for a signal that will do, grey for a weak one. */
+@Composable
+fun SignalQuality.color(): Color = when (this) {
+    SignalQuality.EXCELLENT, SignalQuality.GOOD, SignalQuality.FAIR -> MaterialTheme.colorScheme.primary
+    SignalQuality.WEAK, SignalQuality.POOR -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 @Composable
-fun signalColor(rssi: Int): Color = Spectra.colors.of(SignalQuality.of(rssi))
-
-/** Busy (red) to quiet (green), for a 0..1 congestion level. */
-@Composable
-fun levelColor(level: Double): Color {
-    val colors = Spectra.colors
-    return when {
-        level < 0.35 -> colors.excellent
-        level < 0.6 -> colors.fair
-        level < 0.8 -> colors.weak
-        else -> colors.poor
-    }
-}
+fun signalColor(rssi: Int): Color = SignalQuality.of(rssi).color()
 
 // Screen frame
 
@@ -478,9 +465,13 @@ fun ListRow(
     dimmed: Boolean = false,
     italicTitle: Boolean = false,
     mutedTitle: Boolean = false,
+    titleLines: Int = 1,
     subtitleLines: Int = 2,
     monoSubtitle: Boolean = false,
+    /** A red dot before the title: this row is a problem. */
+    alert: Boolean = false,
 ) {
+    val wrap = rowLines()
     val clickable = if (onClick != null || onLongClick != null) {
         Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
     } else {
@@ -499,13 +490,14 @@ fun ListRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (alert) Box(Modifier.align(Alignment.Top).padding(top = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() / 2 } - 3.5.dp).size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
                 Text(
                     title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     fontStyle = if (italicTitle) FontStyle.Italic else FontStyle.Normal,
                     color = if (mutedTitle) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = maxOf(titleLines, wrap),
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -519,7 +511,7 @@ fun ListRow(
                     style = MaterialTheme.typography.bodySmall.merge(Tabular),
                     fontFamily = if (monoSubtitle) FontFamily.Monospace else null,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = subtitleLines,
+                    maxLines = maxOf(subtitleLines, wrap),
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -530,7 +522,7 @@ fun ListRow(
                     detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = wrap,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -594,7 +586,7 @@ fun SideOrUnder(modifier: Modifier = Modifier, main: @Composable () -> Unit, asi
     }
 }
 
-/** A square of colour behind an icon, the leading mark of most rows. */
+/** An icon as the leading mark of a row, as wide as a drawn device. [filled] puts it on a square of its colour. */
 @Composable
 fun IconTile(
     icon: ImageVector,
@@ -607,24 +599,11 @@ fun IconTile(
         modifier
             .size(size)
             .clip(RoundedCornerShape(size * 0.3f))
-            .background(if (filled) tint else tint.copy(alpha = if (Spectra.colors.isDark) 0.16f else 0.12f)),
+            .background(if (filled) tint else Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = if (filled) Color.White else tint, modifier = Modifier.size(size * 0.55f))
+        Icon(icon, contentDescription = null, tint = if (filled) Color.White else tint, modifier = Modifier.size(size * if (filled) 0.55f else 0.65f))
     }
-}
-
-/** A tile holding any small drawing, such as the Wi-Fi glyph. */
-@Composable
-fun GlyphTile(tint: Color, modifier: Modifier = Modifier, size: Dp = 40.dp, content: @Composable BoxScope.() -> Unit) {
-    Box(
-        modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.3f))
-            .background(tint.copy(alpha = if (Spectra.colors.isDark) 0.14f else 0.1f)),
-        contentAlignment = Alignment.Center,
-        content = content,
-    )
 }
 
 /** A capsule label: "Random", "Gateway", "ATTACK". */
@@ -646,7 +625,6 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Bool
 /** Signal level and its recent trend, the trailing column of a radio row. */
 @Composable
 fun SignalTrailing(rssi: Int, inRange: Boolean, samples: List<Int>) {
-    val color = if (inRange) signalColor(rssi) else MaterialTheme.colorScheme.outline
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             "$rssi",
@@ -654,7 +632,7 @@ fun SignalTrailing(rssi: Int, inRange: Boolean, samples: List<Int>) {
             color = if (inRange) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
         )
         if (inRange && samples.size > 1) {
-            Sparkline(samples.takeLast(24), color, Modifier.width(44.dp).height(14.dp))
+            Sparkline(samples.takeLast(24), MaterialTheme.colorScheme.onSurfaceVariant, Modifier.width(44.dp).height(14.dp))
         } else {
             Text(tr("dBm"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
         }

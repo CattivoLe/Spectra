@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.Print
-import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.rounded.TabletAndroid
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Watch
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
@@ -102,23 +100,6 @@ fun AuthMode.isOpen(): Boolean = strength == AuthMode.Strength.NONE
 
 fun macKind(mac: MacAddress): String =
     if (mac.isLocallyAdministered) tr("Randomised") else tr("Maker-assigned (OUI %s)", mac.oui)
-
-/** An icon guessed from the name a station or probe goes by. */
-fun stationIcon(name: String, mac: MacAddress, associated: Boolean): ImageVector {
-    val folded = name.lowercase()
-    return when {
-        "apple" in folded || "iphone" in folded -> Icons.Rounded.PhoneIphone
-        "ipad" in folded -> Icons.Rounded.TabletAndroid
-        "mac" in folded || "book" in folded -> Icons.Rounded.Laptop
-        "samsung" in folded || "xiaomi" in folded || "huawei" in folded || "oneplus" in folded -> Icons.Rounded.PhoneAndroid
-        "amazon" in folded || "echo" in folded -> Icons.Rounded.Speaker
-        "google" in folded || "chromecast" in folded -> Icons.Rounded.Tv
-        "raspberry" in folded || "espressif" in folded -> Icons.Rounded.Memory
-        mac.isLocallyAdministered -> Icons.Rounded.QuestionMark
-        associated -> Icons.Rounded.Wifi
-        else -> Icons.Rounded.SettingsInputAntenna
-    }
-}
 
 // LAN
 

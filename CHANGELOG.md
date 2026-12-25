@@ -19,12 +19,19 @@ LAN on iPhone, a new look:
   reason. It replaces the filter. MAC addresses and ports are on the device's
   screen; search still finds a device by its MAC.
 
-LAN on Android has the same look: the scene, the drawings and the devices that need
-attention on top with the reason. The background, the cards and the colours are
-new on every Android screen: red for a problem, amber for something worth a look.
-A device's own screen follows the iPhone too: the device on its stage, buttons for its
-page, its stream and a scan, and open ports as tiles. Touch and hold a tile to keep a
-page in Web interfaces or to copy its address.
+Android has the same new look:
+
+- The background, the cards and the colours are new on every screen: red for a
+  problem, amber for something worth a look, one quiet accent for the rest.
+- LAN: the scene, the drawings and the devices that need attention on top with
+  the reason.
+- A device: it stands on its stage over buttons for its page, its stream and a
+  scan, with open ports as tiles. Touch and hold a tile to keep a page in Web
+  interfaces or to copy its address.
+- Wi-Fi: the networks of a band stand as humps over the channels they cover, as
+  tall as they are loud; tap one to open it. A red lock marks a network anyone
+  can listen in on. Channels are a button at the top, the order of the list is in
+  the menu.
 
 A device's screen on iPhone, a new look:
 

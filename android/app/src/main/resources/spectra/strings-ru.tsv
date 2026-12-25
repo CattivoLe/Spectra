@@ -225,7 +225,6 @@ Wi-Fi is off	Wi-Fi выключен
 No permission	Нет разрешения
 Location is off	Геолокация выключена
 Nothing heard	Ничего не слышно
-Quietest: %d	Тише всего: %d
 Android is limiting Wi-Fi scans. Showing the last results the system kept.	Android ограничивает сканирование Wi-Fi. Показаны последние результаты, которые сохранила система.
 Wi-Fi is off, so the phone radio is quiet.	Wi-Fi выключен, радио телефона молчит.
 Location and nearby Wi-Fi must be allowed, or the phone radio stays quiet.	Нужны разрешения на геолокацию и на устройства Wi‑Fi поблизости, иначе телефон не сканирует эфир.
@@ -1961,3 +1960,8 @@ All ports	Все порты
 No open ports, nothing to assess.	Открытых портов нет, оценивать нечего.
 No known risks on the open ports.	Известных рисков на открытых портах нет.
 Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.	Удерживайте порт с веб-страницей, чтобы сохранить её в «Веб-интерфейсы» на вкладке LAN.
+Networks on the air, %s	Сети в эфире, %s
+Loudest: %s, channel %d.	Громче всех: %s, канал %d.
+Quietest channel: %d.	Самый тихий канал: %d.
+quietest: channel %d	тише всего канал %d
+Selected	Выбрано

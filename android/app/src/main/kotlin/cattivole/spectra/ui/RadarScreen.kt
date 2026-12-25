@@ -22,10 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +32,6 @@ import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.BleDevice
 import cattivole.spectra.core.DistanceEstimate
 import cattivole.spectra.core.Proximity
-import cattivole.spectra.core.SignalQuality
 
 /**
  * Walk-toward-it finder for a Bluetooth device: a ring that fills as the signal
@@ -48,7 +45,7 @@ fun RadarScreen(model: SpectraModel, device: BleDevice, onClose: () -> Unit) {
     val nearby = device.isNearby(model.ble.now)
     val level = Proximity.level(rssi)
     val trend = Proximity.trend(device.samples.takeLast(12).map { it.rssi })
-    val color = Spectra.colors.of(SignalQuality.of(rssi))
+    val color = signalColor(rssi)
     val target = if (nearby) Proximity.closeness(rssi).toFloat() else 0f
     val fill by animateFloatAsState(target, label = "closeness")
 
@@ -84,7 +81,7 @@ fun RadarScreen(model: SpectraModel, device: BleDevice, onClose: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val (icon, tint) = when (trend) {
                             Proximity.Trend.WARMER -> Icons.Rounded.LocalFireDepartment to Spectra.colors.warning
-                            Proximity.Trend.COLDER -> Icons.Rounded.AcUnit to Spectra.colors.fair
+                            Proximity.Trend.COLDER -> Icons.Rounded.AcUnit to Spectra.colors.info
                             Proximity.Trend.STEADY -> Icons.Rounded.DragHandle to MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         Icon(icon, contentDescription = null, tint = tint)

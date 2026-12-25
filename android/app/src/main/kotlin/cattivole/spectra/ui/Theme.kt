@@ -103,14 +103,9 @@ private val Light = lightColorScheme(
     scrim = Color.Black,
 )
 
-/** Colours outside Material's roles: signal levels and warnings. */
+/** Colours outside Material's roles. */
 @Immutable
 data class SpectraColors(
-    val excellent: Color,
-    val good: Color,
-    val fair: Color,
-    val weak: Color,
-    val poor: Color,
     val warning: Color,
     /** Red words. */
     val danger: Color,
@@ -124,11 +119,6 @@ data class SpectraColors(
 )
 
 private val DarkExtras = SpectraColors(
-    excellent = Color(0xFF34D399),
-    good = Color(0xFF2DD4BF),
-    fair = Color(0xFFFACC15),
-    weak = Color(0xFFFB923C),
-    poor = Color(0xFFF87171),
     warning = Color(0xFFE0B45C),
     danger = Color(0xFFF27C80),
     alert = Color(0xFFF04A50),
@@ -140,11 +130,6 @@ private val DarkExtras = SpectraColors(
 )
 
 private val LightExtras = SpectraColors(
-    excellent = Color(0xFF16A34A),
-    good = Color(0xFF0D9488),
-    fair = Color(0xFFCA8A04),
-    weak = Color(0xFFEA580C),
-    poor = Color(0xFFDC2626),
     warning = Color(0xFF8A5A00),
     danger = Color(0xFFC9202B),
     alert = Color(0xFFF04A50),
