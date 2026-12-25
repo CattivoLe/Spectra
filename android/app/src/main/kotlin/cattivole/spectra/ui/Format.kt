@@ -41,9 +41,10 @@ import cattivole.spectra.core.AuthMode
 import cattivole.spectra.core.BleAdvertisement
 import cattivole.spectra.core.BleDevice
 import cattivole.spectra.core.Catalog
+import cattivole.spectra.core.HostKind
 import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.MacAddress
-import cattivole.spectra.core.NotableDevice
+import cattivole.spectra.core.kind
 import java.text.DateFormat
 import java.util.Date
 
@@ -121,50 +122,24 @@ fun stationIcon(name: String, mac: MacAddress, associated: Boolean): ImageVector
 
 // LAN
 
-fun LanDevice.icon(): ImageVector {
-    if (isGateway) return Icons.Rounded.Router
-    if (isLocalDevice) return Icons.Rounded.PhoneAndroid
-    when (identity.operatingSystem) {
-        "iOS" -> return Icons.Rounded.PhoneIphone
-        "iPadOS" -> return Icons.Rounded.TabletAndroid
-        "macOS" -> return Icons.Rounded.Laptop
-        "tvOS", "Android TV", "Google TV" -> return MediaBox
-        "Tizen", "webOS" -> return Icons.Rounded.Tv
-        "watchOS" -> return Icons.Rounded.Watch
-        "Android" -> return if (looksLikeMediaPlayer()) MediaBox else Icons.Rounded.PhoneAndroid
-        "Windows" -> return Icons.Rounded.DesktopWindows
-    }
-    when (notable) {
-        NotableDevice.CAMERA -> return Icons.Rounded.Videocam
-        NotableDevice.IOT -> return Icons.Rounded.Sensors
-        null -> Unit
-    }
-    val name = displayName.lowercase()
-    when {
-        "macbook" in name || "imac" in name || "mac mini" in name || "book" in name -> return Icons.Rounded.Laptop
-        "iphone" in name -> return Icons.Rounded.PhoneIphone
-        "ipad" in name -> return Icons.Rounded.TabletAndroid
-        "homepod" in name -> return Icons.Rounded.Speaker
-        isMediaPlayerName(name) -> return MediaBox
-        "tv" in name -> return Icons.Rounded.Tv
-        "echo" in name || "alexa" in name || "sonos" in name || "eversolo" in name -> return Icons.Rounded.Speaker
-        "print" in name || "canon" in name || "epson" in name || "brother" in name -> return Icons.Rounded.Print
-        "xbox" in name || "playstation" in name || "ps5" in name || "nintendo" in name -> return Icons.Rounded.SportsEsports
-        "raspberry" in name || "esp" in name -> return Icons.Rounded.Memory
-    }
-    val maker = manufacturer?.lowercase() ?: return Icons.Rounded.Apps
-    return when {
-        maker == "apple" || "apple" in maker -> Icons.Rounded.PhoneIphone
-        listOf("samsung", "google", "xiaomi", "huawei", "oneplus", "oppo", "vivo", "motorola").any { it in maker } -> Icons.Rounded.PhoneAndroid
-        listOf("tp-link", "netgear", "asus", "d-link", "ubiquiti", "mikrotik", "keenetic", "zyxel").any { it in maker } -> Icons.Rounded.Router
-        listOf("canon", "epson", "brother", "hewlett").any { it in maker } -> Icons.Rounded.Print
-        listOf("intel", "dell", "lenovo", "micro-star", "gigabyte").any { it in maker } -> Icons.Rounded.DesktopWindows
-        "espressif" in maker || "raspberry" in maker -> Icons.Rounded.Memory
-        "sonos" in maker || "bose" in maker -> Icons.Rounded.Speaker
-        "sony" in maker || "lg electronics" in maker -> Icons.Rounded.Tv
-        "synology" in maker || "qnap" in maker -> Icons.Rounded.Storage
-        else -> Icons.Rounded.Apps
-    }
+fun LanDevice.icon(): ImageVector = when (kind) {
+    HostKind.ROUTER -> Icons.Rounded.Router
+    HostKind.PHONE -> Icons.Rounded.PhoneAndroid
+    HostKind.IPHONE -> Icons.Rounded.PhoneIphone
+    HostKind.TABLET -> Icons.Rounded.TabletAndroid
+    HostKind.LAPTOP -> Icons.Rounded.Laptop
+    HostKind.MEDIA_BOX -> MediaBox
+    HostKind.TV -> Icons.Rounded.Tv
+    HostKind.WATCH -> Icons.Rounded.Watch
+    HostKind.DESKTOP -> Icons.Rounded.DesktopWindows
+    HostKind.CAMERA -> Icons.Rounded.Videocam
+    HostKind.SENSOR -> Icons.Rounded.Sensors
+    HostKind.SPEAKER -> Icons.Rounded.Speaker
+    HostKind.PRINTER -> Icons.Rounded.Print
+    HostKind.CONSOLE -> Icons.Rounded.SportsEsports
+    HostKind.BOARD -> Icons.Rounded.Memory
+    HostKind.STORAGE -> Icons.Rounded.Storage
+    HostKind.UNKNOWN -> Icons.Rounded.Apps
 }
 
 /** A low set-top box, distinct from the television glyph. */
@@ -207,25 +182,6 @@ private val MediaBox: ImageVector by lazy {
         arcTo(1.15f, 1.15f, 0f, false, true, 17.8f, 13f)
         close()
     }.build()
-}
-
-/** Android TV boxes are often labelled just Android, which would draw a phone. */
-private fun LanDevice.looksLikeMediaPlayer(): Boolean {
-    if (openPorts.any { it.number == 6466 }) return true
-    if (isMediaPlayerName(displayName)) return true
-    val title = displayName.lowercase()
-    if (" tv" in title || title.endsWith("tv")) return true
-    val servicesBlob = services.joinToString(" ") { "${it.type} ${it.name}" }.lowercase()
-    return "androidtv" in servicesBlob || "googlecast" in servicesBlob || "bravia" in servicesBlob
-}
-
-private fun isMediaPlayerName(name: String): Boolean {
-    val folded = name.lowercase()
-    return "android tv" in folded || "google tv" in folded || "androidtv" in folded ||
-        "bravia" in folded || "chromecast" in folded || "shield" in folded ||
-        "roku" in folded || "apple tv" in folded || "appletv" in folded ||
-        "fire tv" in folded || "firestick" in folded || "fire stick" in folded ||
-        "mi box" in folded || "mibox" in folded || "media player" in folded
 }
 
 // Bluetooth

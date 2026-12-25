@@ -1341,7 +1341,7 @@ fun ChannelsScreen(model: SpectraModel, nav: Navigator) {
             freeCard("advice") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(
-                        Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Spectra.colors.spectrum, alpha = 0.22f),
+                        Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("$best", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -1400,7 +1400,7 @@ fun ChannelsScreen(model: SpectraModel, nav: Navigator) {
             freeCard("advice-5") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(
-                        Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Spectra.colors.spectrum, alpha = 0.22f),
+                        Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("$bestFive", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)

@@ -1,5 +1,11 @@
 package cattivole.spectra.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -79,7 +85,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -181,11 +186,6 @@ fun SpectraScreen(
         containerColor = Color.Transparent,
         scrolledContainerColor = Color.Transparent,
     )
-    val barColor = lerp(
-        MaterialTheme.colorScheme.background,
-        MaterialTheme.colorScheme.surfaceContainerLow,
-        behavior.state.collapsedFraction,
-    )
     val navigation: @Composable () -> Unit = {
         if (onBack != null) {
             IconButton(onClick = onBack) {
@@ -194,11 +194,11 @@ fun SpectraScreen(
         }
     }
     Scaffold(
-        modifier = modifier.nestedScroll(behavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier.spectraBackground().nestedScroll(behavior.nestedScrollConnection),
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            Column(Modifier.background(barColor).fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
             if (large) {
                 MediumTopAppBar(
                     title = {
@@ -273,7 +273,22 @@ fun SpectraScreen(
                     Box(Modifier.weight(1f).fillMaxWidth(), content = fill)
                 }
             } else if (onRefresh != null) {
-                PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+                // The spinner waits for a refresh to end. One that ends at once, or never says so, would leave it hanging.
+                var pulled by remember { mutableStateOf(false) }
+                LaunchedEffect(pulled) {
+                    if (pulled) {
+                        delay(500)
+                        pulled = false
+                    }
+                }
+                PullToRefreshBox(
+                    isRefreshing = refreshing || pulled,
+                    onRefresh = {
+                        pulled = true
+                        onRefresh()
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                     list()
                 }
             } else {
@@ -353,7 +368,7 @@ fun SectionHeader(
             fontWeight = FontWeight.SemiBold,
             color = tint,
             modifier = Modifier.weight(1f),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         trailing?.invoke(this)
@@ -521,6 +536,61 @@ fun ListRow(
             }
         }
         trailing?.invoke()
+    }
+}
+
+/** A word beside a name: "New", "This device". Plain coloured text, quieter than a [Pill]. */
+@Composable
+fun Mark(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+}
+
+/** Why a row is worth a look: a red dot and a few red words. */
+@Composable
+fun RiskReason(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = Spectra.colors.danger,
+            maxLines = rowLines(),
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** [aside] stands at the end of the row, or under [main] when the two do not fit side by side. */
+@Composable
+fun SideOrUnder(modifier: Modifier = Modifier, main: @Composable () -> Unit, aside: (@Composable () -> Unit)?) {
+    Layout(
+        content = {
+            Box { main() }
+            if (aside != null) Box { aside() }
+        },
+        modifier = modifier,
+    ) { parts, constraints ->
+        val width = constraints.maxWidth
+        val gap = 12.dp.roundToPx()
+        val loose = Constraints(maxWidth = width)
+        val end = parts.getOrNull(1)
+        val sideBySide = end != null && parts[0].maxIntrinsicWidth(Constraints.Infinity) + gap + end.maxIntrinsicWidth(Constraints.Infinity) <= width
+        val asidePart = end?.measure(loose)
+        val mainPart = parts[0].measure(if (sideBySide && asidePart != null) Constraints(maxWidth = width - gap - asidePart.width) else loose)
+        if (asidePart == null || sideBySide) {
+            val height = maxOf(mainPart.height, asidePart?.height ?: 0)
+            layout(width, height) {
+                mainPart.placeRelative(0, (height - mainPart.height) / 2)
+                asidePart?.placeRelative(width - asidePart.width, (height - asidePart.height) / 2)
+            }
+        } else {
+            val space = 3.dp.roundToPx()
+            layout(width, mainPart.height + space + asidePart.height) {
+                mainPart.placeRelative(0, 0)
+                asidePart.placeRelative(0, mainPart.height + space)
+            }
+        }
     }
 }
 
@@ -872,7 +942,6 @@ fun BoxScope.EmptyState(
     onAction: (() -> Unit)? = null,
     busy: Boolean = false,
 ) {
-    val spectrum = Spectra.colors.spectrum
     val pulse = rememberInfiniteTransition(label = "empty")
     val scale by pulse.animateFloat(
         initialValue = 1f,
@@ -890,11 +959,10 @@ fun BoxScope.EmptyState(
                 .size(88.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(CircleShape)
-                .background(spectrum, alpha = 0.18f)
-                .border(1.dp, spectrum, CircleShape, ),
+                .background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
@@ -909,12 +977,6 @@ fun BoxScope.EmptyState(
             FilledTonalButton(onClick = onAction) { Text(action) }
         }
     }
-}
-
-/** Gradient text-free banner strip used at the top of hero cards. */
-@Composable
-fun SpectrumBar(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(3.dp).background(Spectra.colors.spectrum))
 }
 
 /** Wraps the app in the things screens reach for: notifications and the tab bar flag. */

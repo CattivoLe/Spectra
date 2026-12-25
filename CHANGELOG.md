@@ -19,6 +19,10 @@ LAN on iPhone, a new look:
   reason. It replaces the filter. MAC addresses and ports are on the device's
   screen; search still finds a device by its MAC.
 
+LAN on Android has the same look: the scene, the drawings and the devices that need
+attention on top with the reason. The background, the cards and the colours are
+new on every Android screen: red for a problem, amber for something worth a look.
+
 A device's screen on iPhone, a new look:
 
 - The device stands at the top, lit red when it needs attention, with buttons
@@ -65,6 +69,10 @@ The other screens on iPhone:
 - One set of colours everywhere: red for a problem, amber for something worth a
   look, and the accent for what is fine. The traffic light in the connection
   report is now a sign in a ring.
+
+Fixed, on Android:
+
+- The spinner of "pull to refresh" no longer hangs over the list after a refresh.
 
 Fixed, on iPhone and Android:
 

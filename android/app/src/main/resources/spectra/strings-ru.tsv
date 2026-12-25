@@ -781,7 +781,6 @@ The certificate could not be saved.	Не удалось сохранить се�
 
 # port risk, known hosts, labels, trackers (shared with iOS)
 %d devices need attention	Требуют внимания: %d
-%d of %d devices	Устройства: %d из %d
 %s accepted a connection without a password. Anyone on the Wi-Fi can read them.	%s: подключение без пароля принято. Содержимое может прочитать любой в этой Wi-Fi.
 A database answers on the network. It should listen on localhost only unless other machines need it.	База данных отвечает по сети. Ей стоит слушать только localhost, если доступ не нужен другим машинам.
 A developer tool is listening on the network. Such servers are not built to be reachable by others.	В сети слушает инструмент разработчика. Такие серверы не рассчитаны на доступ посторонних.
@@ -799,7 +798,6 @@ Battery low	Батарея низкая
 Battery medium	Батарея средняя
 Database	База данных
 Development server	Сервер разработки
-Devices: %d · new: %d	Устройства: %d · новых: %d
 Edit name and trust	Изменить имя и доверие
 FTP	FTP
 File sharing (SMB)	Общий доступ к файлам (SMB)
@@ -842,13 +840,11 @@ Router admin page without encryption	Админка роутера без шиф
 SSH	SSH
 Shared folders are reachable from the Wi-Fi. Check that each share asks for a password.	Общие папки доступны из Wi-Fi. Проверьте, что каждая запрашивает пароль.
 Shares open to guests	Папки открыты для гостей
-Showing only those. Tap to show every device.	Показаны только они. Нажмите, чтобы показать все устройства.
 Smart-home messages pass through here. Many brokers accept connections without a login, which lets anyone read sensors and send commands.	Через него идут сообщения умного дома. Многие брокеры принимают подключения без логина: любой может читать датчики и отправлять команды.
 Suspicious	Подозрительное
 TR-069 remote management	Удалённое управление TR-069
 Telnet	Telnet
 Telnet on a router is how most router botnets got in. Turn it off in the router's settings.	Через Telnet на роутере попадало большинство роутерных ботнетов. Выключите его в настройках роутера.
-Telnet, open shares, remote access and the like. Tap to show only those.	Telnet, открытые папки, удалённый доступ и подобное. Нажмите, чтобы показать только их.
 The Mac can be controlled from the network. Fine if you set it up; otherwise turn off Remote Management.	Этим Mac можно управлять по сети. Нормально, если вы это настроили; иначе выключите «Удалённое управление».
 The camera's stream is reachable from the Wi-Fi. Many cameras ship with a default password; change it.	Поток камеры доступен из Wi-Fi. Многие камеры продаются с заводским паролем — смените его.
 The next scan of this network becomes the baseline: nothing in it is marked New.	Следующее сканирование этой сети станет точкой отсчёта: в нём ничего не будет помечено как новое.
@@ -1957,3 +1953,7 @@ rated high: %d	с высокой оценкой: %d
 not rated	без оценки
 used in real attacks	используется в реальных атаках
 The descriptions are the database's own, in English. A tap opens the entry at nvd.nist.gov.	Описания взяты из базы как есть, на английском. Касание открывает запись на nvd.nist.gov.
+Need attention	Требуют внимания
+Other devices	Остальные устройства
+new: %d	новых: %d
+Devices around the router	Устройства вокруг роутера

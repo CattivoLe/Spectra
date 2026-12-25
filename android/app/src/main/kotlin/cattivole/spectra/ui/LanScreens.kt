@@ -3,6 +3,7 @@ package cattivole.spectra.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -41,6 +42,7 @@ import cattivole.spectra.core.VulnFailure
 import cattivole.spectra.core.DeviceTrust
 import cattivole.spectra.core.RiskFinding
 import cattivole.spectra.core.RiskLevel
+import cattivole.spectra.core.art
 import cattivole.spectra.core.needsAttention
 import cattivole.spectra.core.riskFindings
 import cattivole.spectra.core.riskLevel
@@ -73,6 +75,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
@@ -145,7 +149,6 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
     val lan = model.lan
     var query by rememberSaveable { mutableStateOf("") }
     var menu by rememberSaveable { mutableStateOf(false) }
-    var onlyAtRisk by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val watchNotice = LocalNotify.current
     val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -154,10 +157,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
     var confirmForget by rememberSaveable { mutableStateOf(false) }
     val hideTrusted = model.hideTrustedHosts
     val needle = query.trim()
-    val atRisk = lan.devices.filter { it.needsAttention }
-    if (atRisk.isEmpty() && onlyAtRisk) onlyAtRisk = false
     val visible = lan.devices.filter { device ->
-        if (onlyAtRisk && !device.needsAttention) return@filter false
         if (hideTrusted && needle.isEmpty() && device.trust == DeviceTrust.TRUSTED) return@filter false
         needle.isEmpty() ||
             device.ipAddress.contains(needle, true) ||
@@ -166,6 +166,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
             device.manufacturer?.contains(needle, true) == true ||
             device.identity.label.contains(needle, true)
     }
+    val (atRisk, others) = visible.partition { it.needsAttention }
     SpectraScreen(
         title = "LAN",
         actions = {
@@ -327,6 +328,11 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
                 )
             }
         }
+        if ((lan.scanning || lan.devices.isNotEmpty()) && needle.isEmpty()) {
+            item(key = "scene", contentType = "scene") {
+                LanScene(lan.devices, lan.scanning, Modifier.padding(top = 4.dp)) { nav.host(it) }
+            }
+        }
         val webLinks = model.webLinks
         if (webLinks.links.isNotEmpty() && needle.isEmpty()) {
             // Shown before any scan, since opening a kept page needs none.
@@ -357,43 +363,40 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
         if (lan.widePrefix) {
             card(key = "wide", rows = listOf { NoteRow(tr("The prefix is wider than /20, so only the local /24 is walked."), warning = false) })
         }
-        if (!lan.scanning && lan.devices.isNotEmpty() && needle.isEmpty()) {
-            val worst = atRisk.mapNotNull { it.riskLevel }.maxOrNull()
+        if (!lan.scanning && lan.devices.isNotEmpty() && needle.isEmpty() && lan.devices.none { it.needsAttention }) {
             card(key = "risk", rows = listOf {
                 ListRow(
-                    title = if (atRisk.isEmpty()) tr("No risky services found") else tr("%d devices need attention", atRisk.size),
-                    subtitle = when {
-                        atRisk.isEmpty() -> tr("Open ports were checked against known weak services.")
-                        onlyAtRisk -> tr("Showing only those. Tap to show every device.")
-                        else -> tr("Telnet, open shares, remote access and the like. Tap to show only those.")
-                    },
-                    leading = { IconTile(worst?.icon() ?: Icons.Rounded.VerifiedUser, worst?.color() ?: Spectra.colors.success) },
-                    trailing = if (onlyAtRisk) {
-                        { Icon(Icons.Rounded.FilterList, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
-                    } else {
-                        null
-                    },
-                    onClick = if (atRisk.isEmpty()) null else ({ onlyAtRisk = !onlyAtRisk }),
+                    title = tr("No risky services found"),
+                    subtitle = tr("Open ports were checked against known weak services."),
+                    leading = { IconTile(Icons.Rounded.VerifiedUser, Spectra.colors.success) },
                 )
             })
         }
-        val fresh = lan.devices.count { it.isNew }
         cardSection(
-            visible,
-            header = when {
-                onlyAtRisk -> tr("%d of %d devices", visible.size, lan.devices.size)
-                fresh > 0 -> tr("Devices: %d · new: %d", lan.devices.size, fresh)
-                else -> tr("Devices: %d", lan.devices.size)
-            },
-            footer = if (lan.lastVerdict?.isBaseline == true) {
-                tr("First scan of this network. Devices that show up in later scans will be marked New.")
-            } else {
+            atRisk,
+            header = tr("Need attention"),
+            key = { it.ipAddress },
+            sectionKey = "attention",
+            dividerInset = 74.dp,
+        ) { device -> DeviceRow(device, onClick = { nav.host(device.ipAddress) }) }
+        val fresh = others.count { it.isNew }
+        cardSection(
+            others,
+            header = if (atRisk.isEmpty()) tr("Devices: %d", others.size) else tr("Other devices"),
+            headerTrailing = if (fresh == 0) {
                 null
+            } else {
+                { Text(tr("new: %d", fresh), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             },
             key = { it.ipAddress },
             sectionKey = "devices",
-            dividerInset = 70.dp,
+            dividerInset = 74.dp,
         ) { device -> DeviceRow(device, onClick = { nav.host(device.ipAddress) }) }
+        if (visible.isNotEmpty() && lan.lastVerdict?.isBaseline == true) {
+            item(key = "baseline") {
+                SectionFooter(tr("First scan of this network. Devices that show up in later scans will be marked New."))
+            }
+        }
     }
     if (confirmForget) {
         AlertDialog(
@@ -571,42 +574,106 @@ private fun FindingRow(finding: RiskFinding) {
     }
 }
 
+/**
+ * One host: its drawing, its name and address, and the worst thing its open ports say. The hardware address
+ * and the ports are on the device's own screen.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DeviceRow(device: LanDevice, onClick: () -> Unit) {
-    val subtitle = buildList {
-        if (device.displayName != device.ipAddress) add(device.ipAddress)
-        device.macAddress?.let { add(it.text) }
-        for (fact in listOf(device.identity.manufacturer, device.identity.operatingSystem, device.identity.model)) {
-            if (fact == null || device.displayName.contains(fact, true) || any { it.contains(fact, true) }) continue
-            add(fact)
-        }
-        val maker = device.manufacturer
-        if (maker != null && device.identity.manufacturer == null && device.displayName != maker) add(maker)
-    }.joinToString(" · ")
-    val ports = device.openPorts.takeIf { it.isNotEmpty() }?.let { open ->
-        val list = open.take(4).joinToString(", ") { "${it.number}" }
-        tr("ports %s", list + if (open.size > 4) "…" else "")
-    }
     WithCopyMenu(
         listOfNotNull(
             CopyItem(tr("Copy IP"), "IP", device.ipAddress),
             device.macAddress?.let { CopyItem(tr("Copy MAC"), "MAC", it.text) },
         ),
     ) { open ->
-        ListRow(
-            title = device.displayName,
-            subtitle = subtitle,
-            detail = ports,
-            leading = { IconTile(device.icon(), device.tint()) },
-            badges = { LanBadges(device) },
-            trailing = device.riskLevel?.takeIf { it >= RiskLevel.MEDIUM }?.let { level ->
-                { Icon(level.icon(), contentDescription = tr(level.label), tint = level.color(), modifier = Modifier.size(20.dp)) }
-            },
-            onClick = onClick,
-            onLongClick = open,
-        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = open)
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            DeviceArtView(device.art)
+            val finding = device.riskFindings.firstOrNull()?.takeIf { it.level >= RiskLevel.MEDIUM }
+            SideOrUnder(
+                Modifier.weight(1f),
+                main = { DeviceTitle(device) },
+                aside = finding?.let { { RiskReason(tr(it.title)) } },
+            )
+        }
     }
 }
+
+/** One line each, unless the person reads at a large size: there text wraps instead of being cut. */
+@Composable
+internal fun rowLines(): Int = if (LocalDensity.current.fontScale >= 1.5f) Int.MAX_VALUE else 1
+
+@Composable
+private fun DeviceTitle(device: LanDevice) {
+    val lines = rowLines()
+    val name = @Composable { modifier: Modifier ->
+        Text(
+            device.displayName,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = lines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier,
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (lines == 1) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                name(Modifier.weight(1f, fill = false))
+                DeviceMarks(device)
+            }
+        } else {
+            name(Modifier)
+            DeviceMarks(device)
+        }
+        val subtitle = device.whatAndWhere()
+        if (subtitle.isNotEmpty()) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium.merge(Tabular),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = lines,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeviceMarks(device: LanDevice) {
+    if (device.isLocalDevice) Mark(tr("This device"), MaterialTheme.colorScheme.primary)
+    if (device.isNew) Mark(tr("New"), MaterialTheme.colorScheme.primary)
+    when (device.trust) {
+        DeviceTrust.TRUSTED -> Icon(
+            Icons.Rounded.Verified,
+            contentDescription = tr("Trusted"),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+        DeviceTrust.SUSPICIOUS -> Mark(tr("Suspicious"), Spectra.colors.danger)
+        DeviceTrust.UNKNOWN -> Unit
+    }
+}
+
+/** What a host is and where it is on the network. */
+private fun LanDevice.whatAndWhere(): String = listOfNotNull(
+    if (isGateway) {
+        tr("Gateway")
+    } else if (notable == NotableDevice.CAMERA) {
+        tr("Camera")
+    } else {
+        (identity.manufacturer ?: manufacturer ?: identity.operatingSystem)?.takeUnless { displayName.contains(it, true) }
+    },
+    ipAddress.takeIf { it != displayName },
+).joinToString(" · ")
 
 @Composable
 fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?) {
