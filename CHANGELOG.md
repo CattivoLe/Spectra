@@ -96,6 +96,11 @@ Fixed, on Android:
 - A long value next to a long label is no longer broken in the middle of a word, and with
   large text the line under a screen's title is no longer cut.
 
+Fixed, on iPhone:
+
+- In Channels the numbers stand under their lines, and the last one is no longer cut. The
+  chart has the colours of the picture on the Wi-Fi tab.
+
 Fixed, on iPhone and Android:
 
 - Port 5000 was always called UPnP. It is now told by what answers on it: a web
