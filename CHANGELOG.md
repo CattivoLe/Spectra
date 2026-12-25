@@ -55,6 +55,8 @@ Bluetooth on iPhone, a new look:
   are drawn; those nothing is known about are dots. A tap opens a device, and a
   red line leads to a tag that has stayed near you without its owner.
 - A device's own page opens with its drawing.
+- What a device is comes from its name, its services and its maker, not only from
+  Apple's signals: bands, keyboards, mice, gamepads and bulbs have drawings too.
 
 The other screens on iPhone:
 

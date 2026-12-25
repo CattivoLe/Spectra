@@ -6,7 +6,7 @@ nonisolated enum DeviceArt: String, CaseIterable, Sendable {
     /// The internet, on the Internet tab only.
     case globe
     /// On the Bluetooth tab only.
-    case earbuds, headphones, tag
+    case earbuds, headphones, tag, band, keyboard, mouse, gamepad, bulb
 }
 
 extension LANDevice {
@@ -74,6 +74,8 @@ extension DeviceArt {
         switch self {
         case .box, .hub: 15
         case .board: 13
+        case .keyboard, .mouse: 16
+        case .gamepad: 10
         default: 0
         }
     }
@@ -195,6 +197,36 @@ extension DeviceArt {
             pen.oval(32, 40, 18, 18, .aluminium)
             pen.oval(32, 40, 16.4, 16.4, .pale, rim: true)
             pen.oval(32, 40, 10, 10, .flat(0xC3C8D2), edge: 0x9DA4B1)
+        case .band:
+            pen.box(25, 6, 14, 52, 5, .graphite, rim: true)
+            pen.box(22.5, 16, 19, 32, 8, .aluminium)
+            pen.box(23.5, 17, 17, 30, 7, .flat(0x06070A))
+            pen.screen(25, 18.5, 14, 27, 5.6)
+        case .keyboard:
+            pen.shape([(8, 40), (56, 40), (62, 55), (2, 55)], .aluminium)
+            pen.box(2, 54.6, 60, 3.4, 1.4, .flat(0x656C7A))
+            for (row, y) in [42.0, 46, 50].enumerated() {
+                let inset = 10 - Double(row) * 1.7, step = (64 - inset * 2) / 9
+                for key in 0..<9 { pen.box(inset + Double(key) * step + 0.4, y, step - 0.9, 2.9, 0.7, .flat(0x2A2D36)) }
+            }
+        case .mouse:
+            pen.box(17, 34, 30, 24, 12, .graphite, rim: true)
+            pen.line((32, 35), (32, 45), 0.8, .flat(0x14161C))
+            pen.box(30.6, 37, 2.8, 6, 1.4, .aluminium)
+        case .gamepad:
+            pen.oval(15, 47, 11, 11, .graphite, rim: true)
+            pen.oval(49, 47, 11, 11, .graphite, rim: true)
+            pen.box(10, 30, 44, 20, 9, .graphite)
+            pen.box(16, 38.8, 9, 2.6, 0.8, .flat(0x0F1116))
+            pen.box(19.2, 35.6, 2.6, 9, 0.8, .flat(0x0F1116))
+            for (x, y) in [(44.0, 36.0), (48, 40), (44, 44), (40, 40)] { pen.dot(x, y, 1.6, .aluminium) }
+            pen.dot(32, 36, 1.2, .light)
+        case .bulb:
+            pen.oval(32, 25, 16, 16, .pale, rim: true)
+            pen.shape([(22, 36), (42, 36), (38.5, 46), (25.5, 46)], .flat(0xB9BEC9))
+            pen.box(25.5, 45, 13, 11, 2, .aluminium)
+            for y in [48.0, 51.5] { pen.box(25, y, 14, 1.2, 0.6, .flat(0x565D6C)) }
+            pen.box(29, 55.6, 6, 2.4, 1, .flat(0x2A2D36))
         case .unknown:
             pen.shape([(32, 20), (54, 28.5), (32, 37), (10, 28.5)], .flat(0x7A8090))
             pen.shape([(10, 28.5), (32, 37), (32, 58), (10, 49.5)], .flat(0x434854))

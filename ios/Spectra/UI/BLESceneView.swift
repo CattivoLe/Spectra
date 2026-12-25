@@ -83,11 +83,23 @@ nonisolated struct BLESceneLayout: Equatable {
 }
 
 extension BLEDevice {
-    /// Follows `systemImage`, and draws anything that behaves like a tag as one.
+    /// A tag for anything that behaves like one, then what the name says, then what `systemImage` knows, then the services and the maker.
     var art: DeviceArt {
         if TrackerDetector.assess(self, now: lastSeen) != nil { return .tag }
-        return switch systemImage {
-        case "antenna.radiowaves.left.and.right": .board
+        if isSpectraSensor { return .board }
+        for name in [localName, peripheralName].compactMap({ $0 }) {
+            if let art = BLEKind.art(name: name) { return art }
+        }
+        let known = artOfSystemImage
+        if known != .unknown { return known }
+        return BLEKind.art(services: services.map { BLENumbers.canonical($0.uuid) })
+            ?? (companyID == BLEKind.microsoft ? BLEKind.art(microsoftBeacon: manufacturerPayload) : nil)
+            ?? companyName.flatMap(BLEKind.art(company:))
+            ?? .unknown
+    }
+
+    private var artOfSystemImage: DeviceArt {
+        switch systemImage {
         case "airpods", "airpodspro": .earbuds
         case "airpodsmax", "headphones": .headphones
         case "iphone": .phone
