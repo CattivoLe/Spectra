@@ -357,7 +357,7 @@ struct SignalHistoryChart: View {
                 AxisGridLine()
                 // Anchored at the trailing edge so the newest label, right
                 // at the end of the plot, is not clipped.
-                AxisValueLabel(format: .dateTime.hour().minute().second(), anchor: .topTrailing)
+                AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute().second(), anchor: .topTrailing)
             }
         }
         .overlay {

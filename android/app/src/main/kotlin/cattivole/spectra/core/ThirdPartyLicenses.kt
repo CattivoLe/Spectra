@@ -7,7 +7,7 @@ import org.json.JSONObject
  * the components' own license files; see THIRD_PARTY_LICENSES.md). Pure, so the catalog is checked by tests.
  */
 object ThirdPartyLicenses {
-    enum class Group { APP, CODE, FIRMWARE, DATA }
+    enum class Group { APP, CODE, FIRMWARE, MODEL, DATA }
 
     data class Component(
         val name: String,

@@ -72,4 +72,50 @@ struct ExporterTests {
         #expect(kml.components(separatedBy: "<Placemark>").count - 1 == 1)
         #expect(kml.contains("37.6184230,55.7512440,0"))
     }
+
+    /// The columns of the Android app come first, and none that version 1.2 of the App Store edition wrote is gone.
+    @Test func csvKeepsItsColumns() {
+        let columns = Exporter.csv(from: []).split(separator: "\n")[0].split(separator: ",").map(String.init)
+        #expect(columns.starts(with: ["kind", "saved_at", "source", "latitude", "longitude", "identifier", "name", "rssi", "channel", "security", "vendor", "notes"]))
+        #expect(Set(columns).isSuperset(of: ["kind", "saved_at", "source", "identifier", "name", "rssi", "vendor", "notes", "services", "payload", "details"]))
+    }
+
+    @Test func csvNamesTheRouteAndTheAccessVerdict() {
+        var snapshot = LinkSnapshot()
+        snapshot.status = .online
+        snapshot.access = AccessReport(
+            open: [ResourceReach(host: "www.google.com", ok: true, millis: 40), ResourceReach(host: "github.com", ok: true, millis: 50)],
+            listed: [],
+            blocked: [ResourceReach(host: "www.youtube.com", ok: false, millis: nil), ResourceReach(host: "x.com", ok: false, millis: nil)]
+        )
+        let entry = HistoryEntry(kind: .lan, savedAt: .now, source: "iPhone",
+                                 connections: [SavedConnection(viaVpn: false, viaCellular: true, snapshot: snapshot)])
+        let row = Exporter.csv(from: [entry]).split(separator: "\n").map(String.init).first { $0.hasPrefix("connection,") }
+        #expect(row?.contains("via cellular") == true)
+        #expect(row?.contains("access filtered; not opening www.youtube.com/x.com") == true)
+    }
+
+    @Test func csvCarriesRawBytesAndProfiles() {
+        let tag = BLEDevice(id: UUID(), rssi: -70, seen: .now)
+        tag.companyID = 0x004C
+        tag.manufacturerPayload = Data([0x12, 0x02, 0x00, 0x00])
+        tag.serviceData = [BLEServiceData(uuid: "FD6F", name: nil, data: Data([0xAB, 0xCD]))]
+        let camera = LANDevice(
+            ipAddress: "192.168.1.60",
+            openPorts: [.init(number: 554, service: "RTSP")],
+            services: [ServiceAdvertisement(type: "_http._tcp", name: "Front door", model: nil)],
+            portsScanned: true,
+            profile: LANProfile(
+                upnp: UPnPIdentity(friendlyName: "Front door", manufacturer: "Hikvision", model: "DS-2CD", deviceType: nil, server: nil),
+                inbound: [PortMapping(externalPort: 8080, internalPort: 80, internalClient: "192.168.1.60", proto: "TCP", description: nil, enabled: true, leaseSeconds: 0, remoteHost: nil)]
+            )
+        )
+        let entry = HistoryEntry(kind: .lan, savedAt: .now, source: "iPhone", lan: [SavedLAN(camera)], bluetooth: [SavedBLE(tag)])
+        let csv = Exporter.csv(from: [entry])
+        #expect(csv.contains(",4C0012020000,"), "company id then the manufacturer bytes")
+        #expect(csv.contains("FD6F=ABCD"))
+        #expect(csv.contains("upnp Front door / Hikvision / DS-2CD"))
+        #expect(csv.contains("forwarded from internet TCP 8080->80"))
+        #expect(csv.contains("_http._tcp Front door"))
+    }
 }

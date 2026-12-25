@@ -70,6 +70,8 @@ struct ChecksView: View {
                 .listRowBackground(SpectraStyle.card)
             }
             .scrollDismissesKeyboard(.interactively)
+            // The system tint is too pale for text on a white card.
+            .tint(SpectraStyle.accentText)
             .scrollContentBackground(.hidden)
             .background { SpectraBackground() }
             .toolbar {

@@ -11,6 +11,8 @@ final class Edition {
     static let keepsNetworks = true
     /// Saved scans carry a place, and the history can be grouped by it.
     static let showsPlaces = true
+    /// The Wi‑Fi tab is there before any sensor was connected. Otherwise the first connection brings it.
+    static let showsWiFiWithoutSensor = true
 
     nonisolated static let storage = StorageNames(
         history: "spectra-history.json",
@@ -28,6 +30,7 @@ final class Edition {
 
     /// Components of licenses.json for iOS that this edition is built without.
     nonisolated static let absentComponents: Set<String> = []
+    nonisolated static let absentLicenseGroups: Set<ThirdPartyLicenses.Group> = []
 
     let traffic = RecordedTraffic()
     @ObservationIgnored private let location = LocationService()

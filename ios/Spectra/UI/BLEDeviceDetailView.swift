@@ -52,6 +52,8 @@ struct BLEDeviceDetailView: View {
                         .foregroundStyle(.secondary)
                     BLESignalChart(samples: device.samples, color: quality.color)
                         .frame(height: 140)
+                        // Axis labels at the largest sizes run into each other.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 }
                 .padding(.vertical, 6)
                 .animation(.default, value: device.rssi)
@@ -420,7 +422,7 @@ private struct BLESignalChart: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine()
-                AxisValueLabel(format: .dateTime.hour().minute().second(), anchor: .topTrailing)
+                AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute().second(), anchor: .topTrailing)
             }
         }
         .overlay {

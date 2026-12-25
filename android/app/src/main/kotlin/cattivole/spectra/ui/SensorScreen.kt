@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.FirmwareUpdateProgress
+import cattivole.spectra.core.SensorBoard
+import cattivole.spectra.core.SensorInfo
 import cattivole.spectra.core.SensorProtocol
 import cattivole.spectra.platform.SensorLink
 import kotlinx.coroutines.delay
@@ -106,8 +108,8 @@ internal fun intervalLabel(seconds: Int): String = when {
 
 private class PendingFirmware(val name: String, val data: ByteArray)
 
-/** The application image (firmware.bin) a flash bundle carries, with the chip and version its header names. */
-private class BundledFirmware(val fileName: String, val data: ByteArray, val version: String?, val chip: String?)
+/** The application image (firmware.bin) a flash bundle carries, with the board it is for and the version inside it. */
+private class BundledFirmware(val fileName: String, val data: ByteArray, val version: String?, val board: SensorBoard)
 
 private fun bundledFirmware(bundles: Collection<cattivole.spectra.core.FlashBundle.Image>): List<BundledFirmware> =
     bundles.mapNotNull { image ->
@@ -116,21 +118,19 @@ private fun bundledFirmware(bundles: Collection<cattivole.spectra.core.FlashBund
             .filter { it.data.isNotEmpty() && it.data[0] == cattivole.spectra.core.FirmwareUpdate.MAGIC }
             .maxByOrNull { it.offset } ?: return@mapNotNull null
         if (cattivole.spectra.core.FirmwareUpdate.validate(app.data) != null) return@mapNotNull null
-        val chip = cattivole.spectra.core.FirmwareUpdate.chipName(app.data)
-        val suffix = when (chip) {
-            "ESP32-C5" -> "-esp32-c5"
-            "ESP32" -> "-esp32"
-            else -> ""
+        val (board, suffix) = when (cattivole.spectra.core.FirmwareUpdate.chipName(app.data)) {
+            "ESP32-C5" -> SensorBoard.C5 to "-esp32-c5"
+            "ESP32" -> SensorBoard.WROOM32 to "-esp32"
+            // The one S3 bundle in the APK is the Cardputer's (flashTargets in build.gradle.kts).
+            "ESP32-S3" -> SensorBoard.CARDPUTER to ""
+            else -> return@mapNotNull null
         }
-        BundledFirmware("firmware$suffix.bin", app.data, cattivole.spectra.core.FirmwareUpdate.taggedVersion(app.data), chip)
+        BundledFirmware("firmware$suffix.bin", app.data, cattivole.spectra.core.FirmwareUpdate.taggedVersion(app.data), board)
     }
 
-/** A bare ESP32-S3 board (`ESP32-S3` by name) has the Cardputer's chip and no image of its own in the app: it gets none. */
-private const val BARE_S3 = "ESP32-S3"
-
-/** The image built for [chip]. An image whose header names no known chip only goes to a sensor no other image fits. */
-private fun List<BundledFirmware>.matching(chip: String, name: String?): BundledFirmware? =
-    if (name == BARE_S3) null else firstOrNull { it.chip == chip } ?: if (any { it.chip != null }) null else firstOrNull()
+/** The image built for the very board that is connected, or null: a wrong image must not be offered. */
+private fun List<BundledFirmware>.matching(info: SensorInfo): BundledFirmware? =
+    SensorBoard.of(info.chip, info.name)?.let { board -> firstOrNull { it.board == board } }
 
 @Composable
 fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () -> Unit = {}, onLicenses: () -> Unit = {}, onAppLock: () -> Unit = {}) {
@@ -287,19 +287,21 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                     key = "device",
                     footer = when {
                         connected && !info.ota -> tr("This firmware cannot take updates from the app. Connect the board with a USB cable and use Flash over USB once. After that, updates install from here.")
-                        connected && info.name == BARE_S3 ->
+                        connected && SensorBoard.of(info.chip, info.name) == SensorBoard.S3 ->
                             tr("The app has no firmware for a bare ESP32-S3 board. Choose its own firmware.bin, or flash it from a computer.")
-                        connected && included.isNotEmpty() && included.matching(info.chip, info.name) == null -> tr(
+                        connected && SensorBoard.of(info.chip, info.name) == null ->
+                            tr("The sensor does not say which board it is, so no firmware is offered: a wrong one would not start. Choose its own firmware.bin, or flash it over USB.")
+                        connected && included.isNotEmpty() && included.matching(info) == null -> tr(
                             "The firmware inside the app is for %s, and this sensor is %s. Pick its own firmware.bin, or flash it over USB.",
-                            included.mapNotNull { it.chip }.joinToString(", "),
+                            included.joinToString(", ") { it.board.chip },
                             info.chip,
                         )
-                        connected && included.matching(info.chip, info.name) != null -> tr("The app carries the firmware.bin from its last build. Rebuild the Android app after pio run and the new version shows up here.")
+                        connected && included.matching(info) != null -> tr("The app carries the firmware.bin from its last build. Rebuild the Android app after pio run and the new version shows up here.")
                         connected -> tr("Choose firmware.bin from pio run, the same app image Launcher installs. A merged image with a bootloader is rejected.")
                         else -> null
                     },
                     rows = buildList {
-                        val upToDate = connected && info.ota && included.matching(info.chip, info.name)?.version == info.fw
+                        val upToDate = connected && info.ota && included.matching(info)?.version == info.fw
                         add { InfoRow(tr("Firmware"), if (upToDate) tr("%s · up to date", info.fw) else info.fw) }
                         add { InfoRow(tr("Reported interval"), intervalLabel(info.interval)) }
                         add { InfoRow(tr("Updates"), if (info.ota) tr("From the app") else tr("Not from the app")) }
@@ -317,7 +319,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                         }
                         if (connected && info.ota && link.firmwareUpdate?.isRunning != true) {
                             // The app carries an image per board; only the one for this sensor's chip is offered.
-                            val bundled = included.matching(info.chip, info.name)
+                            val bundled = included.matching(info)
                             if (bundled != null) {
                                 val version = bundled.version
                                 add {

@@ -7,6 +7,7 @@ import SwiftUI
 final class Edition {
     static let keepsNetworks = false
     static let showsPlaces = false
+    static let showsWiFiWithoutSensor = false
 
     /// The app was published as Probe Lab, and an update finds its data by these names. Never change them.
     nonisolated static let storage = StorageNames(
@@ -25,6 +26,8 @@ final class Edition {
 
     /// They come with the traffic recorder.
     nonisolated static let absentComponents: Set<String> = ["SwiftNIO", "SwiftNIO SSL (with BoringSSL)", "swift-atomics", "swift-system"]
+    /// No firmware images inside: an update for the sensor comes from the flasher's site.
+    nonisolated static let absentLicenseGroups: Set<ThirdPartyLicenses.Group> = [.firmware]
 
     let traffic = RecordedTraffic()
     @ObservationIgnored let pro = ProAccess()

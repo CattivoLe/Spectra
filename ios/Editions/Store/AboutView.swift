@@ -66,6 +66,7 @@ struct AboutView: View {
                     serviceRow("Measurement Lab", "Only when picked as the speed-test server; publishes results with the IP address")
                     serviceRow("RDAP, IANA", "Domain age for a checked link")
                     serviceRow("NVD (nist.gov)", "Known vulnerabilities, only when you ask: a device's model and the programs it names")
+                    serviceRow("veilixlab.com", "Firmware for a Wi‑Fi sensor, only when you check for it")
                     serviceRow("Hugging Face", "The assistant's model, only when you tap Download")
                     VStack(alignment: .leading, spacing: 2) {
                         Text("The search service you pick")

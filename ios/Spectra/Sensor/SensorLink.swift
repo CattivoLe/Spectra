@@ -7,8 +7,11 @@ import os
 /// Connection and firmware update trail, readable in Console as subsystem cattivole.spectra.
 private let log = Logger(subsystem: "cattivole.spectra", category: "sensor")
 
-/// The Bluetooth connection to a Spectra sensor (a Cardputer running the
-/// firmware in /firmware), or the built-in demo standing in for one.
+/// The Bluetooth connection to a Spectra sensor (a Cardputer or a bare ESP32 board running the firmware in
+/// /firmware), or the built-in demo standing in for one.
+///
+/// Not everyone has a sensor, so Bluetooth is not touched for it until one is looked for: `activate()` runs at launch
+/// only when a sensor was connected before.
 @Observable
 final class SensorLink: NSObject {
     enum State: Equatable {
@@ -31,7 +34,13 @@ final class SensorLink: NSObject {
         var lastSeen: Date
     }
 
-    private(set) var state: State = .bluetoothUnavailable(.starting)
+    private(set) var state: State = .idle
+    /// A sensor was connected on this phone and not removed since. Remembered.
+    private(set) var hasSensor: Bool {
+        didSet { UserDefaults.standard.set(hasSensor, forKey: Keys.hasSensor) }
+    }
+    /// "Find sensor" was pressed before Bluetooth was up.
+    private var wantsSearch = false
     private(set) var discovered: [DiscoveredSensor] = []
     private(set) var info: SensorInfo?
     private(set) var batteryLevel: Int?
@@ -143,7 +152,7 @@ final class SensorLink: NSObject {
 
     private let store: NetworkStore
     private let history: HistoryStore
-    private var central: CBCentralManager!
+    private var central: CBCentralManager?
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var sensor: CBPeripheral?
     private var control: CBCharacteristic?
@@ -161,6 +170,7 @@ final class SensorLink: NSObject {
 
     private enum Keys {
         static let lastSensor = "lastSensorIdentifier"
+        static let hasSensor = "sensorAdded"
         static let liveInterval = "liveInterval"
         static let alertMode = "sensorAlertMode"
     }
@@ -182,25 +192,40 @@ final class SensorLink: NSObject {
         liveInterval = saved.flatMap { Self.liveIntervals.contains($0) ? $0 : nil } ?? 30
         let savedAlerts = UserDefaults.standard.object(forKey: Keys.alertMode) as? Int
         alertMode = savedAlerts.flatMap(AlertMode.init(rawValue:)) ?? .soundAndLight
+        // Versions before the flag remembered only the sensor itself.
+        hasSensor = UserDefaults.standard.object(forKey: Keys.hasSensor) as? Bool
+            ?? (UserDefaults.standard.string(forKey: Keys.lastSensor) != nil)
         super.init()
-        central = CBCentralManager(delegate: self, queue: nil)
         self.saved.send = { [weak self] in self?.send($0) }
+        if hasSensor { activate() }
+    }
+
+    /// Brings Bluetooth up for the sensor. The first call shows the system's Bluetooth question.
+    private func activate() {
+        guard central == nil else { return }
+        state = .bluetoothUnavailable(.starting)
+        central = CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
     }
 
     // MARK: Actions
 
     func startSearching() {
+        guard central?.state == .poweredOn else {
+            wantsSearch = true
+            activate()
+            return
+        }
         beginScan(autoConnect: false)
     }
 
     func stopSearching() {
         guard state == .searching else { return }
-        central.stopScan()
+        central?.stopScan()
         state = .idle
     }
 
     func connect(to id: UUID) {
-        guard let peripheral = peripherals[id] else { return }
+        guard let central, let peripheral = peripherals[id] else { return }
         central.stopScan()
         userDisconnected = false
         sensor = peripheral
@@ -212,12 +237,20 @@ final class SensorLink: NSObject {
     func disconnect() {
         userDisconnected = true
         shouldReconnect = false
+        wantsSearch = false
         UserDefaults.standard.removeObject(forKey: Keys.lastSensor)
         if let sensor {
-            central.cancelPeripheralConnection(sensor)
+            central?.cancelPeripheralConnection(sensor)
         }
         resetConnection()
         state = .idle
+    }
+
+    /// Forgets that there is a sensor: the next launch leaves Bluetooth alone. What it saved in History stays.
+    func removeSensor() {
+        if state == .demo { setDemo(false) }
+        disconnect()
+        hasSensor = false
     }
 
     func scanLoRa() {
@@ -456,7 +489,7 @@ final class SensorLink: NSObject {
     func setDemo(_ on: Bool) {
         if on {
             if sensor != nil { disconnect() }
-            central.stopScan()
+            central?.stopScan()
             let demo = DemoSensor { [weak self] data in self?.receive(data) }
             demo.interval = liveInterval
             self.demo = demo
@@ -566,7 +599,7 @@ final class SensorLink: NSObject {
 
     private var sensorSource: String {
         if case .connected(let name) = state { return name }
-        return "Cardputer"
+        return "Sensor"
     }
 
     private func name(of peripheral: CBPeripheral) -> String {
@@ -589,8 +622,8 @@ final class SensorLink: NSObject {
     }
 
     private func updateIdleState() {
-        switch central.state {
-        case .poweredOn: state = .idle
+        switch central?.state {
+        case .poweredOn, nil: state = .idle
         case .poweredOff: state = .bluetoothUnavailable(.poweredOff)
         case .unauthorized: state = .bluetoothUnavailable(.unauthorized)
         case .unsupported: state = .bluetoothUnavailable(.unsupported)
@@ -601,7 +634,7 @@ final class SensorLink: NSObject {
     /// Reconnects to the sensor used last time, if iOS still knows it.
     @discardableResult
     private func restoreLastSensor() -> Bool {
-        guard sensor == nil,
+        guard sensor == nil, let central,
               let saved = UserDefaults.standard.string(forKey: Keys.lastSensor),
               let id = UUID(uuidString: saved),
               let peripheral = central.retrievePeripherals(withIdentifiers: [id]).first
@@ -612,7 +645,8 @@ final class SensorLink: NSObject {
     }
 
     private func beginScan(autoConnect: Bool) {
-        guard central.state == .poweredOn, sensor == nil else { return }
+        guard let central, central.state == .poweredOn, sensor == nil else { return }
+        wantsSearch = false
         shouldReconnect = autoConnect
         discovered = []
         state = .searching
@@ -852,7 +886,7 @@ final class SensorLink: NSObject {
             try? await Task.sleep(for: .milliseconds(250))
         }
         firmwareUpdate = FirmwareUpdateProgress(
-            stage: .failed(String(localized: "The sensor rebooted, but the app could not reconnect. It is looking for the Cardputer again."))
+            stage: .failed(String(localized: "The sensor rebooted, but the app could not reconnect. It is looking for it again."))
         )
         shouldReconnect = true
         beginScan(autoConnect: true)
@@ -902,7 +936,11 @@ extension SensorLink: CBCentralManagerDelegate {
         }
         updateIdleState()
         if central.state == .poweredOn {
-            restoreLastSensor()
+            if wantsSearch {
+                beginScan(autoConnect: false)
+            } else {
+                restoreLastSensor()
+            }
         }
         #if targetEnvironment(simulator)
         // There is no Bluetooth in the simulator; show something to look at.
@@ -1013,6 +1051,7 @@ extension SensorLink: CBPeripheralDelegate {
     ) {
         guard characteristic.uuid == SensorProtocol.results, characteristic.isNotifying else { return }
         state = .connected(name: name(of: peripheral))
+        hasSensor = true
         // The sensor keeps the last interval, and the phone sets it again on
         // every connect. An update in progress keeps the sensor quiet instead.
         if updateHoldsScans {

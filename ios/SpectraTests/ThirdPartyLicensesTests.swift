@@ -9,9 +9,11 @@ struct ThirdPartyLicensesTests {
         #expect(components.first?.name == "Spectra")
         #expect(components.first?.group == .app)
         let names = Set(components.map(\.name))
-        for expected in ["llama.cpp / ggml", "GRDB.swift", "swift-collections", "Arduino core for ESP32", "MAC vendor list"] {
+        for expected in ["llama.cpp / ggml", "GRDB.swift", "swift-collections", "Ministral 3 3B Instruct", "MAC vendor list"] {
             #expect(names.contains(expected), "\(expected) is missing")
         }
+        // Named only where the app carries the images these parts are built into.
+        #expect(names.contains("Arduino core for ESP32") == !Edition.absentLicenseGroups.contains(.firmware))
         #expect(names.contains("SwiftNIO") == !Edition.absentComponents.contains("SwiftNIO"))
         // Android's own libraries are not shipped here, SQLCipher among them.
         for androidOnly in ["sqlcipher-android", "SQLCipher", "OkHttp", "osmdroid", "OpenStreetMap", "Google code scanner"] {

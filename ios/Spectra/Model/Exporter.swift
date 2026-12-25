@@ -4,7 +4,8 @@ import Foundation
 /// output can be checked by tests without any UI.
 ///
 /// Three formats:
-/// - `csv`    one row per record across every kind, with a `kind` column.
+/// - `csv`    one row per record across every kind, with a `kind` column: the summary for spreadsheets. The full
+///            record, with every advertisement byte and the whole host profile, is the file `HistoryDocument` writes.
 /// - `kml`    a placemark per located session, for Google Earth / maps.
 /// - `wigle`  WiGLE's `WigleWifi` CSV, for uploading Wi-Fi finds to wigle.net.
 enum Exporter {
@@ -43,12 +44,17 @@ enum Exporter {
 
     // MARK: - Generic CSV
 
+    /// The first twelve are the Android app's. `payload` is the raw Bluetooth manufacturer data in hex, `details` is
+    /// what the probes learned.
+    static let columns = [
+        "kind", "saved_at", "source", "latitude", "longitude", "identifier", "name", "rssi", "channel", "security",
+        "vendor", "notes", "services", "payload", "details",
+    ]
+
     /// One row per record, every kind in one file. A reader keeps only the
     /// columns it cares about by the `kind` field.
     static func csv(from entries: [HistoryEntry]) -> String {
-        var rows = [
-            "kind,saved_at,source,latitude,longitude,identifier,name,rssi,channel,security,vendor,notes"
-        ]
+        var rows = [columns.joined(separator: ",")]
         for entry in entries.sorted(by: { $0.savedAt < $1.savedAt }) {
             let when = iso.string(from: entry.savedAt)
             let lat = entry.latitude.map { String(format: "%.7f", $0) } ?? ""
@@ -60,6 +66,7 @@ enum Exporter {
                     fields["identifier"] ?? "", fields["name"] ?? "",
                     fields["rssi"] ?? "", fields["channel"] ?? "",
                     fields["security"] ?? "", fields["vendor"] ?? "", fields["notes"] ?? "",
+                    fields["services"] ?? "", fields["payload"] ?? "", fields["details"] ?? "",
                 ]
                 rows.append(cells.map(escape).joined(separator: ","))
             }
@@ -75,6 +82,7 @@ enum Exporter {
                     "security": ap.auth.name,
                     "vendor": ap.bssid.isLocallyAdministered ? "" : (OUIDatabase.lookup(bytes: ap.bssid.bytes) ?? ""),
                     "notes": network.traffic.map { "\($0.bytes) bytes, \($0.packets) pkts" } ?? "",
+                    "details": network.clients.isEmpty ? "" : "clients " + network.clients.map(\.mac.description).joined(separator: "/"),
                 ])
             }
             for probe in entry.probes {
@@ -102,12 +110,16 @@ enum Exporter {
                     "kind": "lan",
                     "identifier": host.macAddress?.description ?? host.ipAddress,
                     "name": host.hostnames.first ?? "",
+                    "vendor": host.macAddress?.manufacturer ?? "",
                     "notes": {
                         var parts: [String] = [host.ipAddress]
                         if !host.openPorts.isEmpty { parts.append("ports " + host.openPorts.map { String($0.number) }.joined(separator: "/")) }
                         if host.isGateway { parts.append("gateway") }
+                        if host.isNew { parts.append("new") }
                         return parts.joined(separator: "; ")
                     }(),
+                    "services": host.services.map { "\($0.type) \($0.name)" }.joined(separator: "; "),
+                    "details": lanDetails(host),
                 ])
             }
             for device in entry.bluetooth {
@@ -117,11 +129,24 @@ enum Exporter {
                     "name": device.localName ?? device.peripheralName ?? "",
                     "rssi": String(device.rssi),
                     "vendor": device.companyName ?? "",
+                    "notes": bleNotes(device),
+                    "services": device.services.map { [$0.uuid, $0.name].compactMap { $0 }.joined(separator: " ") }.joined(separator: "; "),
+                    "payload": blePayload(device),
+                    "details": bleDetails(device),
+                ])
+            }
+            for connection in entry.connections {
+                row([
+                    "kind": "connection",
+                    "identifier": connection.snapshot.external?.ip ?? "",
+                    "name": connection.snapshot.status?.rawValue ?? "",
+                    "notes": connection.viaVpn ? "via vpn" : (connection.viaCellular == true ? "via cellular" : ""),
+                    "details": connectionDetails(connection.snapshot),
                 ])
             }
             // Sensor summaries and LoRa only carry display lines.
             if entry.networks.isEmpty && entry.probes.isEmpty && entry.deauths.isEmpty
-                && entry.lan.isEmpty && entry.bluetooth.isEmpty {
+                && entry.lan.isEmpty && entry.bluetooth.isEmpty && entry.connections.isEmpty {
                 for line in entry.lines {
                     row([
                         "kind": entry.kind.rawValue,
@@ -132,6 +157,86 @@ enum Exporter {
             }
         }
         return rows.joined(separator: "\n") + "\n"
+    }
+
+    private static func lanDetails(_ host: SavedLAN) -> String {
+        var parts: [String] = []
+        if host.hostnames.count > 1 { parts.append("names " + host.hostnames.joined(separator: "/")) }
+        if let upnp = host.profile.upnp {
+            let fields = [upnp.friendlyName, upnp.manufacturer, upnp.model, upnp.deviceType].compactMap { $0 }
+            if !fields.isEmpty { parts.append("upnp " + fields.joined(separator: " / ")) }
+        }
+        if let windows = host.profile.windows {
+            let fields = [windows.computerName, windows.domain].compactMap { $0 }
+            if !fields.isEmpty { parts.append("windows " + fields.joined(separator: " / ")) }
+            if !windows.shares.isEmpty { parts.append("guest shares " + windows.shares.joined(separator: "/")) }
+        }
+        for banner in host.profile.banners {
+            parts.append("http\(banner.secure ? "s" : "") \(banner.port) " + banner.summary)
+        }
+        for rtsp in host.profile.rtsp {
+            parts.append("rtsp \(rtsp.port)" + (rtsp.summary.map { " \($0)" } ?? ""))
+        }
+        if !host.profile.inbound.isEmpty {
+            parts.append("forwarded from internet " + host.profile.inbound.map { "\($0.proto) \($0.externalPort)->\($0.internalPort)" }.joined(separator: "/"))
+        }
+        if let table = host.profile.portForwarding, table.supported {
+            parts.append("router forwards \(table.mappings.filter(\.enabled).count) rules")
+        }
+        return parts.joined(separator: "; ")
+    }
+
+    private static func bleNotes(_ device: SavedBLE) -> String {
+        var parts: [String] = []
+        if let connectable = device.isConnectable { parts.append(connectable ? "connectable" : "not connectable") }
+        if let tx = device.txPower { parts.append("tx \(tx) dBm") }
+        parts.append("\(device.packetCount) packets")
+        return parts.joined(separator: "; ")
+    }
+
+    /// Company id (little-endian, as advertised) followed by the manufacturer bytes.
+    private static func blePayload(_ device: SavedBLE) -> String {
+        var bytes: [UInt8] = []
+        if let company = device.companyID {
+            bytes.append(UInt8(company & 0xFF))
+            bytes.append(UInt8(company >> 8))
+        }
+        bytes.append(contentsOf: device.manufacturerPayload)
+        return bytes.map { String(format: "%02X", $0) }.joined()
+    }
+
+    private static func bleDetails(_ device: SavedBLE) -> String {
+        var parts: [String] = []
+        for item in device.serviceData {
+            parts.append("\(item.uuid)=" + item.data.map { String(format: "%02X", $0) }.joined())
+        }
+        let apple = device.apple.map { message -> String in
+            message.detail.map { "\(message.label) (\($0))" } ?? message.label
+        }
+        if !apple.isEmpty { parts.append("apple " + apple.joined(separator: " / ")) }
+        if !device.solicitedServices.isEmpty { parts.append("solicits " + device.solicitedServices.map(\.uuid).joined(separator: "/")) }
+        return parts.joined(separator: "; ")
+    }
+
+    private static func connectionDetails(_ snapshot: LinkSnapshot) -> String {
+        var parts: [String] = []
+        if let external = snapshot.external { parts.append("public \(external.ip)" + (external.isp.map { " \($0)" } ?? "")) }
+        if let speed = snapshot.speed {
+            if let down = speed.downBps { parts.append("down \(Int(down / 1000)) kbit/s") }
+            if let up = speed.upBps { parts.append("up \(Int(up / 1000)) kbit/s") }
+        }
+        if let tls = snapshot.tls { parts.append(tls.intercepted ? "tls intercepted" : "tls ok") }
+        if let resolver = snapshot.resolver, let ip = resolver.resolverIP {
+            parts.append("resolver \(ip)" + (resolver.resolverName.map { " \($0)" } ?? ""))
+        }
+        if let access = snapshot.access {
+            parts.append("access \(access.verdict.rawValue)")
+            if !access.unreachable.isEmpty { parts.append("not opening " + access.unreachable.joined(separator: "/")) }
+        }
+        if let exposure = snapshot.exposure {
+            parts.append("open from internet: " + (exposure.openPorts.isEmpty ? "none" : exposure.openPorts.map { String($0.port) }.joined(separator: "/")))
+        }
+        return parts.joined(separator: "; ")
     }
 
     // MARK: - KML

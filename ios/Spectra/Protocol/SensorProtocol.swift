@@ -809,6 +809,9 @@ nonisolated struct SensorInfo: Equatable {
     /// What the board can alert with, in the bits of `alerts` (bit0 sound, bit1 LED). Absent before firmware 0.10.1.
     var outputs: Int?
 
+    /// Which image fits it. Nil when the sensor does not say enough to tell.
+    var board: SensorFirmware.Board? { SensorFirmware.Board(chip: chip, name: name) }
+
     init(proto: Int, fw: String, chip: String, bands: [String], interval: Int, ota: Bool = false,
          batteryLevel: Int? = nil, isCharging: Bool? = nil, lora: Bool = false,
          latitude: Double? = nil, longitude: Double? = nil, satellites: Int? = nil,

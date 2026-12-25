@@ -302,6 +302,8 @@ struct NetworksView: View {
                 }
                 .listRowBackground(SpectraStyle.card)
             }
+            // The system tint is too pale for text on a white card.
+            .tint(SpectraStyle.accentText)
             .scrollContentBackground(.hidden)
             .background { SpectraBackground() }
             .overlay {
@@ -309,7 +311,7 @@ struct NetworksView: View {
                     ContentUnavailableView {
                         Label("No sensor", systemImage: "antenna.radiowaves.left.and.right.slash")
                     } description: {
-                        Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a Cardputer.")
+                        Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.")
                     } actions: {
                         Button("Find sensor", action: openSensor)
                             .buttonStyle(.spectraPill)
@@ -483,7 +485,7 @@ struct SensorBar: View {
         guard link.isConnected else {
             switch link.state {
             case .connecting: return String(localized: "Connecting…")
-            case .searching: return String(localized: "Looking for a Cardputer")
+            case .searching: return String(localized: "Looking for a sensor")
             default: return String(localized: "Tap to connect")
             }
         }
@@ -710,6 +712,8 @@ struct NetworkRow: View {
             .font(.caption)
             // Red only for a network anyone can listen in on.
             .foregroundStyle(reading.auth.strength <= .weak ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+            // Without it VoiceOver reads the symbol as the verb "Lock".
+            .accessibilityLabel(Text(verbatim: reading.auth.name))
     }
 }
 

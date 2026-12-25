@@ -41,7 +41,7 @@ enum HistoryArea: String, CaseIterable, Hashable, Identifiable {
     /// What the empty history of a tab says will appear in it.
     var emptyHint: String {
         switch self {
-        case .wifi: String(localized: "Scans are saved here automatically. The Cardputer's side button saves its own scan, and it arrives here when the phone connects.")
+        case .wifi: String(localized: "The sensor's scans are saved here automatically. A scan saved with the button on the board arrives when the phone connects.")
         case .lan: String(localized: "Device scans of each network are saved here automatically.")
         case .internet: String(localized: "Connection checks are saved here automatically, by network.")
         case .bluetooth: String(localized: "Bluetooth scans are saved here automatically.")

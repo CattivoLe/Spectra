@@ -100,4 +100,68 @@ struct HistoryDocumentTests {
         #expect(HistoryDocument.decode(Data("{\"type\":\"FeatureCollection\"}".utf8)) == nil)
         #expect(HistoryDocument.decode(Data("not json".utf8)) == nil)
     }
+
+    @Test func carriesTheRouteAndTheAccessVerdict() throws {
+        var snapshot = LinkSnapshot()
+        snapshot.checkedAt = Date(timeIntervalSince1970: 5_000)
+        snapshot.status = .online
+        snapshot.access = AccessReport(
+            open: [ResourceReach(host: "www.google.com", ok: true, millis: 40)],
+            listed: [ResourceReach(host: "ya.ru", ok: true, millis: 20)],
+            blocked: [ResourceReach(host: "www.youtube.com", ok: false, millis: nil)]
+        )
+        let entry = HistoryEntry(kind: .lan, savedAt: Date(timeIntervalSince1970: 6_000), source: "iPhone",
+                                 connections: [SavedConnection(viaVpn: false, viaCellular: true, snapshot: snapshot)])
+        let file = HistoryDocument.file([entry], from: "iPhone")
+        let (_, entries) = try #require(HistoryDocument.decode(Data(file.contents.utf8)))
+        let check = try #require(entries.first?.connections.first)
+        #expect(check.viaCellular == true)
+        #expect(check.viaVpn == false)
+        #expect(check.snapshot.access == snapshot.access)
+        #expect(check.snapshot.access?.unreachable == ["www.youtube.com"])
+    }
+
+    @Test func macParsingAcceptsDroppedZeros() {
+        #expect(MACAddress(string: "0:1a:2b:3c:4d:5e")?.description == "00:1A:2B:3C:4D:5E")
+        #expect(MACAddress(string: "not a mac") == nil)
+    }
+}
+
+/// What the sensor heard, in the exported file and in the one the app keeps.
+struct SensorHistoryFileTests {
+    private func reading(_ last: UInt8, rssi: Int = -60, ssid: String = "Net") -> AccessPointReading {
+        AccessPointReading(
+            bssid: BSSID(bytes: [0, 0, 0, 0, 0, last]), rssi: rssi, channel: 6, secondaryChannel: .none,
+            auth: .wpa2PSK, pairwiseCipher: .ccmp, groupCipher: .ccmp, capabilities: [.n], countryCode: "RU",
+            ssidBytes: Data(ssid.utf8)
+        )
+    }
+
+    private func network(_ last: UInt8, at date: Date, rssi: Int = -60) -> TrackedNetwork {
+        TrackedNetwork(latest: reading(last, rssi: rssi), firstSeen: date, lastSeen: date, samples: [.init(date: date, rssi: rssi)])
+    }
+
+    @Test func theJSONFileCarriesNetworksThereAndBack() throws {
+        let seen = Date(timeIntervalSince1970: 2_000)
+        let entry = HistoryEntry(
+            kind: .networks, savedAt: Date(timeIntervalSince1970: 4_000), source: "iPhone",
+            captureID: 42,
+            networks: [network(1, at: seen)],
+            probes: [ProbingDevice(mac: BSSID(bytes: [2, 0, 0, 0, 0, 2]), rssi: -70, ssids: ["Home"], channel: 6)]
+        )
+        let file = HistoryDocument.file([entry], from: "iPhone")
+        let back = try #require(HistoryDocument.decode(Data(file.contents.utf8))?.entries.first)
+        #expect(back.id == entry.id)
+        #expect(back.kind == .networks)
+        #expect(back.captureID == 42)
+        #expect(back.networks.first?.latest == reading(1))
+        #expect(back.networks.first?.firstSeen == seen)
+        #expect(back.probes.first?.ssids == ["Home"])
+    }
+
+    @Test func theStoredFormatCarriesNetworksThereAndBack() throws {
+        let entry = HistoryEntry(kind: .networks, savedAt: .now, source: "iPhone", networks: [network(1, at: .now)])
+        let back = try JSONDecoder().decode([HistoryEntry].self, from: JSONEncoder().encode([entry]))
+        #expect(back == [entry])
+    }
 }

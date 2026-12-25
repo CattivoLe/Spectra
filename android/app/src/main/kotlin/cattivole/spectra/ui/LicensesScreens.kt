@@ -84,11 +84,13 @@ private fun ThirdPartyLicenses.Group.title(): String = when (this) {
     ThirdPartyLicenses.Group.APP -> tr("This app")
     ThirdPartyLicenses.Group.CODE -> tr("Libraries")
     ThirdPartyLicenses.Group.FIRMWARE -> tr("Sensor firmware")
+    ThirdPartyLicenses.Group.MODEL -> tr("Language models")
     ThirdPartyLicenses.Group.DATA -> tr("Data")
 }
 
 private fun ThirdPartyLicenses.Group.footer(): String? = when (this) {
     ThirdPartyLicenses.Group.APP -> tr("Spectra is open source: github.com/CattivoLe/Spectra")
     ThirdPartyLicenses.Group.FIRMWARE -> tr("The app carries firmware images for flashing the sensor; these are the parts built into them.")
+    ThirdPartyLicenses.Group.MODEL -> tr("Not part of the app: downloaded from Hugging Face only when you ask for it in the assistant.")
     else -> null
 }

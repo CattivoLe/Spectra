@@ -70,6 +70,8 @@ struct DeviceDetailView: View {
             }
             .listRowBackground(SpectraStyle.card)
         }
+        // The system tint is too pale for text on a white card.
+        .tint(SpectraStyle.accentText)
         .scrollContentBackground(.hidden)
         .background { SpectraBackground() }
         .unlockSheet($locked)
@@ -506,7 +508,7 @@ struct DeviceDetailView: View {
                             .foregroundStyle(.secondary)
                     } icon: {
                         Image(systemName: "checkmark.shield.fill")
-                            .foregroundStyle(.green)
+                            .foregroundStyle(SpectraStyle.accentText)
                     }
                 } else {
                     ForEach(table.byHost, id: \.host) { group in
@@ -546,27 +548,39 @@ struct DeviceDetailView: View {
 
     private func forwardingRow(_ mapping: PortMapping) -> some View {
         let target = scanner.devices[mapping.internalClient]
-        return HStack(spacing: 10) {
-            Text("\(mapping.proto) \(mapping.externalPort, format: .number.grouping(.never))")
-                .font(.body.monospacedDigit().weight(.semibold))
-                .lineLimit(1)
-                .fixedSize()
-            Image(systemName: "arrow.right")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        // At the accessibility sizes the target gets a line of its own.
+        let large = typeSize.isAccessibilitySize
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+        return row {
+            HStack(spacing: 10) {
+                Text("\(mapping.proto) \(mapping.externalPort, format: .number.grouping(.never))")
+                    .font(.body.monospacedDigit().weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                Image(systemName: "arrow.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if large {
+                    Spacer(minLength: 0)
+                    Image(systemName: "globe")
+                        .foregroundStyle(SpectraStyle.alertText)
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "\(target?.displayName ?? mapping.internalClient):\(mapping.internalPort)")
-                    .lineLimit(1)
+                    .lineLimit(large ? nil : 1)
                 if let description = mapping.description, !description.isEmpty {
                     Text(description)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(large ? nil : 1)
                 }
             }
-            Spacer(minLength: 0)
-            Image(systemName: "globe")
-                .foregroundStyle(.red)
+            if !large {
+                Spacer(minLength: 0)
+                Image(systemName: "globe")
+                    .foregroundStyle(SpectraStyle.alertText)
+            }
         }
     }
 
@@ -581,7 +595,7 @@ struct DeviceDetailView: View {
                         .foregroundStyle(.secondary)
                 } icon: {
                     Image(systemName: "checkmark.shield.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(SpectraStyle.accentText)
                 }
             } else {
                 ForEach(findings) { finding in

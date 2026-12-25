@@ -58,4 +58,19 @@ struct StoreEditionTests {
             #expect(text(key) == "missing", "\(key) is in the Store app")
         }
     }
+
+    /// The sensor is new here: 1.2 saved nothing from one, so its phone has no Wi‑Fi tab until a board connects.
+    @Test func theWiFiTabWaitsForASensor() throws {
+        #expect(!Edition.showsWiFiWithoutSensor)
+        let entries = try JSONDecoder().decode([HistoryEntry].self, from: Version12DataTests.fixture("probelab-history.json"))
+        #expect(!entries.isEmpty)
+        #expect(entries.forArea(.wifi).isEmpty)
+        #expect(entries.allSatisfy { $0.networks.isEmpty && $0.lines.isEmpty && $0.captureID == nil })
+    }
+
+    /// Sensors update from the flasher's site; the images stay in the Full edition.
+    @Test func noFirmwareIsInside() {
+        #expect(SensorFirmware.bundled.isEmpty)
+        #expect(!ThirdPartyLicenses.bundled.contains { $0.group == .firmware })
+    }
 }

@@ -115,6 +115,7 @@ private struct ReachRow: View {
 struct ResourcesSection: View {
     @Environment(ResourceWatch.self) private var watch
     @Environment(Edition.self) private var edition
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var locked: Feature?
     @State private var newSite = ""
     @State private var rejected = false
@@ -186,13 +187,16 @@ struct ResourcesSection: View {
                     .bareRow()
             }
         } header: {
-            HStack {
-                Text("Resources")
-                if let limit = edition.siteLimit {
-                    Text("\(min(watch.hosts.count, limit)) of \(limit)")
-                        .foregroundStyle(.secondary)
+            let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
+            row {
+                HStack {
+                    Text("Resources")
+                    if let limit = edition.siteLimit {
+                        Text("\(min(watch.hosts.count, limit)) of \(limit)")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Spacer()
+                if !textSize.isAccessibilitySize { Spacer() }
                 if !watch.hosts.isEmpty {
                     Button("Check all") { watch.checkAll() }
                         .font(.footnote.weight(.semibold))

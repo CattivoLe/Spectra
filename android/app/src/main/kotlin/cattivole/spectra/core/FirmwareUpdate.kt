@@ -84,7 +84,7 @@ object FirmwareUpdate {
 
     enum class TransferError(val message: String) {
         NOT_CONNECTED("The sensor is not connected."),
-        TIMED_OUT("The update timed out. Keep the Cardputer close and try again."),
+        TIMED_OUT("The update timed out. Keep the sensor close and try again."),
         CANCELLED("Update cancelled."),
         LINK_LOST("The link to the sensor dropped."),
     }
@@ -141,6 +141,25 @@ object FirmwareUpdate {
                 }
             }
             return crc.inv().toLong() and 0xFFFF_FFFFL
+        }
+    }
+}
+
+/** The boards the firmware is built for. Mirrors `SensorFirmware.Board` in the iOS app. */
+enum class SensorBoard(val chip: String) {
+    CARDPUTER("ESP32-S3"), S3("ESP32-S3"), C5("ESP32-C5"), WROOM32("ESP32");
+
+    companion object {
+        /**
+         * Two boards share the ESP32-S3 chip and need different images, so that chip is told apart by the sensor's
+         * fixed name. Null when the sensor does not say enough: a wrong image must not be offered.
+         */
+        fun of(chip: String, name: String?): SensorBoard? = when {
+            chip == "ESP32-C5" -> C5
+            chip == "ESP32" -> WROOM32
+            chip == "ESP32-S3" && name == "M5Cardputer" -> CARDPUTER
+            chip == "ESP32-S3" && name == "ESP32-S3" -> S3
+            else -> null
         }
     }
 }

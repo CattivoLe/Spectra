@@ -40,4 +40,15 @@ struct WatchListTests {
         #expect(present.count == 1)
         #expect(present.first?.latest.bssid.description == watched.latest.bssid.description)
     }
+
+    @Test func presentBluetoothIsWatchedNearbyStrongestFirst() {
+        let now = Date.now
+        let weak = BLEDevice(id: UUID(), rssi: -80, seen: now)
+        let strong = BLEDevice(id: UUID(), rssi: -50, seen: now)
+        let gone = BLEDevice(id: UUID(), rssi: -40, seen: now.addingTimeInterval(-3_600))
+        let other = BLEDevice(id: UUID(), rssi: -30, seen: now)
+        let ids = Set([weak, strong, gone].map(\.id.uuidString))
+        let present = WatchList.present(ids, in: [weak, strong, gone, other], now: now)
+        #expect(present.map(\.id) == [strong.id, weak.id])
+    }
 }

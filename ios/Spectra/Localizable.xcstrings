@@ -171,6 +171,16 @@
         }
       }
     },
+    "Autosave is off. Use the save button on a scan or a check to keep it here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автосохранение выключено. Чтобы запись попала сюда, нажмите кнопку сохранения на экране скана или проверки."
+          }
+        }
+      }
+    },
     "Both run on this iPhone: the findings and data never leave it. Apple's model needs no download but reads less data at once and does not support every language.": {
       "localizations": {
         "ru": {
@@ -211,6 +221,36 @@
         }
       }
     },
+    "Built into the app and read on the phone. Nothing is downloaded from these sources.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроены в приложение и читаются на телефоне. Из этих источников ничего не загружается."
+          }
+        }
+      }
+    },
+    "Check for new firmware": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить новую прошивку"
+          }
+        }
+      }
+    },
+    "Connect the board to a computer over USB and open %@ in Chrome or Edge: the page puts the firmware on it. Then come back and press Find sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключите плату к компьютеру по USB и откройте %@ в Chrome или Edge: страница запишет на неё прошивку. Потом вернитесь сюда и нажмите «Найти сенсор»."
+          }
+        }
+      }
+    },
     "Connection check, speed test and a second opinion on your DNS": {
       "extractionState": "manual",
       "localizations": {
@@ -238,6 +278,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось открыть сохранённые сводки: %@. Новые сводки не сохранятся."
+          }
+        }
+      }
+    },
+    "Could not reach veilixlab.com. Check the connection and try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось связаться с veilixlab.com. Проверьте соединение и повторите."
           }
         }
       }
@@ -409,6 +459,48 @@
         }
       }
     },
+    "Firmware for a Wi‑Fi sensor, only when you check for it": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошивка сенсора Wi‑Fi, только когда вы её проверяете"
+          }
+        }
+      }
+    },
+    "First time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый запуск"
+          }
+        }
+      }
+    },
+    "iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложения на iPhone не могут получить список сетей Wi-Fi вокруг, поэтому Spectra использует плату-сенсор как радиомодуль. Cardputer, ESP32-S3 и WROOM-32 слышат 2,4 ГГц. ESP32-C5 слышит ещё и 5 ГГц. Платой без экрана управляет телефон."
+          }
+        }
+      }
+    },
+    "iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone сам не показывает список сетей Wi‑Fi вокруг. Spectra слышит их через плату-сенсор."
+          }
+        }
+      }
+    },
     "Known vulnerabilities, only when you ask: a device's model and the programs it names": {
       "extractionState": "manual",
       "localizations": {
@@ -416,6 +508,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Известные уязвимости, только по вашей просьбе: модель устройства и программы, которые оно называет"
+          }
+        }
+      }
+    },
+    "Language models": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковые модели"
           }
         }
       }
@@ -429,6 +532,29 @@
           }
         }
       }
+    },
+    "Looking for a sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск сенсора"
+          }
+        }
+      }
+    },
+    "Looking for sensors nearby…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищу сенсоры рядом…"
+          }
+        }
+      }
+    },
+    "M%lld": {
+      "shouldTranslate": false
     },
     "Ministral when it is downloaded, else Apple Intelligence": {
       "localizations": {
@@ -476,6 +602,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Для этого Apple Account покупка Spectra Pro не найдена."
+          }
+        }
+      }
+    },
+    "Not part of the app: downloaded from Hugging Face only when you ask for it in the assistant.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не входит в приложение: скачивается с Hugging Face, только когда вы попросите в ассистенте."
           }
         }
       }
@@ -641,6 +777,26 @@
         }
       }
     },
+    "Remove sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать сенсор"
+          }
+        }
+      }
+    },
+    "Remove this sensor?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать этот сенсор?"
+          }
+        }
+      }
+    },
     "Report a problem": {
       "localizations": {
         "ru": {
@@ -668,6 +824,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Восстановить покупки"
+          }
+        }
+      }
+    },
+    "Send the flasher page to a computer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить страницу прошивки на компьютер"
+          }
+        }
+      }
+    },
+    "Sensor scan saved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скан с сенсора сохранён"
           }
         }
       }
@@ -854,6 +1030,16 @@
         }
       }
     },
+    "The firmware from veilixlab.com did not pass its check. Nothing was sent to the sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошивка с veilixlab.com не прошла проверку. На сенсор ничего не отправлено."
+          }
+        }
+      }
+    },
     "The model cannot run here": {
       "localizations": {
         "ru": {
@@ -904,12 +1090,73 @@
         }
       }
     },
+    "The sensor does not say which board it is, so no firmware is offered: a wrong one would not start. Pick its own firmware.bin from Files, or flash it over USB from %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор не сообщает, что это за плата, поэтому прошивка не предлагается: неподходящая не запустится. Выберите его собственный firmware.bin в «Файлах» или прошейте по USB со страницы %@."
+          }
+        }
+      }
+    },
+    "The sensor rebooted, but the app could not reconnect. It is looking for it again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор перезагрузился, но приложение не смогло подключиться. Поиск продолжается."
+          }
+        }
+      }
+    },
+    "The sensor reboots when the transfer finishes. Keep it powered and nearby.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После передачи сенсор перезагрузится. Не отключайте питание и держите его рядом."
+          }
+        }
+      }
+    },
+    "The sensor runs the newest firmware.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На сенсоре самая новая прошивка."
+          }
+        }
+      }
+    },
+    "The sensor's scans are saved here automatically. A scan saved with the button on the board arrives when the phone connects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканы сенсора сохраняются сюда сами. Скан, сохранённый кнопкой на плате, придёт при подключении телефона."
+          }
+        }
+      }
+    },
     "The system is busy and asked to wait. Try again in a moment, with Spectra on screen.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Система занята и просит подождать. Попробуйте чуть позже, не уходя из Spectra."
+          }
+        }
+      }
+    },
+    "The update timed out. Keep the sensor close and try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время обновления вышло. Держите сенсор рядом и повторите."
           }
         }
       }
@@ -924,12 +1171,32 @@
         }
       }
     },
+    "The Wi‑Fi tab goes away. Saved scans stay in History and come back with a sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкладка «Wi‑Fi» исчезнет. Сохранённые сканы останутся в истории и вернутся вместе с сенсором."
+          }
+        }
+      }
+    },
     "There is too much data for Apple's model even after shortening it. Ministral reads more: Assistant tab → ⋯ → Engine and model.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Данных слишком много для модели Apple даже после сокращения. Ministral читает больше: вкладка «Ассистент» → ⋯ → Движок и модель."
+          }
+        }
+      }
+    },
+    "This firmware cannot take updates from the app. Flash the sensor once over USB from %@; after that, updates install from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эту прошивку нельзя обновить из приложения. Прошейте сенсор один раз по USB со страницы %@; дальше обновления ставятся отсюда."
           }
         }
       }
@@ -3281,16 +3548,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Снимаю трафик…"
-          }
-        }
-      }
-    },
-    "Cardputer scan saved": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скан с Cardputer сохранён"
           }
         }
       }
@@ -6465,18 +6722,6 @@
         }
       }
     },
-    "Install included firmware": {
-      "comment": "A button that installs the firmware included in the app.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Установить встроенную прошивку"
-          }
-        }
-      }
-    },
     "Install this firmware?": {
       "localizations": {
         "ru": {
@@ -7103,28 +7348,6 @@
         }
       }
     },
-    "Looking for Cardputers running Spectra…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ищу Cardputer с прошивкой Spectra…"
-          }
-        }
-      }
-    },
-    "Looking for a Cardputer": {
-      "comment": "A description of the state when the Cardputer is not connected.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ищем Cardputer"
-          }
-        }
-      }
-    },
     "Looking up the address": {
       "localizations": {
         "ru": {
@@ -7266,17 +7489,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Мультиварка"
-          }
-        }
-      }
-    },
-    "Made-up networks with drifting signal, for trying the app without a Cardputer.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вымышленные сети с плавающим сигналом, чтобы попробовать приложение без Cardputer."
           }
         }
       }
@@ -10926,18 +11138,6 @@
         }
       }
     },
-    "Scans are saved here automatically. The Cardputer's side button saves its own scan, and it arrives here when the phone connects.": {
-      "comment": "A description of the function of the history view.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сканирования сохраняются здесь автоматически. Боковая кнопка Cardputer сохраняет его собственное сканирование — оно появится здесь, когда телефон подключится."
-          }
-        }
-      }
-    },
     "Scans this session": {
       "localizations": {
         "ru": {
@@ -12093,16 +12293,6 @@
         }
       }
     },
-    "The Cardputer reboots when the transfer finishes. Keep it powered and nearby.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cardputer перезагрузится в конце передачи. Не выключайте его и держите рядом."
-          }
-        }
-      }
-    },
     "The Cardputer's Cap LoRa-1262 listens on EU868 and RU864 channels. A side-button save keeps the list and the GPS fix for when the phone reconnects.": {
       "localizations": {
         "ru": {
@@ -12187,16 +12377,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "В адресе необычный порт: %@."
-          }
-        }
-      }
-    },
-    "The app carries the firmware.bin from its last build. Rebuild the iOS app after pio run and the new version shows up here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Приложение содержит firmware.bin из своей последней сборки. Пересоберите iOS-приложение после pio run — и здесь появится новая версия."
           }
         }
       }
@@ -12407,16 +12587,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файл прочитан, но пакетов в нём нет."
-          }
-        }
-      }
-    },
-    "The firmware inside the app is for %@, and this sensor is %@. Pick its own firmware.bin from Files, or flash it over USB.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Прошивка внутри приложения — для %@, а этот сенсор — %@. Выберите его собственный firmware.bin в «Файлах» или прошейте по USB."
           }
         }
       }
@@ -12852,16 +13022,6 @@
         }
       }
     },
-    "The sensor rebooted, but the app could not reconnect. It is looking for the Cardputer again.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сенсор перезагрузился, но приложение не смогло подключиться снова. Оно снова ищет Cardputer."
-          }
-        }
-      }
-    },
     "The sensor rejected the image header.": {
       "localizations": {
         "ru": {
@@ -12966,16 +13126,6 @@
         }
       }
     },
-    "The update timed out. Keep the Cardputer close and try again.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Время обновления вышло. Держите Cardputer рядом и повторите."
-          }
-        }
-      }
-    },
     "There is no mobile network to check.": {
       "extractionState": "manual",
       "localizations": {
@@ -13025,16 +13175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Адрес в локальной сети: такие страницы не открываются."
-          }
-        }
-      }
-    },
-    "This build of the app has no firmware inside. Run pio run before building the app, or pick firmware.bin from Files.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В этой сборке приложения нет прошивки. Выполните pio run перед сборкой приложения или выберите firmware.bin в «Файлах»."
           }
         }
       }
@@ -13099,16 +13239,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файл слишком короткий для захвата."
-          }
-        }
-      }
-    },
-    "This firmware cannot take updates from the app. Flash 0.6.0 or newer once over USB or the launcher; after that, updates install from here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Эта прошивка не принимает обновления из приложения. Один раз поставьте 0.6.0 или новее по USB или через лаунчер — дальше их можно ставить отсюда."
           }
         }
       }
@@ -14119,6 +14249,16 @@
         }
       }
     },
+    "Wi‑Fi sensor…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор Wi‑Fi…"
+          }
+        }
+      }
+    },
     "WPS": {
       "localizations": {
         "ru": {
@@ -14782,26 +14922,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Настройка iOS"
-          }
-        }
-      }
-    },
-    "iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Приложения на iPhone не могут получить список сетей Wi-Fi вокруг, поэтому Spectra использует плату-сенсор как радиомодуль. Cardputer и WROOM-32 слышат 2,4 ГГц. ESP32-C5 слышит ещё и 5 ГГц. Платой без экрана управляет телефон."
-          }
-        }
-      }
-    },
-    "iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a Cardputer.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone сам не может показать сети Wi-Fi вокруг. Spectra слышит их через Cardputer."
           }
         }
       }
@@ -21731,17 +21851,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Запустить"
-          }
-        }
-      }
-    },
-    "The app has no firmware for a bare ESP32-S3 board. Pick its own firmware.bin from Files, or flash it over USB.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin в Файлах или прошейте по USB."
           }
         }
       }

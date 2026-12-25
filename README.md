@@ -190,7 +190,10 @@ only while it is already up.
 Firmware 0.6.0 and newer can also be installed from the Sensor tab: **Update
 firmware**, then pick `firmware.bin` from `pio run` — the same app image
 Launcher takes, not a merged one. The phone sends it over Bluetooth; the
-Cardputer checks the image and reboots into it. A blank chip, or older
+sensor checks the image and reboots into it. An image the app offers by itself
+is chosen by the chip and the fixed name the sensor reports: the Cardputer and a
+bare ESP32-S3 share a chip but not a firmware, so a sensor that does not tell
+which one it is gets no offer. A blank chip, or older
 firmware, has to be flashed once before that works. On Android, **Flash over
 USB** on the Sensor tab writes the bootloader, partition table and app from
 the phone: a blank ESP32-S3 is already in the ROM bootloader, and a chip that
@@ -228,7 +231,10 @@ LoRa-1262.
 
 `Editions/Store` is the App Store edition, an update of the published Probe Lab:
 its bundle identifier, purchase and file names stay as they were (`Edition.storage`),
-so history, labels, summaries and Pro carry over. It has none of the parts above;
+so history, labels, summaries and Pro carry over. It has none of the parts above, and
+its Wi‑Fi tab appears with the first sensor (`Edition.showsWiFiWithoutSensor`): until
+then the way in is **Wi‑Fi sensor…** in the menu of the LAN tab. It carries no firmware
+images, and **Check for new firmware** asks veilixlab.com for the newest one;
 instead it has Spectra Pro (one purchase: the assistant, the map, export, all of the
 history and more; copies bought while the app was paid have it already) and an About
 screen. The `SpectraStore` scheme runs it, with a local StoreKit configuration. Both
@@ -253,9 +259,12 @@ Internet, Bluetooth and Assistant with its summary cards. What iOS does
 not allow is left out: the phone's own Wi-Fi scan, flashing the sensor over
 USB, and a broadcast miIO hello (the iPhone asks each address in turn). The
 assistant and the whole app can be locked with Face ID. If the matching
-`firmware/.pio/build/` directory is present, the build embeds each board's
+`firmware/.pio/build/` directory is present, the Full build embeds each board's
 `firmware.bin` for updating the sensor over Bluetooth; a git worktree takes
-them from the main checkout.
+them from the main checkout. For a board without an image inside, the app asks
+veilixlab.com, and only when you tap the button (`SensorFirmware`): the file is the
+one the web flasher writes, and its size, checksum and chip are checked before
+anything goes to the sensor.
 
 iOS does not report local network access directly, so a LAN scan first
 publishes and browses for a throwaway Bonjour service, `_spectra._tcp`, and
@@ -265,9 +274,12 @@ Settings. Addresses that stayed quiet in the first TCP pass are asked once
 more, because a cold ARP cache does not finish within the 1.5 s timeout.
 
 On the Sensor screen (the sensor capsule on the Wi‑Fi tab), **Find sensor**
-lists Cardputers in range; the app reconnects to the last one by itself. The **Demo sensor** switch feeds made-up
-networks through the same protocol, so the app can be worked on without the
-hardware; in the simulator, which has no Bluetooth, it turns on by itself.
+lists the sensors in range; the app reconnects to the last one by itself. Bluetooth is
+not touched for a sensor before that button is pressed for the first time, and
+**Remove sensor** goes back to that state; saved scans stay in History. In the
+simulator, which has no Bluetooth, **Find sensor** connects a demo sensor that feeds
+made-up networks through the same protocol, so the app can be worked on without the
+hardware.
 
 The Bluetooth tab listens from the iPhone itself, with CoreBluetooth. It
 lists nearby Bluetooth Low Energy devices — name, signal, company, services
@@ -348,8 +360,8 @@ runs, which a scan cannot see; a program is matched by its version. Entries on
 CISA's list of vulnerabilities used in real attacks are marked. The answers are
 kept on the phone.
 
-Spectra and Probe Lab, its App Store sibling, share one icon design: Spectra's
-has an amber beam and red pixels, Probe Lab's is all cyan.
+The App Store edition was published as Probe Lab, with an icon of the same design:
+Spectra's has an amber beam and red pixels, Probe Lab's is all cyan.
 
 ## Recording traffic
 

@@ -228,7 +228,9 @@ struct HistoryView: View {
                 ContentUnavailableView(
                     "Nothing saved",
                     systemImage: "clock.arrow.circlepath",
-                    description: Text(area.emptyHint)
+                    description: Text(autosave
+                                      ? area.emptyHint
+                                      : String(localized: "Autosave is off. Use the save button on a scan or a check to keep it here."))
                 )
             }
         }
@@ -317,6 +319,11 @@ private struct SessionHeader: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
+                    if entry.newHostCount > 0 {
+                        Text("\(entry.newHostCount) new")
+                            .font(.caption)
+                            .foregroundStyle(SpectraStyle.accentText)
+                    }
                     Text("\(entry.itemCount)")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)

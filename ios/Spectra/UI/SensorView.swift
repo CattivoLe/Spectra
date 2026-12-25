@@ -9,6 +9,14 @@ struct SensorView: View {
     @State private var pendingFirmware: PendingFirmware?
     @State private var installTaps = 0
     @State private var showLicenses = false
+    @State private var firmwareCheck = FirmwareCheck.idle
+    @State private var confirmRemove = false
+
+    /// Asking veilixlab.com for a newer firmware.
+    private enum FirmwareCheck: Equatable {
+        case idle, checking, upToDate
+        case failed(String)
+    }
 
     struct PendingFirmware: Identifiable {
         let id = UUID()
@@ -38,7 +46,7 @@ struct SensorView: View {
                         if link.discovered.isEmpty {
                             HStack(spacing: 10) {
                                 ProgressView()
-                                Text("Looking for Cardputers running Spectra…")
+                                Text("Looking for sensors nearby…")
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -119,42 +127,12 @@ struct SensorView: View {
                                     .symbolRenderingMode(.multicolor)
                             }
                             if case .connected = link.state, info.ota, link.firmwareUpdate?.isRunning != true {
-                                // The app carries an image per board; only the one for this sensor's chip is offered.
-                                if let bundled = BundledFirmware.matching(chip: info.chip, name: info.name) {
-                                    if let version = bundled.version, version == info.fw {
-                                        Button("Reinstall \(version)", systemImage: "arrow.clockwise") {
-                                            offer(PendingFirmware(name: bundled.fileName, data: bundled.data, version: version))
-                                        }
-                                    } else {
-                                        Button(
-                                            bundled.version.map { String(localized: "Install firmware \($0)") }
-                                                ?? String(localized: "Install included firmware"),
-                                            systemImage: "arrow.down.circle"
-                                        ) {
-                                            offer(PendingFirmware(name: bundled.fileName, data: bundled.data, version: bundled.version))
-                                        }
-                                    }
-                                } else {
-                                    // Only a build without the image needs a file from elsewhere.
-                                    Button("Choose a firmware file…", systemImage: "folder") {
-                                        pickingFirmware = true
-                                    }
-                                }
+                                firmwareButtons(info)
                             }
                         } header: {
                             Text("Device")
                         } footer: {
-                            if case .connected = link.state, !info.ota {
-                                Text("This firmware cannot take updates from the app. Flash 0.6.0 or newer once over USB or the launcher; after that, updates install from here.")
-                            } else if case .connected = link.state, info.ota, info.name == "ESP32-S3" {
-                                Text("The app has no firmware for a bare ESP32-S3 board. Pick its own firmware.bin from Files, or flash it over USB.")
-                            } else if case .connected = link.state, info.ota, !BundledFirmware.all.isEmpty, BundledFirmware.matching(chip: info.chip, name: info.name) == nil {
-                                Text("The firmware inside the app is for \(BundledFirmware.all.compactMap(\.chip).formatted(.list(type: .and))), and this sensor is \(info.chip). Pick its own firmware.bin from Files, or flash it over USB.")
-                            } else if case .connected = link.state, info.ota, BundledFirmware.matching(chip: info.chip, name: info.name) != nil {
-                                Text("The app carries the firmware.bin from its last build. Rebuild the iOS app after pio run and the new version shows up here.")
-                            } else if case .connected = link.state, info.ota {
-                                Text("This build of the app has no firmware inside. Run pio run before building the app, or pick firmware.bin from Files.")
-                            }
+                            firmwareNote(info)
                         }
                     }
 
@@ -164,20 +142,37 @@ struct SensorView: View {
                     EmptyView()
                 }
 
-// Пока не нужен
-//                Section {
-//                    Toggle("Demo sensor", isOn: Binding(
-//                        get: { link.state == .demo },
-//                        set: { link.setDemo($0) }
-//                    ))
-//                } footer: {
-//                    Text("Made-up networks with drifting signal, for trying the app without a Cardputer.")
-//                }
+                if !link.isConnected {
+                    Section {
+                        ShareLink(item: SensorFirmware.flasher) {
+                            Label("Send the flasher page to a computer", systemImage: "square.and.arrow.up")
+                        }
+                    } header: {
+                        Text("First time")
+                    } footer: {
+                        Text("Connect the board to a computer over USB and open \(Self.flasherAddress) in Chrome or Edge: the page puts the firmware on it. Then come back and press Find sensor.")
+                    }
+                }
 
                 Section("About the sensor") {
-                    Text("iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.")
+                    Text("iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                }
+
+                if link.hasSensor {
+                    Section {
+                        Button(role: .destructive) {
+                            confirmRemove = true
+                        } label: {
+                            // The form's tint would leave the symbol blue beside the red title.
+                            Label("Remove sensor", systemImage: "trash").foregroundStyle(.red)
+                        }
+                    } footer: {
+                        if !Edition.showsWiFiWithoutSensor {
+                            Text("The Wi‑Fi tab goes away. Saved scans stay in History and come back with a sensor.")
+                        }
+                    }
                 }
             }
             .navigationTitle("Sensor")
@@ -196,6 +191,13 @@ struct SensorView: View {
             .navigationDestination(isPresented: $showLicenses) {
                 LicensesView()
             }
+            .confirmationDialog("Remove this sensor?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Remove sensor", role: .destructive) {
+                    link.removeSensor()
+                    dismiss()
+                }
+            }
+            .onChange(of: link.info?.fw) { firmwareCheck = .idle }
             .sensoryFeedback(trigger: link.firmwareUpdate?.stage) { _, stage in
                 switch stage {
                 case .succeeded: .success
@@ -238,49 +240,76 @@ struct SensorView: View {
         )
     }
 
-    private func offer(_ firmware: PendingFirmware) {
-        pendingFirmware = firmware
-    }
+    /// Shown in the texts; the link itself is `SensorFirmware.flasher`.
+    private static let flasherAddress = "veilixlab.com/flash"
 
-    /// The connected sensor already runs the firmware this app build carries.
+    /// The connected sensor runs the firmware this build of the app carries, or the newest one on the site.
     private var firmwareUpToDate: Bool {
-        guard case .connected = link.state,
-              let info = link.info, info.ota,
-              link.firmwareUpdate?.isRunning != true,
-              let version = BundledFirmware.matching(chip: info.chip, name: info.name)?.version
-        else { return false }
-        return version == info.fw
+        guard case .connected = link.state, let info = link.info, info.ota, link.firmwareUpdate?.isRunning != true else { return false }
+        return firmwareCheck == .upToDate || info.board.flatMap { SensorFirmware.bundled[$0] }?.version == info.fw
     }
 
-    private struct BundledFirmware {
-        var fileName: String
-        var data: Data
-        var version: String?
-        var chip: String?
-
-        /// Copied into the app by the Xcode build from each board's pio build: firmware.bin (Cardputer),
-        /// firmware-esp32-c5.bin, firmware-esp32.bin. Whatever was built before the app is there.
-        static let all: [BundledFirmware] = {
-            let urls = Bundle.main.urls(forResourcesWithExtension: "bin", subdirectory: nil) ?? []
-            return urls
-                .filter { $0.lastPathComponent.hasPrefix("firmware") }
-                .sorted { $0.lastPathComponent < $1.lastPathComponent }
-                .compactMap { url in
-                    guard let data = try? Data(contentsOf: url), (try? FirmwareUpdate.validate(data)) != nil else { return nil }
-                    return BundledFirmware(fileName: url.lastPathComponent, data: data,
-                                           version: FirmwareUpdate.taggedVersion(data), chip: FirmwareUpdate.chipName(data))
+    @ViewBuilder private func firmwareButtons(_ info: SensorInfo) -> some View {
+        // The app may carry an image per board: only the one for this very board is offered.
+        if let board = info.board, let bundled = SensorFirmware.bundled[board] {
+            if bundled.version == info.fw {
+                Button("Reinstall \(bundled.version)", systemImage: "arrow.clockwise") { offer(bundled, for: board) }
+            } else {
+                Button("Install firmware \(bundled.version)", systemImage: "arrow.down.circle") { offer(bundled, for: board) }
+            }
+        } else {
+            if let board = info.board {
+                Button {
+                    checkFirmware(board, installed: info.fw)
+                } label: {
+                    HStack {
+                        Label("Check for new firmware", systemImage: "arrow.down.circle")
+                        if firmwareCheck == .checking {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
                 }
-        }()
-
-        /// The image built for `chip`. An image whose header names no known chip only goes to a sensor no other
-        /// image fits, as the one image older app builds carried did.
-        ///
-        /// A bare ESP32-S3 board (`ESP32-S3` by name) has the Cardputer's chip and no image of its own in
-        /// the app: it gets none, not the Cardputer's.
-        static func matching(chip: String, name: String?) -> BundledFirmware? {
-            if name == "ESP32-S3" { return nil }
-            return all.first { $0.chip == chip } ?? (all.contains { $0.chip != nil } ? nil : all.first)
+                .disabled(firmwareCheck == .checking)
+            }
+            Button("Choose a firmware file…", systemImage: "folder") { pickingFirmware = true }
         }
+    }
+
+    @ViewBuilder private func firmwareNote(_ info: SensorInfo) -> some View {
+        if case .connected = link.state {
+            if !info.ota {
+                Text("This firmware cannot take updates from the app. Flash the sensor once over USB from \(Self.flasherAddress); after that, updates install from here.")
+            } else if info.board == nil {
+                Text("The sensor does not say which board it is, so no firmware is offered: a wrong one would not start. Pick its own firmware.bin from Files, or flash it over USB from \(Self.flasherAddress).")
+            } else if case .failed(let message) = firmwareCheck {
+                Text(message)
+            } else if firmwareCheck == .upToDate {
+                Text("The sensor runs the newest firmware.")
+            }
+        }
+    }
+
+    /// Asks for the newest firmware of this board and, when it is newer, offers to install it.
+    private func checkFirmware(_ board: SensorFirmware.Board, installed: String) {
+        firmwareCheck = .checking
+        Task {
+            do {
+                let latest = try await SensorFirmware.latest(for: board)
+                if latest.isNewer(than: installed) {
+                    firmwareCheck = .idle
+                    offer(latest, for: board)
+                } else {
+                    firmwareCheck = .upToDate
+                }
+            } catch {
+                firmwareCheck = .failed((error as? SensorFirmware.Failure ?? .unreachable).message)
+            }
+        }
+    }
+
+    private func offer(_ firmware: SensorFirmware, for board: SensorFirmware.Board) {
+        pendingFirmware = PendingFirmware(name: board.bundledFile, data: firmware.image, version: firmware.version)
     }
 
     private var firmwareFileTypes: [UTType] {
@@ -427,7 +456,7 @@ struct SensorView: View {
 }
 
 /// Asks before sending an image: which version replaces which, how big it
-/// is, and that the Cardputer has to stay on and near.
+/// is, and that the sensor has to stay on and near.
 private struct FirmwareInstallSheet: View {
     var pending: SensorView.PendingFirmware
     var current: String?
@@ -453,7 +482,7 @@ private struct FirmwareInstallSheet: View {
             }
             .multilineTextAlignment(.center)
 
-            Label("The Cardputer reboots when the transfer finishes. Keep it powered and nearby.", systemImage: "bolt.horizontal.circle")
+            Label("The sensor reboots when the transfer finishes. Keep it powered and nearby.", systemImage: "bolt.horizontal.circle")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
