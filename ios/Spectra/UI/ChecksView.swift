@@ -123,11 +123,16 @@ struct ChecksView: View {
         Section {
             let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             row {
-                verdict
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 12) {
+                    TrafficLight(access: path.light, lamp: 11)
+                    verdict
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 checkButton
             }
             .padding(.vertical, 4)
+            // The line under the row starts at the traffic light, not at the text after it.
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             if probe.running {
                 VStack(alignment: .leading, spacing: 8) {
                     ProgressView(value: probe.fraction)
@@ -172,12 +177,10 @@ struct ChecksView: View {
             Button { showConnection = true } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if path.hasProblem {
-                            Circle().fill(SpectraStyle.alert).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0.height + 2 }
-                        }
                         Text(probe.report?.access?.verdict.title ?? connectionTitle(probe))
                             .font(.body.weight(.semibold))
                             .foregroundStyle(Color.primary)
+                            .multilineTextAlignment(.leading)
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(Color.secondary)
@@ -220,12 +223,21 @@ struct ChecksView: View {
         Button {
             if probe.running { probe.stop() } else { probe.check() }
         } label: {
-            Text(probe.running ? "Stop" : probe.report == nil ? "Check" : "Check again")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(SpectraStyle.accentText)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 44)
-                .background(.fill.tertiary, in: .capsule)
+            Group {
+                if probe.running || probe.report == nil {
+                    Text(probe.running ? "Stop" : "Check")
+                        .padding(.horizontal, 16)
+                } else {
+                    // An arrow leaves the verdict its room: "Check again" is long in Russian.
+                    Image(systemName: "arrow.clockwise")
+                        .frame(minWidth: 44)
+                        .accessibilityLabel(Text("Check again"))
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(SpectraStyle.accentText)
+            .frame(minHeight: 44)
+            .background(.fill.tertiary, in: .capsule)
         }
         // Borderless: in a List row any other style fires together with the verdict next to it.
         .buttonStyle(.borderless)

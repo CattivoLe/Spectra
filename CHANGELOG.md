@@ -25,6 +25,12 @@ Wake-on-LAN through the sensor, on iPhone and Android (firmware 0.13.0, protocol
   the app says whether it came on. This needs no sensor and no MAC address. The TV asks
   once, while it is on, whether Spectra may control it.
 
+Internet, on iPhone and Android:
+
+- The traffic light is back on the Internet tab and in the connection report, on iPhone
+  and Android: green when everything opens, yellow when some services are blocked or only
+  an allow-list works, red when there is no internet.
+
 ## 2.0.0 (2026-12-25)
 
 A new look for the Android and iPhone apps, Wake-on-LAN, and sensor firmware 0.11.1,

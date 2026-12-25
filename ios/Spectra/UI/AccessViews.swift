@@ -19,46 +19,48 @@ extension InternetAccess {
         }
     }
 
-    var color: Color {
+    /// A real signal's colours, the same in light and dark: the lamps sit in a dark housing either way.
+    fileprivate var lamp: Color {
         switch self {
-        case .full: SpectraStyle.accentText
-        case .filtered, .whitelistOnly: SpectraStyle.caution
-        case .none: SpectraStyle.alertText
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .full: "checkmark"
-        case .filtered, .whitelistOnly: "exclamationmark"
-        case .none: "xmark"
+        case .full: Color(hex: 0x30D158)
+        case .filtered, .whitelistOnly: Color(hex: 0xFFC400)
+        case .none: Color(hex: 0xFF3B30)
         }
     }
 }
 
-/// The verdict as a sign in a thin ring.
-struct AccessMark: View {
-    var access: InternetAccess
+/// Three lamps in a dark housing, one lit: green for the open internet, yellow for blocked services or an allow-list,
+/// red for nothing. An unlit lamp keeps a dim tint of its own colour, so all three read as lamps.
+struct TrafficLight: View {
+    var access: InternetAccess?
+    var lamp: CGFloat = 12
 
     var body: some View {
-        Image(systemName: access.systemImage)
-            .font(.system(size: 15, weight: .bold))
-            .foregroundStyle(access.color)
-            .frame(width: 40, height: 40)
-            .background(access.color.opacity(0.12), in: .circle)
-            .overlay { Circle().strokeBorder(access.color.opacity(0.5)) }
-            .accessibilityHidden(true)
+        VStack(spacing: lamp * 0.3) {
+            // Blocked services and an allow-list share the yellow lamp; the title tells them apart.
+            ForEach([InternetAccess.none, .whitelistOnly, .full], id: \.self) { state in
+                let lit = access?.lamp == state.lamp
+                Circle()
+                    .fill(state.lamp.opacity(lit ? 1 : 0.22))
+                    .frame(width: lamp, height: lamp)
+                    .shadow(color: lit ? state.lamp.opacity(0.9) : .clear, radius: lamp * 0.45)
+            }
+        }
+        .padding(lamp * 0.4)
+        .background(Color(hex: 0x26282C), in: .rect(cornerRadius: lamp * 0.7))
+        // The title next to it says the same in words.
+        .accessibilityHidden(true)
     }
 }
 
-/// The verdict with its sign, and the sites behind it.
+/// The verdict with its lamp, and the sites behind it.
 struct AccessSection: View {
     var report: AccessReport
 
     var body: some View {
         Section {
             HStack(spacing: 14) {
-                AccessMark(access: report.verdict)
+                TrafficLight(access: report.verdict)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(report.verdict.title)
                         .font(.headline)
