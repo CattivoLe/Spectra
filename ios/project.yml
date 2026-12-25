@@ -219,6 +219,7 @@ targets:
           - HttpAssembler.swift
           - IPCodec.swift
           - LocalCertificateAuthority.swift
+          - OriginTrust.swift
           - SnifferTLS.swift
           - TLSBridge.swift
           - TlsHostFilter.swift

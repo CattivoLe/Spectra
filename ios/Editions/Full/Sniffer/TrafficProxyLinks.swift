@@ -317,6 +317,12 @@ final class TCPLink {
                     guard let self else { return }
                     self.proxy.loop.execute { self.fail() }
                 },
+                checkOrigin: { [proxy, weak self] chain, answer in
+                    proxy.checkOrigin(chain: chain, host: host) { problem in
+                        self?.flow.serverProblem = problem
+                        answer(problem == nil)
+                    }
+                },
                 mapLocal: mapLocal.isEmpty ? nil : mapLocal
             )
             mitm = bridge

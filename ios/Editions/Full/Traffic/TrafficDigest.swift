@@ -66,6 +66,11 @@ nonisolated enum TrafficDigest {
         if !refused.isEmpty {
             lines.append("\(refused.count) connections refused Spectra's certificate (the app pins its own, or the certificate is not trusted yet).")
         }
+        let stopped = flows.filter { $0.serverProblem != nil }
+        if !stopped.isEmpty {
+            lines.append("Stopped because the phone does not trust the server's certificate (a private server, a wrong setup or an interception): "
+                         + Set(stopped.map(\.title)).sorted().prefix(8).map { AssistantDigest.clean($0, limit: 40) }.joined(separator: ", ") + ".")
+        }
         let dns = flows.filter { $0.kind == .dns }.count
         if dns > 0 { lines.append("\(dns) DNS lookups.") }
 

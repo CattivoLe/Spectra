@@ -22076,6 +22076,76 @@
           }
         }
       }
+    },
+    "Connections stopped because the server's certificate is not trusted: %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соединений, остановленных из-за недоверенного сертификата сервера: %lld."
+          }
+        }
+      }
+    },
+    "The server's certificate is not trusted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификату сервера нет доверия"
+          }
+        }
+      }
+    },
+    "Spectra stopped this connection and read nothing. The next ones to this server go through unread, so the app checks the certificate itself. A server of your own often has such a certificate; on a public site it can mean somebody is intercepting the connection.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra остановила это соединение и ничего не прочитала. Следующие соединения с этим сервером идут без расшифровки, и приложение проверяет сертификат само. У своего сервера такой сертификат бывает часто, а у публичного сайта он может означать, что соединение перехватывают."
+          }
+        }
+      }
+    },
+    "The server's certificate did not pass the check. %@ Spectra stopped the connection. A server of your own often has such a certificate; on a public site it can mean somebody is intercepting the connection.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификат сервера не прошёл проверку. %@ Spectra остановила соединение. У своего сервера такой сертификат бывает часто, а у публичного сайта он может означать, что соединение перехватывают."
+          }
+        }
+      }
+    },
+    "The certificate was issued for another name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификат выдан на другое имя."
+          }
+        }
+      }
+    },
+    "The certificate is out of date or not valid yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок сертификата истёк или ещё не начался."
+          }
+        }
+      }
+    },
+    "The phone does not trust whoever issued the certificate.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон не доверяет тому, кто выдал сертификат."
+          }
+        }
+      }
     }
   },
   "version": "1.1"

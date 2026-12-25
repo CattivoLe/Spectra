@@ -13,11 +13,12 @@ import Testing
 struct TrafficProxyEndToEndTests {
     /// The connections are driven by blocking; a test's own thread is shared with every other test, and holding it
     /// kept Network.framework from delivering anything at all until the test gave up.
-    private func onItsOwnThread(_ body: @escaping @Sendable (World) throws -> Void) async throws {
+    private func onItsOwnThread(trusted: Bool = true, originName: String? = nil,
+                                _ body: @escaping @Sendable (World) throws -> Void) async throws {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             Thread.detachNewThread {
                 done.resume(with: Result {
-                    let world = try World()
+                    let world = try World(trusted: trusted, originName: originName)
                     defer { world.close() }
                     try body(world)
                 })
@@ -66,6 +67,40 @@ struct TrafficProxyEndToEndTests {
         }
     }
 
+    /// Decrypting used to accept whatever certificate the server showed: a forged one went unnoticed, since the app
+    /// sees only Spectra's own.
+    @Test(.timeLimit(.minutes(1)))
+    func aServerThePhoneDoesNotTrustGetsNoRequest() async throws {
+        try await onItsOwnThread(trusted: false) { world in
+            try Self.expectStopped(.untrusted, host: "forged.example.com", in: world)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aCertificateForAnotherNameGetsNoRequest() async throws {
+        try await onItsOwnThread(originName: "other.example.com") { world in
+            try Self.expectStopped(.wrongName, host: "bank.example.com", in: world)
+        }
+    }
+
+    private static func expectStopped(_ problem: ServerProblem, host: String, in world: World) throws {
+        do {
+            _ = try world.get(host: host, path: "/secret?bytes=5", trusting: world.ca.certificateDER)
+            Issue.record("the request went through")
+        } catch let failure as Phone.Failed {
+            #expect(failure.reason == "reset")
+        }
+        #expect(world.requestsAtOrigin == 0)
+        let flow = try #require(world.flows().first { $0.host == host })
+        #expect(flow.serverProblem == problem)
+        #expect(!flow.refused)
+        #expect(flow.exchanges.isEmpty)
+        #expect(flow.closed)
+        // From then on the app sees the origin's own certificate and decides for itself.
+        let direct = try world.get(host: host, path: "/?bytes=5", trusting: world.originCA.certificateDER)
+        #expect(direct.count == 5)
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func connectionsThatGiveUpEarlyDoNoHarm() async throws {
         try await onItsOwnThread { world in
@@ -87,8 +122,11 @@ private nonisolated final class World: @unchecked Sendable {
     private let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
     private let server: Channel
     private var nextPort = 40_000
+    private let requests = OSAllocatedUnfairLock(initialState: 0)
+    var requestsAtOrigin: Int { requests.withLock { $0 } }
 
-    init() throws {
+    /// `trusted`: the origin's issuer is one the phone trusts. `originName`: the name on its certificate, whatever was asked for.
+    init(trusted: Bool = true, originName: String? = nil) throws {
         let ca = try LocalCertificateAuthority.open(base.appendingPathComponent("ca"), guard: PlainKeyGuard())
         let originCA = try LocalCertificateAuthority.open(base.appendingPathComponent("origin"), guard: PlainKeyGuard())
         self.ca = ca
@@ -98,17 +136,20 @@ private nonisolated final class World: @unchecked Sendable {
                              decryptTLS: { true }, certificate: { ca },
                              onFlows: { flows in published.withLock { $0 = flows } })
         // The origin's certificate follows the name asked for, as a real host's would.
-        let context = try originCA.makeServerContext(for: "pinned.example.com")
+        let requests = requests
         server = try ServerBootstrap(group: group)
             .childChannelInitializer { channel in
                 channel.eventLoop.makeCompletedFuture {
-                    try channel.pipeline.syncOperations.addHandler(NIOSSLServerHandler(context: context))
-                    try channel.pipeline.syncOperations.addHandler(Origin())
+                    try channel.pipeline.syncOperations.addHandler(NameFirst { asked in
+                        try NIOSSLServerHandler(context: originCA.makeServerContext(for: originName ?? asked))
+                    })
+                    try channel.pipeline.syncOperations.addHandler(Origin { requests.withLock { $0 += 1 } })
                 }
             }
             .bind(host: "127.0.0.1", port: 0).wait()
         let origin = server.localAddress!.port!
         proxy.redirect = { _, _ in ("127.0.0.1", origin) }
+        proxy.originAnchors = [Data(trusted ? originCA.certificateDER : ca.certificateDER)]
     }
 
     func close() {
@@ -149,16 +190,43 @@ private nonisolated final class World: @unchecked Sendable {
     private func port() -> Int { nextPort += 1; return nextPort }
 }
 
+/// Holds the ClientHello until the name in it is known, then puts the TLS handler for that name in its own place.
+private nonisolated final class NameFirst: ChannelInboundHandler, RemovableChannelHandler {
+    typealias InboundIn = ByteBuffer
+    private let makeTLS: (String) throws -> NIOSSLServerHandler
+    private var hello: [UInt8] = []
+
+    init(makeTLS: @escaping (String) throws -> NIOSSLServerHandler) { self.makeTLS = makeTLS }
+
+    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        hello += Array(unwrapInboundIn(data).readableBytesView)
+        guard TrafficHints.tlsRecordComplete(hello) else { return }
+        do {
+            let tls = try makeTLS(TrafficHints.tlsServerName(hello) ?? "unnamed.example.com")
+            try context.pipeline.syncOperations.addHandler(tls, position: .after(self))
+            context.fireChannelRead(NIOAny(context.channel.allocator.buffer(bytes: hello)))
+            context.fireChannelReadComplete()
+            context.pipeline.syncOperations.removeHandler(self, promise: nil)
+        } catch {
+            context.close(promise: nil)
+        }
+    }
+}
+
 /// Answers `GET …?bytes=N` with N bytes.
 private nonisolated final class Origin: ChannelInboundHandler, @unchecked Sendable {
     typealias InboundIn = ByteBuffer
     typealias OutboundOut = ByteBuffer
     private var text = ""
+    private let onRequest: @Sendable () -> Void
+
+    init(onRequest: @escaping @Sendable () -> Void) { self.onRequest = onRequest }
 
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         var buffer = unwrapInboundIn(data)
         text += buffer.readString(length: buffer.readableBytes) ?? ""
         guard text.contains("\r\n\r\n") else { return }
+        onRequest()
         let count = text.split(separator: "bytes=").dropFirst().first.flatMap { Int($0.prefix { $0.isNumber }) } ?? 0
         text = ""
         var out = context.channel.allocator.buffer(capacity: count + 200)

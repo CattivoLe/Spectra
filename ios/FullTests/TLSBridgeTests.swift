@@ -123,8 +123,44 @@ struct TLSBridgeTests {
         #expect(PlainTap.negotiated("handshakeCompleted(negotiatedProtocol: nil)") == nil)
     }
 
-    /// Returns what the phone, the bridge and the origin ended up with.
-    private func negotiate(phone phoneProtocols: [String], origin originProtocols: [String], offer: [String]) throws -> [String?] {
+    /// The context for real servers trusts nobody by itself: a bridge made without `checkOrigin` reads nothing.
+    @Test(.timeLimit(.minutes(1)))
+    func aServerNobodyCheckedIsNotTrusted() throws {
+        var failed = 0
+        let result = try negotiate(phone: ["http/1.1"], origin: ["http/1.1"], offer: ["http/1.1"], system: true, onOriginFailed: { failed += 1 })
+        #expect(result[0] == nil && result[1] == nil)
+        #expect(failed == 1)
+    }
+
+    /// The check may answer at once, inside the handshake, or later; until it does nothing goes either way.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false], [true, false])
+    func theCheckDecidesWhetherTheOriginIsTrusted(trusted: Bool, later: Bool) throws {
+        var pending: [() -> Void] = []
+        var asked = 0, failed = 0
+        let result = try negotiate(
+            phone: ["http/1.1"], origin: ["http/1.1"], offer: ["http/1.1"], system: true,
+            onOriginFailed: { failed += 1 },
+            checkOrigin: { chain, answer in
+                asked += 1
+                #expect(chain.count == 2)
+                if later { pending.append { answer(trusted) } } else { answer(trusted) }
+            },
+            whenIdle: {
+                guard !pending.isEmpty else { return false }
+                pending.removeFirst()()
+                return true
+            }
+        )
+        #expect(asked == 1)
+        #expect(result[1] == (trusted ? "http/1.1" : nil))
+        #expect(failed == (trusted ? 0 : 1))
+    }
+
+    /// Returns what the phone, the bridge and the origin ended up with. `system`: the context used for real servers;
+    /// `whenIdle` runs when nothing is left to carry and says whether it did anything.
+    private func negotiate(phone phoneProtocols: [String], origin originProtocols: [String], offer: [String], system: Bool = false,
+                           onOriginFailed: @escaping () -> Void = {}, checkOrigin: TLSBridge.OriginCheck? = nil,
+                           whenIdle: () -> Bool = { false }) throws -> [String?] {
         let mitmDir = tempDir(); defer { try? FileManager.default.removeItem(at: mitmDir) }
         let originDir = tempDir(); defer { try? FileManager.default.removeItem(at: originDir) }
         let mitmCA = try LocalCertificateAuthority.open(mitmDir, guard: PlainKeyGuard())
@@ -135,10 +171,11 @@ struct TLSBridgeTests {
         let bridge = try TLSBridge(
             host: "example.com",
             phoneContext: { try mitmCA.makeServerContext(for: "example.com", protocols: [$0]) },
-            clientContext: try LocalCertificateAuthority.makeClientContext(trusting: originCA.certificateDER, protocols: offer),
+            clientContext: try system ? LocalCertificateAuthority.makeSystemClientContext(protocols: offer)
+                : LocalCertificateAuthority.makeClientContext(trusting: originCA.certificateDER, protocols: offer),
             onClientPlain: { seen += $0 }, onServerPlain: { _ in }, onServerClosed: {},
             toClient: { toPhone.append($0) }, toServer: { toOrigin.append($0) },
-            onProtocol: { chosen = $0 }
+            onProtocol: { chosen = $0 }, onOriginFailed: onOriginFailed, checkOrigin: checkOrigin
         )
         let phone = try TLSEndpoint(clientTrusting: mitmCA.certificateDER, serverHostname: "example.com", protocols: phoneProtocols)
         phone.onOutbound = { phoneOut.append($0) }
@@ -146,13 +183,13 @@ struct TLSBridgeTests {
         origin.onOutbound = { originOut.append($0) }
         phone.send(Http2Assembler.preface)
         for _ in 0..<200 {
-            if phoneOut.isEmpty && toOrigin.isEmpty && originOut.isEmpty && toPhone.isEmpty { break }
+            if phoneOut.isEmpty && toOrigin.isEmpty && originOut.isEmpty && toPhone.isEmpty && !whenIdle() { break }
             while !phoneOut.isEmpty { bridge.fromClient(phoneOut.removeFirst()) }
             while !toOrigin.isEmpty { origin.feed(toOrigin.removeFirst()) }
             while !originOut.isEmpty { bridge.fromServer(originOut.removeFirst()) }
             while !toPhone.isEmpty { phone.feed(toPhone.removeFirst()) }
         }
-        #expect(seen == Http2Assembler.preface)
+        #expect(seen == (chosen == nil ? [] : Http2Assembler.preface))
         #expect(bridge.protocolName == chosen)
         return [phone.negotiated, chosen, origin.negotiated]
     }

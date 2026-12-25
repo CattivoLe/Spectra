@@ -239,6 +239,9 @@ nonisolated enum TrafficCards {
             issues.append(.init(kind: .refused, risk: .info, text: String(localized: "The app refused Spectra's certificate and stayed unread: it accepts only its own, or the certificate is not trusted on this phone. That protects it and is not a fault.")))
             found.append(issues[issues.count - 1].finding)
         }
+        if let problem = flow.serverProblem {
+            found.append(.init(risk: .warning, text: String(localized: "The server's certificate did not pass the check. \(problem.text) Spectra stopped the connection. A server of your own often has such a certificate; on a public site it can mean somebody is intercepting the connection.")))
+        }
         switch flow.kind {
         case .http:
             let endpoints = Set(hits.map { Endpoint.of($0.flow, $0.exchange).key }).count
@@ -247,7 +250,7 @@ nonisolated enum TrafficCards {
             // Read before the request was split off: an old recording with a request line and nothing more.
             if hits.isEmpty && !flow.tls { found.append(.init(risk: .warning, text: String(localized: "Unencrypted HTTP: anyone on the way can read and change it."))) }
         case .tls:
-            if !flow.refused { found.append(.init(risk: .ok, text: String(localized: "Encrypted (TLS), not opened: only the server's name and the amount of data are known."))) }
+            if !flow.refused && flow.serverProblem == nil { found.append(.init(risk: .ok, text: String(localized: "Encrypted (TLS), not opened: only the server's name and the amount of data are known."))) }
         case .dns: found.append(.init(risk: .info, text: String(localized: "A name lookup (DNS): the phone asks for a server's address.")))
         case .tcp, .udp:
             found.append(.init(risk: .info, text: String(localized: "\(flow.proto), port \(flow.destinationPort): not HTTP and not TLS, so its content is not read.")))
@@ -281,6 +284,9 @@ nonisolated enum TrafficCards {
         lines.append("Server: \(service((flow.host?.isEmpty == false ? flow.host! : flow.destination).lowercased()))")
         switch flow.kind {
         case .dns: lines.append("This is a DNS lookup; plain DNS is normal on most networks.")
+        case .tls where flow.serverProblem != nil:
+            let why = switch flow.serverProblem { case .wrongName: "it is for another name"; case .expired: "it is out of date"; default: "its issuer is not trusted" }
+            lines.append("Encrypted: yes. The server's certificate did not pass the phone's check (\(why)), so Spectra stopped the connection and read nothing. The cause is unknown: a private server with its own certificate, a wrong setup, or somebody intercepting the connection.")
         case .tls: lines.append(flow.refused ? "Encrypted: yes. The app refused Spectra's certificate (it accepts only its own, or the certificate is not trusted on this phone), so the content is unknown; that is a protection, not a fault." : "Encrypted: yes. Spectra did not open it, so the content is unknown.")
         case .http: lines.append(flow.tls ? "Encrypted: yes; Spectra opened it on this phone to show the requests." : "Encrypted: no, plain HTTP.")
         case .tcp, .udp: lines.append("Neither HTTP nor TLS was recognized: whether it is encrypted is unknown.")
@@ -426,5 +432,15 @@ nonisolated enum TrafficCards {
         text += "\nStatus: \(exchange.status == status ? "the same" : "changed")."
         if status == 401 || status == 403 { text += " The recorded sign-in may simply have expired since." }
         return text
+    }
+}
+
+extension ServerProblem {
+    var text: String {
+        switch self {
+        case .wrongName: String(localized: "The certificate was issued for another name.")
+        case .expired: String(localized: "The certificate is out of date or not valid yet.")
+        case .untrusted: String(localized: "The phone does not trust whoever issued the certificate.")
+        }
     }
 }

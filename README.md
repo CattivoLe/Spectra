@@ -387,9 +387,10 @@ phone and trust it:
 
 An app that pins its certificate refuses it: such a connection goes through
 unread and is marked. **Hosts to decrypt** narrows decryption to some hosts or
-leaves some out. On iPhone the origin's certificate is not checked while a
-connection is decrypted, so do not decrypt what you would not want intercepted.
-Android checks it.
+leaves some out. The real server's certificate is checked while a connection is
+decrypted, as the app itself would have done. One that does not pass is stopped
+before any request is sent; on iPhone it is marked, and the next connections to that
+server go through unread, so the app decides for itself.
 
 **Requests** can be grouped by endpoint: method, server and path, with numbers,
 UUIDs and long tokens in the path shown as `{id}`. A body opens full screen,

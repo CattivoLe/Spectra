@@ -122,6 +122,16 @@ nonisolated struct HttpExchange: Codable, Equatable, Sendable {
 /// How a row is grouped in the traffic list. HTTP and TLS win over raw TCP.
 nonisolated enum TrafficKind: String, Sendable { case http, tls, dns, tcp, udp }
 
+/// What is wrong with the certificate a server showed, as the phone sees it.
+nonisolated enum ServerProblem: String, Codable, Sendable {
+    /// Issued for another name.
+    case wrongName
+    /// Out of date, or not valid yet.
+    case expired
+    /// Not from an issuer the phone trusts, or unfit in some other way.
+    case untrusted
+}
+
 /// One forwarded connection. `host` comes from DNS, the TLS server name, or
 /// cleartext HTTP. `exchanges` are the HTTP messages, including those read after
 /// TLS was opened with this app's certificate. Port of Android `TrafficFlow`.
@@ -144,19 +154,23 @@ nonisolated struct TrafficFlow: Codable, Equatable, Sendable, Identifiable {
     var exchanges: [HttpExchange]
     /// The phone refused the certificate this app offered for this connection.
     var refused: Bool
+    /// Why the phone does not trust the certificate the server showed; the connection was stopped, nothing was read.
+    var serverProblem: ServerProblem?
 
     init(
         id: Int64, proto: String, source: String, sourcePort: Int,
         destination: String, destinationPort: Int, host: String? = nil,
         request: String? = nil, app: String? = nil, tls: Bool = false,
         sent: Int64 = 0, received: Int64 = 0, startedAt: Int64, lastAt: Int64,
-        closed: Bool = false, exchanges: [HttpExchange] = [], refused: Bool = false
+        closed: Bool = false, exchanges: [HttpExchange] = [], refused: Bool = false,
+        serverProblem: ServerProblem? = nil
     ) {
         self.id = id; self.proto = proto; self.source = source; self.sourcePort = sourcePort
         self.destination = destination; self.destinationPort = destinationPort; self.host = host
         self.request = request; self.app = app; self.tls = tls; self.sent = sent
         self.received = received; self.startedAt = startedAt; self.lastAt = lastAt
         self.closed = closed; self.exchanges = exchanges; self.refused = refused
+        self.serverProblem = serverProblem
     }
 
     var title: String { (host?.isEmpty == false ? host : nil) ?? destination }

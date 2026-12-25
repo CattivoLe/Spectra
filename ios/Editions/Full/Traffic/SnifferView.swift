@@ -307,8 +307,14 @@ private struct TrafficList: View {
 
     private var refusedNote: some View {
         let refused = flows.count(where: \.refused)
+        let stopped = flows.count { $0.serverProblem != nil }
         return Group {
-            if refused > 0 { Text("Connections that refused the certificate and went through unread: \(refused).") }
+            if refused > 0 || stopped > 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                    if refused > 0 { Text("Connections that refused the certificate and went through unread: \(refused).") }
+                    if stopped > 0 { Text("Connections stopped because the server's certificate is not trusted: \(stopped).") }
+                }
+            }
         }
     }
 
@@ -576,6 +582,15 @@ struct FlowDetailView: View {
                 InfoRow("Received", value: bytes(flow.received))
                 if flow.refused { InfoRow("TLS", value: String(localized: "Certificate refused")) }
             }
+            if let problem = flow.serverProblem {
+                Section {
+                    Label(problem.text, systemImage: "exclamationmark.shield").foregroundStyle(.orange)
+                } header: {
+                    Text("The server's certificate is not trusted")
+                } footer: {
+                    Text("Spectra stopped this connection and read nothing. The next ones to this server go through unread, so the app checks the certificate itself. A server of your own often has such a certificate; on a public site it can mean somebody is intercepting the connection.")
+                }
+            }
             if !flow.exchanges.isEmpty {
                 Section("HTTP") {
                     ForEach(Array(flow.exchanges.enumerated()), id: \.offset) { index, exchange in
@@ -600,7 +615,7 @@ struct FlowDetailView: View {
                 if !flow.exchanges.isEmpty {
                     HarExportButton(flows: [flow], sessionID: sessionID, item: $exportItem, label: "Export HAR for this connection")
                 }
-                if flow.refused, let host = flow.host, !host.isEmpty, sniffer.hostFilter.allows(host) {
+                if flow.refused || flow.serverProblem != nil, let host = flow.host, !host.isEmpty, sniffer.hostFilter.allows(host) {
                     Button {
                         sniffer.hostFilter = sniffer.hostFilter.excluding(host)
                     } label: {

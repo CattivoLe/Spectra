@@ -5,6 +5,15 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+Traffic on iPhone: while a connection is decrypted, the real server's certificate is now
+checked against the issuers the phone trusts and against the server's name. Before, a
+forged one on somebody else's network went unnoticed. A connection to a server that does
+not pass is stopped before any request is sent, and the recording says why. The next ones to it
+go through unread until the recording is started again, so the app checks the certificate
+itself. Android has always checked it.
+
 ## 2.1.0 (2026-12-25)
 
 Computers and Samsung TVs can be woken from the app, the traffic light is back, and

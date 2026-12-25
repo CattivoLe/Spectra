@@ -31,6 +31,8 @@ nonisolated final class TrafficProxy {
     let mapRules: () -> [MapRule]
     /// Tests only: where a destination really is. Nil connects to the packet's own address.
     nonisolated(unsafe) var redirect: ((String, Int) -> (host: String, port: Int))?
+    /// Tests only: the roots servers are checked against (DER). Nil asks the system.
+    nonisolated(unsafe) var originAnchors: [Data]?
     /// The buckets for the settings in force; rebuilt when the settings change. Loop only.
     private(set) var throttle: Throttle?
     private var throttleFor: ThrottleSettings?
@@ -344,6 +346,19 @@ nonisolated final class TrafficProxy {
             snifferLog.error("\(self.refusals) certificate refusals and no acceptance: the CA is probably not trusted")
         }
     }
+
+    /// Asks whether `host` is who its certificates say, off the loop; the answer comes back on it: nil, or what is wrong.
+    /// A host that did not pass is left alone for the rest of the run like one whose app refused: the next connection
+    /// goes through untouched, and the app sees the server's own certificate and decides for itself.
+    func checkOrigin(chain: [Data], host: String, answer: @escaping (ServerProblem?) -> Void) {
+        OriginTrust.check(chain: chain, host: host, anchors: originAnchors) { problem in
+            self.loop.execute {
+                if problem != nil { self.refusedHosts.insert(host) }
+                answer(problem)
+            }
+        }
+    }
+
     func authority() -> LocalCertificateAuthority? { certificate() }
 
     private func publish(force: Bool) {
@@ -395,6 +410,7 @@ nonisolated final class TrafficProxy {
         var closed = false
         var exchanges: [HttpExchange] = []
         var refused = false
+        var serverProblem: ServerProblem?
 
         init(id: Int64, proto: String, source: String, sourcePort: Int, destination: String,
              destinationPort: Int, host: String?, startedAt: Int64) {
@@ -407,7 +423,8 @@ nonisolated final class TrafficProxy {
             TrafficFlow(id: id, proto: proto, source: source, sourcePort: sourcePort,
                         destination: destination, destinationPort: destinationPort, host: host,
                         request: request, app: app, tls: tls, sent: sent, received: received,
-                        startedAt: startedAt, lastAt: lastAt, closed: closed, exchanges: exchanges, refused: refused)
+                        startedAt: startedAt, lastAt: lastAt, closed: closed, exchanges: exchanges, refused: refused,
+                        serverProblem: serverProblem)
         }
     }
 }

@@ -35,6 +35,9 @@ nonisolated final class TLSBridge {
     private let onPhoneVerdict: (Bool) -> Void
     private let onProtocol: (String) -> Void
     private let onOriginFailed: () -> Void
+    private let checkOrigin: OriginCheck?
+    /// Inside `checkOrigin`, called by NIOSSL: BoringSSL must not be entered again before it returns.
+    private var askingAboutOrigin = false
     private var verdictGiven = false
     private var dead = false
     /// A write failed inside a callback; `drain` fails the bridge once it is safely outside the pipeline.
@@ -47,9 +50,14 @@ nonisolated final class TLSBridge {
     /// Answers requests Map Local rules match, on HTTP/1.1; nil forwards everything as it came.
     private var gate: AcceptEncodingStrip?
 
+    /// Decides whether the origin's certificates (DER, its own first) are to be trusted. The answer is given once, on
+    /// the thread that drives the bridge, at once or later.
+    typealias OriginCheck = (_ chain: [Data], _ answer: @escaping (Bool) -> Void) -> Void
+
     /// The origin's handshake runs first: the phone is answered only once the origin has chosen its protocol,
     /// and is offered exactly that one, so both legs speak the same HTTP version. `phoneContext` makes the
     /// phone-facing context for that protocol; `onProtocol` says what was chosen, before any cleartext flows.
+    /// Without `checkOrigin` the origin has to satisfy the trust roots of `clientContext`.
     init(
         host: String,
         phoneContext: @escaping (String) throws -> NIOSSLContext,
@@ -62,6 +70,7 @@ nonisolated final class TLSBridge {
         onPhoneVerdict: @escaping (Bool) -> Void = { _ in },
         onProtocol: @escaping (String) -> Void = { _ in },
         onOriginFailed: @escaping () -> Void = {},
+        checkOrigin: OriginCheck? = nil,
         mapLocal: MapLocal? = nil
     ) throws {
         self.phoneContext = phoneContext
@@ -73,6 +82,7 @@ nonisolated final class TLSBridge {
         self.onPhoneVerdict = onPhoneVerdict
         self.onProtocol = onProtocol
         self.onOriginFailed = onOriginFailed
+        self.checkOrigin = checkOrigin
 
         originSide = EmbeddedChannel(loop: loop)
         if let mapLocal, !mapLocal.isEmpty {
@@ -81,9 +91,13 @@ nonisolated final class TLSBridge {
 
         // Origin side: open our own TLS to the origin, surface its response.
         let hostname = host.isEmpty || isIPLiteral(host) ? nil : host
-        try originSide.pipeline.syncOperations.addHandler(
-            try NIOSSLClientHandler(context: clientContext, serverHostname: hostname)
-        )
+        let tls = checkOrigin == nil
+            ? try NIOSSLClientHandler(context: clientContext, serverHostname: hostname)
+            : try NIOSSLClientHandler(context: clientContext, serverHostname: hostname, customVerificationCallback: { [weak self] chain, promise in
+                guard let self else { promise.succeed(.failed); return }
+                self.verifyOrigin(chain, promise)
+            })
+        try originSide.pipeline.syncOperations.addHandler(tls)
         try originSide.pipeline.syncOperations.addHandler(PlainTap(
             label: "origin", onData: { [weak self] in self?.serverPlain($0) },
             onClosed: { [weak self] in self?.onServerClosed() },
@@ -180,6 +194,22 @@ nonisolated final class TLSBridge {
 
     // MARK: Internals
 
+    /// The handshake waits for `promise`, and nothing reaches the phone or the origin meanwhile. The promise is
+    /// kept whatever happens to the bridge: NIO stops a debug build over one that never is.
+    private func verifyOrigin(_ chain: [NIOSSLCertificate], _ promise: EventLoopPromise<NIOSSLVerificationResult>) {
+        guard let checkOrigin, let der = try? chain.map({ Data(try $0.toDERBytes()) }) else {
+            promise.succeed(.failed)
+            return
+        }
+        askingAboutOrigin = true
+        checkOrigin(der) { [weak self] trusted in
+            promise.succeed(trusted ? .certificateVerified : .failed)
+            // Answered at once, the `drain` that led here goes on by itself.
+            if let self, !self.askingAboutOrigin { self.drain() }
+        }
+        askingAboutOrigin = false
+    }
+
     private func verdict(_ accepted: Bool) {
         guard !verdictGiven else { return }
         verdictGiven = true
@@ -215,7 +245,11 @@ nonisolated final class TLSBridge {
         do {
             try channel.writeInbound(buffer)
         } catch {
+            // Said too when the error comes out here and not in `drain`: the phone would wait for an answer for good.
+            let unanswered = phoneSide == nil
+            if unanswered { originFailed = true }
             fail()
+            if unanswered { onOriginFailed() }
             return
         }
         drain()

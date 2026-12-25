@@ -35,6 +35,8 @@ nonisolated extension AssistantCards {
             if let busiest { found.append(.init(risk: .info, text: String(localized: "Most data went to \(AssistantDigest.clean(busiest.key, limit: 40))."))) }
             let refused = flows.filter(\.refused).count
             if refused > 0 { found.append(.init(risk: .info, text: String(localized: "\(refused) connections refused Spectra's certificate."))) }
+            let stopped = flows.count { $0.serverProblem != nil }
+            if stopped > 0 { found.append(.init(risk: .warning, text: String(localized: "Connections stopped because the server's certificate is not trusted: \(stopped)."))) }
             if cleartext.isEmpty { found.append(.init(risk: .ok, text: String(localized: "Everything went encrypted."))) }
         }
         return CardFacts(subject: .traffic, title: name, findings: ranked(found), steps: [], data: digest, deepData: digest)

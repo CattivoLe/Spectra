@@ -67,7 +67,7 @@ for how you use this software.
   recording. A ✨ summary of it and the model behind the summary get the kind and
   the place of what was found, not the values, and nothing from it goes to the
   web search. What a path says in ordinary words, such as a user name, is not
-  hidden. On iPhone the origin's certificate is not checked while a connection
-  is decrypted; Android checks it.
+  hidden. The real server's certificate is checked on both platforms before
+  any request is sent to it (iPhone up to 2.1.0 did not check it).
 - Exported `.pcap` and HAR files, copied cURL commands and history exports are
   not encrypted and hold everything they were made from.
