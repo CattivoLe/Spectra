@@ -28,6 +28,15 @@ A device's screen on iPhone, a new look:
   under touch and hold.
 - In Security only what needs attention is red; the rest is grey.
 
+Wi-Fi on iPhone, a new look:
+
+- The tab opens with the air of the band: each network is a hump over the
+  channels it covers, as tall as it is loud, and the quietest channel is named.
+  A tap on a hump opens the network, and the humps move with every scan.
+- The bands are chosen over the picture; Open and Known stay by the list.
+- A network's row has its hump instead of the Wi-Fi symbol. Red is for threats
+  and for networks without a password or with broken encryption.
+
 Fixed, on iPhone and Android:
 
 - Port 5000 was always called UPnP. It is now told by what answers on it: a web

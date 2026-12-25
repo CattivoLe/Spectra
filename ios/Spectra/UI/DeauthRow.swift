@@ -3,41 +3,33 @@ import SwiftUI
 struct DeauthRow: View {
     var event: DeauthEvent
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.title3)
+                .font(.title2)
                 .foregroundStyle(color)
-                .frame(width: 30)
+                .frame(width: 40)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(headline)
-                        .font(.body.weight(.medium))
-                        .lineLimit(1)
-                    Text(severityBadge)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(color, in: .capsule)
-                        .fixedSize()
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { heading.lineLimit(1) }
+                    VStack(alignment: .leading, spacing: 4) { heading }
                 }
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                // At a large text size there is no room for a column of its own.
+                if textSize.isAccessibilitySize {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { amount }
+                }
             }
 
-            Spacer(minLength: 0)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("×\(event.count)")
-                    .font(.callout.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(color)
-                Text("Ch \(event.channel)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            if !textSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 2) { amount }
             }
         }
         .contextMenu {
@@ -51,6 +43,29 @@ struct DeauthRow: View {
                 UIPasteboard.general.string = event.bssid.description
             }
         }
+    }
+
+    @ViewBuilder private var heading: some View {
+        Text(headline)
+            .font(.body.weight(.semibold))
+            // One long word may be wider than the row at the largest text sizes.
+            .minimumScaleFactor(0.6)
+        Text(severityBadge)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay { Capsule().strokeBorder(color.opacity(0.5)) }
+            .fixedSize()
+    }
+
+    @ViewBuilder private var amount: some View {
+        Text("×\(event.count)")
+            .font(.callout.monospacedDigit().weight(.semibold))
+            .foregroundStyle(color)
+        Text("Ch \(event.channel)")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
     }
 
     private var headline: String {
@@ -85,9 +100,8 @@ struct DeauthRow: View {
 
     private var color: Color {
         switch event.severity {
-        case .critical: .red
-        case .warning: .orange
-        case .info: .yellow
+        case .critical, .warning: SpectraStyle.alertText
+        case .info: .secondary
         }
     }
 }

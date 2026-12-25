@@ -20480,6 +20480,39 @@
           }
         }
       }
+    },
+    "quietest: channel %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "тише всего канал %lld"
+          }
+        }
+      }
+    },
+    "Networks on the air, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сети в эфире, %@"
+          }
+        }
+      }
+    },
+    "Loudest: %@, channel %lld. Quietest channel: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Громче всех: %1$@, канал %2$lld. Самый тихий канал: %3$lld."
+          }
+        }
+      }
     }
   },
   "version": "1.1"

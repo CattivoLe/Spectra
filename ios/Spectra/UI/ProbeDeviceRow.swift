@@ -7,23 +7,20 @@ struct ProbeDeviceRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: deviceIcon)
-                .font(.title3)
-                .foregroundStyle(.orange)
-                .frame(width: 30)
+            DeviceArtView(art: art)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(device.displayName)
-                        .font(.body.weight(.medium))
+                        .font(.body.weight(.semibold))
                         .lineLimit(1)
                     if device.mac.isLocallyAdministered {
                         Text("Random")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(.purple, in: .capsule)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .overlay { Capsule().strokeBorder(.secondary.opacity(0.5)) }
                             .fixedSize()
                     }
                 }
@@ -69,16 +66,16 @@ struct ProbeDeviceRow: View {
         return scanner.devices.values.first { $0.macAddress?.description == address }
     }
 
-    private var deviceIcon: String {
+    private var art: DeviceArt {
+        if let host = lanHost { return host.art }
         let name = device.displayName.lowercased()
-        if name.contains("apple") || name.contains("iphone") { return "iphone" }
-        if name.contains("ipad") { return "ipad" }
-        if name.contains("mac") || name.contains("book") { return "laptopcomputer" }
-        if name.contains("samsung") || name.contains("xiaomi") || name.contains("huawei") { return "smartphone" }
-        if name.contains("amazon") || name.contains("echo") { return "homepod.fill" }
-        if name.contains("google") || name.contains("chromecast") { return "tv" }
-        if name.contains("raspberry") || name.contains("espressif") { return "cpu" }
-        if device.mac.isLocallyAdministered { return "questionmark.circle" }
-        return "antenna.radiowaves.left.and.right"
+        func has(_ words: String...) -> Bool { words.contains { name.contains($0) } }
+        if has("ipad") { return .tablet }
+        if has("mac", "book") { return .laptop }
+        if has("apple", "iphone", "samsung", "xiaomi", "huawei") { return .phone }
+        if has("amazon", "echo") { return .speaker }
+        if has("google", "chromecast") { return .box }
+        if has("raspberry", "espressif") { return .board }
+        return .unknown
     }
 }
