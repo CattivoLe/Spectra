@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
@@ -89,6 +90,8 @@ fun SpeedTestScreen(model: SpectraModel, nav: Navigator) {
     model.generation
     val tester = model.speed
     val result = tester.result
+    // Nothing measured, running or failed: two dashes would say nothing.
+    val fresh = result == null && !tester.running && tester.phase != SpeedTester.Phase.FAILED && tester.downSamples.isEmpty()
     var picking by remember { mutableStateOf(false) }
     if (picking) {
         SpeedServerDialog(tester) { picking = false }
@@ -99,6 +102,13 @@ fun SpeedTestScreen(model: SpectraModel, nav: Navigator) {
         actions = { AskAssistantButton(model, nav, subject = { cattivole.spectra.assistant.CardSubject.Internet }) },
     ) {
         freeCard("live") {
+            if (fresh) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(tr("Not measured yet"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    FilledTonalButton(onClick = tester::start) { Text(tr("Start")) }
+                }
+                return@freeCard
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 SpeedFigure(
                     tr("Download"),
@@ -106,7 +116,7 @@ fun SpeedTestScreen(model: SpectraModel, nav: Navigator) {
                         tester.phase == SpeedTester.Phase.DOWNLOAD -> tester.liveBps
                         else -> result?.downBps ?: cattivole.spectra.core.SpeedResult.settled(tester.downSamples)
                     },
-                    Spectra.colors.info,
+                    Spectra.colors.success,
                     Modifier.weight(1f),
                 )
                 SpeedFigure(
@@ -115,7 +125,7 @@ fun SpeedTestScreen(model: SpectraModel, nav: Navigator) {
                         tester.phase == SpeedTester.Phase.UPLOAD -> tester.liveBps
                         else -> result?.upBps
                     },
-                    Spectra.colors.success,
+                    Spectra.colors.info,
                     Modifier.weight(1f),
                 )
             }
@@ -181,24 +191,27 @@ fun SpeedTestScreen(model: SpectraModel, nav: Navigator) {
             } else {
                 tr("Several streams for eight seconds each way to Cloudflare, which sees your public IP address. On mobile data this can use a few hundred megabytes.")
             },
-            rows = listOf({
-                InfoRow(
-                    tr("Server"),
-                    serverLabel(tester),
-                    valueColor = MaterialTheme.colorScheme.primary,
-                    onClick = { if (!tester.running) picking = true },
-                )
-            }, {
-                ActionRow(
-                    when {
-                        tester.running -> tr("Stop")
-                        result != null -> tr("Run again")
-                        else -> tr("Start")
-                    },
-                    if (tester.running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                    onClick = { if (tester.running) tester.stop() else tester.start() },
-                )
-            }),
+            rows = buildList {
+                add {
+                    InfoRow(
+                        tr("Server"),
+                        serverLabel(tester),
+                        valueColor = MaterialTheme.colorScheme.primary,
+                        onClick = { if (!tester.running) picking = true },
+                    )
+                }
+                if (!fresh) add {
+                    ActionRow(
+                        when {
+                            tester.running -> tr("Stop")
+                            result != null -> tr("Run again")
+                            else -> tr("Start")
+                        },
+                        if (tester.running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        onClick = { if (tester.running) tester.stop() else tester.start() },
+                    )
+                }
+            },
         )
     }
 }
@@ -288,8 +301,8 @@ private fun SpeedFigure(label: String, bps: Double?, color: Color, modifier: Mod
 /** Quarter-second throughput of both directions on one scale: smoothed lines over a soft fill, a light grid with Mbit/s marks. */
 @Composable
 private fun SpeedChart(down: List<Double>, up: List<Double>, modifier: Modifier = Modifier) {
-    val downColor = Spectra.colors.info
-    val upColor = Spectra.colors.success
+    val downColor = Spectra.colors.success
+    val upColor = Spectra.colors.info
     val grid = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()

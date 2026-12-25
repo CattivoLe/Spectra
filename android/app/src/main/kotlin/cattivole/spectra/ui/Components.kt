@@ -208,7 +208,12 @@ fun SpectraScreen(
                     scrollBehavior = behavior,
                 )
             } else {
+                // The bar's own height holds two lines only while the text is not enlarged.
+                val lines = with(LocalDensity.current) {
+                    MaterialTheme.typography.titleLarge.lineHeight.toDp() + MaterialTheme.typography.labelMedium.lineHeight.toDp()
+                }
                 TopAppBar(
+                    expandedHeight = if (subtitle == null) TopAppBarDefaults.TopAppBarExpandedHeight else maxOf(TopAppBarDefaults.TopAppBarExpandedHeight, lines + 8.dp),
                     title = {
                         Column {
                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
@@ -677,23 +682,42 @@ fun InfoRow(
         copyable -> Modifier.combinedClickable(onClick = {}, onLongClick = { copy(label, value) })
         else -> Modifier
     }
-    Row(
-        modifier.fillMaxWidth().then(interaction).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(end = 16.dp).widthIn(max = 220.dp),
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyLarge.merge(Tabular),
-            letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-            color = valueColor,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+    Layout(
+        content = {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyLarge.merge(Tabular),
+                letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                color = valueColor,
+                textAlign = TextAlign.End,
+            )
+        },
+        modifier = modifier.fillMaxWidth().then(interaction).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 13.dp),
+    ) { (name, shown), constraints ->
+        val free = constraints.maxWidth - 16.dp.roundToPx()
+        val word = shown.minIntrinsicWidth(Constraints.Infinity)
+        // Enlarged text: two long words that do not fit on one line go one under the other.
+        if (name.minIntrinsicWidth(Constraints.Infinity) + word > free && word <= constraints.maxWidth) {
+            val above = name.measure(Constraints(maxWidth = constraints.maxWidth))
+            val below = shown.measure(Constraints(maxWidth = constraints.maxWidth))
+            return@Layout layout(constraints.maxWidth, maxOf(above.height + below.height, constraints.minHeight)) {
+                above.placeRelative(0, 0)
+                below.placeRelative(constraints.maxWidth - below.width, above.height)
+            }
+        }
+        // The label gives way to the longest word of the value, so no word is broken while the label can still wrap.
+        val nameWidth = name.maxIntrinsicWidth(Constraints.Infinity)
+            .coerceAtMost(220.dp.roundToPx())
+            .coerceAtMost(maxOf(free - word, name.minIntrinsicWidth(Constraints.Infinity)))
+            .coerceIn(0, free)
+        val left = name.measure(Constraints(maxWidth = nameWidth))
+        val right = shown.measure(Constraints(maxWidth = free - left.width))
+        val height = maxOf(left.height, right.height, constraints.minHeight)
+        layout(constraints.maxWidth, height) {
+            left.placeRelative(0, (height - left.height) / 2)
+            right.placeRelative(constraints.maxWidth - right.width, (height - right.height) / 2)
+        }
     }
 }
 

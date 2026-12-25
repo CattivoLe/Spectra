@@ -176,7 +176,7 @@ fun SnifferScreen(model: SpectraModel, nav: Navigator) {
                         leading = {
                             IconTile(
                                 Icons.AutoMirrored.Rounded.ViewList,
-                                if (traffic.running) Spectra.colors.danger else MaterialTheme.colorScheme.primary,
+                                if (traffic.running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                         onClick = nav::trafficList,
@@ -187,7 +187,7 @@ fun SnifferScreen(model: SpectraModel, nav: Navigator) {
                 add {
                     ListRow(
                         title = tr("Saved recordings (%d)", traffic.saved.size),
-                        leading = { IconTile(Icons.Rounded.History, MaterialTheme.colorScheme.secondary) },
+                        leading = { IconTile(Icons.Rounded.History, MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = nav::savedTrafficList,
                     )
                 }
@@ -219,7 +219,7 @@ fun SnifferScreen(model: SpectraModel, nav: Navigator) {
                         ListRow(
                             title = tr("Hosts to decrypt"),
                             subtitle = hostFilterSummary(traffic.hostFilter),
-                            leading = { IconTile(Icons.Rounded.Tune, MaterialTheme.colorScheme.primary) },
+                            leading = { IconTile(Icons.Rounded.Tune, MaterialTheme.colorScheme.onSurfaceVariant) },
                             onClick = nav::trafficHosts,
                         )
                     }
@@ -238,7 +238,7 @@ fun SnifferScreen(model: SpectraModel, nav: Navigator) {
                     ListRow(
                         title = tr("Throttling"),
                         subtitle = throttleSummary(traffic.throttle),
-                        leading = { IconTile(Icons.Rounded.Speed, if (traffic.throttle.enabled) Spectra.colors.warning else MaterialTheme.colorScheme.secondary) },
+                        leading = { IconTile(Icons.Rounded.Speed, if (traffic.throttle.enabled) Spectra.colors.warning else MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = nav::trafficThrottle,
                     )
                 },
@@ -246,7 +246,7 @@ fun SnifferScreen(model: SpectraModel, nav: Navigator) {
                     ListRow(
                         title = tr("Map Local"),
                         subtitle = mapLocalSummary(traffic),
-                        leading = { IconTile(Icons.Rounded.SwapHoriz, if (traffic.mapRules.any { it.enabled }) Spectra.colors.warning else MaterialTheme.colorScheme.secondary) },
+                        leading = { IconTile(Icons.Rounded.SwapHoriz, if (traffic.mapRules.any { it.enabled }) Spectra.colors.warning else MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = nav::trafficMapLocal,
                     )
                 },
@@ -470,7 +470,7 @@ fun SavedTrafficScreen(model: SpectraModel, nav: Navigator) {
                 leading = {
                     IconTile(
                         if (saved.id == traffic.currentSessionId) Icons.Rounded.CheckCircle else Icons.Rounded.WifiTethering,
-                        if (saved.id == traffic.currentSessionId) Spectra.colors.success else MaterialTheme.colorScheme.secondary,
+                        if (saved.id == traffic.currentSessionId) Spectra.colors.success else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 onClick = { nav.savedTraffic(saved.id) },
@@ -512,7 +512,7 @@ fun TrafficFlowScreen(model: SpectraModel, nav: Navigator, flowId: Long, session
     ) {
         freeCard("hero") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(flow.icon(), flow.tint(), size = 56.dp)
+                RingMark(flow.icon(), flow.tint(), size = 56.dp)
                 Column(Modifier.padding(start = 14.dp).weight(1f)) {
                     Text(http?.summary ?: flow.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -816,13 +816,13 @@ private fun TlsSwitch(traffic: TrafficSniffer) {
 
 @Composable
 internal fun FlowBadges(flow: TrafficFlow, exchange: HttpExchange? = null) {
-    if (exchange?.httpVersion == Http2Assembler.VERSION) Pill("H2", MaterialTheme.colorScheme.primary)
-    if (exchange?.messages?.isNotEmpty() == true) Pill("WS", MaterialTheme.colorScheme.tertiary)
+    if (exchange?.httpVersion == Http2Assembler.VERSION) Pill("H2", MaterialTheme.colorScheme.onSurfaceVariant)
+    if (exchange?.messages?.isNotEmpty() == true) Pill("WS", MaterialTheme.colorScheme.onSurfaceVariant)
     when (flow.kind()) {
-        TrafficKind.HTTP -> Pill(exchange?.method ?: "HTTP", Spectra.colors.warning)
-        TrafficKind.TLS -> Pill("TLS", MaterialTheme.colorScheme.primary)
-        TrafficKind.DNS -> Pill("DNS", MaterialTheme.colorScheme.secondary)
-        TrafficKind.UDP -> Pill("UDP", MaterialTheme.colorScheme.tertiary)
+        TrafficKind.HTTP -> Pill(exchange?.method ?: "HTTP", MaterialTheme.colorScheme.onSurfaceVariant)
+        TrafficKind.TLS -> Pill("TLS", MaterialTheme.colorScheme.onSurfaceVariant)
+        TrafficKind.DNS -> Pill("DNS", MaterialTheme.colorScheme.onSurfaceVariant)
+        TrafficKind.UDP -> Pill("UDP", MaterialTheme.colorScheme.onSurfaceVariant)
         TrafficKind.TCP -> Unit
     }
 }
@@ -838,10 +838,9 @@ private fun TrafficFlow.icon() = when {
 
 @Composable
 private fun TrafficFlow.tint() = when {
-    exchanges.isNotEmpty() || request != null -> Spectra.colors.warning
-    tls -> MaterialTheme.colorScheme.primary
+    refused -> Spectra.colors.warning
     closed -> MaterialTheme.colorScheme.outline
-    else -> MaterialTheme.colorScheme.secondary
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 private fun trafficSummary(traffic: TrafficSniffer): String = when {
@@ -1021,7 +1020,7 @@ private fun MessageRow(message: WsMessage, onClick: () -> Unit) {
         leading = {
             IconTile(
                 if (message.fromClient) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                if (message.fromClient) MaterialTheme.colorScheme.primary else Spectra.colors.success,
+                if (message.fromClient) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
             )
         },
         onClick = onClick,

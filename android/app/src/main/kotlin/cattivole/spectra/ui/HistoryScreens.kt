@@ -712,8 +712,6 @@ fun HistoryDetail(model: SpectraModel, nav: Navigator, id: String, area: History
             header = tr("Deauth detected"),
             key = { "d-" + it.id },
             sectionKey = "deauth",
-            headerTint = { Spectra.colors.danger },
-            headerIcon = Icons.Rounded.GppBad,
             dividerInset = 70.dp,
         ) { DeauthRow(it) }
         cardSection(

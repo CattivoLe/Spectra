@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -269,7 +269,7 @@ fun LinkCheckScreen(model: cattivole.spectra.SpectraModel, nav: Navigator) {
                     if (!narrow) Text(tr("Paste"), modifier = Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.weight(1f))
-                Button(
+                FilledTonalButton(
                     onClick = {
                         checked = text
                         focus.clearFocus()

@@ -1,19 +1,12 @@
 package cattivole.spectra.ui
 
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.foundation.clickable
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,23 +20,27 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BluetoothDisabled
+import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.CellTower
-import androidx.compose.material.icons.rounded.SettingsInputAntenna
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -54,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,10 +60,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
-import kotlinx.coroutines.delay
+import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.FirmwareUpdateProgress
 import cattivole.spectra.core.SensorProtocol
 import cattivole.spectra.platform.SensorLink
+import kotlinx.coroutines.delay
 
 internal fun sensorHeadline(model: SpectraModel): String = when (val state = model.link.state) {
     is SensorLink.State.Connected -> state.name
@@ -167,7 +166,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                 Text(tr("%s (%s). The Cardputer reboots when the transfer finishes. Keep it powered and nearby.", firmware.name, byteSize(firmware.data.size.toLong())))
             },
             confirmButton = {
-                Button(onClick = {
+                FilledTonalButton(onClick = {
                     link.installFirmware(firmware.data)
                     pending = null
                 }) { Text(tr("Install firmware")) }
@@ -241,7 +240,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                     title = sensor.name,
                     subtitle = sensor.address,
                     monoSubtitle = true,
-                    leading = { IconTile(Icons.Rounded.Memory, MaterialTheme.colorScheme.primary) },
+                    leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                     trailing = { SignalBars(sensor.rssi + 20, size = 20.dp) },
                     onClick = { link.connect(sensor.address, sensor.name) },
                 )
@@ -461,7 +460,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                     ListRow(
                         title = tr("4 boards"),
                         subtitle = "Cardputer · Cardputer-Adv · ESP32-C5 · WROOM-32",
-                        leading = { IconTile(Icons.Rounded.Memory, MaterialTheme.colorScheme.primary) },
+                        leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         trailing = { Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { boardsOpen = true },
                     )
@@ -475,28 +474,28 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                         ListRow(
                             title = "M5Stack Cardputer",
                             subtitle = tr("ESP32-S3 with a screen and keyboard. 2.4 GHz, plus clients, probes and deauth frames a phone scan never includes."),
-                            leading = { IconTile(Icons.Rounded.Memory, MaterialTheme.colorScheme.primary) },
+                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         )
                     },
                     {
                         ListRow(
                             title = "M5Stack Cardputer-Adv",
                             subtitle = tr("The same ESP32-S3. The LoRa cap with GPS fits this board."),
-                            leading = { IconTile(Icons.Rounded.Memory, MaterialTheme.colorScheme.primary) },
+                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         )
                     },
                     {
                         ListRow(
                             title = "ESP32-C5 N4",
                             subtitle = tr("No screen. Hears 2.4 and 5 GHz, so 5 GHz networks and their clients show up. The phone is the display."),
-                            leading = { IconTile(Icons.Rounded.Memory, MaterialTheme.colorScheme.primary) },
+                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         )
                     },
                     {
                         ListRow(
                             title = "ESP32-WROOM-32",
                             subtitle = tr("No screen. 2.4 GHz, with the same client and deauth detail as the Cardputer. The phone flashes it through the CH340 port."),
-                            leading = { IconTile(Icons.Rounded.Memory, MaterialTheme.colorScheme.primary) },
+                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         )
                     },
                 ),
@@ -528,7 +527,7 @@ private fun SensorStatus(model: SpectraModel) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(contentAlignment = Alignment.Center) {
-            IconTile(icon, tint, size = 56.dp)
+            RingMark(icon, tint, size = 56.dp)
             if (link.state is SensorLink.State.Searching || link.state is SensorLink.State.Connecting) {
                 CircularProgressIndicator(Modifier.size(64.dp), strokeWidth = 2.dp, color = tint)
             }
@@ -538,23 +537,25 @@ private fun SensorStatus(model: SpectraModel) {
             Text(sensorDetail(model), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    // These two have no button, and an empty row would only stretch the card.
+    if (link.state is SensorLink.State.Demo || link.state is SensorLink.State.Unsupported) return
     Spacer(Modifier.height(16.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         when (link.state) {
             is SensorLink.State.Connected -> OutlinedButton(onClick = link::disconnect) { Text(tr("Disconnect")) }
             SensorLink.State.Searching -> OutlinedButton(onClick = link::stopSearching) { Text(tr("Stop")) }
             is SensorLink.State.Connecting -> OutlinedButton(onClick = link::disconnect) { Text(tr("Cancel")) }
-            SensorLink.State.Unauthorized -> Button(onClick = {
+            SensorLink.State.Unauthorized -> FilledTonalButton(onClick = {
                 context.startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             }) { Text(tr("Open Settings")) }
-            SensorLink.State.PoweredOff -> Button(onClick = {
+            SensorLink.State.PoweredOff -> FilledTonalButton(onClick = {
                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) { Text(tr("Bluetooth settings")) }
             SensorLink.State.Demo, SensorLink.State.Unsupported -> Unit
-            SensorLink.State.Idle, SensorLink.State.Starting -> Button(onClick = link::startSearching) { Text(tr("Find sensor")) }
+            SensorLink.State.Idle, SensorLink.State.Starting -> FilledTonalButton(onClick = link::startSearching) { Text(tr("Find sensor")) }
         }
     }
 }

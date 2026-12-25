@@ -38,6 +38,9 @@ Android has the same new look:
 - Bluetooth: the devices stand around the phone, the louder the nearer, each drawn as
   what it says it is. A red line leads to a tag that keeps following you, and a tap on a
   device opens it.
+- The other screens: traffic, History, the sensor, the speed test and the Assistant use
+  the same colours, with a tint left only on what needs a look. The speed test shows a
+  button instead of two dashes until something is measured.
 
 A device's screen on iPhone, a new look:
 
@@ -90,6 +93,8 @@ Fixed, on Android:
 
 - With large text the names of the tabs shrink to fit instead of being cut.
 - The spinner of "pull to refresh" no longer hangs over the list after a refresh.
+- A long value next to a long label is no longer broken in the middle of a word, and with
+  large text the line under a screen's title is no longer cut.
 
 Fixed, on iPhone and Android:
 

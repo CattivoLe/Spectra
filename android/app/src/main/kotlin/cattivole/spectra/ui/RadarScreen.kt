@@ -81,7 +81,7 @@ fun RadarScreen(model: SpectraModel, device: BleDevice, onClose: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val (icon, tint) = when (trend) {
                             Proximity.Trend.WARMER -> Icons.Rounded.LocalFireDepartment to Spectra.colors.warning
-                            Proximity.Trend.COLDER -> Icons.Rounded.AcUnit to Spectra.colors.info
+                            Proximity.Trend.COLDER -> Icons.Rounded.AcUnit to MaterialTheme.colorScheme.onSurfaceVariant
                             Proximity.Trend.STEADY -> Icons.Rounded.DragHandle to MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         Icon(icon, contentDescription = null, tint = tint)
