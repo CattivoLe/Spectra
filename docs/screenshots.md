@@ -34,9 +34,11 @@ pattern; IP addresses are in `192.168.1.0/24`.
    adb -s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
    ```
 
-3. Start the app in demo mode:
+3. Start the app in demo mode, in the dark theme and in English:
 
    ```sh
+   adb -s emulator-5554 shell cmd uimode night yes
+   adb -s emulator-5554 shell cmd locale set-app-locales cattivole.spectra --locales en-US
    adb -s emulator-5554 shell am start -n cattivole.spectra/.MainActivity --ez demo true
    ```
 
@@ -44,9 +46,22 @@ pattern; IP addresses are in `192.168.1.0/24`.
    `adb -s emulator-5554 exec-out screencap -p > shot.png`. Do not pull a
    list down to refresh it: in demo mode the scan never ends, so the
    refresh indicator stays on screen.
-   - `screen-wifi.png`: Wi‑Fi tab, scrolled to the list of networks;
+   - `screen-wifi.png`: Wi‑Fi tab, from the top;
    - `screen-lan.png`: LAN tab;
    - `screen-lan-device.png`: LAN → Hikvision (`192.168.1.57`);
    - `screen-bluetooth.png`: Bluetooth tab.
 
-5. Scale them to 540×1200 and save as 8-bit PNG (about 60 KB each).
+5. Scale them to 540×1200 and save as PNG without a palette: it leaves bands in
+   the dark background.
+
+## The banner
+
+`docs/images/banner.png` at the top of the README is drawn from
+[`banner.html`](banner.html), which takes the same screenshots and the app icon.
+After new screenshots, render it again (macOS, for the system font):
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+  --allow-file-access-from-files --hide-scrollbars --window-size=2560,1100 \
+  --screenshot="$PWD/docs/images/banner.png" "file://$PWD/docs/banner.html"
+```

@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="112" alt="Spectra icon">
+  <img src="docs/images/banner.png" alt="Spectra: see what is around you and what it says about your security">
 </p>
-
-<h1 align="center">Spectra</h1>
 
 <p align="center">
   An audit of your own wireless surroundings: Wi‑Fi, the local network,<br>
@@ -17,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screen-wifi.png" width="200" alt="Wi-Fi networks heard by the sensor">
+  <img src="docs/images/screen-wifi.png" width="200" alt="Wi-Fi networks as humps over their channels, and a deauth attack">
   &nbsp;
   <img src="docs/images/screen-lan.png" width="200" alt="Devices on the local network">
   &nbsp;
