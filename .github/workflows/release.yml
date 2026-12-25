@@ -95,6 +95,12 @@ jobs:
             cp "android-release/spectra-flash-$chip.zip" "dist/spectra-flash-$chip-$FW.zip"
             cp "firmware-artifacts/firmware-$env/firmware.bin" "dist/spectra-firmware-$chip-$FW.bin"
           done
+          # The bare S3 board has the Cardputer's chip, so the app does not carry its image.
+          # Its flash bundle is packed here; the offsets are those of default_8MB.csv.
+          board=firmware-artifacts/firmware-esp32-s3-n8
+          echo '{"chip":"esp32s3","flashSize":8388608,"files":[{"offset":0,"name":"bootloader.bin"},{"offset":32768,"name":"partitions.bin"},{"offset":57344,"name":"boot_app0.bin"},{"offset":65536,"name":"firmware.bin"}]}' > "$board/flash.json"
+          zip -j "dist/spectra-flash-esp32s3-n8-$FW.zip" "$board"/{flash.json,bootloader.bin,partitions.bin,boot_app0.bin,firmware.bin}
+          cp "$board/firmware.bin" "dist/spectra-firmware-esp32s3-n8-$FW.bin"
           cp THIRD_PARTY_LICENSES.md dist/
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
@@ -128,7 +134,7 @@ jobs:
             echo "---"
             echo
             echo "**Sensor firmware $FW.** \`spectra-flash-<chip>-$FW.zip\` flashes a blank board over USB"
-            echo "(bootloader, partition table and app; esp32s3 is the M5Stack Cardputer ADV)."
+            echo "(bootloader, partition table and app; esp32s3 is the M5Stack Cardputer ADV, esp32s3-n8 a bare ESP32-S3 board with 8 MB of flash)."
             echo "\`spectra-firmware-<chip>-$FW.bin\` is the app image alone, for an update from the app."
             echo "The APK carries the same images."
             echo

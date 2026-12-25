@@ -18,7 +18,8 @@ All UUIDs share one base; only the first group differs.
 The device advertises the service UUID and a name fixed in that firmware.
 The Cardputer build advertises `M5Cardputer`. The ESP32-C5 N4 build
 advertises `ESP32-C5` and reports bands `2.4` and `5`. The WROOM-32 build
-advertises `WROOM32` and reports `2.4`. Those two boards have no screen,
+advertises `WROOM32` and reports `2.4`. The build for a bare ESP32-S3 board
+advertises `ESP32-S3` and reports `2.4`. Those three boards have no screen,
 keyboard or battery reading, so `bat` is omitted. Older firmware advertised
 `Spectra-XXXX` from the Bluetooth address; centrals still accept that name.
 
@@ -34,7 +35,8 @@ UTF-8 JSON, for example:
 The phone sets it, and the sensor keeps that value across disconnect and
 reboot. While the phone is away, the same interval drives the patrol.
 `name` is the firmware's fixed sensor name, such as `M5Cardputer`,
-`ESP32-C5` or `WROOM32`.
+`ESP32-C5`, `WROOM32` or `ESP32-S3` (a bare ESP32-S3 board; its `chip` is the
+same as the Cardputer's).
 `known` is the SSIDs the sensor can rejoin, newest first: the phone's list
 plus any not yet uploaded. Passwords are not included. A long list is cut
 to what fits in this read. Both fields are omitted by firmware that predates

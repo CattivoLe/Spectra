@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [m5stack-cardputer-adv, esp32-c5-n4, esp32-wroom32-ch340]
+        env: [m5stack-cardputer-adv, esp32-c5-n4, esp32-wroom32-ch340, esp32-s3-n8]
     steps:
       - uses: actions/checkout@v7
 

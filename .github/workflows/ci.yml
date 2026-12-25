@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    # Firmware host tests and the three boards, then the Android unit tests and
+    # Firmware host tests and the four boards, then the Android unit tests and
     # an arm64 debug APK (uploaded as the run's artifact).
     uses: ./.github/workflows/build.yml
     with:

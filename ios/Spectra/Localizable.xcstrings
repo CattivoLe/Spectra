@@ -20772,6 +20772,17 @@
           }
         }
       }
+    },
+    "The app has no firmware for a bare ESP32-S3 board. Pick its own firmware.bin from Files, or flash it over USB.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin в Файлах или прошейте по USB."
+          }
+        }
+      }
     }
   },
   "version": "1.1"
