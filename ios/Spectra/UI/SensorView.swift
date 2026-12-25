@@ -120,7 +120,7 @@ struct SensorView: View {
                             }
                             if case .connected = link.state, info.ota, link.firmwareUpdate?.isRunning != true {
                                 // The app carries an image per board; only the one for this sensor's chip is offered.
-                                if let bundled = BundledFirmware.matching(chip: info.chip) {
+                                if let bundled = BundledFirmware.matching(chip: info.chip, name: info.name) {
                                     if let version = bundled.version, version == info.fw {
                                         Button("Reinstall \(version)", systemImage: "arrow.clockwise") {
                                             offer(PendingFirmware(name: bundled.fileName, data: bundled.data, version: version))
@@ -146,9 +146,11 @@ struct SensorView: View {
                         } footer: {
                             if case .connected = link.state, !info.ota {
                                 Text("This firmware cannot take updates from the app. Flash 0.6.0 or newer once over USB or the launcher; after that, updates install from here.")
-                            } else if case .connected = link.state, info.ota, !BundledFirmware.all.isEmpty, BundledFirmware.matching(chip: info.chip) == nil {
+                            } else if case .connected = link.state, info.ota, info.name == "ESP32-S3" {
+                                Text("The app has no firmware for a bare ESP32-S3 board. Pick its own firmware.bin from Files, or flash it over USB.")
+                            } else if case .connected = link.state, info.ota, !BundledFirmware.all.isEmpty, BundledFirmware.matching(chip: info.chip, name: info.name) == nil {
                                 Text("The firmware inside the app is for \(BundledFirmware.all.compactMap(\.chip).formatted(.list(type: .and))), and this sensor is \(info.chip). Pick its own firmware.bin from Files, or flash it over USB.")
-                            } else if case .connected = link.state, info.ota, BundledFirmware.matching(chip: info.chip) != nil {
+                            } else if case .connected = link.state, info.ota, BundledFirmware.matching(chip: info.chip, name: info.name) != nil {
                                 Text("The app carries the firmware.bin from its last build. Rebuild the iOS app after pio run and the new version shows up here.")
                             } else if case .connected = link.state, info.ota {
                                 Text("This build of the app has no firmware inside. Run pio run before building the app, or pick firmware.bin from Files.")
@@ -286,7 +288,7 @@ struct SensorView: View {
         guard case .connected = link.state,
               let info = link.info, info.ota,
               link.firmwareUpdate?.isRunning != true,
-              let version = BundledFirmware.matching(chip: info.chip)?.version
+              let version = BundledFirmware.matching(chip: info.chip, name: info.name)?.version
         else { return false }
         return version == info.fw
     }
@@ -313,8 +315,12 @@ struct SensorView: View {
 
         /// The image built for `chip`. An image whose header names no known chip only goes to a sensor no other
         /// image fits, as the one image older app builds carried did.
-        static func matching(chip: String) -> BundledFirmware? {
-            all.first { $0.chip == chip } ?? (all.contains { $0.chip != nil } ? nil : all.first)
+        ///
+        /// A bare ESP32-S3 board (`ESP32-S3` by name) has the Cardputer's chip and no image of its own in
+        /// the app: it gets none, not the Cardputer's.
+        static func matching(chip: String, name: String?) -> BundledFirmware? {
+            if name == "ESP32-S3" { return nil }
+            return all.first { $0.chip == chip } ?? (all.contains { $0.chip != nil } ? nil : all.first)
         }
     }
 

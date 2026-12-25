@@ -9,13 +9,13 @@ Xcode, with the same version number. (Its App Store sibling is Probe Lab.)
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
-| [`ci.yml`](../.github/workflows/ci.yml) | pull request, push to `main` (not for `*.md`/`docs/` only changes) | firmware host tests, firmware for the three boards, Android unit tests, an arm64 debug APK |
+| [`ci.yml`](../.github/workflows/ci.yml) | pull request, push to `main` (not for `*.md`/`docs/` only changes) | firmware host tests, firmware for the four boards, Android unit tests, an arm64 debug APK |
 | [`release.yml`](../.github/workflows/release.yml) | tag `vX.Y.Z` | the same with a release APK; signs it and publishes the release |
 | `release.yml` | run by hand (Actions → Release → Run workflow) | dry run: builds everything and keeps it as the run's artifacts, publishes nothing |
 
 Both use [`build.yml`](../.github/workflows/build.yml). The firmware jobs run
 first, one per board (`m5stack-cardputer-adv`, `esp32-c5-n4`,
-`esp32-wroom32-ch340`), and hand their images to the Android job, which packs
+`esp32-wroom32-ch340`, `esp32-s3-n8`), and hand their images to the Android job, which packs
 them into the APK as flashing bundles (`packFlashBundle` in
 `android/app/build.gradle.kts`) and fails if one is missing. The APK is built
 with `-Pabi=arm64-v8a`: phones only, half the size and half the native build
@@ -28,7 +28,7 @@ A release contains:
 | File | What it is |
 |------|------------|
 | `Spectra-X.Y.Z.apk` | the Android app, signed with the release key |
-| `spectra-flash-<chip>-F.zip` | firmware `F` for a blank board: bootloader, partition table, OTA data, app and `flash.json` with the offsets. `esp32s3` is the Cardputer ADV, `esp32c5` the ESP32-C5, `esp32` the WROOM-32. The app flashes the same zips over USB |
+| `spectra-flash-<chip>-F.zip` | firmware `F` for a blank board: bootloader, partition table, OTA data, app and `flash.json` with the offsets. `esp32s3` is the Cardputer ADV, `esp32c5` the ESP32-C5, `esp32` the WROOM-32, `esp32s3-n8` a bare ESP32-S3 board with 8 MB (not in the app). The app flashes the same zips over USB |
 | `spectra-firmware-<chip>-F.bin` | the firmware app image alone, as an update from the app takes it |
 | `THIRD_PARTY_LICENSES.md` | the components and their licenses (the apps show the full texts) |
 | `SHA256SUMS.txt` | checksums of all the above |

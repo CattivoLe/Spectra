@@ -126,9 +126,12 @@ private fun bundledFirmware(bundles: Collection<cattivole.spectra.core.FlashBund
         BundledFirmware("firmware$suffix.bin", app.data, cattivole.spectra.core.FirmwareUpdate.taggedVersion(app.data), chip)
     }
 
+/** A bare ESP32-S3 board (`ESP32-S3` by name) has the Cardputer's chip and no image of its own in the app: it gets none. */
+private const val BARE_S3 = "ESP32-S3"
+
 /** The image built for [chip]. An image whose header names no known chip only goes to a sensor no other image fits. */
-private fun List<BundledFirmware>.matching(chip: String): BundledFirmware? =
-    firstOrNull { it.chip == chip } ?: if (any { it.chip != null }) null else firstOrNull()
+private fun List<BundledFirmware>.matching(chip: String, name: String?): BundledFirmware? =
+    if (name == BARE_S3) null else firstOrNull { it.chip == chip } ?: if (any { it.chip != null }) null else firstOrNull()
 
 @Composable
 fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () -> Unit = {}, onLicenses: () -> Unit = {}, onAppLock: () -> Unit = {}) {
@@ -285,17 +288,19 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                     key = "device",
                     footer = when {
                         connected && !info.ota -> tr("This firmware cannot take updates from the app. Connect the board with a USB cable and use Flash over USB once. After that, updates install from here.")
-                        connected && included.isNotEmpty() && included.matching(info.chip) == null -> tr(
+                        connected && info.name == BARE_S3 ->
+                            tr("The app has no firmware for a bare ESP32-S3 board. Choose its own firmware.bin, or flash it from a computer.")
+                        connected && included.isNotEmpty() && included.matching(info.chip, info.name) == null -> tr(
                             "The firmware inside the app is for %s, and this sensor is %s. Pick its own firmware.bin, or flash it over USB.",
                             included.mapNotNull { it.chip }.joinToString(", "),
                             info.chip,
                         )
-                        connected && included.matching(info.chip) != null -> tr("The app carries the firmware.bin from its last build. Rebuild the Android app after pio run and the new version shows up here.")
+                        connected && included.matching(info.chip, info.name) != null -> tr("The app carries the firmware.bin from its last build. Rebuild the Android app after pio run and the new version shows up here.")
                         connected -> tr("Choose firmware.bin from pio run, the same app image Launcher installs. A merged image with a bootloader is rejected.")
                         else -> null
                     },
                     rows = buildList {
-                        val upToDate = connected && info.ota && included.matching(info.chip)?.version == info.fw
+                        val upToDate = connected && info.ota && included.matching(info.chip, info.name)?.version == info.fw
                         add { InfoRow(tr("Firmware"), if (upToDate) tr("%s · up to date", info.fw) else info.fw) }
                         add { InfoRow(tr("Reported interval"), intervalLabel(info.interval)) }
                         add { InfoRow(tr("Updates"), if (info.ota) tr("From the app") else tr("Not from the app")) }
@@ -313,7 +318,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                         }
                         if (connected && info.ota && link.firmwareUpdate?.isRunning != true) {
                             // The app carries an image per board; only the one for this sensor's chip is offered.
-                            val bundled = included.matching(info.chip)
+                            val bundled = included.matching(info.chip, info.name)
                             if (bundled != null) {
                                 val version = bundled.version
                                 add {
