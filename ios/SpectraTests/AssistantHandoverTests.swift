@@ -45,14 +45,14 @@ struct AssistantHandoverTests {
     }
 
     @Test func recordedTrafficReachesTheCaptureTopic() {
-        let shelf = CaptureShelf()
-        shelf.keep(traffic: [Self.flow(1, host: "api.example.com", port: 443, tls: true)], name: "current recording")
+        let traffic = RecordedTraffic()
+        traffic.keep([Self.flow(1, host: "api.example.com", port: 443, tls: true)], name: "current recording")
         let store = NetworkStore()
         let history = HistoryStore()
         let sources = AssistantSources(
             store: store, lan: LANScanner(), ble: BLEScanner(), history: history,
-            link: SensorLink(store: store, history: history), probe: LinkProbe(), joiner: WiFiJoiner(),
-            speed: SpeedTester(), captures: shelf
+            link: SensorLink(store: store, history: history), probe: LinkProbe(), wifi: CurrentWiFi(),
+            speed: SpeedTester(), captures: CaptureShelf(), traffic: traffic
         )
         let facts = sources.cardFacts(.traffic)
         #expect(facts?.data.contains("Recorded traffic of this phone") == true)
@@ -61,7 +61,7 @@ struct AssistantHandoverTests {
         // Nothing recorded and nothing handed over: there is no traffic card to open.
         let empty = AssistantSources(
             store: store, lan: LANScanner(), ble: BLEScanner(), history: history,
-            link: SensorLink(store: store, history: history), probe: LinkProbe(), joiner: WiFiJoiner(),
+            link: SensorLink(store: store, history: history), probe: LinkProbe(), wifi: CurrentWiFi(),
             speed: SpeedTester(), captures: CaptureShelf()
         )
         #expect(empty.cardFacts(.traffic) == nil)
@@ -69,10 +69,10 @@ struct AssistantHandoverTests {
 
     /// Without the button, the Traffic screen's own list is what the assistant reads.
     @Test func liveTrafficIsReadWithoutTheButton() {
-        let shelf = CaptureShelf()
-        #expect(shelf.currentRecording == nil)
-        shelf.recordedTraffic = { CaptureShelf.Recording(name: "current recording", flows: [Self.flow(1, host: "a.example", port: 443)], keptAt: .now) }
-        #expect(shelf.currentRecording?.flows.count == 1)
+        let traffic = RecordedTraffic()
+        #expect(traffic.current == nil)
+        traffic.held = { RecordedTraffic.Recording(name: "current recording", flows: [Self.flow(1, host: "a.example", port: 443)], keptAt: .now) }
+        #expect(traffic.current?.flows.count == 1)
     }
 
     // MARK: One Wi‑Fi network

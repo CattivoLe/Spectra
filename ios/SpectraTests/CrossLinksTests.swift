@@ -234,7 +234,7 @@ struct CrossLinksTests {
         }
         let flows = [flow(1, to: camera.ip, port: 80, tls: false, request: "GET /"), flow(2, to: camera.ip), flow(3, to: "93.184.216.34"),
                      flow(4, to: router.ip, port: 53, tls: false)]
-        let peers = AssistantSources.localPeers(flows, hosts: [router.ip, camera.ip])
+        let peers = RecordedTraffic.localPeers(flows, hosts: [router.ip, camera.ip])
         // The name lookup the router answers is not a talk with the router.
         #expect(peers == [.init(address: camera.ip, connections: 2, cleartext: true)])
         var s = snapshot(hosts: [router, camera])
@@ -356,7 +356,7 @@ struct CrossLinksTests {
             TrafficFlow(id: id, proto: port == 53 ? "UDP" : "TCP", source: "10.0.0.2", sourcePort: 50_000, destination: "93.184.216.34",
                         destinationPort: port, host: host, tls: port != 53, startedAt: 0, lastAt: 1000)
         }
-        let hosts = AssistantSources.trafficHosts([flow(1, "api.Shop.example"), flow(2, "api.shop.example"), flow(3, "cdn.shop.example"),
+        let hosts = RecordedTraffic.trafficHosts([flow(1, "api.Shop.example"), flow(2, "api.shop.example"), flow(3, "cdn.shop.example"),
                                                    flow(4, "other.example"), flow(5, nil), flow(6, "shop.example", port: 53)])
         #expect(hosts == [.init(host: "api.shop.example", connections: 2), .init(host: "cdn.shop.example", connections: 1),
                           .init(host: "other.example", connections: 1)])

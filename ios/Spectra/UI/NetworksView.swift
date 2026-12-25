@@ -6,7 +6,7 @@ struct NetworksView: View {
     @Environment(NetworkStore.self) private var store
     @Environment(SensorLink.self) private var link
     @Environment(WatchList.self) private var watchList
-    @Environment(WiFiJoiner.self) private var joiner
+    @Environment(CurrentWiFi.self) private var wifi
     @Environment(LANScanner.self) private var scanner
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
@@ -46,7 +46,7 @@ struct NetworksView: View {
     }
 
     private func isCurrent(_ network: TrackedNetwork) -> Bool {
-        joiner.isCurrent(network)
+        wifi.isCurrent(network)
     }
 
     private var watching: [TrackedNetwork] {
@@ -326,9 +326,9 @@ struct NetworksView: View {
             }
             .searchable(text: $search, prompt: Text("Name, BSSID or maker"))
             .refreshable { link.scanNow() }
-            .task(id: store.scanCount) { await joiner.refreshCurrent() }
+            .task(id: store.scanCount) { await wifi.refresh() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await joiner.refreshCurrent() } }
+                if phase == .active { Task { await wifi.refresh() } }
             }
             .navigationTitle("Wi‑Fi")
             .navigationDestination(for: BSSID.self) { id in
@@ -344,7 +344,7 @@ struct NetworksView: View {
                 HistoryView(area: .wifi)
             }
             .navigationDestination(isPresented: $showSaved) {
-                SavedNetworksView()
+                Edition.SavedNetworks()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -368,7 +368,9 @@ struct NetworksView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Decode pcap…", systemImage: "doc.text.magnifyingglass") { pickingPcap = true }
-                        Button("Saved networks…", systemImage: "key") { showSaved = true }
+                        if Edition.keepsNetworks {
+                            Button("Saved networks…", systemImage: "key") { showSaved = true }
+                        }
                         Divider()
                         Picker("Sort by", selection: $sort) {
                             ForEach(Sort.allCases) { Text($0.label).tag($0) }

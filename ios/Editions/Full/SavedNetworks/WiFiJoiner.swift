@@ -22,25 +22,16 @@ final class WiFiJoiner {
     }
 
     private(set) var status: Status = .idle
-    /// The SSID the phone is currently joined to, as iOS reports it. Nil when it
-    /// is on no network, or on one the app is not allowed to see.
-    private(set) var currentSSID: String?
-    /// The access point the phone is associated with, when iOS reports it.
-    private(set) var currentBSSID: BSSID?
+    /// Where the phone is, as iOS reports it: the only proof that a join worked.
+    @ObservationIgnored let wifi: CurrentWiFi
 
     /// Called with the SSID and password once the phone is seen on a network it was asked to join.
     @ObservationIgnored var onJoined: ((String, String) -> Void)?
 
-    /// True when the phone is on `ssid`, as iOS reports it.
-    func isOn(_ ssid: String) -> Bool { currentSSID == ssid }
+    init(wifi: CurrentWiFi) { self.wifi = wifi }
 
-    /// True when `network` is the access point the phone is on: by BSSID when
-    /// iOS reports one, otherwise by name.
-    func isCurrent(_ network: TrackedNetwork) -> Bool {
-        if let currentBSSID { return currentBSSID == network.id }
-        guard let currentSSID, let name = network.revealedSSID ?? network.latest.ssid else { return false }
-        return currentSSID == name
-    }
+    /// True when the phone is on `ssid`, as iOS reports it.
+    func isOn(_ ssid: String) -> Bool { wifi.isOn(ssid) }
 
     func join(ssid: String, passphrase: String?, isWEP: Bool, hidden: Bool) async {
         status = .joining(ssid: ssid)
@@ -66,13 +57,13 @@ final class WiFiJoiner {
         }
         // Association lags the accepted configuration, and iOS may retry on its own after saying it could not join.
         for _ in 0 ..< 15 {
-            await refreshCurrent()
-            if currentSSID == ssid { break }
+            await wifi.refresh()
+            if isOn(ssid) { break }
             try? await Task.sleep(for: .seconds(1))
         }
         // A join of another network was started meanwhile: its status is the one to show.
         guard status == .joining(ssid: ssid) else { return }
-        if currentSSID == ssid {
+        if isOn(ssid) {
             status = .joined(ssid: ssid)
             // An open network is kept too, with no password: the Saved networks list shows what the phone joined.
             onJoined?(ssid, passphrase ?? "")
@@ -84,31 +75,14 @@ final class WiFiJoiner {
 
     /// The failure to show for `ssid`: none once the phone is on it after all.
     func failure(for ssid: String) -> String? {
-        guard currentSSID != ssid, case .failed(let failed, let message) = status, failed == ssid else { return nil }
+        guard !isOn(ssid), case .failed(let failed, let message) = status, failed == ssid else { return nil }
         return message
     }
 
     func forget(ssid: String) {
         NEHotspotConfigurationManager.shared.removeConfiguration(forSSID: ssid)
-        if currentSSID == ssid {
-            currentSSID = nil
-            currentBSSID = nil
-        }
+        if isOn(ssid) { wifi.clear() }
         if case .joined(let joined) = status, joined == ssid { status = .idle }
-    }
-
-    func refreshCurrent() async {
-        let current = await Self.fetchCurrent()
-        currentSSID = current?.ssid
-        currentBSSID = current.flatMap { BSSID(string: $0.bssid) }
-    }
-
-    private static func fetchCurrent() async -> (ssid: String, bssid: String)? {
-        await withCheckedContinuation { continuation in
-            NEHotspotNetwork.fetchCurrent { network in
-                continuation.resume(returning: network.map { ($0.ssid, $0.bssid) })
-            }
-        }
     }
 
     /// Errors after which iOS certainly will not join by itself: the person declined, or the password cannot be one.

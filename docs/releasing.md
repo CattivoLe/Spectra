@@ -42,8 +42,8 @@ so anyone can check that it was built by this repository's workflow.
 - **App:** `versionName` in `android/app/build.gradle.kts`. The tag must be
   `v` + `versionName`, or the release workflow stops. `versionCode` is derived
   from it (`1.2.3` → `10203`), so there is nothing else to bump for Android.
-- **iPhone app:** `MARKETING_VERSION` of the `Spectra` and `SpectraTunnel`
-  targets in `ios/Spectra.xcodeproj`, the same as `versionName`.
+- **iPhone app:** `MARKETING_VERSION` in `ios/project.yml`, one for all
+  targets, the same as `versionName`.
 - **Sensor firmware:** `kFirmwareTag` in `firmware/src/main.cpp`
   (`"SPECTRA-FW:x.y.z"`). It has its own version because the app compares it
   with the sensor's to offer an update: raise it only when the firmware
@@ -94,7 +94,7 @@ CI never asks for them: only `release.yml` signs.
 ## Each release
 
 1. Raise `versionName` in `android/app/build.gradle.kts` and
-   `MARKETING_VERSION` in `ios/Spectra.xcodeproj` to the same number. If the
+   `MARKETING_VERSION` in `ios/project.yml` to the same number. If the
    firmware changed, raise `kFirmwareTag` in `firmware/src/main.cpp` too.
 2. In `CHANGELOG.md`, turn `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`
    and list the changes. That section becomes the release text, with the

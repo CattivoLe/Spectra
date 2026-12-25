@@ -1,32 +1,9 @@
 import Foundation
 
-/// Where a recorded connection is: its recording (nil is the live one), its number there and when it began. The
-/// start tells a connection of this recording from the one that had the same number in another.
-nonisolated struct TrafficRef: Hashable, Sendable {
-    var session: String?
-    var flow: Int64
-    var startedAt: Int64
-    /// The request in it; nil for the connection itself.
-    var index: Int?
-
+nonisolated extension TrafficRef {
     init(session: String?, flow: TrafficFlow, index: Int? = nil) {
-        self.session = session
-        self.flow = flow.id
-        startedAt = flow.startedAt
-        self.index = index
+        self.init(session: session, flow: flow.id, startedAt: flow.startedAt, index: index)
     }
-
-    init?(_ text: String) {
-        let parts = text.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 4, let flow = Int64(parts[1]), let started = Int64(parts[2]) else { return nil }
-        session = parts[0].isEmpty ? nil : parts[0]
-        self.flow = flow
-        startedAt = started
-        index = Int(parts[3])
-    }
-
-    /// What a saved card keeps: numbers only, nothing of the request itself.
-    var text: String { "\(session ?? "")|\(flow)|\(startedAt)|\(index.map(String.init) ?? "")" }
 }
 
 /// What the cards of recorded traffic read it through: the live recording, the saved ones and their bodies.

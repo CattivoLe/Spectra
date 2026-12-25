@@ -266,12 +266,12 @@ struct PcapTests {
         let m2 = eapolKeyFrame(ap: ap, sta: sta, fromAP: false, keyInfo: keyInfoM2, replay: 7, nonce: snonce, mic: mic)
 
         let analysis = try PcapAnalyzer.analyze(pcapFile([beacon, m1, m2], network: 105))
-        #expect(analysis.hc22000.count == 2)
+        #expect(analysis.handshakeExport.count == 2)
 
-        let pmkidLine = try #require(analysis.hc22000.first { $0.hasPrefix("WPA*01") })
+        let pmkidLine = try #require(analysis.handshakeExport.first { $0.hasPrefix("WPA*01") })
         #expect(pmkidLine == "WPA*01*9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a*a0b1c2d3e4f5*112233445566*73706563747261***")
 
-        let eapol = try #require(analysis.hc22000.first { $0.hasPrefix("WPA*02") })
+        let eapol = try #require(analysis.handshakeExport.first { $0.hasPrefix("WPA*02") })
         let fields = eapol.components(separatedBy: "*")
         #expect(fields.count == 9)
         #expect(fields[2] == "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd")                                   // MIC

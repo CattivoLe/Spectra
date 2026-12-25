@@ -241,7 +241,7 @@ struct TrafficCardsTests {
     @Test func nothingOfRecordedTrafficIsSearchedOnTheWeb() {
         let sources = AssistantSources(
             store: NetworkStore(), lan: LANScanner(), ble: BLEScanner(), history: HistoryStore(),
-            link: SensorLink(store: NetworkStore(), history: HistoryStore()), probe: LinkProbe(), joiner: WiFiJoiner(), speed: SpeedTester(),
+            link: SensorLink(store: NetworkStore(), history: HistoryStore()), probe: LinkProbe(), wifi: CurrentWiFi(), speed: SpeedTester(),
             captures: CaptureShelf()
         )
         let ref = TrafficRef(session: nil, flow: Self.leaky(tls: true), index: 0)
@@ -346,17 +346,17 @@ struct TrafficCardsTests {
     }
 
     @Test func preparingACardLeavesItReady() async throws {
-        let shelf = CaptureShelf()
+        let traffic = RecordedTraffic()
         let flow = Self.leaky(tls: true)
-        shelf.library.live = { [flow] }
+        traffic.library.live = { [flow] }
         let sources = AssistantSources(
             store: NetworkStore(), lan: LANScanner(), ble: BLEScanner(), history: HistoryStore(),
-            link: SensorLink(store: NetworkStore(), history: HistoryStore()), probe: LinkProbe(), joiner: WiFiJoiner(), speed: SpeedTester(), captures: shelf
+            link: SensorLink(store: NetworkStore(), history: HistoryStore()), probe: LinkProbe(), wifi: CurrentWiFi(), speed: SpeedTester(), captures: CaptureShelf(), traffic: traffic
         )
         let subject = CardSubject.request(TrafficRef(session: nil, flow: flow, index: 0))
         #expect(sources.cardFacts(subject)?.title == "POST api.example.com/u/{id}/{id}", "without it, from the recording alone")
         await sources.prepare(subject)
-        #expect(shelf.prepared(subject) == sources.cardFacts(subject))
+        #expect(traffic.prepared(subject) == sources.cardFacts(subject))
         #expect(sources.cardFacts(.endpoint(session: "gone", key: "GET x/")) == nil)
     }
 

@@ -7,7 +7,7 @@ struct VpnToggle: View {
     /// Off where the line stands in the section's footer.
     var showsText = true
 
-    @Environment(WiFiJoiner.self) private var joiner
+    @Environment(CurrentWiFi.self) private var wifi
     @AppStorage(ProbeRoute.cellularKey) private var cellular = false
 
     static let onText: LocalizedStringKey = "Speed, external address and countries are measured through the VPN tunnel."
@@ -53,11 +53,11 @@ struct VpnToggle: View {
             Self.synced = true
             syncWithWifi()
         }
-        .onChange(of: joiner.currentSSID) { syncWithWifi() }
+        .onChange(of: wifi.ssid) { syncWithWifi() }
     }
 
     private func syncWithWifi() {
-        let hasWifi = joiner.currentSSID != nil
+        let hasWifi = wifi.ssid != nil
         if !hasWifi && !viaVpn && !cellular {
             cellular = true
             Self.autoSwitchedToCellular = true

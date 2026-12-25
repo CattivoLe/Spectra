@@ -10,11 +10,11 @@ struct SpectraApp: App {
     @State private var lanScanner: LANScanner
     @State private var linkProbe = LinkProbe()
     @State private var bleScanner: BLEScanner
-    @State private var location = LocationService()
     @State private var watchList = WatchList()
     @State private var webLinks = WebLinks()
-    @State private var joiner = WiFiJoiner()
-    @State private var sniffer = TrafficSniffer()
+    @State private var wifi: CurrentWiFi
+    /// What this edition adds: see Editions/.
+    @State private var edition: Edition
     @State private var speedTester = SpeedTester()
     @State private var resourceWatch = ResourceWatch()
     @State private var routeTracer = RouteTracer()
@@ -29,12 +29,15 @@ struct SpectraApp: App {
         let history = HistoryStore()
         let lanScanner = LANScanner()
         let bleScanner = BLEScanner()
+        let wifi = CurrentWiFi()
         // Here rather than in a view's task: the lists may start filling before any view appears.
         store.earlier = { [weak history] in history?.sightings.first($0) }
         bleScanner.earlier = { [weak history] in history?.sightings.first(bluetooth: $0) }
         lanScanner.earlier = { [weak history] in history?.sightings.first($0, networks: $1) }
         _lanScanner = State(initialValue: lanScanner)
         _bleScanner = State(initialValue: bleScanner)
+        _wifi = State(initialValue: wifi)
+        _edition = State(initialValue: Edition(wifi: wifi))
         _store = State(initialValue: store)
         _history = State(initialValue: history)
         _link = State(initialValue: SensorLink(store: store, history: history))
@@ -43,8 +46,7 @@ struct SpectraApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .assistantLock(assistant)
+            edition.provide(to: RootView().assistantLock(assistant))
                 .environment(assistant)
                 .environment(captures)
                 .environment(store)
@@ -61,29 +63,19 @@ struct SpectraApp: App {
                 .environment(linkShelf)
                 .environment(vulnerabilities)
                 .environment(bleScanner)
-                .environment(location)
                 .environment(watchList)
                 .environment(webLinks)
-                .environment(joiner)
-                .environment(sniffer)
+                .environment(wifi)
                 .onChange(of: watchList.ids, initial: true) { _, ids in
                     link.setWatched(ids)
                 }
                 .task {
-                    joiner.onJoined = { [weak link] ssid, password in
-                        link?.rememberJoined(ssid: ssid, password: password)
-                    }
-                    history.locationProvider = { [weak location] in
-                        location?.coordinate.map { ($0.latitude, $0.longitude) }
-                    }
-                    location.start()
+                    edition.start(history: history, link: link)
                     let sources = AssistantSources(
                         store: store, lan: lanScanner, ble: bleScanner, history: history,
-                        link: link, probe: linkProbe, joiner: joiner, speed: speedTester, captures: captures,
+                        link: link, probe: linkProbe, wifi: wifi, speed: speedTester, captures: captures, traffic: edition.traffic,
                         resources: resourceWatch, tracer: routeTracer, links: linkShelf, vulnerabilities: vulnerabilities
                     )
-                    captures.recordedTraffic = { [weak sniffer] in sniffer?.assistantRecording }
-                    captures.library = sniffer.library
                     let actions = AssistantActions(sources: sources)
                     assistant.actions = actions
                     assistant.cards = AssistantCardRunner(assistant: assistant, sources: sources, actions: actions)

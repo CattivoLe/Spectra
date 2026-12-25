@@ -7,7 +7,7 @@ import UIKit
 /// publishes into the shared App Group.
 struct SnifferView: View {
     @Environment(TrafficSniffer.self) private var sniffer
-    @Environment(CaptureShelf.self) private var captures
+    @Environment(Edition.self) private var edition
     @State private var exportItem: ShareItem?
     @Environment(\.scenePhase) private var scenePhase
     @State private var saves = 0
@@ -90,7 +90,7 @@ struct SnifferView: View {
         .sensoryFeedback(.success, trigger: saves)
         .summaryButton(isShown: !sniffer.flows.isEmpty,
                        subject: { .traffic },
-                       prepare: { captures.keep(traffic: sniffer.flows, name: sniffer.recordingName) })
+                       prepare: { edition.traffic.keep(sniffer.flows, name: sniffer.recordingName) })
         .shareSheet(item: $exportItem)
         .toolbar {
             if !sniffer.flows.isEmpty {
@@ -181,7 +181,7 @@ private struct HarExportButton: View {
 /// The recording in progress, or the last one: its requests and connections.
 struct LiveTrafficView: View {
     @Environment(TrafficSniffer.self) private var sniffer
-    @Environment(CaptureShelf.self) private var captures
+    @Environment(Edition.self) private var edition
     @State private var exportItem: ShareItem?
 
     var body: some View {
@@ -190,7 +190,7 @@ struct LiveTrafficView: View {
             .navigationBarTitleDisplayMode(.inline)
             .summaryButton(isShown: !sniffer.flows.isEmpty,
                            subject: { .traffic },
-                           prepare: { captures.keep(traffic: sniffer.flows, name: sniffer.recordingName) })
+                           prepare: { edition.traffic.keep(sniffer.flows, name: sniffer.recordingName) })
             .shareSheet(item: $exportItem)
             .toolbar {
                 if !sniffer.flows.isEmpty {
@@ -1352,7 +1352,7 @@ struct SavedSessionsView: View {
 
 struct SavedSessionView: View {
     let session: TrafficSession
-    @Environment(CaptureShelf.self) private var captures
+    @Environment(Edition.self) private var edition
     @State private var exportItem: ShareItem?
     var body: some View {
         TrafficList(flows: session.flows, sessionID: session.id)
@@ -1361,7 +1361,7 @@ struct SavedSessionView: View {
         .summaryButton(isShown: !session.flows.isEmpty,
                        subject: { .traffic },
                        prepare: {
-                          captures.keep(traffic: session.flows, name: TrafficSniffer.name(of: session))
+                          edition.traffic.keep(session.flows, name: TrafficSniffer.name(of: session))
                       })
         .shareSheet(item: $exportItem)
         .toolbar {

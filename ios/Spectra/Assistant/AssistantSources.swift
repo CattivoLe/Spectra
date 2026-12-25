@@ -11,9 +11,11 @@ struct AssistantSources {
     let history: HistoryStore
     let link: SensorLink
     let probe: LinkProbe
-    let joiner: WiFiJoiner
+    let wifi: CurrentWiFi
     let speed: SpeedTester
     let captures: CaptureShelf
+    /// The phone's own recorded traffic. Only the Full edition records any.
+    var traffic = RecordedTraffic()
     /// The user's own sites (Internet → Resources) and their last answers.
     var resources = ResourceWatch()
     /// The Traceroute screen's last run.
@@ -28,7 +30,7 @@ struct AssistantSources {
     func cardFacts(_ subject: CardSubject, now: Date = .now) -> CardFacts? {
         switch subject {
         case .traffic, .request, .endpoint, .connection:
-            return captures.prepared(subject) ?? trafficWork(subject, bodies: false)?()
+            return traffic.facts(subject, local: localNames())
         case .capture:
             guard let entry = captures.latest else { return nil }
             return AssistantCards.capture(entry.analysis, name: entry.name,
@@ -44,47 +46,11 @@ struct AssistantSources {
 
     /// Works out a card of recorded traffic off the main thread, bodies included: it looks through every request of a
     /// recording. `cardFacts` then finds it ready; without this it reads the recording alone, at once.
-    func prepare(_ subject: CardSubject) async {
-        guard let work = trafficWork(subject, bodies: true) else { return }
-        if let facts = await Task.detached(priority: .userInitiated, operation: work).value { captures.keep(facts, for: subject) }
-    }
-
-    private func trafficWork(_ subject: CardSubject, bodies: Bool) -> (@Sendable () -> CardFacts?)? {
-        let library = captures.library
-        let local = localNames()
-        func context(_ session: String?, _ flows: [TrafficFlow]) -> TrafficCards.Context {
-            TrafficCards.Context(session: session, flows: flows, bodies: bodies ? library.bodies(session) : nil,
-                                 recording: library.recording(), local: local)
-        }
-        switch subject {
-        case .traffic:
-            guard let recording = captures.currentRecording else { return nil }
-            return {
-                AssistantCards.traffic(recording.flows, name: recording.name,
-                                       digest: TrafficDigest.text(recording.flows, name: recording.name,
-                                                                  origin: "recorded on the phone (Traffic screen)"),
-                                       local: local)
-            }
-        case .request(let ref):
-            guard let index = ref.index, let (session, flow) = library.find(ref) else { return nil }
-            let context = context(session, library.flows(session) ?? [flow])
-            return { TrafficCards.request(flow, index, context) }
-        case .connection(let ref):
-            guard let (session, flow) = library.find(ref) else { return nil }
-            let context = context(session, library.flows(session) ?? [flow])
-            return { TrafficCards.connection(flow, context) }
-        case .endpoint(let session, let key):
-            guard let flows = library.flows(session) else { return nil }
-            let context = context(session, flows)
-            return { TrafficCards.endpoint(key, context) }
-        default:
-            return nil
-        }
-    }
+    func prepare(_ subject: CardSubject) async { await traffic.prepare(subject, local: localNames()) }
 
     func snapshot(now: Date = Date()) -> AssistantSnapshot {
         var snapshot = AssistantSnapshot()
-        snapshot.wifiName = joiner.currentSSID ?? lan.wifi.current?.ssid
+        snapshot.wifiName = wifi.ssid ?? lan.wifi.current?.ssid
         snapshot.networkLabel = lan.networkLabel
         snapshot.sensorConnected = link.isConnected
         snapshot.sensorName = link.info?.name
@@ -103,7 +69,7 @@ struct AssistantSources {
                 // In English whatever the app language: the card rules and the model read it ("Open", "WEP").
                 security: reading.auth == .open ? "Open" : reading.auth.rawValue > 15 ? "Other" : reading.auth.name,
                 maker: reading.bssid.isLocallyAdministered ? nil : OUIDatabase.lookup(bytes: reading.bssid.bytes),
-                isCurrent: joiner.isCurrent(network),
+                isCurrent: wifi.isCurrent(network),
                 isHidden: name == nil,
                 inRange: network.isInRange,
                 clients: network.clients.count,
@@ -245,8 +211,8 @@ struct AssistantSources {
             )
         }
         snapshot.capture = captureText()
-        snapshot.localPeers = Self.localPeers(captures.currentRecording?.flows ?? [], hosts: Set(snapshot.hosts.map(\.ip)))
-        snapshot.trafficHosts = Self.trafficHosts(captures.currentRecording?.flows ?? [])
+        snapshot.localPeers = traffic.localPeers(hosts: Set(snapshot.hosts.map(\.ip)))
+        snapshot.trafficHosts = traffic.hosts
         if let entry = captures.latest {
             snapshot.captureName = entry.name
             snapshot.captureTalkers = entry.analysis.summary.talkers.map { AssistantSnapshot.CaptureTalker(address: $0.endpoint, packets: $0.packets) }
@@ -272,29 +238,6 @@ struct AssistantSources {
         return snapshot
     }
 
-    /// The devices of the local network the phone's recorded traffic went to, busiest first.
-    nonisolated static func localPeers(_ flows: [TrafficFlow], hosts: Set<String>) -> [AssistantSnapshot.LocalPeer] {
-        var peers: [String: AssistantSnapshot.LocalPeer] = [:]
-        for flow in flows where hosts.contains(flow.destination) && flow.kind != .dns {
-            var peer = peers[flow.destination] ?? AssistantSnapshot.LocalPeer(address: flow.destination, connections: 0)
-            peer.connections += 1
-            if flow.kind == .http && !flow.tls { peer.cleartext = true }
-            peers[flow.destination] = peer
-        }
-        return peers.values.sorted { ($0.connections, $1.address) > ($1.connections, $0.address) }
-    }
-
-    /// The servers the phone's recorded traffic named (TLS server name, Host header or DNS answer), busiest first.
-    nonisolated static func trafficHosts(_ flows: [TrafficFlow], limit: Int = 300) -> [AssistantSnapshot.TrafficHost] {
-        var counts: [String: Int] = [:]
-        for flow in flows where flow.kind != .dns {
-            guard let host = flow.host?.lowercased(), !host.isEmpty else { continue }
-            counts[host, default: 0] += 1
-        }
-        return counts.map { AssistantSnapshot.TrafficHost(host: $0.key, connections: $0.value) }
-            .sorted { ($0.connections, $1.host) > ($1.connections, $0.host) }.prefix(limit).map { $0 }
-    }
-
     /// What the cards of recorded traffic call a server that is a device of the local network: by its address.
     private func localNames() -> [String: String] {
         Dictionary(lan.sortedDevices.filter { !$0.isLocalDevice }.map { device in
@@ -309,10 +252,7 @@ struct AssistantSources {
     private func captureText() -> String? {
         var parts: [(date: Date, text: String)] = []
         if let pcap = pcapText() { parts.append(pcap) }
-        if let recording = captures.currentRecording {
-            parts.append((recording.keptAt, TrafficDigest.text(recording.flows, name: recording.name,
-                                                                origin: "recorded on the phone (Traffic screen)")))
-        }
+        if let recorded = traffic.digest { parts.append(recorded) }
         guard !parts.isEmpty else { return nil }
         return parts.sorted { $0.date > $1.date }.map(\.text).joined(separator: "\n\n")
     }

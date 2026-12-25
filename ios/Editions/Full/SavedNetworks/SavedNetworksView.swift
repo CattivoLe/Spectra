@@ -90,7 +90,7 @@ struct SavedNetworksView: View {
     }
 
     var body: some View {
-        let saved = link.savedNetworks
+        let saved = link.saved.all
         let heard = nearby
         SpectraList {
             if !saved.isEmpty {
@@ -122,8 +122,8 @@ struct SavedNetworksView: View {
         }
         .sheet(item: $editing) { edit in
             NetworkEditor(original: edit.original) { ssid, password in
-                if let old = edit.original?.ssid, old != ssid { link.forgetSaved(ssid: old) }
-                link.saveNetwork(ssid: ssid, password: password)
+                if let old = edit.original?.ssid, old != ssid { link.saved.forget(ssid: old) }
+                link.saved.save(ssid: ssid, password: password)
             }
         }
         .confirmationDialog(
@@ -139,7 +139,7 @@ struct SavedNetworksView: View {
                 Button("Copy password") { copy(network.password) }
             }
             Button("Edit…") { editing = Editing(original: network) }
-            Button("Delete", role: .destructive) { link.forgetSaved(ssid: network.ssid) }
+            Button("Delete", role: .destructive) { link.saved.forget(ssid: network.ssid) }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -201,7 +201,7 @@ struct SavedNetworksView: View {
             }
         }
         .swipeActions {
-            Button("Delete", role: .destructive) { link.forgetSaved(ssid: network.ssid) }
+            Button("Delete", role: .destructive) { link.saved.forget(ssid: network.ssid) }
         }
     }
 

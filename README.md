@@ -93,7 +93,7 @@ Bluetooth LE. Android can also scan with the phone's own radio.
 
 ```
 android/    Android app (Kotlin, Jetpack Compose) and the llama.cpp engine module
-ios/        Xcode project for the iPhone app and its packet-tunnel extension
+ios/        iPhone app and its packet-tunnel extension (XcodeGen project)
 firmware/   PlatformIO project for the sensor (Cardputer, ESP32-C5, WROOM-32)
 docs/       BLE protocol between the apps and the sensor
 data/       Catalogs shared by both apps (MAC vendors, Bluetooth IDs, RDAP) and their build scripts
@@ -126,7 +126,7 @@ An APK with any other signature was not built by this project.
 | Part | Needs | Build |
 |------|-------|-------|
 | Android | Android Studio, JDK 17+, Android SDK 36, NDK 29 | `android/scripts/fetch-llama.sh`, then `cd android && ./gradlew :app:assembleDebug` |
-| iOS | Xcode 26, iOS 18 device or simulator | `ios/Tools/build-llama.sh` once (~15 min), copy `ios/Config/Signing.local.xcconfig.example` to `Signing.local.xcconfig`, open `ios/Spectra.xcodeproj` |
+| iOS | Xcode 26, [XcodeGen](https://github.com/yonaskolb/XcodeGen), iOS 18 device or simulator | `ios/Tools/build-llama.sh` once (~15 min), copy `ios/Config/Signing.local.xcconfig.example` to `Signing.local.xcconfig`, `cd ios && xcodegen generate`, open `Spectra.xcodeproj` |
 | Sensor | [PlatformIO](https://platformio.org) | `cd firmware && pio run -t upload` |
 
 `android/local.properties` (with `sdk.dir=...`) and
@@ -214,8 +214,19 @@ antenna means the LoRa radio answered.
 ## iOS app
 
 Copy `ios/Config/Signing.local.xcconfig.example` to
-`ios/Config/Signing.local.xcconfig`, set your team, open
-`ios/Spectra.xcodeproj` and run. Requires iOS 18.
+`ios/Config/Signing.local.xcconfig`, set your team, run `xcodegen generate` in
+`ios/`, open `Spectra.xcodeproj` and run the `Spectra` scheme. Requires iOS 18.
+The project file is not in git: its source is `ios/project.yml`, so run
+`xcodegen generate` again after adding or removing files.
+
+The app is split into a shared part and editions. `ios/Spectra` is shared and
+never asks which edition it is in; it uses the types `Edition`,
+`SavedNetworkList` and `RecordedTraffic`, and each folder of `ios/Editions` has
+its own. `Editions/Full` is the app described here: the traffic recorder, saved
+networks and joining them, places on the map, the hashcat export and the Cap
+LoRa-1262. `Editions/Store` is an App Store edition in the making, without
+those parts. The shared code must build with both, so build the `SpectraStore`
+scheme too after changing it.
 
 The iPhone app has the Android app's version and the same tabs: Wi‑Fi, LAN,
 Internet, Bluetooth and Assistant with its summary cards. What iOS does

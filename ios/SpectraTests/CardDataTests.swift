@@ -111,7 +111,7 @@ struct CardDataTests {
         let probe = LinkProbe()
         let speed = SpeedTester()
         let sources = AssistantSources(store: store, lan: LANScanner(), ble: BLEScanner(), history: history,
-                                       link: SensorLink(store: store, history: history), probe: probe, joiner: WiFiJoiner(),
+                                       link: SensorLink(store: store, history: history), probe: probe, wifi: CurrentWiFi(),
                                        speed: speed, captures: CaptureShelf())
         #expect(sources.snapshot().link == nil)
         #expect(sources.snapshot().route == nil)
@@ -128,7 +128,7 @@ struct CardDataTests {
         let store = NetworkStore()
         let history = HistoryStore()
         let sources = AssistantSources(store: store, lan: LANScanner(), ble: BLEScanner(), history: history,
-                                       link: SensorLink(store: store, history: history), probe: LinkProbe(), joiner: WiFiJoiner(),
+                                       link: SensorLink(store: store, history: history), probe: LinkProbe(), wifi: CurrentWiFi(),
                                        speed: SpeedTester(), captures: CaptureShelf(),
                                        resources: ResourceWatch(defaults: UserDefaults(suiteName: "sites-\(UUID().uuidString)")!))
         let actions = AssistantActions(sources: sources)

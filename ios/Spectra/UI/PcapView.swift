@@ -33,19 +33,6 @@ struct PcapView: View {
         }
     }
 
-    /// Writes the handshake as a hashcat 22000 file and offers it to share.
-    private func exportHc22000(_ lines: [String], name: String) {
-        let base = (name as NSString).deletingPathExtension
-        let fileName = (base.isEmpty ? "capture" : base) + ".hc22000"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-        do {
-            try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: url, options: .atomic)
-            shareItem = ShareItem(url: url)
-        } catch {
-            // Writing to the temporary directory should not fail; nothing to show if it does.
-        }
-    }
-
     private enum Phase {
         case idle
         case loading(name: String)
@@ -210,20 +197,16 @@ struct PcapView: View {
         if summary.hasRadio || !summary.eapolMessages.isEmpty {
             Section {
                 HandshakeView(messages: summary.eapolMessages)
-                if !analysis.hc22000.isEmpty {
-                    Button {
-                        exportHc22000(analysis.hc22000, name: name)
-                    } label: {
-                        Label("Export for hashcat (.hc22000)", systemImage: "square.and.arrow.up")
-                    }
+                if !analysis.handshakeExport.isEmpty {
+                    Edition.HandshakeExport(lines: analysis.handshakeExport, name: name)
                 }
             } header: {
                 Text("WPA handshake")
             } footer: {
-                if analysis.hc22000.isEmpty {
+                if analysis.handshakeExport.isEmpty {
                     Text("The EAPOL 4‑way handshake (M1–M4) between an access point and a device. All four means a complete handshake was captured; fewer means it was not.")
                 } else {
-                    Text("A crackable handshake was found. Export it as a hashcat 22000 file to recover the Wi‑Fi password with hashcat on a computer — only for networks you own.")
+                    Edition.HandshakeExport.footer
                 }
             }
         }

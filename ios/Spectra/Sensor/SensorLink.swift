@@ -42,9 +42,8 @@ final class SensorLink: NSObject {
     /// first step of a scan, and again once the scan ends.
     private(set) var loraTune: (freqKHz: UInt32, spreadingFactor: Int, step: Int, total: Int)?
     private var loraWatch: Task<Void, Never>?
-    private let knownNetworks = KnownNetworks()
-    /// Bumped when the stored passwords change, so views reading them redraw.
-    private var knownRevision = 0
+    /// The networks with passwords the app shares with the sensor. Only the Full edition keeps any.
+    let saved = SavedNetworkList()
     struct CapFix: Equatable {
         var latitude: Double
         var longitude: Double
@@ -185,6 +184,7 @@ final class SensorLink: NSObject {
         alertMode = savedAlerts.flatMap(AlertMode.init(rawValue:)) ?? .soundAndLight
         super.init()
         central = CBCentralManager(delegate: self, queue: nil)
+        self.saved.send = { [weak self] in self?.send($0) }
     }
 
     // MARK: Actions
@@ -480,63 +480,15 @@ final class SensorLink: NSObject {
 
     /// Names of the networks a password is stored for.
     var knownSSIDs: Set<String> {
-        _ = knownRevision
-        return Set(knownNetworks.all().filter { !$0.password.isEmpty }.map(\.ssid))
+        saved.knownSSIDs
     }
 
     /// The stored password for this network name, or nil when none was saved.
     func knownPassword(for ssid: String) -> String? {
-        _ = knownRevision
-        return knownNetworks.all().first { $0.ssid == ssid && !$0.password.isEmpty }?.password
-    }
-
-    /// Every network the app keeps, newest first: the password, or "" for an open one.
-    var savedNetworks: [SavedWiFiNetwork] {
-        _ = knownRevision
-        return knownNetworks.all()
-    }
-
-    /// Adds or replaces a network by hand; the sensor gets it too when it has a password.
-    func saveNetwork(ssid: String, password: String) {
-        let name = ssid.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        knownNetworks.remember(ssid: name, password: password)
-        knownRevision += 1
-        if !password.isEmpty { send(.rememberWifi(ssid: name, password: password)) }
-    }
-
-    /// Drops a network from the app's list. The sensor's own copy goes with the next full list it is sent.
-    func forgetSaved(ssid: String) {
-        knownNetworks.forget(ssid: ssid)
-        knownRevision += 1
-        pushKnownNetworks()
-    }
-
-    /// A password that just put the phone on `ssid`. Kept with the sensor's
-    /// list and handed to the Cardputer, so either can rejoin.
-    func rememberJoined(ssid: String, password: String) {
-        guard !password.isEmpty else {
-            // An open network goes on the phone's own list only; there is nothing for the sensor to keep.
-            if !knownNetworks.all().contains(where: { $0.ssid == ssid }) {
-                knownNetworks.remember(ssid: ssid, password: "")
-                knownRevision += 1
-            }
-            return
-        }
-        knownNetworks.remember(ssid: ssid, password: password)
-        knownRevision += 1
-        send(.rememberWifi(ssid: ssid, password: password))
+        saved.password(for: ssid)
     }
 
     // MARK: Plumbing
-
-    /// The sensor draws this list. Eighty is as many as its screen buffer keeps.
-    private func pushKnownNetworks() {
-        send(.resetKnown)
-        for network in knownNetworks.all().filter({ !$0.password.isEmpty }).prefix(80) {
-            send(.rememberWifi(ssid: network.ssid, password: network.password))
-        }
-    }
 
     private func send(_ command: SensorProtocol.Command) {
         guard let sensor, let control, case .connected = state else { return }
@@ -597,12 +549,7 @@ final class SensorLink: NSObject {
                 return
             }
             if case .knownWifi(let index, let total, let ssid, let password) = message {
-                knownNetworks.remember(ssid: ssid, password: password)
-                knownRevision += 1
-                if index + 1 == total {
-                    send(.ackKnown)
-                    pushKnownNetworks()
-                }
+                saved.receive(ssid: ssid, password: password, isLast: index + 1 == total)
                 return
             }
             if case .rawFrame(let fragment) = message {
@@ -1074,7 +1021,7 @@ extension SensorLink: CBPeripheralDelegate {
         }
         send(.setInterval(seconds: liveInterval))
         send(.setPeer(name: UIDevice.current.name))
-        pushKnownNetworks()
+        saved.push()
         pushAlertSettings()
         if liveInterval == 0 {
             send(.scanOnce)
