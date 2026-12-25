@@ -39,6 +39,17 @@ struct BLESceneTests {
         #expect(layout.places.count + layout.dots.count == 31)
     }
 
+    @Test func whoDoesNotFitOnARingStandsOnTheNextOne() {
+        let near = (1...4).map { Device(id: id($0), art: .earbuds, rssi: -50, hasName: true) }
+        let middle = (5...7).map { Device(id: id($0), art: .watch, rssi: -70, hasName: true) }
+        let far = (8...9).map { Device(id: id($0), art: .tv, rssi: -90, hasName: true) }
+        let layout = BLESceneLayout(devices: far + middle + near)
+        #expect(layout.places.count == 9 && layout.dots.isEmpty)
+        let farthest = { (devices: [Device]) in layout.places.filter { devices.contains($0.device) }.map(distance).max() ?? 0 }
+        let nearest = { (devices: [Device]) in layout.places.filter { devices.contains($0.device) }.map(distance).min() ?? 0 }
+        #expect(farthest(near) <= nearest(middle) + 0.01 && farthest(middle) <= nearest(far) + 0.01)
+    }
+
     @Test func noiseAndOrderDoNotMoveAnyone() {
         let devices = (1...6).map { Device(id: id($0), art: .phone, rssi: -65) }
         let louder = devices.map { Device(id: $0.id, art: $0.art, rssi: $0.rssi + 3) }

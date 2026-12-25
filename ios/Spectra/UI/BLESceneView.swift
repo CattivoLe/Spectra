@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Who stands around this phone on the Bluetooth tab, and where: the louder a device, the nearer it stands.
-/// Devices nothing is known about are dots on the floor; the list below the scene has every one.
+/// Where a ring is full, the next one out takes the rest. Devices nothing is known about are dots on the floor;
+/// the list below the scene has every one.
 nonisolated struct BLESceneLayout: Equatable {
     struct Device: Equatable {
         var id: UUID
@@ -48,11 +49,13 @@ nonisolated struct BLESceneLayout: Equatable {
         // The identifier settles ties, so a few dB of noise does not make devices trade places.
         let ordered = devices.sorted { a, b in
             let (left, right) = (a.rank ?? 0, b.rank ?? 0)
-            return left == right ? a.id.uuidString < b.id.uuidString : left > right
+            if left != right { return left > right }
+            // Near ones first: a device pushed out by them goes no nearer than a louder one.
+            let (near, far) = (Self.ring(rssi: a.rssi), Self.ring(rssi: b.rssi))
+            return near == far ? a.id.uuidString < b.id.uuidString : near < far
         }
         for device in ordered {
-            let ring = Self.ring(rssi: device.rssi)
-            if device.rank != nil, !free[ring].isEmpty {
+            if device.rank != nil, let ring = (Self.ring(rssi: device.rssi)..<free.count).first(where: { !free[$0].isEmpty }) {
                 let slot = free[ring].remove(at: Self.seed(device.id) % free[ring].count)
                 let point = Self.point(angle: Self.angles[ring][slot], radius: Self.radii[ring])
                 // Farther back on the floor is smaller.

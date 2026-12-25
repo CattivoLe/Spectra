@@ -43,6 +43,18 @@ class BleSceneTest {
         assertEquals(31, layout.places.size + layout.dots.size)
     }
 
+    @Test fun whoDoesNotFitOnARingStandsOnTheNextOne() {
+        val near = (1..4).map { device(it, DeviceArt.EARBUDS, -50, hasName = true) }
+        val middle = (5..7).map { device(it, DeviceArt.WATCH, -70, hasName = true) }
+        val far = (8..9).map { device(it, DeviceArt.TV, -90, hasName = true) }
+        val layout = BleSceneLayout(far + middle + near)
+        assertEquals(9, layout.places.size)
+        assertTrue(layout.dots.isEmpty())
+        val distances = { devices: List<BleSceneLayout.Device> -> layout.places.filter { it.device in devices }.map(::distance) }
+        assertTrue(distances(near).max() <= distances(middle).min() + 0.01f)
+        assertTrue(distances(middle).max() <= distances(far).min() + 0.01f)
+    }
+
     @Test fun noiseAndOrderDoNotMoveAnyone() {
         val devices = (1..6).map { device(it, DeviceArt.PHONE, -65) }
         val spots = { layout: BleSceneLayout -> layout.places.associate { it.device.address to it.x } }

@@ -6,7 +6,8 @@ import kotlin.math.sin
 
 /**
  * Who stands around this phone on the Bluetooth tab, and where: the louder a device, the nearer it stands.
- * Devices nothing is known about are dots on the floor; the list below the scene has every one.
+ * Where a ring is full, the next one out takes the rest. Devices nothing is known about are dots on the floor;
+ * the list below the scene has every one.
  */
 class BleSceneLayout(devices: List<Device>) {
     data class Device(
@@ -36,11 +37,13 @@ class BleSceneLayout(devices: List<Device>) {
         val free = ANGLES.map { it.indices.toMutableList() }
         val places = mutableListOf<Place>()
         val dots = mutableListOf<Dot>()
+        // Near ones first: a device pushed out by them goes no nearer than a louder one.
         // The address settles ties, so a few dB of noise does not make devices trade places.
-        for (device in devices.sortedWith(compareByDescending<Device> { it.rank ?: 0 }.thenBy { it.address })) {
-            val ring = ring(device.rssi)
+        val order = compareByDescending<Device> { it.rank ?: 0 }.thenBy { ring(it.rssi) }.thenBy { it.address }
+        for (device in devices.sortedWith(order)) {
+            val ring = (ring(device.rssi)..free.lastIndex).firstOrNull { free[it].isNotEmpty() }
             val seed = seed(device.address)
-            if (device.rank != null && free[ring].isNotEmpty()) {
+            if (device.rank != null && ring != null) {
                 val slot = free[ring].removeAt(seed % free[ring].size)
                 val (x, y) = point(ANGLES[ring][slot], RADII[ring])
                 // Farther back on the floor is smaller.
