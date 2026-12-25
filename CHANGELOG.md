@@ -5,14 +5,134 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
-## Unreleased
+## 2.0.0 (2026-12-25)
+
+A new look for the Android and iPhone apps, Wake-on-LAN, and sensor firmware 0.11.1,
+which puts the Cardputer's screen the right way round.
+
+LAN on iPhone, a new look:
+
+- The tab opens with the network as a small scene: the router in the middle and
+  up to seven devices around it, a red line leading to each that needs
+  attention. A tap on a device opens it, and rings run out from the router while
+  a scan is on.
+- Every kind of device has a drawing of its own instead of a system symbol; one
+  that could not be recognised is a plain box, no longer a computer.
+- Devices that need attention are in a section of their own, each with the
+  reason. It replaces the filter. MAC addresses and ports are on the device's
+  screen; search still finds a device by its MAC.
+
+Android has the same new look:
+
+- The background, the cards and the colours are new on every screen: red for a
+  problem, amber for something worth a look, one quiet accent for the rest.
+- LAN: the scene, the drawings and the devices that need attention on top with
+  the reason.
+- A device: it stands on its stage over buttons for its page, its stream and a
+  scan, with open ports as tiles. Touch and hold a tile to keep a page in Web
+  interfaces or to copy its address.
+- Wi-Fi: the networks of a band stand as humps over the channels they cover, as
+  tall as they are loud; tap one to open it. A red lock marks a network anyone
+  can listen in on. Channels are a button at the top, the order of the list is in
+  the menu.
+- Internet: the way out as a picture, from the phone through the router, red with a
+  cross where it is cut and dashed where some services are blocked. The check runs
+  on the tab itself, and the sites are chips with a dot under it.
+- Bluetooth: the devices stand around the phone, the louder the nearer, each drawn as
+  what it says it is. A red line leads to a tag that keeps following you, and a tap on a
+  device opens it.
+- The other screens: traffic, History, the sensor, the speed test and the Assistant use
+  the same colours, with a tint left only on what needs a look. The speed test shows a
+  button instead of two dashes until something is measured.
+
+A device's screen on iPhone, a new look:
+
+- The device stands at the top, lit red when it needs attention, with buttons
+  under it: open its web page, watch its stream, scan its ports.
+- Open ports are tiles: a tap opens a web page or a stream, the risky ones have a
+  red outline. The bookmark that keeps a page in Web interfaces is now in the menu
+  under touch and hold.
+- In Security only what needs attention is red; the rest is grey.
+
+Wi-Fi on iPhone, a new look:
+
+- The tab opens with the air of the band: each network is a hump over the
+  channels it covers, as tall as it is loud, and the quietest channel is named.
+  A tap on a hump opens the network, and the humps move with every scan.
+- The bands are chosen over the picture; Open and Known stay by the list.
+- A network's row has its hump instead of the Wi-Fi symbol. Red is for threats
+  and for networks without a password or with broken encryption.
+
+Internet on iPhone, a new look:
+
+- The tab opens with the way out: the phone, the router and the internet, joined
+  by a line. Where the way is cut, the line is red with a cross; where some
+  services are blocked, it is dashed. The mobile network has no router on the way.
+- The connection check runs on the tab itself and shows its speed there. A tap on
+  the verdict opens the whole report.
+- The sites are chips with a dot; the plus after them adds one.
+- Fixed: with the network's name unknown, the switch went back to Cellular each
+  time it was scrolled into view.
+
+Bluetooth on iPhone, a new look:
+
+- The tab opens with this phone and the devices around it: the stronger the
+  signal, the nearer one stands. Headphones, watches, tags, computers and others
+  are drawn; those nothing is known about are dots. A tap opens a device, and a
+  red line leads to a tag that has stayed near you without its owner.
+- A device's own page opens with its drawing.
+- What a device is comes from its name, its services and its maker, not only from
+  Apple's signals: bands, keyboards, mice, gamepads and bulbs have drawings too.
+
+The other screens on iPhone:
+
+- The connection report, speed test, traceroute, traffic, channels, a network,
+  History, the sensor and the Assistant have the same background and cards.
+- One set of colours everywhere: red for a problem, amber for something worth a
+  look, and the accent for what is fine. The traffic light in the connection
+  report is now a sign in a ring.
+
+Wake-on-LAN, on iPhone and Android:
+
+- The screen of a computer or a network storage has a Wake button, also in History,
+  where a sleeping one stays after it has dropped out of the scan. A device Spectra
+  could not recognise has it too: often that is a computer behind a firewall.
+- The MAC address is filled in by itself when the computer tells it: many with Windows
+  do, and some with Linux. Otherwise the app asks for it once, since phones may not
+  look it up. The address can also be set under a device's name and trust, which gives
+  the button to any device.
+- The app says only that the packet was sent: Wake-on-LAN has no reply, and the
+  computer wakes only if that is turned on in its settings.
+- iOS lets an app send to the whole network only with a permission from Apple, which
+  Spectra does not have. The iPhone sends the packet to the computer's last address
+  alone, which can wake a sleeping computer but hardly one that is switched off.
+
+Fixed, on Android:
+
+- With large text the names of the tabs shrink to fit instead of being cut.
+- The spinner of "pull to refresh" no longer hangs over the list after a refresh.
+- A long value next to a long label is no longer broken in the middle of a word, and with
+  large text the line under a screen's title is no longer cut.
+
+Fixed, on iPhone:
+
+- In Channels the numbers stand under their lines, and the last one is no longer cut. The
+  chart has the colours of the picture on the Wi-Fi tab.
+
+Fixed, on iPhone and Android:
+
+- Port 5000 was always called UPnP. It is now told by what answers on it: a web
+  page (a Synology NAS), UPnP, or AirPlay on a Mac.
+- The connection check showed no upload speed on a fast line. It now sends a
+  second, larger piece when the first one went through too quickly to measure.
 
 Sensor:
 
-- The Cardputer's screen came up turned a quarter in a build made after
-  5 November 2026: M5GFX and M5Unified 0.3.0 changed what the same rotation
-  means for this board. Both are now held at the versions the firmware was
-  built with before.
+- Firmware 0.11.1: the Cardputer's screen is no longer turned a quarter. The image
+  in Spectra 1.3.0 was built with M5Unified 0.3.0, where the same rotation means
+  something else for this board, so update a Cardputer that was flashed from it.
+  M5GFX and M5Unified are now held at the versions used before. For the other
+  boards nothing changed but the number.
 - A build for a bare ESP32-S3 board with 8 MB of flash (`esp32-s3-n8`), in
   the release as `spectra-flash-esp32s3-n8-…zip`. The apps do not offer it the
   Cardputer's firmware.

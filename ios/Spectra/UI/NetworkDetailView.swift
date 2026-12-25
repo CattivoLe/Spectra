@@ -41,7 +41,7 @@ struct NetworkDetailView: View {
         let reading = network.latest
         let quality = SignalQuality(rssi: reading.rssi)
 
-        return List {
+        return SpectraList {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
@@ -51,7 +51,7 @@ struct NetworkDetailView: View {
                         if network.revealedSSID != nil {
                             Image(systemName: "eye.fill")
                                 .font(.subheadline)
-                                .foregroundStyle(.purple)
+                                .foregroundStyle(SpectraStyle.accentText)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -82,7 +82,7 @@ struct NetworkDetailView: View {
                             Text(note.text)
                         } icon: {
                             Image(systemName: note.isWarning ? "exclamationmark.triangle.fill" : "info.circle.fill")
-                                .foregroundStyle(note.isWarning ? .orange : .blue)
+                                .foregroundStyle(note.isWarning ? SpectraStyle.caution : SpectraStyle.accentText)
                         }
                         .font(.subheadline)
                     }
@@ -224,7 +224,7 @@ struct NetworkDetailView: View {
                 }
             } else if joiner.isOn(ssid) {
                 Label("Connected", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(SpectraStyle.accentText)
                 Button(role: .destructive) {
                     joiner.forget(ssid: ssid)
                 } label: {
@@ -233,7 +233,7 @@ struct NetworkDetailView: View {
             } else {
                 if let message = joiner.failure(for: ssid) {
                     Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SpectraStyle.caution)
                         .font(.subheadline)
                 }
                 connectButton(ssid: ssid, hidden: hidden, method: method)
@@ -470,8 +470,8 @@ private struct CaptureHandshakeRow: View {
                     .font(.caption2.weight(.semibold).monospacedDigit())
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(on ? Color.green.opacity(0.18) : Color.secondary.opacity(0.12), in: Capsule())
-                    .foregroundStyle(on ? Color.green : Color.secondary)
+                    .background(on ? SpectraStyle.accentText.opacity(0.18) : Color.secondary.opacity(0.12), in: Capsule())
+                    .foregroundStyle(on ? SpectraStyle.accentText : Color.secondary)
             }
         }
     }

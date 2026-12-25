@@ -24,8 +24,10 @@ nonisolated struct DeviceLabel: Codable, Equatable, Sendable {
     var name: String?
     var trust: DeviceTrust = .unknown
     var note: String?
+    /// The hardware address to wake the host by. iOS rarely shows one, so the user types it in.
+    var wakeAddress: String?
 
-    var isEmpty: Bool { name == nil && trust == .unknown && note == nil }
+    var isEmpty: Bool { name == nil && trust == .unknown && note == nil && wakeAddress == nil }
 
     /// Blank text counts as no text.
     func trimmed() -> DeviceLabel {
@@ -33,7 +35,7 @@ nonisolated struct DeviceLabel: Codable, Equatable, Sendable {
             let value = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return value.isEmpty ? nil : value
         }
-        return DeviceLabel(name: clean(name), trust: trust, note: clean(note))
+        return DeviceLabel(name: clean(name), trust: trust, note: clean(note), wakeAddress: clean(wakeAddress))
     }
 }
 
@@ -72,12 +74,28 @@ final class DeviceLabels {
     /// Stores the label under every fingerprint of the host, replacing what
     /// those fingerprints had, and writes it onto the host.
     func set(_ label: DeviceLabel, for device: LANDevice) {
+        keep(label, for: device)
+        apply(to: device)
+    }
+
+    /// The address the user gave to wake this host by.
+    func wakeAddress(for device: LANDevice) -> MACAddress? {
+        label(for: device)?.wakeAddress.flatMap(WakeOnLAN.parse).map(MACAddress.init(bytes:))
+    }
+
+    /// Adds the address to wake the host by to its label. The host itself, which may be a saved one, stays as it is.
+    func setWakeAddress(_ address: MACAddress, for device: LANDevice) {
+        var label = label(for: device) ?? DeviceLabel()
+        label.wakeAddress = address.description
+        keep(label, for: device)
+    }
+
+    private func keep(_ label: DeviceLabel, for device: LANDevice) {
         let cleaned = label.trimmed()
         for print in device.fingerprints {
             labels[print] = cleaned.isEmpty ? nil : cleaned
         }
         persist()
-        apply(to: device)
     }
 
     /// Copies the stored label, if any, onto the host.

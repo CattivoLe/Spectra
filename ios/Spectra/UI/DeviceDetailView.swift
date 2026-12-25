@@ -17,12 +17,21 @@ struct DeviceDetailView: View {
     @Environment(LANScanner.self) private var scanner
     @Environment(WebLinks.self) private var webLinks
     @Environment(VulnerabilityShelf.self) private var vulnerabilities
+    @Environment(DeviceLabels.self) private var labels
     @State private var editingLabel = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// A stream address no app on this iPhone would open.
     @State private var unopenedStream: String?
     /// Editable stream URL shown before opening.
     @State private var editableStreamURL: String?
+    /// The address to wake the computer by is being asked for; the text is what is typed so far.
+    @State private var askingAddress = false
+    @State private var typedAddress = ""
+    @State private var waking = false
+    @State private var woken: WakeOnLAN.Outcome?
+    /// Four sockets in a row on an iPhone; fewer when the text is large.
+    @ScaledMetric(relativeTo: .body) private var tileWidth = 72
 
     var body: some View {
         if let device = snapshot ?? lookup.flatMap({ scanner.devices[$0] }) {
@@ -34,226 +43,33 @@ struct DeviceDetailView: View {
 
     private func content(_ device: LANDevice) -> some View {
         List {
-            // Header
-            Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) {
-                        Image(systemName: device.deviceIcon)
-                            .font(.system(size: 34))
-                            .foregroundStyle(device.isLocalDevice ? .teal : device.isGateway ? .orange : .secondary)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(device.displayName)
-                                .font(.title2.weight(.semibold))
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let about = device.identity.label.isEmpty ? device.manufacturer : device.identity.label {
-                                Text(about)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            // One under another: side by side they ran out of width and broke their words.
-                            VStack(alignment: .leading, spacing: 4) {
-                                if device.isLocalDevice {
-                                    badge("This device", color: .teal)
-                                }
-                                if device.isGateway {
-                                    badge("Gateway", color: .orange)
-                                }
-                                if let notable = device.notable {
-                                    badge(notable == .camera ? "Camera" : "IoT", color: notable == .camera ? .red : .orange)
-                                }
-                                if device.isNew {
-                                    badge("New", color: .purple)
-                                }
-                                if device.trust == .trusted {
-                                    badge("Trusted", color: .green)
-                                } else if device.trust == .suspicious {
-                                    badge("Suspicious", color: .red)
-                                }
-                            }
-                            .padding(.top, 2)
-                        }
-                    }
-                    if let note = device.note {
-                        Text(note)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.vertical, 6)
-            }
+            Section { header(device) }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets())
+                .listSectionSpacing(14)
 
-            if device.portsScanned {
-                securitySection(device)
-            }
+            Group {
+                if device.portsScanned {
+                    securitySection(device)
+                }
 
-            if device.isGateway, device.profile.portForwarding != nil || snapshot == nil {
-                forwardingSection(device)
-            }
+                if device.isGateway, device.profile.portForwarding != nil || snapshot == nil {
+                    forwardingSection(device)
+                }
 
-            vulnerabilitySection(device)
+                portsSection(device)
 
-            // Network info
-            Section("Network") {
-                InfoRow("IP address") {
-                    Text(device.ipAddress)
-                        .monospaced()
-                        .textSelection(.enabled)
-                }
-                if let mac = device.macAddress {
-                    InfoRow("MAC address") {
-                        Text(mac.description)
-                            .monospaced()
-                            .textSelection(.enabled)
-                    }
-                    InfoRow("OUI", value: mac.oui)
-                    if mac.isRandomized {
-                        InfoRow("Address type", value: String(localized: "Randomised"))
-                    } else if let mfr = mac.manufacturer {
-                        InfoRow("Address type", value: String(localized: "Maker-assigned (\(mfr))"))
-                    }
-                }
-                if let maker = device.identity.manufacturer {
-                    InfoRow("Manufacturer", value: maker)
-                }
-                if let system = device.identity.operatingSystem {
-                    InfoRow("System", value: system)
-                }
-                if let model = device.identity.model {
-                    InfoRow("Model", value: model)
-                }
-                if !device.hostnames.isEmpty {
-                    ForEach(device.hostnames, id: \.self) { name in
-                        InfoRow("Hostname") {
-                            Text(name)
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
-            }
+                servicesSection(device)
 
-            if !device.profile.isEmpty {
-                Section("Services") {
-                    if let upnp = device.profile.upnp {
-                        ServiceBlock(title: Text(verbatim: "UPnP"), lines: [
-                            upnp.friendlyName,
-                            [upnp.manufacturer, upnp.model].compactMap { $0 }.joined(separator: " "),
-                            upnp.deviceType,
-                        ], detail: upnp.server)
-                    }
-                    ForEach(Array(device.services.enumerated()), id: \.offset) { _, service in
-                        let parts = serviceParts(service)
-                        ServiceBlock(title: Text(linkText(service.kind)), lines: parts.lines, identifier: parts.identifier)
-                    }
-                    if let windows = device.profile.windows {
-                        let name = windows.computerName?.trimmingCharacters(in: .whitespaces)
-                        let domain = windows.domain?.trimmingCharacters(in: .whitespaces)
-                        ServiceBlock(title: Text("Windows sharing"), lines: [
-                            name.flatMap { $0.isEmpty ? nil : String(localized: "Network name: \($0)") },
-                            domain.flatMap { $0.isEmpty ? nil : String(localized: "Domain: \($0)") },
-                            windows.shares.isEmpty
-                                ? (windows.guestSession ? String(localized: "Guest connection found no shared folders.") : nil)
-                                : String(localized: "Shares: \(windows.shares.formatted(.list(type: .and)))"),
-                        ])
-                    }
-                    ForEach(device.profile.banners) { banner in
-                        ServiceBlock(title: Text(verbatim: "\(banner.secure ? "HTTPS" : "HTTP") \(banner.port)").monospacedDigit(),
-                                     lines: [banner.summary])
-                    }
-                    ForEach(device.profile.rtsp) { service in
-                        ServiceBlock(title: Text(verbatim: "RTSP \(service.port)").monospacedDigit(), lines: [service.summary])
-                    }
-                }
-            }
+                networkSection(device)
 
-            if device.portsScanned {
-                Section {
-                    if device.openPorts.isEmpty {
-                        Label("No open ports found", systemImage: "lock.shield")
-                            .foregroundStyle(.secondary)
-                            .font(.subheadline)
-                    } else {
-                        ForEach(device.openPorts) { port in
-                            if let url = device.webAddress(port.number) {
-                                HStack(spacing: 12) {
-                                    Link(destination: url) { portLabel(port, web: true) }
-                                        .buttonStyle(.plain)
-                                        .accessibilityHint(Text("Opens \(url.absoluteString) in the browser"))
-                                    if snapshot == nil {
-                                        webLinkButton(port.number, on: device)
-                                    }
-                                    riskDot(port)
-                                }
-                            } else if let stream = device.streamAddress(port.number) {
-                                Button {
-                                    editableStreamURL = stream
-                                } label: {
-                                    portRow(port, stream: true)
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button("Copy stream address", systemImage: "doc.on.doc") {
-                                        UIPasteboard.general.string = stream
-                                    }
-                                }
-                                .accessibilityHint(Text("Opens \(stream) in a video player"))
-                            } else {
-                                portRow(port)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Ports")
-                } footer: {
-                    if snapshot == nil, device.openPorts.contains(where: { device.webAddress($0.number) != nil }) {
-                        Text("The bookmark keeps a web page in Web interfaces on the LAN tab.")
-                    }
-                }
+                vulnerabilitySection(device)
             }
-
-            if snapshot == nil, let ip = lookup {
-                Section {
-                    if let fraction = device.portScanFraction {
-                        ProgressView(value: fraction) {
-                            Text("Scanning ports…")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .tint(.teal)
-                    } else {
-                        Button {
-                            scanner.scanPorts(for: ip)
-                        } label: {
-                            Label(device.portsScanned ? "Rescan ports" : "Scan ports", systemImage: "magnifyingglass")
-                                .font(.body.weight(.medium))
-                        }
-                        .disabled(scanner.isScanning)
-                        Button {
-                            scanner.scanPorts(for: ip, scope: .all)
-                        } label: {
-                            Label("Scan all ports", systemImage: "checklist")
-                                .font(.body.weight(.medium))
-                        }
-                        .disabled(scanner.isScanning)
-                    }
-                } header: {
-                    if !device.portsScanned { Text("Ports") }
-                } footer: {
-                    Text("Checks \(DiscoveredPort.commonPorts.count) common TCP ports, or every TCP port from 1 to 65535.")
-                }
-                .listRowBackground(Color.accentColor.opacity(0.14))
-            }
-
-            // Timestamps
-            Section("Observed") {
-                InfoRow("First seen") { Text(device.firstSeen.formatted(date: .abbreviated, time: .shortened)) }
-                InfoRow("Last seen") { Text(device.lastSeen, style: .relative) }
-                if device.isNew {
-                    InfoRow("On this network") { Text("New").foregroundStyle(.purple) }
-                }
-            }
+            .listRowBackground(SpectraStyle.card)
         }
+        .scrollContentBackground(.hidden)
+        .background { SpectraBackground() }
         .navigationTitle(device.ipAddress)
         .navigationBarTitleDisplayMode(.inline)
         // A host in the live list: a saved one is not in what the summary reads.
@@ -296,6 +112,19 @@ struct DeviceDetailView: View {
         } message: {
             Text("Edit the path if the camera needs one (e.g. /cam, /live).")
         }
+        .alert("Computer's MAC address", isPresented: $askingAddress) {
+            WakeAddressField(text: $typedAddress)
+            Button("device.wake") {
+                guard let bytes = WakeOnLAN.parse(typedAddress) else { return }
+                let address = MACAddress(bytes: bytes)
+                if address != wakeAddress(of: device) { labels.setWakeAddress(address, for: device) }
+                wake(device, address)
+            }
+            .disabled(WakeOnLAN.parse(typedAddress) == nil)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Phones are rarely allowed to read it. Look in the computer's network settings, and take the address of the cable connection if it has one.")
+        }
         .sheet(isPresented: $editingLabel) {
             DeviceLabelEditor(device: device)
         }
@@ -304,59 +133,350 @@ struct DeviceDetailView: View {
         }
     }
 
-    private func portRow(_ port: DiscoveredPort, stream: Bool = false) -> some View {
-        HStack(spacing: 12) {
-            portLabel(port, stream: stream)
-            riskDot(port)
+    // MARK: Header
+
+    private func header(_ device: LANDevice) -> some View {
+        VStack(spacing: 0) {
+            DeviceStage(art: device.art, needsAttention: device.needsAttention, scanning: device.portScanFraction != nil)
+            Text(device.displayName)
+                .font(.title.weight(.bold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                // Over the last of the reflection, which has all but faded by then.
+                .padding(.top, -10)
+            if let about = device.identity.label.isEmpty ? device.manufacturer : device.identity.label {
+                Text(about)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
+            marks(device)
+            if let note = device.note {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
+            actions(device)
+                .padding(.top, 16)
         }
-        .contentShape(Rectangle())
+        .frame(maxWidth: .infinity)
     }
 
-    /// Keeps the port's web page in the list of web interfaces, or drops it.
-    private func webLinkButton(_ port: Int, on device: LANDevice) -> some View {
-        let network = scanner.webLinkNetwork
-        let kept = webLinks.link(for: device, port: port, network: network) != nil
-        return Button {
-            webLinks.toggle(device, port: port, network: network)
-        } label: {
-            Image(systemName: kept ? "bookmark.fill" : "bookmark")
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(kept ? Text("Remove from web interfaces") : Text("Add to web interfaces"))
-        .sensoryFeedback(.selection, trigger: kept)
-    }
-
-    private func riskDot(_ port: DiscoveredPort) -> some View {
-        let risk = PortRisk.level(forPort: port.number)
-        return Image(systemName: "circle.fill")
-            .font(.system(size: 8))
-            .foregroundStyle(risk.map { $0 >= .low ? $0.color : Color.green } ?? .green)
-            .accessibilityLabel(Text(risk?.label ?? String(localized: "port.open", defaultValue: "Open", comment: "A port that answers")))
-    }
-
-    private func portLabel(_ port: DiscoveredPort, web: Bool = false, stream: Bool = false) -> some View {
-        HStack(spacing: 12) {
-            Text(port.number, format: .number.grouping(.never))
-                .font(.body.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            Text(port.service)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            if web {
-                Image(systemName: "safari")
-                    .foregroundStyle(.tint)
-            } else if stream {
-                Image(systemName: "play.circle")
-                    .foregroundStyle(.tint)
+    private func marks(_ device: LANDevice) -> some View {
+        var words: [(LocalizedStringKey, Bool)] = []
+        if device.isLocalDevice { words.append(("This device", false)) }
+        if device.isGateway { words.append(("Gateway", false)) }
+        if let notable = device.notable { words.append((notable == .camera ? "Camera" : "IoT", false)) }
+        if device.isNew { words.append(("New", false)) }
+        if device.trust == .trusted { words.append(("Trusted", false)) }
+        if device.trust == .suspicious { words.append(("Suspicious", true)) }
+        return Group {
+            if !words.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { marks(words) }
+                    VStack(spacing: 6) { marks(words) }
+                }
+                .padding(.top, 10)
             }
         }
-        .contentShape(Rectangle())
+    }
+
+    private func marks(_ words: [(LocalizedStringKey, Bool)]) -> some View {
+        ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+            Text(word.0)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(word.1 ? SpectraStyle.alertText : SpectraStyle.accentText)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .overlay { Capsule().strokeBorder(word.1 ? SpectraStyle.alertText.opacity(0.5) : SpectraStyle.accentText.opacity(0.35)) }
+        }
+    }
+
+    /// The things most often wanted from a device: its web page, its picture, a fresh look at its ports.
+    @ViewBuilder private func actions(_ device: LANDevice) -> some View {
+        let page = mainPage(device)
+        let stream = device.openPorts.lazy.compactMap { device.streamAddress($0.number) }.first
+        let canWake = device.canWake(typed: labels.wakeAddress(for: device))
+        // Side by side, or one under another when the text is too large for a third of the width.
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        VStack(spacing: 10) {
+            row {
+                if let page {
+                    action("device.open", "arrow.up.right.square") { openURL(page) }
+                        .accessibilityHint(Text("Opens \(page.absoluteString) in the browser"))
+                }
+                if let stream {
+                    action("Video", "play.circle") { editableStreamURL = stream }
+                        .accessibilityHint(Text("Opens \(stream) in a video player"))
+                }
+                if snapshot == nil, let ip = lookup {
+                    action("Scan", "magnifyingglass") { scanner.scanPorts(for: ip) }
+                        .disabled(isBusy(device))
+                        .opacity(isBusy(device) ? 0.45 : 1)
+                        .accessibilityLabel(Text(device.portsScanned ? "Rescan ports" : "Scan ports"))
+                }
+                if canWake {
+                    action("device.wake", "power") {
+                        if let address = wakeAddress(of: device) { wake(device, address) } else { askAddress(of: device) }
+                    }
+                    .disabled(waking)
+                    .opacity(waking ? 0.45 : 1)
+                    .accessibilityLabel(Text("Wake the computer"))
+                }
+            }
+            if let fraction = device.portScanFraction {
+                ProgressView(value: fraction) {
+                    Text("Scanning ports…")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .tint(SpectraStyle.accentText)
+                // The row is cut to a card's round corners: keep the bar clear of them.
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+            }
+            if canWake, let woken {
+                Text(words(for: woken))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+                Button("Change the MAC address") { askAddress(of: device) }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(SpectraStyle.accentText)
+                    .buttonStyle(.borderless)
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    // MARK: Waking
+
+    /// The one the user typed goes first: it may be the address of the cable, which no scan over Wi-Fi shows.
+    private func wakeAddress(of device: LANDevice) -> MACAddress? {
+        labels.wakeAddress(for: device) ?? device.macAddress
+    }
+
+    private func askAddress(of device: LANDevice) {
+        typedAddress = wakeAddress(of: device)?.description ?? ""
+        askingAddress = true
+    }
+
+    private func wake(_ device: LANDevice, _ address: MACAddress) {
+        waking = true
+        woken = nil
+        Task {
+            let outcome = await scanner.wake(device.ipAddress, address: address)
+            waking = false
+            woken = outcome
+            AccessibilityNotification.Announcement(words(for: outcome)).post()
+        }
+    }
+
+    /// Never says that the computer woke up: nothing answers the packet.
+    private func words(for outcome: WakeOnLAN.Outcome) -> String {
+        switch outcome {
+        case .sent: String(localized: "The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
+        case .direct: String(localized: "The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+        case .away: String(localized: "Not sent: this phone is not on the device's network. Join it and try again.")
+        case .denied: String(localized: "Not sent: iOS does not let Spectra reach the local network. Turn on Spectra in Settings → Privacy & Security → Local Network.")
+        case .failed: String(localized: "Not sent. Check the Wi-Fi connection and try again.")
+        }
+    }
+
+    private func isBusy(_ device: LANDevice) -> Bool {
+        scanner.isScanning || device.portScanFraction != nil
+    }
+
+    /// An encrypted page is offered before a plain one.
+    private func mainPage(_ device: LANDevice) -> URL? {
+        let pages = device.openPorts.compactMap { device.webAddress($0.number) }
+        return pages.first { $0.scheme == "https" } ?? pages.first
+    }
+
+    private func action(_ title: LocalizedStringKey, _ symbol: String, run: @escaping () -> Void) -> some View {
+        let inside = typeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
+        return Button(action: run) {
+            inside {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .foregroundStyle(SpectraStyle.accentText)
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    // Not .primary: a borderless button paints that in the accent.
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .background(SpectraStyle.card, in: .rect(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.08)) }
+            .contentShape(.rect(cornerRadius: 20))
+        }
+        .buttonStyle(.borderless)
+    }
+
+    // MARK: Sections
+
+    @ViewBuilder private func portsSection(_ device: LANDevice) -> some View {
+        if device.portsScanned || snapshot == nil {
+            Section {
+                if device.portsScanned, device.openPorts.isEmpty {
+                    Label("No open ports found", systemImage: "lock.shield")
+                        .foregroundStyle(.secondary)
+                        .font(.subheadline)
+                }
+                if !device.openPorts.isEmpty || snapshot == nil {
+                    LazyVGrid(columns: [device.openPorts.isEmpty ? GridItem(.flexible()) : GridItem(.adaptive(minimum: tileWidth), spacing: 8)], spacing: 8) {
+                        ForEach(device.openPorts) { port in tile(port, of: device) }
+                        if snapshot == nil, let ip = lookup {
+                            allPortsTile { scanner.scanPorts(for: ip, scope: .all) }
+                                .disabled(isBusy(device))
+                                .opacity(isBusy(device) ? 0.45 : 1)
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                }
+            } header: {
+                HStack {
+                    Text("Ports")
+                    Spacer()
+                    if !device.openPorts.isEmpty { Text("\(device.openPorts.count) open") }
+                }
+            } footer: {
+                if snapshot == nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if device.openPorts.contains(where: { device.webAddress($0.number) != nil }) {
+                            Text("Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.")
+                        }
+                        Text("Checks \(DiscoveredPort.commonPorts.count) common TCP ports, or every TCP port from 1 to 65535.")
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func tile(_ port: DiscoveredPort, of device: LANDevice) -> some View {
+        if let url = device.webAddress(port.number) {
+            let network = scanner.webLinkNetwork
+            PortTile(
+                port: port, service: device.serviceName(of: port), kind: .web,
+                kept: snapshot == nil && webLinks.link(for: device, port: port.number, network: network) != nil,
+                open: { openURL(url) },
+                toggleKept: snapshot == nil ? { webLinks.toggle(device, port: port.number, network: network) } : nil,
+                copy: { UIPasteboard.general.string = url.absoluteString }
+            )
+        } else if let stream = device.streamAddress(port.number) {
+            PortTile(port: port, service: device.serviceName(of: port), kind: .stream, open: { editableStreamURL = stream }, copy: { UIPasteboard.general.string = stream })
+        } else {
+            PortTile(port: port, service: device.serviceName(of: port))
+        }
+    }
+
+    private func allPortsTile(run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Text("All ports")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(SpectraStyle.accentText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(SpectraStyle.accentText.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+                .contentShape(.rect(cornerRadius: 12))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(Text("Scan all ports"))
+    }
+
+    @ViewBuilder private func servicesSection(_ device: LANDevice) -> some View {
+        if !device.profile.isEmpty {
+            Section("Services") {
+                if let upnp = device.profile.upnp {
+                    ServiceBlock(title: Text(verbatim: "UPnP"), lines: [
+                        upnp.friendlyName,
+                        [upnp.manufacturer, upnp.model].compactMap { $0 }.joined(separator: " "),
+                        upnp.deviceType,
+                    ], detail: upnp.server)
+                }
+                ForEach(Array(device.services.enumerated()), id: \.offset) { _, service in
+                    let parts = serviceParts(service)
+                    ServiceBlock(title: Text(linkText(service.kind)), lines: parts.lines, identifier: parts.identifier)
+                }
+                if let windows = device.profile.windows {
+                    let name = windows.computerName?.trimmingCharacters(in: .whitespaces)
+                    let domain = windows.domain?.trimmingCharacters(in: .whitespaces)
+                    ServiceBlock(title: Text("Windows sharing"), lines: [
+                        name.flatMap { $0.isEmpty ? nil : String(localized: "Network name: \($0)") },
+                        domain.flatMap { $0.isEmpty ? nil : String(localized: "Domain: \($0)") },
+                        windows.shares.isEmpty
+                            ? (windows.guestSession ? String(localized: "Guest connection found no shared folders.") : nil)
+                            : String(localized: "Shares: \(windows.shares.formatted(.list(type: .and)))"),
+                    ])
+                }
+                ForEach(device.profile.banners) { banner in
+                    ServiceBlock(title: Text(verbatim: "\(banner.secure ? "HTTPS" : "HTTP") \(banner.port)").monospacedDigit(),
+                                 lines: [banner.summary])
+                }
+                ForEach(device.profile.rtsp) { service in
+                    ServiceBlock(title: Text(verbatim: "RTSP \(service.port)").monospacedDigit(), lines: [service.summary])
+                }
+            }
+        }
+    }
+
+    private func networkSection(_ device: LANDevice) -> some View {
+        Section("Network") {
+            InfoRow("IP address") {
+                Text(device.ipAddress)
+                    .monospaced()
+                    .textSelection(.enabled)
+            }
+            if let mac = device.macAddress {
+                InfoRow("MAC address") {
+                    Text(mac.description)
+                        .monospaced()
+                        .textSelection(.enabled)
+                }
+                InfoRow("OUI", value: mac.oui)
+                if mac.isRandomized {
+                    InfoRow("Address type", value: String(localized: "Randomised"))
+                } else if let mfr = mac.manufacturer {
+                    InfoRow("Address type", value: String(localized: "Maker-assigned (\(mfr))"))
+                }
+            }
+            if let maker = device.identity.manufacturer {
+                InfoRow("Manufacturer", value: maker)
+            }
+            if let system = device.identity.operatingSystem {
+                InfoRow("System", value: system)
+            }
+            if let model = device.identity.model {
+                InfoRow("Model", value: model)
+            }
+            if !device.hostnames.isEmpty {
+                ForEach(device.hostnames, id: \.self) { name in
+                    InfoRow("Hostname") {
+                        Text(name)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            InfoRow("First seen") { Text(device.firstSeen.formatted(date: .abbreviated, time: .shortened)) }
+            InfoRow("Last seen") { Text(device.lastSeen, style: .relative) }
+        }
     }
 
     /// The router's UPnP forwarding table: which internet ports lead to which host.
@@ -457,26 +577,7 @@ struct DeviceDetailView: View {
                 }
             } else {
                 ForEach(findings) { finding in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        // Inside Text so the symbol sits on the title's baseline.
-                        Text(Image(systemName: finding.level.systemImage))
-                            .foregroundStyle(finding.level.color)
-                            .frame(width: 22)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(finding.title)
-                                .font(.body.weight(.medium))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(finding.detail)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if !finding.ports.isEmpty {
-                                PortChips(ports: finding.ports)
-                                    .padding(.top, 2)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 2)
+                    findingRow(finding)
                 }
             }
         } header: {
@@ -485,12 +586,47 @@ struct DeviceDetailView: View {
                 Spacer()
                 if let level = device.riskLevel, level >= .low {
                     Text(level.label)
-                        .foregroundStyle(level.color)
+                        .foregroundStyle(level >= .medium ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
                 }
             }
         } footer: {
             Text("Judged by which ports answer. The scan does not try passwords or exploits, so a service can be safer or worse than it looks here.")
         }
+    }
+
+    /// Red for what needs attention, grey for what is only worth knowing.
+    private func findingRow(_ finding: RiskFinding) -> some View {
+        let isBad = finding.level >= .medium
+        let ports = Text(finding.ports.map(String.init).joined(separator: ", "))
+            .font(.footnote.monospacedDigit().weight(.medium))
+            .foregroundStyle(isBad ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Circle()
+                .fill(isBad ? AnyShapeStyle(SpectraStyle.alert) : AnyShapeStyle(.tertiary))
+                .frame(width: 7, height: 7)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
+                .accessibilityLabel(Text(finding.level.label))
+            VStack(alignment: .leading, spacing: 3) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(finding.title).font(.body.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        ports.lineLimit(1)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(finding.title).font(.body.weight(.semibold))
+                        if !finding.ports.isEmpty { ports }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(finding.detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 
     /// What the NVD knows of the device's model and of the programs its services name. Asked only by the button;
@@ -543,15 +679,5 @@ struct DeviceDetailView: View {
             lines.append(model)
         }
         return (lines, identifier)
-    }
-
-    private func badge(_ text: LocalizedStringKey, color: Color) -> some View {
-        Text(text)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(color, in: .capsule)
     }
 }

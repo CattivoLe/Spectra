@@ -1,0 +1,112 @@
+import SwiftUI
+
+/// The lit floor the drawn devices stand on, shared by the LAN scene and the device screen.
+struct StageFloor {
+    /// How flat the floor is seen.
+    nonisolated static let tilt: CGFloat = 0.36
+    static let warm = Color(hex: 0xFF4A52).opacity(0.34)
+    static let cool = Color(hex: 0x7FCDE4).opacity(0.2)
+    static let white = Color(hex: 0xA9B8D8).opacity(0.13)
+
+    var dark: Bool
+
+    func ellipse(_ center: CGPoint, _ rx: CGFloat, _ ry: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: center.x - rx, y: center.y - ry, width: rx * 2, height: ry * 2))
+    }
+
+    func ring(_ center: CGPoint, _ radius: CGFloat, opacity: Double, in context: GraphicsContext) {
+        context.stroke(
+            ellipse(center, radius, radius * Self.tilt),
+            with: .color(Color(hex: dark ? 0xB4C6DA : 0x5C7C96).opacity(opacity)), lineWidth: 1
+        )
+    }
+
+    /// Two rings that run outwards while a scan is on.
+    func sweep(_ center: CGPoint, from: CGFloat, to: CGFloat, at time: TimeInterval, in context: GraphicsContext) {
+        for shift in [0.0, 0.5] {
+            let phase = (time / 2.6 + shift).truncatingRemainder(dividingBy: 1)
+            ring(center, from + (to - from) * phase, opacity: 0.6 * (1 - phase), in: context)
+        }
+    }
+
+    func glow(_ center: CGPoint, _ rx: CGFloat, _ ry: CGFloat, _ color: Color, in context: GraphicsContext) {
+        var flat = context
+        flat.translateBy(x: center.x, y: center.y)
+        flat.scaleBy(x: 1, y: ry / rx)
+        flat.fill(ellipse(.zero, rx, rx), with: .radialGradient(
+            Gradient(colors: [color, color.opacity(0)]), center: .zero, startRadius: 0, endRadius: rx
+        ))
+    }
+
+    /// A device on the floor: light around it, a contact shadow, a fading reflection, then the device.
+    func stand(_ art: DeviceArt, at point: CGPoint, scale s: CGFloat, glow light: Color?, in context: GraphicsContext) {
+        if let light { glow(point, 46 * s, 17 * s, light, in: context) }
+        var shadow = context
+        shadow.addFilter(.blur(radius: 3))
+        shadow.fill(ellipse(CGPoint(x: point.x, y: point.y + 1), 22 * s, 4 * s), with: .color(.black.opacity(dark ? 0.5 : 0.28)))
+
+        let half = DeviceArt.side / 2 * s, reach = 36 * s
+        context.drawLayer { layer in
+            var mirror = layer
+            mirror.translateBy(x: point.x - half, y: point.y + DeviceArt.floor * s)
+            mirror.scaleBy(x: s, y: -s)
+            art.draw(in: mirror)
+            layer.blendMode = .destinationIn
+            // Wider than the device on every side: an edge that crosses it would show as a thin line.
+            let area = CGRect(x: point.x - half - 20, y: point.y - 10, width: half * 2 + 40, height: DeviceArt.side * s + 30)
+            layer.fill(Path(area), with: .linearGradient(
+                Gradient(colors: [.white.opacity(0.24), .white.opacity(0)]),
+                startPoint: point, endPoint: CGPoint(x: point.x, y: point.y + reach)
+            ))
+        }
+
+        var body = context
+        body.translateBy(x: point.x - half, y: point.y - DeviceArt.floor * s)
+        body.scaleBy(x: s, y: s)
+        art.draw(in: body)
+    }
+}
+
+/// One device in the light, at the top of its own screen.
+struct DeviceStage: View {
+    var art: DeviceArt
+    var needsAttention: Bool
+    var scanning: Bool
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let size = CGSize(width: 390, height: 190)
+    private static let foot = CGPoint(x: 195, y: 118)
+
+    var body: some View {
+        let floor = StageFloor(dark: scheme == .dark)
+        GeometryReader { proxy in
+            let unit = proxy.size.width / Self.size.width
+            ZStack {
+                if scanning, !reduceMotion {
+                    TimelineView(.animation) { time in
+                        Canvas { context, _ in
+                            context.scaleBy(x: unit, y: unit)
+                            floor.sweep(Self.foot, from: 50, to: 190, at: time.date.timeIntervalSinceReferenceDate, in: context)
+                        }
+                    }
+                }
+                Canvas { context, _ in
+                    context.scaleBy(x: unit, y: unit)
+                    floor.glow(Self.foot, 180, 62, StageFloor.white, in: context)
+                    for (radius, opacity) in [(84.0, 0.3), (132, 0.18), (182, 0.1)] {
+                        floor.ring(Self.foot, radius, opacity: opacity, in: context)
+                    }
+                    // Flat devices are shown nearer, so that none looks lost on the stage.
+                    let scale: CGFloat = art.lift > 0 ? 2.5 : 2
+                    floor.stand(art, at: Self.foot, scale: scale, glow: needsAttention ? StageFloor.warm : StageFloor.cool, in: context)
+                }
+            }
+        }
+        .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
+        .frame(maxWidth: 460)
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
+    }
+}

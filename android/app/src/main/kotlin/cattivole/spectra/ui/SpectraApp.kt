@@ -13,20 +13,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -34,24 +37,24 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -329,7 +332,7 @@ fun SpectraApp(model: SpectraModel) {
             NavHost(
                 nav,
                 startDestination = start,
-                modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
+                modifier = Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding())),
                 enterTransition = { enter() },
                 exitTransition = { exit() },
                 popEnterTransition = { popEnter() },
@@ -481,11 +484,12 @@ fun SpectraApp(model: SpectraModel) {
 
 /**
  * A tab's name on one line. A name too wide for its slot shrinks the shared [scale] a step at a time,
- * down to [MIN_LABEL_SCALE]; past that it ends in an ellipsis. It is drawn only once it fits.
+ * down to [MIN_LABEL_SCALE] of the usual size, however large the system text is; past that it ends in an ellipsis. It is drawn only once it fits.
  */
 @Composable
 private fun TabLabel(text: String, scale: MutableFloatState) {
     val style = LocalTextStyle.current
+    val least = MIN_LABEL_SCALE / LocalDensity.current.fontScale.coerceAtLeast(1f)
     var fits by remember(text) { mutableStateOf(false) }
     Text(
         text,
@@ -496,8 +500,8 @@ private fun TabLabel(text: String, scale: MutableFloatState) {
         modifier = Modifier.drawWithContent { if (fits) drawContent() },
         onTextLayout = { layout ->
             val over = layout.hasVisualOverflow
-            if (over && scale.floatValue > MIN_LABEL_SCALE) {
-                scale.floatValue = (scale.floatValue - 0.05f).coerceAtLeast(MIN_LABEL_SCALE)
+            if (over && scale.floatValue > least) {
+                scale.floatValue = (scale.floatValue - 0.05f).coerceAtLeast(least)
             } else {
                 fits = true
             }

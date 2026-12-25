@@ -111,11 +111,17 @@ enum class DeviceTrust(val label: String) {
 }
 
 /** A name, a verdict and a note the user attached to a host. */
-data class DeviceLabel(val name: String? = null, val trust: DeviceTrust = DeviceTrust.UNKNOWN, val note: String? = null) {
-    val isEmpty: Boolean get() = name == null && trust == DeviceTrust.UNKNOWN && note == null
+data class DeviceLabel(
+    val name: String? = null,
+    val trust: DeviceTrust = DeviceTrust.UNKNOWN,
+    val note: String? = null,
+    /** The hardware address to wake the host by. Phones rarely see one, so the user types it in. */
+    val wakeAddress: MacAddress? = null,
+) {
+    val isEmpty: Boolean get() = name == null && trust == DeviceTrust.UNKNOWN && note == null && wakeAddress == null
 
     /** Blank text counts as no text. */
-    fun trimmed(): DeviceLabel = DeviceLabel(name?.trim()?.ifEmpty { null }, trust, note?.trim()?.ifEmpty { null })
+    fun trimmed(): DeviceLabel = DeviceLabel(name?.trim()?.ifEmpty { null }, trust, note?.trim()?.ifEmpty { null }, wakeAddress)
 }
 
 /**
@@ -134,6 +140,7 @@ class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
                     name = item.optString("name").ifEmpty { null },
                     trust = DeviceTrust.entries.firstOrNull { it.name == item.optString("trust") } ?: DeviceTrust.UNKNOWN,
                     note = item.optString("note").ifEmpty { null },
+                    wakeAddress = WakeOnLan.parse(item.optString("wake")),
                 )
             }
         }
@@ -159,12 +166,21 @@ class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
      * those fingerprints had, and writes it onto the host.
      */
     fun set(label: DeviceLabel, device: LanDevice) {
+        keep(label, device)
+        apply(device)
+    }
+
+    /** Adds the address to wake the host by to its label. The host itself, which may be a saved one, stays as it is. */
+    fun setWakeAddress(address: MacAddress, device: LanDevice) {
+        keep((label(device) ?: DeviceLabel()).copy(wakeAddress = address), device)
+    }
+
+    private fun keep(label: DeviceLabel, device: LanDevice) {
         val cleaned = label.trimmed()
         for (print in device.fingerprints) {
             if (cleaned.isEmpty) labels.remove(print) else labels[print] = cleaned
         }
         persist()
-        apply(device)
     }
 
     /** Copies the stored label, if any, onto the host. */
@@ -182,6 +198,7 @@ class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
             val item = JSONObject().put("trust", label.trust.name)
             label.name?.let { item.put("name", it) }
             label.note?.let { item.put("note", it) }
+            label.wakeAddress?.let { item.put("wake", it.text) }
             root.put(print, item)
         }
         store.write(KEY, root.toString())

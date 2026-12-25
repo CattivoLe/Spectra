@@ -284,8 +284,8 @@ private fun PinCard(title: String, entries: List<HistoryEntry>, onOpen: (String)
                     title = tr(entry.rowTitle),
                     subtitle = "${ago(entry.savedAt)} · ${sourceName(entry.source)}",
                     subtitleLines = 1,
-                    leading = { IconTile(kindIcon(kind), kindTint(kind)) },
-                    trailing = { Pill("${entry.itemCount}", kindTint(kind)) },
+                    leading = { IconTile(kindIcon(kind), MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailing = { Pill("${entry.itemCount}", MaterialTheme.colorScheme.onSurfaceVariant) },
                     onClick = { onOpen(entry.id) },
                 )
             }

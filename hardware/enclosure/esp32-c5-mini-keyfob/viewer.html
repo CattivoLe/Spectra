@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Корпус-брелок Spectra</title>
+<meta name="claude:search" content="Интерактивный 3D-просмотр корпуса-брелока для платы Waveshare ESP32-C5-MINI-KIT, Wi-Fi датчика Spectra. Модель можно вращать, разносить на детали, резать плоскостью и перекрашивать под цвет филамента. Похоже на просмотрщик STL или карточку модели для 3D-печати.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#0b0a14);--panel:light-dark(#ffffff,#15131f);--ink:light-dark(#121222,#eef0f8);--dim:light-dark(#555a6e,#9aa0b8);--acc:light-dark(#1d9cc8,#5ed3f4);--line:light-dark(#dde1ea,#262338)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:20px 16px 8px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 6px;font-weight:800}
+header p{margin:0;color:var(--dim);max-width:68ch}
+main{max-width:1240px;margin:0 auto;padding:8px 16px 32px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;background:#0b0a14;border-radius:14px;height:min(68vh,620px);min-height:360px;overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#load{position:absolute;inset:auto 16px 14px;color:#9aa0b8;font-size:14px}
+aside{display:flex;flex-direction:column;gap:14px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+h2{font-size:15px;margin:0 0 10px;font-weight:800}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 15px Manrope,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#071018}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;min-height:40px}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:44px;padding:0;border-width:2px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:15px}
+dt{color:var(--dim)}dd{margin:0;font-weight:600}
+.notes{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.notes h3{font-size:17px;margin:0 0 6px}
+.notes p,.notes li{color:var(--dim);margin:0 0 6px}
+.notes ul{padding-left:18px;margin:0}
+b{color:var(--ink)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Брелок Spectra для ESP32‑C5‑MINI</h1>
+  <p>Тонкий корпус без аккумулятора: лоток с ушками для кольца по бокам от USB‑C и крышка на защёлках во всю длину, вместе с ушками. По крышке от RGB‑светодиода расходятся кольца, как на иконке приложения.</p>
+</header>
+<main>
+  <div id="stage"><div id="load">Загружаю модель…</div></div>
+  <aside>
+    <section>
+      <h2>Вид</h2>
+      <div class="seg" id="modes"></div>
+    </section>
+    <section>
+      <h2>Разрез</h2>
+      <label for="cut">Плоскость поперёк платы <span id="cutv">выкл.</span></label>
+      <input type="range" id="cut" min="-9" max="37" step="0.5" value="37">
+      <label for="board">Показать плату <input type="checkbox" id="board"></label>
+    </section>
+    <section>
+      <h2>Цвет филамента</h2>
+      <p style="margin:0 0 6px;font-size:14px;color:var(--dim)">Лоток</p>
+      <div class="sw" id="swTray"></div>
+      <p style="margin:10px 0 6px;font-size:14px;color:var(--dim)">Крышка</p>
+      <div class="sw" id="swLid"></div>
+    </section>
+    <section>
+      <h2>Размеры</h2>
+      <dl>
+        <dt>Габарит</dt><dd>24,4 × 43,8 × 7,5 мм</dd>
+        <dt>Плата</dt><dd>21 × 28,5 мм, антенна +5,75</dd>
+        <dt>Отверстия</dt><dd>кольцо Ø3,4, кнопки Ø1,3, LED Ø1,6</dd>
+        <dt>Пластик</dt><dd>≈3,2 см³ (≈4 г PETG)</dd>
+      </dl>
+    </section>
+  </aside>
+</main>
+<div class="notes">
+  <section>
+    <h3>Печать</h3>
+    <ul>
+      <li><b>tray.stl</b> печатать дном на стол, без поддержек.</li>
+      <li><b>lid.stl</b> уже перевёрнут: лицом на стол, кольца получатся с первого слоя.</li>
+      <li>Слой 0,15–0,2 мм, сопло 0,4. PETG держит защёлки лучше PLA.</li>
+    </ul>
+  </section>
+  <section>
+    <h3>Сборка</h3>
+    <ul>
+      <li>Плата кладётся сверху, разъём USB‑C садится в прорезь торца.</li>
+      <li>Крышка защёлкивается двумя парами зацепов, «пальцы» удерживают край платы. Кольцо проходит через обе детали.</li>
+      <li>Открыть: снять кольцо, затем ногтем в выемку на торце со стороны антенны.</li>
+      <li>RESET и BOOT нажимаются скрепкой через отверстия у разъёма.</li>
+    </ul>
+  </section>
+  <section>
+    <h3>Что проверить по живой плате</h3>
+    <ul>
+      <li>Толщина платы: корпус рассчитан на 1,0–1,6 мм. Если тонкая плата болтается, берите <b>lid-pcb-1.0.stl</b>, у неё «пальцы» длиннее.</li>
+      <li>Высота USB‑C (в модели 3,26 мм): от неё зависит зазор под крышкой.</li>
+      <li>Высота кнопок, если захочется нажимать их не скрепкой, а через гибкие язычки.</li>
+      <li>Светодиод виден через Ø1,6 в крышке; каплю прозрачной смолы можно залить как световод.</li>
+    </ul>
+  </section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const H = 7.51, PCB_CX = 10.5, PCB_CY = 14;
+const LED = [16.6, 6.3];
+const stage = document.getElementById('stage'), loadEl = document.getElementById('load');
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+renderer.outputEncoding = THREE.sRGBEncoding;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0a14);
+const camera = new THREE.PerspectiveCamera(32, 1, 1, 1000);
+camera.position.set(-42, 50, 52);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 3, 0);
+
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a1530, 0.75));
+const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(-40, 90, 60); scene.add(key);
+const rim = new THREE.DirectionalLight(0x5ed3f4, 0.45); rim.position.set(60, 20, -70); scene.add(rim);
+
+// model space is z-up, millimetres; the root turns it to three's y-up and centres the board
+const root = new THREE.Group();
+root.rotation.x = -Math.PI / 2;
+root.position.set(-PCB_CX, 0, PCB_CY);
+scene.add(root);
+
+const clip = new THREE.Plane(new THREE.Vector3(0, 0, 0), 0);
+const mat = c => new THREE.MeshStandardMaterial({color: c, roughness: .55, metalness: .05, side: THREE.DoubleSide, clippingPlanes: [clip]});
+const mats = {tray: mat(0xf2f2ee), lid: mat(0xf2f2ee), board: mat(0x1f7a3a)};
+mats.board.color.set(0x23402e);
+
+function toGeometry(d) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(d.v), 3));
+  g.setIndex(d.f);
+  return g.toNonIndexed();
+}
+
+const parts = {};
+let done = 0;
+async function load(name, file) {
+  const r = await fetch(file);
+  if (!r.ok) throw new Error(file + ': ' + r.status);
+  const g = toGeometry(await r.json());
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mats[name]);
+  parts[name] = m;
+  root.add(m);
+  loadEl.textContent = `Загружено ${++done} из 3`;
+}
+
+// LED glow behind the lid hole
+const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.3, 24), new THREE.MeshBasicMaterial({color: 0x5ed3f4}));
+glow.rotation.x = Math.PI / 2;
+const glowLight = new THREE.PointLight(0x5ed3f4, 0.6, 14);
+const ledGroup = new THREE.Group();
+ledGroup.add(glow, glowLight);
+ledGroup.position.set(LED[0], LED[1], 3.0);
+root.add(ledGroup);
+
+const modes = [
+  ['assembled', 'Собран'],
+  ['exploded', 'Разнесён'],
+  ['tray', 'Лоток с платой'],
+  ['print', 'Как на столе'],
+];
+let mode = 'assembled';
+const modesEl = document.getElementById('modes');
+modesEl.innerHTML = modes.map(([id, t]) => `<button id="m-${id}" aria-pressed="${id === mode}">${t}</button>`).join('');
+
+const boardCb = document.getElementById('board');
+const cut = document.getElementById('cut'), cutv = document.getElementById('cutv');
+
+function place() {
+  const {tray, lid, board} = parts;
+  if (!tray || !lid || !board) return;
+  // the lid mesh is stored upside down, as lid.stl for printing: flip it back to sit on the tray
+  lid.rotation.set(Math.PI, 0, 0); lid.position.set(0, 0, H);
+  tray.position.set(0, 0, 0); tray.rotation.set(0, 0, 0);
+  board.position.set(0, 0, 0);
+  tray.visible = lid.visible = true;
+  board.visible = boardCb.checked;
+  if (mode === 'exploded') { lid.position.z = H + 16; board.visible = true; board.position.z = 7; ledGroup.position.z = 10; }
+  else ledGroup.position.z = 3.0;
+  if (mode === 'tray') { lid.visible = false; board.visible = true; }
+  if (mode === 'print') {
+    board.visible = false;
+    lid.rotation.set(0, 0, 0); lid.position.set(30, 44, 0);
+  }
+  ledGroup.visible = mode !== 'print';
+  for (const [id] of modes) document.getElementById('m-' + id).setAttribute('aria-pressed', id === mode);
+}
+
+modesEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  mode = b.id.slice(2); place();
+});
+boardCb.addEventListener('change', place);
+
+function setCut() {
+  const v = +cut.value;
+  if (v >= 37) { clip.normal.set(0, 0, 0); clip.constant = 0; cutv.textContent = 'выкл.'; return; }
+  // keep the part with model y > v (towards the antenna); world z = PCB_CY - y
+  clip.normal.set(0, 0, -1); clip.constant = PCB_CY - v;
+  cutv.textContent = `y = ${v.toFixed(1)} мм`;
+}
+cut.addEventListener('input', setCut);
+
+const colours = [['#f2f2ee', 'белый'], ['#1c1c22', 'чёрный'], ['#5ed3f4', 'голубой'], ['#6b4bd6', 'фиолетовый'], ['#9aa3ad', 'серый']];
+function swatches(el, m, init) {
+  el.innerHTML = colours.map(([c, n]) => `<button style="background:${c}" aria-label="${n}" aria-pressed="${c === init}" data-c="${c}"></button>`).join('');
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    m.color.set(b.dataset.c);
+    el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+  m.color.set(init);
+}
+swatches(document.getElementById('swTray'), mats.tray, '#1c1c22');
+swatches(document.getElementById('swLid'), mats.lid, '#f2f2ee');
+
+const ro = new ResizeObserver(() => {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+});
+ro.observe(stage);
+
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tick(t) {
+  const k = still ? 1 : 0.6 + 0.4 * Math.sin(t / 600);
+  glow.material.color.setRGB(0.37 * k + 0.1, 0.83 * k + 0.1, 0.96 * k + 0.1);
+  glowLight.intensity = 0.6 * k;
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+Promise.all([load('tray', 'viewer-data/tray.json'), load('lid', 'viewer-data/lid.json'), load('board', 'viewer-data/board.json')])
+  .then(() => { loadEl.textContent = ''; place(); setCut(); })
+  .catch(e => { loadEl.textContent = 'Не удалось загрузить модель: ' + e.message; });
+}
+</script>
+</body>
+</html>

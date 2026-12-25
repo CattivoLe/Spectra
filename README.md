@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="112" alt="Spectra icon">
+  <img src="docs/images/banner.png" alt="Spectra: see what is around you and what it says about your security">
 </p>
-
-<h1 align="center">Spectra</h1>
 
 <p align="center">
   An audit of your own wireless surroundings: Wi‑Fi, the local network,<br>
@@ -17,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screen-wifi.png" width="200" alt="Wi-Fi networks heard by the sensor">
+  <img src="docs/images/screen-wifi.png" width="200" alt="Wi-Fi networks as humps over their channels, and a deauth attack">
   &nbsp;
   <img src="docs/images/screen-lan.png" width="200" alt="Devices on the local network">
   &nbsp;
@@ -47,7 +45,8 @@ database.
   before. On Android the phone joins a network through the system's own "save
   network" sheet. **Saved networks** keeps the passwords that worked (they go
   to the sensor too).
-- **LAN.** Every device on your network, its maker, open ports and what they
+- **LAN.** The network drawn around its router, with a red line to each device
+  that needs attention. Every device with its maker, open ports and what they
   mean: Telnet, open shares, camera streams, unencrypted web pages, UPnP port
   forwarding on the router. Smart-home appliances that open no TCP port at all,
   such as Xiaomi Mi Home devices, are found by their own UDP hello. A device
@@ -55,13 +54,16 @@ database.
   watched in the background, scanned about once an hour. The web pages of your own devices can
   be kept in a list that opens them with a tap. A device's known
   vulnerabilities can be looked up in the NVD by its model and by the versions
-  of the programs it names, with the ones used in real attacks marked.
-- **Internet.** A connection check, a link checker for phishing and look-alike
-  names, a speed test and traceroute on a map. The connection check also asks
-  who answers the name lookups and compares the answers for a few well-known
-  sites with an independent resolver, to catch substituted ones. Wi‑Fi, the mobile network and a
-  VPN are measured apart; when a VPN lets no app around it, the Android app
-  says so instead of passing the VPN off as Wi‑Fi.
+  of the programs it names, with the ones used in real attacks marked. A
+  sleeping computer can be woken with a Wake-on-LAN packet; an iPhone may send it only
+  to the computer's last address, so there it hardly works for one switched off.
+- **Internet.** The way out as a picture that shows where it is cut. A
+  connection check, a link checker for phishing and look-alike names, a speed
+  test and traceroute on a map. The connection check also asks who answers the
+  name lookups and compares the answers for a few well-known sites with an
+  independent resolver, to catch substituted ones. Wi‑Fi, the mobile network
+  and a VPN are measured apart; when a VPN lets no app around it, the Android
+  app says so instead of passing the VPN off as Wi‑Fi.
 - **Traffic.** A recording of the phone's own traffic, like Charles on the
   phone: HTTP/1.1, HTTP/2 and WebSocket, bodies of any type with JSON coloured
   and searchable, timing and sizes. Requests as a list or grouped by endpoint,
@@ -69,9 +71,9 @@ database.
   throttling, HAR and cURL export, and a list of hosts to decrypt. HTTPS is
   read only after you install the app's own certificate; pinned apps pass
   through unread. ([More](#recording-traffic))
-- **Bluetooth.** Nearby devices with their names, makers and signal, and
-  trackers (Find My, Tile, SmartTag, Chipolo, Pebblebee) that may be following
-  you.
+- **Bluetooth.** Nearby devices drawn around the phone, the louder the nearer,
+  with their names, makers and signal, and trackers (Find My, Tile, SmartTag,
+  Chipolo, Pebblebee) that may be following you.
 - **Assistant.** A language model on the phone that explains a scan
   (Android 12+, downloaded once). ✨ on a screen opens a summary card: the
   findings at once, the model's plain words under them, and buttons for the
@@ -283,8 +285,9 @@ device opens the same card from History. The interface follows the system
 language (English or Russian); strings live in
 `android/app/src/main/resources/spectra/strings-ru.tsv`, keyed by the English text.
 
-The LAN tab reads `/proc/net/arp`, so neighbour hardware addresses are
-usually visible, and it walks the joined Wi-Fi or Ethernet subnet. A prefix
+The LAN tab reads `/proc/net/arp`. Android 10 and newer keep that table from
+apps, so there a neighbour's hardware address is known only when the device
+gives it away itself. The tab walks the joined Wi-Fi or Ethernet subnet. A prefix
 wider than /20 is limited to the local /24. There is no raw ICMP, so a host
 counts as present when a TCP connect opens or is refused, ARP already has it,
 or it answers the miIO hello on UDP 54321 (Xiaomi Mi Home appliances). Their

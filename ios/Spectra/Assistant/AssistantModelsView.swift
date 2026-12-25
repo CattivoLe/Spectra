@@ -16,7 +16,7 @@ struct AssistantModelsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            SpectraList {
                 if let chat = model.assistantCatalogModel {
                     Section {
                         if let installed = model.assistantModelFile {
@@ -88,7 +88,7 @@ struct AssistantModelsView: View {
     private func installedRow(_ item: InstalledModel, summary: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(SpectraStyle.accentText)
                 Text(item.displayName).font(.headline)
                 Spacer()
                 Text(Self.size(item.sizeBytes)).font(.footnote).foregroundStyle(.secondary)
@@ -143,7 +143,7 @@ private struct AssistantCatalogRow: View {
                     }
                     if item.notice != nil || fit != .comfortable {
                         Image(systemName: fit == .tooBig ? "xmark.octagon" : "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(fit == .tooBig ? .red : .orange)
+                            .font(.caption).foregroundStyle(fit == .tooBig ? SpectraStyle.alertText : SpectraStyle.caution)
                     }
                     Spacer(minLength: 4)
                     Text(AssistantModelsView.size(item.sizeBytes)).font(.footnote).foregroundStyle(.secondary)
@@ -160,11 +160,11 @@ private struct AssistantCatalogRow: View {
                 Text(LocalizedStringKey(item.summary)).font(.footnote).foregroundStyle(.secondary)
                 switch fit {
                 case .comfortable: EmptyView()
-                case .tight: Label("This phone will be tight on memory: crashes are possible", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
-                case .tooBig: Label("Will not fit in this phone's memory", systemImage: "xmark.octagon").font(.caption).foregroundStyle(.red)
+                case .tight: Label("This phone will be tight on memory: crashes are possible", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(SpectraStyle.caution)
+                case .tooBig: Label("Will not fit in this phone's memory", systemImage: "xmark.octagon").font(.caption).foregroundStyle(SpectraStyle.alertText)
                 }
                 if let notice = item.notice {
-                    Label(LocalizedStringKey(notice), systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    Label(LocalizedStringKey(notice), systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(SpectraStyle.caution)
                 }
                 Text("License: \(item.licenseName)").font(.caption).foregroundStyle(.tertiary)
             }
@@ -208,7 +208,7 @@ private struct AssistantCatalogRow: View {
 
         case .failed(let message):
             VStack(alignment: .leading, spacing: 4) {
-                Text(message).font(.caption).foregroundStyle(.red)
+                Text(message).font(.caption).foregroundStyle(SpectraStyle.alertText)
                 HStack {
                     Button("Try again", systemImage: "arrow.clockwise") { library.download(item) }
                     Button("Reset", systemImage: "xmark.circle") { library.cancel(item) }

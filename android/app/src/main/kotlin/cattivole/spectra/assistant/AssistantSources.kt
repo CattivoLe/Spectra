@@ -8,6 +8,7 @@ import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.PcapAnalyzer
 import cattivole.spectra.core.PortRisk
 import cattivole.spectra.core.RiskLevel
+import cattivole.spectra.core.serviceName
 import cattivole.spectra.core.Threats
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
@@ -139,7 +140,7 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
                 name = device.displayName,
                 maker = device.identity.manufacturer ?: device.manufacturer,
                 system = device.identity.operatingSystem,
-                ports = device.openPorts.map { "${it.number} ${it.service}" },
+                ports = device.openPorts.map { "${it.number} ${device.serviceName(it)}" },
                 portsScanned = device.portsScanned,
                 allPortsScanned = device.allPortsScanned,
                 risks = risks.map { "${it.title} (${it.level.label})" },

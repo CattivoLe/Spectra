@@ -1,31 +1,43 @@
 package cattivole.spectra.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.AbroadView
 import cattivole.spectra.core.ExternalAddress
+import cattivole.spectra.core.InternetPath
 import cattivole.spectra.core.LinkParse
 import cattivole.spectra.core.LinkReport
 import cattivole.spectra.core.LinkStatus
@@ -38,48 +50,114 @@ import cattivole.spectra.core.TraceHop
 import cattivole.spectra.platform.LinkProbe
 import java.util.Locale
 
+/** The way out and what the last check found of it. */
 fun LazyListScope.connectionEntry(model: SpectraModel, nav: Navigator) {
     val link = model.connection
-    card(header = tr("Connection"), key = "connection", rows = buildList {
-        // There is nothing to open until the internet has been checked once.
-        if (link.report != null || link.running) {
-            add {
-                ListRow(
-                    title = link.report?.access?.verdict?.title() ?: connectionTitle(link),
-                    subtitle = connectionDetail(link),
-                    leading = {
-                        val verdict = link.report?.access?.verdict
-                        if (verdict != null) TrafficLight(verdict, lamp = 9.dp) else IconTile(Icons.Rounded.Public, connectionTint(link))
-                    },
-                    onClick = { nav.connection() },
-                )
+    val path = InternetPath(link.report, link.running, if (link.report == null) link.route else link.reportRoute)
+    item(key = "way", contentType = "scene") { InternetPathView(path, routerName(model)) }
+    card(
+        footer = tr("The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address."),
+        key = "connection",
+        rows = buildList {
+            add { VerdictRow(link, path.hasProblem, onOpen = { nav.connection() }) }
+            val down = model.speed.result?.downBps ?: link.report?.speed?.downBps
+            val up = model.speed.result?.upBps ?: link.report?.speed?.upBps
+            if (link.running) {
+                add { ProgressRow(tr(link.phase.ifEmpty { "Checking…" }), link.fraction) }
+            } else if (down != null || up != null) {
+                add { SpeedNumbers(down, up) }
             }
-        } else {
-            add {
-                ListRow(
-                    title = tr("Resources"),
-                    subtitle = tr("Your own list of sites: see which of them open."),
-                    leading = { IconTile(Icons.Rounded.Public, MaterialTheme.colorScheme.primary) },
-                    onClick = { nav.connection() },
+            add { RouteRow(link, model.wifiJoiner.onWifi) }
+        },
+    )
+}
+
+/** The router's name from the LAN tab, unless its scan is of another network or knew only the address. */
+private fun routerName(model: SpectraModel): String? {
+    val router = model.lan.devices.firstOrNull { it.isGateway } ?: return null
+    val asked = model.connection.report?.gateway?.name
+    return router.knownName.takeIf { asked == null || asked == router.ipAddress }
+}
+
+/** What the last check found, which opens the whole report, and the button that checks. */
+@Composable
+private fun VerdictRow(link: LinkProbe, problem: Boolean, onOpen: () -> Unit) {
+    val report = link.report
+    val words = @Composable { modifier: Modifier ->
+        Column(modifier.then(if (report != null) Modifier.clickable(onClick = onOpen) else Modifier).padding(vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (problem) Box(Modifier.size(7.dp).clip(CircleShape).background(Spectra.colors.danger))
+                Text(
+                    if (report == null) tr("Not checked yet") else report.access?.verdict?.title() ?: statusLabel(report.status),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (report != null) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (!link.running) {
+                Text(verdictDetail(report), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        add { RouteRow(link, model.wifiJoiner.onWifi) }
-        if (link.running) {
-            add { ProgressRow(tr(link.phase.ifEmpty { "Checking…" }), link.fraction) }
-        } else {
-            add {
-                ActionRow(
-                    if (link.report == null) tr("Check connection") else tr("Check again"),
-                    Icons.Rounded.NetworkCheck,
-                    onClick = {
-                        link.check()
-                        nav.connection()
-                    },
-                )
+    }
+    val button = @Composable {
+        FilledTonalButton(onClick = { if (link.running) link.stop() else link.check() }) {
+            Text(
+                when {
+                    link.running -> tr("Stop")
+                    report == null -> tr("Check")
+                    else -> tr("Check again")
+                },
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+    val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(outer, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            words(Modifier.fillMaxWidth())
+            button()
+        }
+    } else {
+        Row(outer, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            words(Modifier.weight(1f))
+            button()
+        }
+    }
+}
+
+private fun verdictDetail(report: LinkReport?): String = when {
+    report == null -> tr("Internet, speed, countries and the path out of this network.")
+    report.external != null -> "${report.external?.ip} · ${ago(report.checkedAt)}"
+    else -> report.detail?.let { tr(it) } ?: tr("Checked %s", ago(report.checkedAt))
+}
+
+/** The line's speed each way: a large number with its unit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpeedNumbers(down: Double?, up: Double?) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(36.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for ((title, bps) in listOf(tr("Download") to down, tr("Upload") to up)) {
+            if (bps == null) continue
+            // "312.4 Mbit/s": the unit is set smaller than the number.
+            val parts = rate(bps).split(" ", limit = 2)
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(parts[0], Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineSmall.merge(Tabular), fontWeight = FontWeight.SemiBold)
+                    if (parts.size > 1) {
+                        Text(parts[1], Modifier.alignByBaseline(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
-    })
+    }
 }
 
 @Composable
@@ -113,7 +191,6 @@ fun LinkScreen(model: SpectraModel, nav: Navigator) {
             )
         }
         report?.access?.let { accessCard(it) }
-        resourcesCard(link)
         if (report != null && report.status != null) {
             connectionCards(report, link.recheckingRegions, link::recheckRegion, link)
         }
@@ -362,36 +439,6 @@ private fun RemoteRow(trace: RemoteTrace) {
         subtitleLines = 4,
         monoSubtitle = true,
     )
-}
-
-@Composable
-private fun connectionTint(link: LinkProbe): Color = when (link.report?.status) {
-    LinkStatus.ONLINE -> Spectra.colors.success
-    LinkStatus.CAPTIVE, LinkStatus.LAN, LinkStatus.VPN_ONLY -> Spectra.colors.warning
-    LinkStatus.OFFLINE, LinkStatus.NO_NETWORK -> Spectra.colors.danger
-    null -> MaterialTheme.colorScheme.primary
-}
-
-private fun connectionTitle(link: LinkProbe): String = when (link.report?.status) {
-    LinkStatus.ONLINE -> tr("Online")
-    LinkStatus.CAPTIVE -> tr("Sign-in required")
-    LinkStatus.LAN -> tr("Local only")
-    LinkStatus.OFFLINE -> tr("Offline")
-    LinkStatus.NO_NETWORK -> tr("No Wi-Fi")
-    LinkStatus.VPN_ONLY -> tr("Held by the VPN")
-    null -> if (link.running) tr("Checking…") else tr("Connection")
-}
-
-private fun connectionDetail(link: LinkProbe): String {
-    if (link.running && link.phase.isNotEmpty()) return tr(link.phase)
-    val report = link.report ?: return tr("Internet, speed, countries and the path out of this network.")
-    val bits = listOfNotNull(
-        report.external?.ip,
-        report.speed?.downBps?.let { rate(it) },
-        report.external?.city?.takeIf { it.isNotBlank() },
-    )
-    if (bits.isNotEmpty()) return bits.joinToString(" · ")
-    return report.detail?.let { tr(it) } ?: tr("Checked %s", ago(report.checkedAt))
 }
 
 internal fun connectionSummary(report: LinkReport, viaVpn: Boolean): String {

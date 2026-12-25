@@ -21,6 +21,12 @@ struct NetworksView: View {
     @AppStorage("wifiOpenOnly") private var openOnly = false
     @AppStorage("wifiKnownOnly") private var knownOnly = false
     @State private var band: Band?
+    /// The network tapped in the picture of the air.
+    @State private var opened: OpenedNetwork?
+
+    private struct OpenedNetwork: Hashable {
+        var id: BSSID
+    }
 
     enum Sort: String, CaseIterable, Identifiable {
         case signal, name, channel
@@ -91,19 +97,97 @@ struct NetworksView: View {
         }
     }
 
-    /// Open, Known and the bands, as on the Android list. A chip narrows the
-    /// networks; probing devices stay only when the filter can apply to them.
+    /// Open and Known, as on the Android list. A chip narrows the networks; probing devices stay only when the
+    /// filter can apply to them. The bands are chosen over the picture of the air.
     private var filterChips: some View {
         FilterChipRow {
             FilterChip(title: "Open", systemImage: "lock.open", isOn: openOnly) { openOnly.toggle() }
             if hasKnown {
                 FilterChip(title: "Known", systemImage: "key", isOn: knownOnly) { knownOnly.toggle() }
             }
-            if bands.count > 1 {
-                ForEach(bands, id: \.self) { shown in
-                    FilterChip(title: LocalizedStringKey(shown.rawValue), systemImage: nil, isOn: band == shown) {
-                        band = band == shown ? nil : shown
-                    }
+        }
+    }
+
+    /// The band in the picture: the chosen one, else the first one heard.
+    private var shownBand: Band {
+        if let band, bands.contains(band) { return band }
+        return bands.first ?? .twoPointFourGHz
+    }
+
+    private var air: some View {
+        let band = shownBand
+        let heard = store.networks.values.filter { $0.isInRange && $0.latest.band == band }
+        let readings = heard.map(\.latest)
+        let quietest = band == .fiveGHz ? ChannelAdvisor.recommendationFiveGHz(from: readings) : ChannelAdvisor.recommendation(from: readings)
+        return VStack(spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    bandChips
+                    Spacer(minLength: 8)
+                    airCaption(quietest, trailing: true)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) { bandChips }
+                    airCaption(quietest, trailing: false)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            AirSpectrumView(
+                networks: heard.map { network in
+                    let reading = network.latest
+                    return AirSpectrumLayout.Network(
+                        id: reading.bssid, name: network.revealedSSID ?? reading.displayName, rssi: reading.rssi,
+                        channel: reading.channel, span: reading.occupiedChannels, isCurrent: isCurrent(network)
+                    )
+                },
+                band: band, quietest: quietest
+            ) { opened = OpenedNetwork(id: $0) }
+        }
+    }
+
+    /// A tap narrows the list and the picture to one band; a second tap brings the whole list back.
+    @ViewBuilder private var bandChips: some View {
+        if bands.count > 1 {
+            ForEach(bands, id: \.self) { shown in
+                FilterChip(title: LocalizedStringKey(shown.rawValue), systemImage: nil, isOn: band == shown) {
+                    band = band == shown ? nil : shown
+                }
+                .fixedSize()
+            }
+        } else {
+            Text(Units.gigahertz(shownBand.gigahertz))
+                .font(.subheadline.weight(.semibold))
+        }
+    }
+
+    private func airCaption(_ quietest: Int, trailing: Bool) -> some View {
+        VStack(alignment: trailing ? .trailing : .leading, spacing: 1) {
+            // With no band chosen the list has both, and the picture the first.
+            if bands.count > 1, band == nil {
+                Text(Units.gigahertz(shownBand.gigahertz))
+                    .fontWeight(.semibold)
+            }
+            Text("quietest: channel \(quietest)")
+                .foregroundStyle(.secondary)
+        }
+        .font(.footnote.monospacedDigit())
+    }
+
+    /// Stands in the list where the results would be, so that it never covers the picture.
+    @ViewBuilder private var nothingFound: some View {
+        if !search.isEmpty {
+            ContentUnavailableView.search(text: search)
+        } else if filter.isNarrowing {
+            ContentUnavailableView {
+                Label("Nothing in this filter", systemImage: "line.3.horizontal.decrease.circle")
+            } description: {
+                Text("Nothing in this filter is nearby.")
+            } actions: {
+                Button("Show all") {
+                    openOnly = false
+                    knownOnly = false
+                    band = nil
                 }
             }
         }
@@ -112,96 +196,113 @@ struct NetworksView: View {
     var body: some View {
         NavigationStack {
             List {
-                if !threats.isEmpty {
+                if search.isEmpty, !store.networks.isEmpty {
                     Section {
-                        ForEach(threats) { finding in
-                            let open = expandedThreats.contains(finding.id)
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    if open { expandedThreats.remove(finding.id) } else { expandedThreats.insert(finding.id) }
+                        air
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                    .listSectionSpacing(6)
+                }
+                Group {
+                    // A search is for its results only.
+                    if search.isEmpty, !threats.isEmpty {
+                        Section {
+                            ForEach(threats) { finding in
+                                let open = expandedThreats.contains(finding.id)
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        if open { expandedThreats.remove(finding.id) } else { expandedThreats.insert(finding.id) }
+                                    }
+                                } label: {
+                                    ThreatRow(finding: finding, isExpanded: open)
                                 }
-                            } label: {
-                                ThreatRow(finding: finding, isExpanded: open)
-                            }
-                            .buttonStyle(.plain)
-                            if open {
-                                if let event = finding.deauth {
-                                    DeauthRow(event: event)
-                                }
-                                if let sender = finding.sender {
-                                    let client = WiFiClient(mac: sender.mac, apBSSID: sender.bssid, rssi: sender.rssi, isAssociated: true)
-                                    NavigationLink {
-                                        ClientDetailView(client: client)
-                                    } label: {
-                                        ClientRow(client: client)
+                                .buttonStyle(.plain)
+                                if open {
+                                    if let event = finding.deauth {
+                                        DeauthRow(event: event)
+                                    }
+                                    if let sender = finding.sender {
+                                        let client = WiFiClient(mac: sender.mac, apBSSID: sender.bssid, rssi: sender.rssi, isAssociated: true)
+                                        NavigationLink {
+                                            ClientDetailView(client: client)
+                                        } label: {
+                                            ClientRow(client: client)
+                                        }
+                                    }
+                                    ForEach(finding.networks.compactMap { store.networks[$0] }) { network in
+                                        NavigationLink(value: network.id) {
+                                            NetworkRow(network: network, isCurrent: isCurrent(network))
+                                        }
                                     }
                                 }
-                                ForEach(finding.networks.compactMap { store.networks[$0] }) { network in
-                                    NavigationLink(value: network.id) {
-                                        NetworkRow(network: network, isCurrent: isCurrent(network))
-                                    }
+                            }
+                        } header: {
+                            Text("Threats")
+                        }
+                    }
+                    if search.isEmpty, !watching.isEmpty {
+                        Section {
+                            ForEach(watching) { network in
+                                NavigationLink(value: network.id) {
+                                    NetworkRow(network: network, isCurrent: isCurrent(network))
                                 }
                             }
+                        } header: {
+                            Text("Watching")
                         }
-                    } header: {
-                        Label("Threats", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .font(.subheadline.weight(.semibold))
                     }
-                }
-                if !watching.isEmpty {
-                    Section {
-                        ForEach(watching) { network in
-                            NavigationLink(value: network.id) {
-                                NetworkRow(network: network, isCurrent: isCurrent(network))
+                    if search.isEmpty, !store.deauthEvents.isEmpty {
+                        Section {
+                            ForEach(store.deauthEvents) { event in
+                                DeauthRow(event: event)
                             }
+                        } header: {
+                            Text("Deauth detected")
+                        } footer: {
+                            Text("Deauthentication frames force devices off the network. A burst or broadcast targets suggest an active attack.")
                         }
-                    } header: {
-                        Label("Watching", systemImage: "star.fill")
-                            .foregroundStyle(.yellow)
-                            .font(.subheadline.weight(.semibold))
                     }
-                }
-                if !store.deauthEvents.isEmpty {
-                    Section {
-                        ForEach(store.deauthEvents) { event in
-                            DeauthRow(event: event)
-                        }
-                    } header: {
-                        Label("Deauth detected", systemImage: "exclamationmark.shield.fill")
-                            .foregroundStyle(.red)
-                            .font(.subheadline.weight(.semibold))
-                    } footer: {
-                        Text("Deauthentication frames force devices off the network. A burst or broadcast targets suggest an active attack.")
+                    if !store.networks.isEmpty {
+                        Section { filterChips }
+                            .listSectionSpacing(.compact)
                     }
-                }
-                if !store.networks.isEmpty {
-                    Section { filterChips }
-                        .listSectionSpacing(.compact)
-                }
-                if !visible.isEmpty {
-                    Section {
-                        ForEach(visible) { network in
-                            NavigationLink(value: network.id) {
-                                NetworkRow(network: network, isCurrent: isCurrent(network))
+                    if !visible.isEmpty {
+                        Section {
+                            ForEach(visible) { network in
+                                NavigationLink(value: network.id) {
+                                    NetworkRow(network: network, isCurrent: isCurrent(network))
+                                }
                             }
+                        } header: {
+                            Text("\(store.networks.values.filter(\.wasInLastScan).count) in last scan")
                         }
-                    } header: {
-                        Text("\(store.networks.values.filter(\.wasInLastScan).count) in last scan")
+                    }
+                    if !store.networks.isEmpty, visible.isEmpty, visibleProbes.isEmpty, !search.isEmpty || filter.isNarrowing {
+                        Section {
+                            nothingFound
+                                .frame(maxWidth: .infinity)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                        }
+                    }
+                    if !visibleProbes.isEmpty {
+                        Section {
+                            ForEach(visibleProbes) { device in
+                                ProbeDeviceRow(device: device)
+                            }
+                        } header: {
+                            Text("\(visibleProbes.count) probing")
+                        } footer: {
+                            Text("Devices sending probe requests nearby, revealing networks they have connected to before.")
+                        }
                     }
                 }
-                if !visibleProbes.isEmpty {
-                    Section {
-                        ForEach(visibleProbes) { device in
-                            ProbeDeviceRow(device: device)
-                        }
-                    } header: {
-                        Text("\(visibleProbes.count) probing")
-                    } footer: {
-                        Text("Devices sending probe requests nearby, revealing networks they have connected to before.")
-                    }
-                }
+                .listRowBackground(SpectraStyle.card)
             }
+            .scrollContentBackground(.hidden)
+            .background { SpectraBackground() }
             .overlay {
                 if store.networks.isEmpty, !link.isConnected {
                     ContentUnavailableView {
@@ -210,7 +311,7 @@ struct NetworksView: View {
                         Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a Cardputer.")
                     } actions: {
                         Button("Find sensor", action: openSensor)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.spectraPill)
                     }
                 } else if store.networks.isEmpty {
                     ContentUnavailableView(
@@ -218,20 +319,6 @@ struct NetworksView: View {
                         systemImage: "wifi",
                         description: Text("Networks appear here after the first scan.")
                     )
-                } else if visible.isEmpty, visibleProbes.isEmpty, !search.isEmpty {
-                    ContentUnavailableView.search(text: search)
-                } else if visible.isEmpty, visibleProbes.isEmpty, filter.isNarrowing {
-                    ContentUnavailableView {
-                        Label("Nothing in this filter", systemImage: "line.3.horizontal.decrease.circle")
-                    } description: {
-                        Text("Nothing in this filter is nearby.")
-                    } actions: {
-                        Button("Show all") {
-                            openOnly = false
-                            knownOnly = false
-                            band = nil
-                        }
-                    }
                 }
             }
             .sensoryFeedback(.warning, trigger: store.deauthEvents.filter { $0.severity == .critical }.count) { old, new in
@@ -246,6 +333,9 @@ struct NetworksView: View {
             .navigationTitle("Wi‑Fi")
             .navigationDestination(for: BSSID.self) { id in
                 NetworkDetailView(id: id)
+            }
+            .navigationDestination(item: $opened) { network in
+                NetworkDetailView(id: network.id)
             }
             .navigationDestination(isPresented: $showChannels) {
                 ChannelsView()
@@ -428,33 +518,41 @@ struct ThreatRow: View {
     var finding: Threats.Finding
     var isExpanded = false
 
-    private var color: Color {
-        finding.severity == .critical ? .red : .orange
-    }
-
-    private var symbol: String {
+    /// What the finding is about: the device that sends, or the access point.
+    private var art: DeviceArt? {
         switch finding.kind {
-        case .deauthAttack: "exclamationmark.shield.fill"
-        case .evilTwin: "person.2.slash.fill"
-        case .streaming: "video.fill"
+        case .deauthAttack: nil
+        case .evilTwin: .router
+        case .streaming: finding.sender == nil ? .router : .camera
         }
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.title3)
-                .foregroundStyle(color)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(finding.title)
-                    .font(.body.weight(.semibold))
+            if let art {
+                DeviceArtView(art: art)
+            } else {
+                Image(systemName: "exclamationmark.shield.fill")
+                    .font(.title2)
+                    .foregroundStyle(SpectraStyle.alert)
+                    .frame(width: 40, height: 40)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Circle()
+                        .fill(SpectraStyle.alert)
+                        .frame(width: 7, height: 7)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
+                        .accessibilityHidden(true)
+                    Text(finding.title)
+                        .font(.body.weight(.semibold))
+                }
                 Text(finding.detail)
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                 if isExpanded {
                     Text(explanation)
-                        .font(.caption)
+                        .font(.footnote)
                         .padding(.top, 4)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -496,28 +594,26 @@ struct NetworkRow: View {
     var body: some View {
         let reading = network.latest
         HStack(spacing: 12) {
-            SignalGlyph(rssi: reading.rssi, inRange: network.isInRange)
-                .font(.title3)
-                .frame(width: 30)
+            SignalHump(rssi: reading.rssi, channel: reading.channel, inRange: network.isInRange)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text("\(nameText(reading)) \(lockText(reading))")
-                        .font(.body.weight(.medium))
+                        .font(.body.weight(.semibold))
                     if isRevealed {
                         Image(systemName: "eye.fill")
                             .font(.caption2)
-                            .foregroundStyle(.purple)
+                            .foregroundStyle(.secondary)
                     }
                     if isWatched {
                         Image(systemName: "star.fill")
                             .font(.caption2)
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(SpectraStyle.accentText)
                     }
                     if isCurrent {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.caption2)
-                            .foregroundStyle(.green)
+                            .foregroundStyle(SpectraStyle.accentText)
                             .accessibilityLabel("Connected")
                     }
                 }
@@ -530,7 +626,6 @@ struct NetworkRow: View {
                                     HStack(spacing: 2) {
                                         Image(systemName: "person.fill")
                                             .imageScale(.small)
-                                            .foregroundStyle(.blue)
                                         Text("\(network.clients.count)")
                                     }
                                 }
@@ -538,7 +633,6 @@ struct NetworkRow: View {
                                     HStack(spacing: 2) {
                                         Image(systemName: "arrow.up.arrow.down")
                                             .imageScale(.small)
-                                            .foregroundStyle(.purple)
                                         Text(traffic.formattedBytes)
                                     }
                                 }
@@ -550,23 +644,22 @@ struct NetworkRow: View {
                         Text("Out of range · \(network.lastSeen, style: .relative)")
                     }
                 }
-                .font(.caption)
+                .font(.footnote)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
             }
             .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             // Level over its recent trend, in one narrow column, so the name
             // keeps most of the row.
             VStack(alignment: .trailing, spacing: 4) {
                 Text("\(reading.rssi)")
-                    .font(.callout.monospacedDigit().weight(.semibold))
+                    .font(.body.monospacedDigit().weight(.semibold))
                     .foregroundStyle(network.isInRange ? .primary : .tertiary)
                     .accessibilityLabel("\(reading.rssi) dBm")
                 if network.isInRange {
-                    Sparkline(values: network.samples.suffix(24).map(\.rssi), color: SignalQuality(rssi: reading.rssi).color)
+                    Sparkline(values: network.samples.suffix(24).map(\.rssi), color: .secondary)
                         .frame(width: 40, height: 14)
                         .accessibilityHidden(true)
                 }
@@ -610,7 +703,8 @@ struct NetworkRow: View {
     private func lockText(_ reading: AccessPointReading) -> Text {
         Text(Image(systemName: reading.securitySymbol))
             .font(.caption)
-            .foregroundStyle(reading.securityColor)
+            // Red only for a network anyone can listen in on.
+            .foregroundStyle(reading.auth.strength <= .weak ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
     }
 }
 
@@ -653,13 +747,14 @@ struct FilterChip: View {
                 if let count {
                     Text(verbatim: "\(count)")
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(isOn ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
+            .foregroundStyle(isOn ? SpectraStyle.accentText : Color.primary)
+            .background(isOn ? SpectraStyle.accentText.opacity(0.16) : SpectraStyle.card, in: .capsule)
+            .overlay { Capsule().strokeBorder(isOn ? SpectraStyle.accentText.opacity(0.45) : Color.primary.opacity(0.1)) }
         }
         .buttonStyle(.borderless)
         .accessibilityAddTraits(isOn ? .isSelected : [])

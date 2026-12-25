@@ -12,7 +12,7 @@ struct AssistantWebView: View {
     var body: some View {
         @Bindable var web = model.web
 
-        Form {
+        SpectraForm {
             Section {
                 Toggle("Allow web search", isOn: Binding(
                     get: { web.isEnabled },
@@ -59,7 +59,7 @@ struct AssistantWebView: View {
                         Text("English").tag("en")
                         Text("Automatic").tag("auto")
                     }
-                    if let problem = web.configurationProblem { Text(problem).font(.footnote).foregroundStyle(.orange) }
+                    if let problem = web.configurationProblem { Text(problem).font(.footnote).foregroundStyle(SpectraStyle.caution) }
                 } header: {
                     Text(web.provider.title)
                 } footer: {
@@ -160,7 +160,7 @@ struct AssistantSearchesView: View {
     @State private var confirmClear = false
 
     var body: some View {
-        List {
+        SpectraList {
             if !searches.isEmpty {
                 Section {
                     ForEach(searches) { search in
@@ -205,7 +205,7 @@ struct AssistantSearchesView: View {
                 Text(search.date, format: .dateTime.day().month().hour().minute())
                 Text(verbatim: "· \(search.provider)")
                 if !search.succeeded {
-                    Text("· failed").foregroundStyle(.red)
+                    Text("· failed").foregroundStyle(SpectraStyle.alertText)
                 } else if !search.results.isEmpty {
                     Text("· found: \(search.results.count)")
                 }
@@ -228,7 +228,7 @@ private struct AssistantSearchView: View {
     let search: PastSearch
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 ForEach(search.results, id: \.self) { result in
                     Link(destination: result.url) {
@@ -270,7 +270,7 @@ struct AssistantSearchApprovalSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SpectraForm {
                 Section {
                     TextField("Query", text: $query, axis: .vertical).lineLimit(1...4)
                 } header: {

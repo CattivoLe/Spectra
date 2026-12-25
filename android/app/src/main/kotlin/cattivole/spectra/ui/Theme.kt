@@ -11,7 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -19,139 +21,122 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The Spectra look: a deep blue-black night theme and a cool paper day theme,
- * both carrying the cyan-to-violet spectrum of the app icon. Colours are the
- * brand's own rather than the wallpaper's, so signal colours always read the
- * same against them.
+ * The Spectra look: a near black or near white page, plain cards and one quiet accent, the same as on iOS.
+ * Red is for a problem, amber for something worth a look, the accent for what is fine. Colours are the
+ * app's own rather than the wallpaper's, so they always mean the same.
  */
-private val Cyan = Color(0xFF33B9E1)
-private val Violet = Color(0xFF8B6CFF)
-
 private val Dark = darkColorScheme(
-    primary = Color(0xFF5ED3F4),
+    primary = Color(0xFF8ED6EA),
     onPrimary = Color(0xFF00313F),
-    primaryContainer = Color(0xFF0F3A4B),
-    onPrimaryContainer = Color(0xFFC2F0FF),
-    secondary = Color(0xFF9DB4FF),
-    onSecondary = Color(0xFF0D1F52),
-    secondaryContainer = Color(0xFF22305A),
-    onSecondaryContainer = Color(0xFFDCE3FF),
-    tertiary = Color(0xFFB7A2FF),
-    onTertiary = Color(0xFF2A1670),
-    tertiaryContainer = Color(0xFF35266B),
-    onTertiaryContainer = Color(0xFFE8DEFF),
-    error = Color(0xFFFF8A80),
-    onError = Color(0xFF5C0A06),
-    errorContainer = Color(0xFF4A1716),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF080C14),
-    onBackground = Color(0xFFE7ECF5),
-    surface = Color(0xFF080C14),
-    onSurface = Color(0xFFE7ECF5),
-    surfaceVariant = Color(0xFF1B2333),
-    onSurfaceVariant = Color(0xFF94A1B8),
-    surfaceTint = Color(0xFF5ED3F4),
-    outline = Color(0xFF3A465C),
-    outlineVariant = Color(0xFF232C3D),
-    inverseSurface = Color(0xFFE7ECF5),
-    inverseOnSurface = Color(0xFF151B27),
-    inversePrimary = Color(0xFF00677F),
-    surfaceBright = Color(0xFF252E40),
-    surfaceDim = Color(0xFF080C14),
-    surfaceContainerLowest = Color(0xFF05080E),
-    surfaceContainerLow = Color(0xFF0E141F),
-    surfaceContainer = Color(0xFF121A27),
-    surfaceContainerHigh = Color(0xFF192232),
-    surfaceContainerHighest = Color(0xFF212B3D),
+    primaryContainer = Color(0xFF1E3640),
+    onPrimaryContainer = Color(0xFFC2EAF5),
+    secondary = Color(0xFFB4C6DA),
+    onSecondary = Color(0xFF1B2733),
+    secondaryContainer = Color(0xFF262C34),
+    onSecondaryContainer = Color(0xFFDCE5EF),
+    tertiary = Color(0xFFA9B8D8),
+    onTertiary = Color(0xFF1B2436),
+    tertiaryContainer = Color(0xFF262B38),
+    onTertiaryContainer = Color(0xFFDEE5F4),
+    error = Color(0xFFF27C80),
+    onError = Color(0xFF4A0A0D),
+    errorContainer = Color(0xFF3A1B1D),
+    onErrorContainer = Color(0xFFFFDADA),
+    background = Color(0xFF08090B),
+    onBackground = Color(0xFFF1F2F5),
+    surface = Color(0xFF08090B),
+    onSurface = Color(0xFFF1F2F5),
+    surfaceVariant = Color(0xFF26272B),
+    onSurfaceVariant = Color(0xFF9DA0AA),
+    surfaceTint = Color(0xFF8ED6EA),
+    outline = Color(0xFF6A6D77),
+    outlineVariant = Color(0xFF2B2C31),
+    inverseSurface = Color(0xFFF1F2F5),
+    inverseOnSurface = Color(0xFF18191C),
+    inversePrimary = Color(0xFF00708F),
+    surfaceBright = Color(0xFF2F3036),
+    surfaceDim = Color(0xFF08090B),
+    surfaceContainerLowest = Color(0xFF050607),
+    surfaceContainerLow = Color(0xFF0F1012),
+    surfaceContainer = Color(0xFF18191C),
+    surfaceContainerHigh = Color(0xFF202125),
+    surfaceContainerHighest = Color(0xFF2A2B30),
     scrim = Color.Black,
 )
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF00789A),
+    primary = Color(0xFF00708F),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD3F2FC),
-    onPrimaryContainer = Color(0xFF002A36),
-    secondary = Color(0xFF3F5BC4),
+    primaryContainer = Color(0xFFD5EAF1),
+    onPrimaryContainer = Color(0xFF00303E),
+    secondary = Color(0xFF4A6076),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDDE4FF),
-    onSecondaryContainer = Color(0xFF0D1F52),
-    tertiary = Color(0xFF6A4FE0),
+    secondaryContainer = Color(0xFFE1E7EE),
+    onSecondaryContainer = Color(0xFF1B2733),
+    tertiary = Color(0xFF55678C),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFE8E0FF),
-    onTertiaryContainer = Color(0xFF22105E),
-    error = Color(0xFFC62828),
+    tertiaryContainer = Color(0xFFE3E8F2),
+    onTertiaryContainer = Color(0xFF1B2436),
+    error = Color(0xFFC9202B),
     onError = Color.White,
-    errorContainer = Color(0xFFFFE3E0),
-    onErrorContainer = Color(0xFF5C0A06),
-    background = Color(0xFFF2F5FA),
-    onBackground = Color(0xFF111723),
-    surface = Color(0xFFF2F5FA),
-    onSurface = Color(0xFF111723),
-    surfaceVariant = Color(0xFFE4E9F2),
-    onSurfaceVariant = Color(0xFF5A6578),
-    surfaceTint = Color(0xFF00789A),
-    outline = Color(0xFFB9C2D2),
-    outlineVariant = Color(0xFFE1E6EF),
-    inverseSurface = Color(0xFF1C2330),
-    inverseOnSurface = Color(0xFFEEF2F8),
-    inversePrimary = Color(0xFF5ED3F4),
+    errorContainer = Color(0xFFFBE3E4),
+    onErrorContainer = Color(0xFF5C0A0E),
+    background = Color(0xFFF6F6F9),
+    onBackground = Color(0xFF15161A),
+    surface = Color(0xFFF6F6F9),
+    onSurface = Color(0xFF15161A),
+    surfaceVariant = Color(0xFFE9E9EE),
+    onSurfaceVariant = Color(0xFF62656F),
+    surfaceTint = Color(0xFF00708F),
+    outline = Color(0xFFA3A6B0),
+    outlineVariant = Color(0xFFE3E3E9),
+    inverseSurface = Color(0xFF222327),
+    inverseOnSurface = Color(0xFFF1F2F5),
+    inversePrimary = Color(0xFF8ED6EA),
     surfaceBright = Color.White,
-    surfaceDim = Color(0xFFDCE2EC),
+    surfaceDim = Color(0xFFDEDEE4),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF7F9FC),
+    surfaceContainerLow = Color(0xFFFBFBFD),
     surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFEDF1F7),
-    surfaceContainerHighest = Color(0xFFE5EAF2),
+    surfaceContainerHigh = Color(0xFFEEEEF3),
+    surfaceContainerHighest = Color(0xFFE6E6EC),
     scrim = Color.Black,
 )
 
-/** Colours outside Material's roles: signal levels, warnings, and the brand gradient. */
+/** Colours outside Material's roles. */
 @Immutable
 data class SpectraColors(
-    val excellent: Color,
-    val good: Color,
-    val fair: Color,
-    val weak: Color,
-    val poor: Color,
     val warning: Color,
+    /** Red words. */
     val danger: Color,
+    /** The red dot beside them. */
+    val alert: Color,
     val success: Color,
     val info: Color,
     val revealed: Color,
     val random: Color,
-    val spectrum: Brush,
     val isDark: Boolean,
 )
 
 private val DarkExtras = SpectraColors(
-    excellent = Color(0xFF34D399),
-    good = Color(0xFF2DD4BF),
-    fair = Color(0xFFFACC15),
-    weak = Color(0xFFFB923C),
-    poor = Color(0xFFF87171),
-    warning = Color(0xFFFBBF24),
-    danger = Color(0xFFF87171),
-    success = Color(0xFF34D399),
-    info = Color(0xFF60A5FA),
-    revealed = Color(0xFFC084FC),
-    random = Color(0xFFA78BFA),
-    spectrum = Brush.linearGradient(listOf(Cyan, Color(0xFF5B8CFF), Violet)),
+    warning = Color(0xFFE0B45C),
+    danger = Color(0xFFF27C80),
+    alert = Color(0xFFF04A50),
+    success = Color(0xFF8ED6EA),
+    info = Color(0xFFA9B8D8),
+    revealed = Color(0xFFB4C6DA),
+    random = Color(0xFF9DA0AA),
     isDark = true,
 )
 
 private val LightExtras = SpectraColors(
-    excellent = Color(0xFF16A34A),
-    good = Color(0xFF0D9488),
-    fair = Color(0xFFCA8A04),
-    weak = Color(0xFFEA580C),
-    poor = Color(0xFFDC2626),
-    warning = Color(0xFFD97706),
-    danger = Color(0xFFDC2626),
-    success = Color(0xFF16A34A),
-    info = Color(0xFF2563EB),
-    revealed = Color(0xFF9333EA),
-    random = Color(0xFF7C3AED),
-    spectrum = Brush.linearGradient(listOf(Color(0xFF0FA3CF), Color(0xFF4F7BFF), Color(0xFF7C5CFF))),
+    warning = Color(0xFF8A5A00),
+    danger = Color(0xFFC9202B),
+    alert = Color(0xFFF04A50),
+    success = Color(0xFF00708F),
+    info = Color(0xFF55678C),
+    revealed = Color(0xFF4A6076),
+    random = Color(0xFF62656F),
     isDark = false,
 )
 
@@ -183,6 +168,20 @@ private fun spectraTypography(): Typography {
         labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
         labelMedium = base.labelMedium.copy(fontWeight = FontWeight.Medium),
     )
+}
+
+/** The page behind the cards: near black or near white, with two faint pools of light. */
+@Composable
+fun Modifier.spectraBackground(): Modifier {
+    val dark = Spectra.colors.isDark
+    val page = MaterialTheme.colorScheme.background
+    return drawBehind {
+        drawRect(page)
+        val reach = size.width * 0.8f
+        val flat = 260.dp.toPx()
+        floorGlow(Offset(size.width * 0.88f, 220.dp.toPx()), reach, flat, rgb(if (dark) 0x467891 else 0x82AFC8).copy(alpha = if (dark) 0.17f else 0.24f))
+        floorGlow(Offset(size.width * 0.02f, 360.dp.toPx()), reach, flat, rgb(if (dark) 0x465082 else 0x8C96C8).copy(alpha = if (dark) 0.15f else 0.18f))
+    }
 }
 
 /** Digits that line up in columns. */

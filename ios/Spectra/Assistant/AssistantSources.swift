@@ -133,7 +133,7 @@ struct AssistantSources {
                 name: device.displayName,
                 maker: device.identity.manufacturer ?? device.manufacturer,
                 system: device.identity.operatingSystem,
-                ports: device.openPorts.map { "\($0.number) \($0.service)" },
+                ports: device.openPorts.map { "\($0.number) \(device.serviceName(of: $0))" },
                 portsScanned: device.portsScanned,
                 allPortsScanned: device.allPortsScanned,
                 risks: risks.map { "\($0.title) (\($0.level.label))" },

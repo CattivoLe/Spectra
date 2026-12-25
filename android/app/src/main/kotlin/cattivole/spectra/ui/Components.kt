@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,19 +27,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -55,9 +55,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,8 +69,11 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,10 +82,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -92,10 +96,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cattivole.spectra.core.SignalQuality
+import kotlinx.coroutines.delay
 
 // Ambient services
 
@@ -121,28 +127,15 @@ fun rememberCopier(): (String, String) -> Unit {
 
 // Signal colours
 
-fun SpectraColors.of(quality: SignalQuality): Color = when (quality) {
-    SignalQuality.EXCELLENT -> excellent
-    SignalQuality.GOOD -> good
-    SignalQuality.FAIR -> fair
-    SignalQuality.WEAK -> weak
-    SignalQuality.POOR -> poor
+/** The accent for a signal that will do, grey for a weak one. */
+@Composable
+fun SignalQuality.color(): Color = when (this) {
+    SignalQuality.EXCELLENT, SignalQuality.GOOD, SignalQuality.FAIR -> MaterialTheme.colorScheme.primary
+    SignalQuality.WEAK, SignalQuality.POOR -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 @Composable
-fun signalColor(rssi: Int): Color = Spectra.colors.of(SignalQuality.of(rssi))
-
-/** Busy (red) to quiet (green), for a 0..1 congestion level. */
-@Composable
-fun levelColor(level: Double): Color {
-    val colors = Spectra.colors
-    return when {
-        level < 0.35 -> colors.excellent
-        level < 0.6 -> colors.fair
-        level < 0.8 -> colors.weak
-        else -> colors.poor
-    }
-}
+fun signalColor(rssi: Int): Color = SignalQuality.of(rssi).color()
 
 // Screen frame
 
@@ -181,11 +174,6 @@ fun SpectraScreen(
         containerColor = Color.Transparent,
         scrolledContainerColor = Color.Transparent,
     )
-    val barColor = lerp(
-        MaterialTheme.colorScheme.background,
-        MaterialTheme.colorScheme.surfaceContainerLow,
-        behavior.state.collapsedFraction,
-    )
     val navigation: @Composable () -> Unit = {
         if (onBack != null) {
             IconButton(onClick = onBack) {
@@ -194,11 +182,11 @@ fun SpectraScreen(
         }
     }
     Scaffold(
-        modifier = modifier.nestedScroll(behavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier.spectraBackground().nestedScroll(behavior.nestedScrollConnection),
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            Column(Modifier.background(barColor).fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
             if (large) {
                 MediumTopAppBar(
                     title = {
@@ -220,7 +208,12 @@ fun SpectraScreen(
                     scrollBehavior = behavior,
                 )
             } else {
+                // The bar's own height holds two lines only while the text is not enlarged.
+                val lines = with(LocalDensity.current) {
+                    MaterialTheme.typography.titleLarge.lineHeight.toDp() + MaterialTheme.typography.labelMedium.lineHeight.toDp()
+                }
                 TopAppBar(
+                    expandedHeight = if (subtitle == null) TopAppBarDefaults.TopAppBarExpandedHeight else maxOf(TopAppBarDefaults.TopAppBarExpandedHeight, lines + 8.dp),
                     title = {
                         Column {
                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
@@ -264,7 +257,8 @@ fun SpectraScreen(
                 }
             }
         }
-        Box(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
+        // The list ends at the keyboard, so a field low on the page is scrolled into sight when it takes the focus.
+        Box(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize().imePadding()) {
             if (fill != null) {
                 Column(Modifier.fillMaxSize()) {
                     if (query != null && onQuery != null) {
@@ -273,7 +267,22 @@ fun SpectraScreen(
                     Box(Modifier.weight(1f).fillMaxWidth(), content = fill)
                 }
             } else if (onRefresh != null) {
-                PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+                // The spinner waits for a refresh to end. One that ends at once, or never says so, would leave it hanging.
+                var pulled by remember { mutableStateOf(false) }
+                LaunchedEffect(pulled) {
+                    if (pulled) {
+                        delay(500)
+                        pulled = false
+                    }
+                }
+                PullToRefreshBox(
+                    isRefreshing = refreshing || pulled,
+                    onRefresh = {
+                        pulled = true
+                        onRefresh()
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                     list()
                 }
             } else {
@@ -353,7 +362,7 @@ fun SectionHeader(
             fontWeight = FontWeight.SemiBold,
             color = tint,
             modifier = Modifier.weight(1f),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         trailing?.invoke(this)
@@ -463,9 +472,13 @@ fun ListRow(
     dimmed: Boolean = false,
     italicTitle: Boolean = false,
     mutedTitle: Boolean = false,
+    titleLines: Int = 1,
     subtitleLines: Int = 2,
     monoSubtitle: Boolean = false,
+    /** A red dot before the title: this row is a problem. */
+    alert: Boolean = false,
 ) {
+    val wrap = rowLines()
     val clickable = if (onClick != null || onLongClick != null) {
         Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
     } else {
@@ -484,13 +497,14 @@ fun ListRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (alert) Box(Modifier.align(Alignment.Top).padding(top = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() / 2 } - 3.5.dp).size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
                 Text(
                     title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     fontStyle = if (italicTitle) FontStyle.Italic else FontStyle.Normal,
                     color = if (mutedTitle) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = maxOf(titleLines, wrap),
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -504,7 +518,7 @@ fun ListRow(
                     style = MaterialTheme.typography.bodySmall.merge(Tabular),
                     fontFamily = if (monoSubtitle) FontFamily.Monospace else null,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = subtitleLines,
+                    maxLines = maxOf(subtitleLines, wrap),
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -515,7 +529,7 @@ fun ListRow(
                     detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = wrap,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -524,7 +538,62 @@ fun ListRow(
     }
 }
 
-/** A square of colour behind an icon, the leading mark of most rows. */
+/** A word beside a name: "New", "This device". Plain coloured text, quieter than a [Pill]. */
+@Composable
+fun Mark(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+}
+
+/** Why a row is worth a look: a red dot and a few red words. */
+@Composable
+fun RiskReason(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = Spectra.colors.danger,
+            maxLines = rowLines(),
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** [aside] stands at the end of the row, or under [main] when the two do not fit side by side. */
+@Composable
+fun SideOrUnder(modifier: Modifier = Modifier, main: @Composable () -> Unit, aside: (@Composable () -> Unit)?) {
+    Layout(
+        content = {
+            Box { main() }
+            if (aside != null) Box { aside() }
+        },
+        modifier = modifier,
+    ) { parts, constraints ->
+        val width = constraints.maxWidth
+        val gap = 12.dp.roundToPx()
+        val loose = Constraints(maxWidth = width)
+        val end = parts.getOrNull(1)
+        val sideBySide = end != null && parts[0].maxIntrinsicWidth(Constraints.Infinity) + gap + end.maxIntrinsicWidth(Constraints.Infinity) <= width
+        val asidePart = end?.measure(loose)
+        val mainPart = parts[0].measure(if (sideBySide && asidePart != null) Constraints(maxWidth = width - gap - asidePart.width) else loose)
+        if (asidePart == null || sideBySide) {
+            val height = maxOf(mainPart.height, asidePart?.height ?: 0)
+            layout(width, height) {
+                mainPart.placeRelative(0, (height - mainPart.height) / 2)
+                asidePart?.placeRelative(width - asidePart.width, (height - asidePart.height) / 2)
+            }
+        } else {
+            val space = 3.dp.roundToPx()
+            layout(width, mainPart.height + space + asidePart.height) {
+                mainPart.placeRelative(0, 0)
+                asidePart.placeRelative(0, mainPart.height + space)
+            }
+        }
+    }
+}
+
+/** An icon as the leading mark of a row, as wide as a drawn device. [filled] puts it on a square of its colour. */
 @Composable
 fun IconTile(
     icon: ImageVector,
@@ -537,24 +606,26 @@ fun IconTile(
         modifier
             .size(size)
             .clip(RoundedCornerShape(size * 0.3f))
-            .background(if (filled) tint else tint.copy(alpha = if (Spectra.colors.isDark) 0.16f else 0.12f)),
+            .background(if (filled) tint else Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = if (filled) Color.White else tint, modifier = Modifier.size(size * 0.55f))
+        Icon(icon, contentDescription = null, tint = if (filled) Color.White else tint, modifier = Modifier.size(size * if (filled) 0.55f else 0.65f))
     }
 }
 
-/** A tile holding any small drawing, such as the Wi-Fi glyph. */
+/** A sign in a thin ring of its colour: what a check came to. */
 @Composable
-fun GlyphTile(tint: Color, modifier: Modifier = Modifier, size: Dp = 40.dp, content: @Composable BoxScope.() -> Unit) {
+fun RingMark(icon: ImageVector, tint: Color, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     Box(
         modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.3f))
-            .background(tint.copy(alpha = if (Spectra.colors.isDark) 0.14f else 0.1f)),
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.12f))
+            .border(1.dp, tint.copy(alpha = 0.5f), CircleShape),
         contentAlignment = Alignment.Center,
-        content = content,
-    )
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
+    }
 }
 
 /** A capsule label: "Random", "Gateway", "ATTACK". */
@@ -576,7 +647,6 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Bool
 /** Signal level and its recent trend, the trailing column of a radio row. */
 @Composable
 fun SignalTrailing(rssi: Int, inRange: Boolean, samples: List<Int>) {
-    val color = if (inRange) signalColor(rssi) else MaterialTheme.colorScheme.outline
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             "$rssi",
@@ -584,7 +654,7 @@ fun SignalTrailing(rssi: Int, inRange: Boolean, samples: List<Int>) {
             color = if (inRange) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
         )
         if (inRange && samples.size > 1) {
-            Sparkline(samples.takeLast(24), color, Modifier.width(44.dp).height(14.dp))
+            Sparkline(samples.takeLast(24), MaterialTheme.colorScheme.onSurfaceVariant, Modifier.width(44.dp).height(14.dp))
         } else {
             Text(tr("dBm"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
         }
@@ -612,23 +682,42 @@ fun InfoRow(
         copyable -> Modifier.combinedClickable(onClick = {}, onLongClick = { copy(label, value) })
         else -> Modifier
     }
-    Row(
-        modifier.fillMaxWidth().then(interaction).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(end = 16.dp).widthIn(max = 220.dp),
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyLarge.merge(Tabular),
-            letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-            color = valueColor,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+    Layout(
+        content = {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyLarge.merge(Tabular),
+                letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                color = valueColor,
+                textAlign = TextAlign.End,
+            )
+        },
+        modifier = modifier.fillMaxWidth().then(interaction).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 13.dp),
+    ) { (name, shown), constraints ->
+        val free = constraints.maxWidth - 16.dp.roundToPx()
+        val word = shown.minIntrinsicWidth(Constraints.Infinity)
+        // Enlarged text: two long words that do not fit on one line go one under the other.
+        if (name.minIntrinsicWidth(Constraints.Infinity) + word > free && word <= constraints.maxWidth) {
+            val above = name.measure(Constraints(maxWidth = constraints.maxWidth))
+            val below = shown.measure(Constraints(maxWidth = constraints.maxWidth))
+            return@Layout layout(constraints.maxWidth, maxOf(above.height + below.height, constraints.minHeight)) {
+                above.placeRelative(0, 0)
+                below.placeRelative(constraints.maxWidth - below.width, above.height)
+            }
+        }
+        // The label gives way to the longest word of the value, so no word is broken while the label can still wrap.
+        val nameWidth = name.maxIntrinsicWidth(Constraints.Infinity)
+            .coerceAtMost(220.dp.roundToPx())
+            .coerceAtMost(maxOf(free - word, name.minIntrinsicWidth(Constraints.Infinity)))
+            .coerceIn(0, free)
+        val left = name.measure(Constraints(maxWidth = nameWidth))
+        val right = shown.measure(Constraints(maxWidth = free - left.width))
+        val height = maxOf(left.height, right.height, constraints.minHeight)
+        layout(constraints.maxWidth, height) {
+            left.placeRelative(0, (height - left.height) / 2)
+            right.placeRelative(constraints.maxWidth - right.width, (height - right.height) / 2)
+        }
     }
 }
 
@@ -872,7 +961,6 @@ fun BoxScope.EmptyState(
     onAction: (() -> Unit)? = null,
     busy: Boolean = false,
 ) {
-    val spectrum = Spectra.colors.spectrum
     val pulse = rememberInfiniteTransition(label = "empty")
     val scale by pulse.animateFloat(
         initialValue = 1f,
@@ -890,11 +978,10 @@ fun BoxScope.EmptyState(
                 .size(88.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(CircleShape)
-                .background(spectrum, alpha = 0.18f)
-                .border(1.dp, spectrum, CircleShape, ),
+                .background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
@@ -909,12 +996,6 @@ fun BoxScope.EmptyState(
             FilledTonalButton(onClick = onAction) { Text(action) }
         }
     }
-}
-
-/** Gradient text-free banner strip used at the top of hero cards. */
-@Composable
-fun SpectrumBar(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(3.dp).background(Spectra.colors.spectrum))
 }
 
 /** Wraps the app in the things screens reach for: notifications and the tab bar flag. */

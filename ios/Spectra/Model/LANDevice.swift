@@ -50,7 +50,7 @@ struct DiscoveredPort: Identifiable, Equatable, Codable, Sendable {
         (548, "AFP"), (554, "RTSP"), (631, "IPP"), (993, "IMAPS"), (1400, "Sonos"),
         (8554, "RTSP"), (1935, "RTMP"),
         (1883, "MQTT"), (2049, "NFS"), (3000, "Dev"), (3283, "Apple Remote"),
-        (3306, "MySQL"), (3389, "RDP"), (3689, "DAAP"), (5000, "UPnP"), (5001, "HTTPS"),
+        (3306, "MySQL"), (3389, "RDP"), (3689, "DAAP"), (5000, "HTTP"), (5001, "HTTPS"),
         (5357, "WSD"), (5432, "PostgreSQL"), (5555, "ADB"), (5900, "VNC"),
         (6379, "Redis"), (6466, "Android TV"), (6668, "Tuya"), (7000, "AirPlay"),
         (7547, "TR-069"), (8000, "HTTP"), (8001, "HTTP"), (8008, "Chromecast"),

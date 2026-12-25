@@ -127,7 +127,6 @@ ports %s	порты %s
 Copy IP	Скопировать IP
 Copy MAC	Скопировать MAC
 It is not in this scan. Run the LAN scan again.	Его нет в этом сканировании. Запустите сканирование LAN ещё раз.
-Ports: %d	Портов: %d
 Network	Сеть
 IP address	IP-адрес
 MAC address	MAC-адрес
@@ -226,7 +225,6 @@ Wi-Fi is off	Wi-Fi выключен
 No permission	Нет разрешения
 Location is off	Геолокация выключена
 Nothing heard	Ничего не слышно
-Quietest: %d	Тише всего: %d
 Android is limiting Wi-Fi scans. Showing the last results the system kept.	Android ограничивает сканирование Wi-Fi. Показаны последние результаты, которые сохранила система.
 Wi-Fi is off, so the phone radio is quiet.	Wi-Fi выключен, радио телефона молчит.
 Location and nearby Wi-Fi must be allowed, or the phone radio stays quiet.	Нужны разрешения на геолокацию и на устройства Wi‑Fi поблизости, иначе телефон не сканирует эфир.
@@ -781,7 +779,6 @@ The certificate could not be saved.	Не удалось сохранить се�
 
 # port risk, known hosts, labels, trackers (shared with iOS)
 %d devices need attention	Требуют внимания: %d
-%d of %d devices	Устройства: %d из %d
 %s accepted a connection without a password. Anyone on the Wi-Fi can read them.	%s: подключение без пароля принято. Содержимое может прочитать любой в этой Wi-Fi.
 A database answers on the network. It should listen on localhost only unless other machines need it.	База данных отвечает по сети. Ей стоит слушать только localhost, если доступ не нужен другим машинам.
 A developer tool is listening on the network. Such servers are not built to be reachable by others.	В сети слушает инструмент разработчика. Такие серверы не рассчитаны на доступ посторонних.
@@ -799,8 +796,6 @@ Battery low	Батарея низкая
 Battery medium	Батарея средняя
 Database	База данных
 Development server	Сервер разработки
-Devices: %d · new: %d	Устройства: %d · новых: %d
-Edit name and trust	Изменить имя и доверие
 FTP	FTP
 File sharing (SMB)	Общий доступ к файлам (SMB)
 Find My Device network	Сеть Find My Device
@@ -842,13 +837,11 @@ Router admin page without encryption	Админка роутера без шиф
 SSH	SSH
 Shared folders are reachable from the Wi-Fi. Check that each share asks for a password.	Общие папки доступны из Wi-Fi. Проверьте, что каждая запрашивает пароль.
 Shares open to guests	Папки открыты для гостей
-Showing only those. Tap to show every device.	Показаны только они. Нажмите, чтобы показать все устройства.
 Smart-home messages pass through here. Many brokers accept connections without a login, which lets anyone read sensors and send commands.	Через него идут сообщения умного дома. Многие брокеры принимают подключения без логина: любой может читать датчики и отправлять команды.
 Suspicious	Подозрительное
 TR-069 remote management	Удалённое управление TR-069
 Telnet	Telnet
 Telnet on a router is how most router botnets got in. Turn it off in the router's settings.	Через Telnet на роутере попадало большинство роутерных ботнетов. Выключите его в настройках роутера.
-Telnet, open shares, remote access and the like. Tap to show only those.	Telnet, открытые папки, удалённый доступ и подобное. Нажмите, чтобы показать только их.
 The Mac can be controlled from the network. Fine if you set it up; otherwise turn off Remote Management.	Этим Mac можно управлять по сети. Нормально, если вы это настроили; иначе выключите «Удалённое управление».
 The camera's stream is reachable from the Wi-Fi. Many cameras ship with a default password; change it.	Поток камеры доступен из Wi-Fi. Многие камеры продаются с заводским паролем — смените его.
 The next scan of this network becomes the baseline: nothing in it is marked New.	Следующее сканирование этой сети станет точкой отсчёта: в нём ничего не будет помечено как новое.
@@ -1019,7 +1012,6 @@ Sites asked	Опрошенные сайты
 Hide sites	Скрыть сайты
 allow-list	белый список
 Resources	Ресурсы
-Your own list of sites: see which of them open.	Свой список сайтов: проверьте, какие из них открываются.
 Check all	Проверить все
 Restore standard sites	Вернуть стандартные сайты
 Add a site, like youtube.com	Добавить сайт, например youtube.com
@@ -1067,7 +1059,6 @@ Placing the hops on the map	Узлы наносятся на карту
 Hops are placed by ipwho.is from their addresses, which it sees. A router's registered place can be far from where it stands, so the map is a rough picture.	Узлы размещает ipwho.is по их адресам, которые он видит. Зарегистрированное место роутера может быть далеко от того, где он стоит, так что карта приблизительная.
 One probe per hop; a hop that does not answer shows as an asterisk.	По одному пакету на узел; не ответивший узел показан звёздочкой.
 Private network	Частная сеть
-The path from this phone to any site or address, hop by hop, on a map.	Путь от телефона до любого сайта или адреса, узел за узлом, на карте.
 Could not find an IPv4 address for this target.	Не удалось найти IPv4-адрес этой цели.
 Path to %s	Путь до %s
 %s is %s. One probe per hop; a hop that does not answer shows as an asterisk.	%s — это %s. По одному пакету на узел; не ответивший узел показан звёздочкой.
@@ -1141,7 +1132,6 @@ Apps keep refusing Spectra's certificate, and none has accepted it yet: it is pr
 The apps used so far refuse every certificate installed by the user, and no setting changes that. They go through unread. Open a site in Chrome to check that decryption works.	Приложения, которыми вы пользовались, не принимают сертификаты, установленные пользователем, и настройкой это не изменить. Они идут без расшифровки. Чтобы проверить расшифровку, откройте сайт в Chrome.
 The apps used so far refuse the certificate. Open a site in Chrome to check that decryption works.	Приложения, которыми вы пользовались, отвергают сертификат. Чтобы проверить расшифровку, откройте сайт в Chrome.
 No saved sessions	Нет сохранённых сессий
-Eight seconds down and eight up, to Cloudflare or a Measurement Lab server you pick, with latency under load.	Восемь секунд на приём и восемь на отдачу, к Cloudflare или выбранному серверу Measurement Lab, с задержкой под нагрузкой.
 Cloudflare, nearest	Cloudflare, ближайший
 M-Lab, nearest	M-Lab, ближайший
 Throughput is the steady part of each transfer, after the first second of ramp-up.	Скорость — установившаяся часть каждой передачи, после первой секунды разгона.
@@ -1808,7 +1798,6 @@ No web interfaces	Нет веб-интерфейсов
 Other network	Другая сеть
 Open a device on the LAN tab and tap the bookmark next to a port that has a web page.	Откройте устройство на вкладке LAN и нажмите на закладку рядом с портом, у которого есть веб-страница.
 Opens while the phone is on the same network. When the router gives a device another address, the next LAN scan updates its link.	Открываются, пока телефон в той же сети. Если роутер выдаст устройству другой адрес, следующее сканирование LAN обновит ссылку.
-The bookmark keeps a web page in Web interfaces on the LAN tab.	Закладка сохраняет веб-страницу в «Веб-интерфейсы» на вкладке LAN.
 Add to web interfaces	Добавить в веб-интерфейсы
 Remove from web interfaces	Убрать из веб-интерфейсов
 Added to web interfaces	Добавлено в веб-интерфейсы
@@ -1957,4 +1946,45 @@ rated high: %d	с высокой оценкой: %d
 not rated	без оценки
 used in real attacks	используется в реальных атаках
 The descriptions are the database's own, in English. A tap opens the entry at nvd.nist.gov.	Описания взяты из базы как есть, на английском. Касание открывает запись на nvd.nist.gov.
+Need attention	Требуют внимания
+Other devices	Остальные устройства
+new: %d	новых: %d
+Devices around the router	Устройства вокруг роутера
+Open##device	Открыть
+Video	Видео
+open: %d	открыто: %d
+All ports	Все порты
+No open ports, nothing to assess.	Открытых портов нет, оценивать нечего.
+No known risks on the open ports.	Известных рисков на открытых портах нет.
+Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.	Удерживайте порт с веб-страницей, чтобы сохранить её в «Веб-интерфейсы» на вкладке LAN.
+Networks on the air, %s	Сети в эфире, %s
+Loudest: %s, channel %d.	Громче всех: %s, канал %d.
+Quietest channel: %d.	Самый тихий канал: %d.
+quietest: channel %d	тише всего канал %d
+Selected	Выбрано
+The way to the internet	Путь в интернет
+Cut before the router	Обрыв до роутера
+Cut after the router	Обрыв после роутера
+Works	Работает
+Not checked yet	Ещё не проверялось
+Tablet	Планшет
+The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address.	Проверка обращается к Cloudflare, ipwho.is и check-host.net. Они видят ваш внешний IP-адрес.
+Add a site	Добавить сайт
+Where this phone connects	Куда обращается этот телефон
+With latency under load	С задержкой под нагрузкой
+The path to a site, hop by hop, on a map	Путь до сайта, узел за узлом, на карте
+Does not open	Не открывается
+%d nearby	Рядом: %d
+Bluetooth devices around this phone	Устройства Bluetooth вокруг этого телефона
+Not measured yet	Ещё не измерено
+Wake##device	Разбудить
+Wake the computer	Разбудить компьютер
+Computer's MAC address	MAC‑адрес компьютера
+MAC address to wake it by	MAC‑адрес для пробуждения
+Change the MAC address	Изменить MAC‑адрес
+Phones are rarely allowed to read it. Look in the computer's network settings, and take the address of the cable connection if it has one.	Телефонам его редко дают узнать. Посмотрите в сетевых настройках компьютера; если он подключён кабелем, берите адрес проводного подключения.
+The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.	Пакет пробуждения отправлен. Ответа на него не бывает, и компьютер проснётся, только если в его настройках включён Wake‑on‑LAN. Через минуту просканируйте сеть и проверьте, отвечает ли он.
+The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.	Пакет пробуждения ушёл только на последний адрес компьютера: отправить его всей сети этому телефону нельзя. Спящий компьютер он может разбудить, выключенный — вряд ли. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках компьютера.
+Not sent: this phone is not on the device's network. Join it and try again.	Не отправлено: телефон сейчас не в сети этого устройства. Подключитесь к ней и попробуйте снова.
+Not sent. Check the Wi-Fi connection and try again.	Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова.
 The app has no firmware for a bare ESP32-S3 board. Choose its own firmware.bin, or flash it from a computer.	В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin или прошейте с компьютера.

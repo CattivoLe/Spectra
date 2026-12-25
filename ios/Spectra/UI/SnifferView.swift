@@ -14,7 +14,7 @@ struct SnifferView: View {
 
     var body: some View {
         @Bindable var sniffer = sniffer
-        List {
+        SpectraList {
             Section {
                 Button {
                     Task { sniffer.running ? sniffer.stop() : await sniffer.start() }
@@ -42,7 +42,7 @@ struct SnifferView: View {
                 }
                 if let error = sniffer.error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SpectraStyle.caution)
                         .font(.footnote)
                 }
             }
@@ -107,10 +107,10 @@ struct SnifferView: View {
         switch sniffer.caTrusted {
         case true?:
             Label("This iPhone trusts Spectra's certificate.", systemImage: "checkmark.seal.fill")
-                .font(.footnote).foregroundStyle(.green)
+                .font(.footnote).foregroundStyle(SpectraStyle.accentText)
         case false?:
             Label("This iPhone does not trust Spectra's certificate yet: nothing can be decrypted.", systemImage: "xmark.seal.fill")
-                .font(.footnote).foregroundStyle(.orange)
+                .font(.footnote).foregroundStyle(SpectraStyle.caution)
         case nil:
             Text("Install & trust Spectra's certificate to read HTTPS.")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -123,7 +123,7 @@ struct SnifferView: View {
     private var saveButton: some View {
         if sniffer.isCurrentSaved {
             Label("Saved", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(SpectraStyle.accentText)
         } else {
             Button {
                 if sniffer.saveCurrent() { saves += 1 }
@@ -226,7 +226,7 @@ private struct TrafficList: View {
     }
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 Picker("List", selection: $showsConnections) {
                     Text("Requests").tag(false)
@@ -399,9 +399,9 @@ private struct RequestRow: View {
 
     private var statusColor: Color {
         switch hit.exchange.status ?? 0 {
-        case 200..<300: .green
-        case 300..<400: .blue
-        case 400...: .red
+        case 200..<300: SpectraStyle.accentText
+        case 300..<400: .secondary
+        case 400...: SpectraStyle.alertText
         default: .secondary
         }
     }
@@ -451,7 +451,7 @@ private struct EndpointRow: View {
                 .font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 4) {
                     if group.errors > 0 {
-                        Text("Errors: \(group.errors)").foregroundStyle(.red)
+                        Text("Errors: \(group.errors)").foregroundStyle(SpectraStyle.alertText)
                         if !endpointLine(group).isEmpty { Text(verbatim: "·").foregroundStyle(.tertiary) }
                     }
                     Text(verbatim: endpointLine(group)).foregroundStyle(.secondary)
@@ -491,7 +491,7 @@ struct EndpointView: View {
     }
 
     var body: some View {
-        List {
+        SpectraList {
             if let group {
                 Section {
                     InfoRow("Method", value: group.endpoint.method)
@@ -567,7 +567,7 @@ struct FlowDetailView: View {
     @State private var exportItem: ShareItem?
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 InfoRow("Host", value: flow.title)
                 InfoRow("Destination", value: "\(flow.destination):\(flow.destinationPort)")
@@ -626,7 +626,7 @@ struct ExchangeDetailView: View {
     private var exchange: HttpExchange { flow.exchanges[index] }
 
     var body: some View {
-        List {
+        SpectraList {
             Section { InfoRow("Request", value: exchange.summary)
                 if let status = exchange.status { InfoRow("Status", value: "\(status)") }
                 if let version = exchange.httpVersion { InfoRow("HTTP version", value: version) } }
@@ -738,13 +738,13 @@ private struct BodySection: View {
             if cut {
                 let cap = Int64(request ? HttpAssembler.requestCap : HttpAssembler.responseCap)
                 Label("Only the first \(bytes(cap)) of this body were kept.", systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(SpectraStyle.caution)
             }
             if !stored, let legacy {
                 BodyTextPreview(text: legacy, title: title)
             } else if !stored && wire > 0 {
                 Label("This body was not kept: the recording reached its limit for stored bodies.", systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(SpectraStyle.caution)
             } else if !stored {
                 Text(request ? "This request has no body." : "This response has no body.").foregroundStyle(.secondary)
             } else if let loaded {
@@ -825,7 +825,7 @@ private struct MessageRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: message.fromClient ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
-                .foregroundStyle(message.fromClient ? Color.accentColor : Color.green)
+                .foregroundStyle(message.fromClient ? Color.accentColor : SpectraStyle.accentText)
             VStack(alignment: .leading, spacing: 2) {
                 Text(message.preview?.split(separator: "\n").first.map(String.init) ?? messageKind(message))
                     .font(.callout).lineLimit(1)
@@ -859,7 +859,7 @@ private struct MessageDetailView: View {
     private var message: WsMessage { flow.exchanges[index].messages[number] }
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 InfoRow("Direction", value: message.fromClient ? String(localized: "↑ sent") : String(localized: "↓ received"))
                 InfoRow("Type", value: messageKind(message))
@@ -868,7 +868,7 @@ private struct MessageDetailView: View {
                 if message.compressed { InfoRow("Compression", value: "permessage-deflate") }
                 if message.cut {
                     Label("Only the start of this message was kept.", systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(.orange)
+                        .font(.footnote).foregroundStyle(SpectraStyle.caution)
                 }
             }
             Section {
@@ -909,7 +909,7 @@ private struct BodyFullView: View {
     let request: Bool
 
     var body: some View {
-        List {
+        SpectraList {
             Section { BodySection(flow: flow, index: index, sessionID: sessionID, request: request, full: true) }
         }
         .navigationTitle(request ? "Request body" : "Response")
@@ -927,7 +927,7 @@ struct TLSHostsView: View {
         @Bindable var sniffer = sniffer
         let filter = sniffer.hostFilter
         let refused = TrafficSniffer.refusedHosts(sniffer.flows).filter { filter.allows($0) }
-        List {
+        SpectraList {
             Section {
                 Picker("Mode", selection: $sniffer.hostFilter.mode) {
                     ForEach(TlsHostFilter.Mode.allCases, id: \.self) { mode in Text(modeName(mode)).tag(mode) }
@@ -1021,7 +1021,7 @@ struct RepeatView: View {
     private var textBody: String? { draft.body.flatMap { String(data: $0, encoding: .utf8) } }
 
     var body: some View {
-        Form {
+        SpectraForm {
             Section {
                 TextField("Method", text: $method).textInputAutocapitalization(.characters).autocorrectionDisabled()
                 TextField(text: $url, axis: .vertical) { Text(verbatim: "URL") }
@@ -1048,7 +1048,7 @@ struct RepeatView: View {
             if let result {
                 Section("Response") {
                     if let error = result.error {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(SpectraStyle.caution)
                     }
                     if let status = result.status { InfoRow("Status", value: "\(status)") }
                     InfoRow("Duration", value: millis(result.durationMs))
@@ -1064,7 +1064,7 @@ struct RepeatView: View {
                     Section("Response body") {
                         if result.cut {
                             Label("Only the first \(bytes(Int64(HttpAssembler.responseCap))) of this body were kept.", systemImage: "exclamationmark.triangle")
-                                .font(.footnote).foregroundStyle(.orange)
+                                .font(.footnote).foregroundStyle(SpectraStyle.caution)
                         }
                         let type = result.headers.first { $0.name.lowercased() == "content-type" }?.value
                         switch BodyPreview.of(result.body, contentType: type) {
@@ -1118,7 +1118,7 @@ struct ThrottleView: View {
 
     var body: some View {
         let current = sniffer.throttle
-        Form {
+        SpectraForm {
             Section {
                 Picker("Throttling", selection: Binding(
                     get: { sniffer.throttle.preset },
@@ -1181,7 +1181,7 @@ struct MapLocalView: View {
 
     var body: some View {
         @Bindable var sniffer = sniffer
-        List {
+        SpectraList {
             Section {
                 Text("A matching request over decrypted HTTPS gets this answer from the phone and never reaches the server. Hosts with rules are kept on HTTP/1.1. Changes apply to new connections.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -1230,7 +1230,7 @@ struct MapRuleView: View {
     private var valid: Bool { TlsHostFilter.normalize(host) != nil && (100...599).contains(Int(status) ?? 0) }
 
     var body: some View {
-        Form {
+        SpectraForm {
             Section {
                 TextField("Host or pattern", text: $host, prompt: Text(verbatim: "api.example.com"))
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
@@ -1325,7 +1325,7 @@ struct SavedSessionsView: View {
     @Environment(TrafficSniffer.self) private var sniffer
 
     var body: some View {
-        List {
+        SpectraList {
             if sniffer.saved.isEmpty { Text("No saved sessions").foregroundStyle(.secondary) }
             ForEach(sniffer.saved) { session in
                 NavigationLink { SavedSessionView(session: session) } label: {
@@ -1334,7 +1334,7 @@ struct SavedSessionsView: View {
                             Text(Date(timeIntervalSince1970: Double(session.stoppedAt) / 1000),
                                  format: .dateTime.day().month().hour().minute())
                             if session.id == sniffer.currentSessionID {
-                                Text("This recording").font(.caption).foregroundStyle(.green)
+                                Text("This recording").font(.caption).foregroundStyle(SpectraStyle.accentText)
                             }
                         }
                         Text("Requests: \(session.flows.reduce(0) { $0 + $1.exchanges.count }) · connections: \(session.flows.count)")

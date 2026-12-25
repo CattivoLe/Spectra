@@ -138,9 +138,10 @@ private func exchange(
     header += "\r\n"
     var payload = Data(header.utf8)
     if let body { payload.append(body) }
+    // Before the request goes out: for an upload, sending it is what takes the time.
+    let started = ContinuousClock.now
     try await send(connection, payload)
 
-    let started = ContinuousClock.now
     let marker = Data("\r\n\r\n".utf8)
     var raw = Data()
     var headerLength: Int?

@@ -21,7 +21,7 @@ struct SensorView: View {
         @Bindable var link = link
 
         NavigationStack {
-            Form {
+            SpectraForm {
                 Section {
                     status
                 }
@@ -102,7 +102,7 @@ struct SensorView: View {
                                     Text(info.fw)
                                     if firmwareUpToDate {
                                         Image(systemName: "checkmark.seal.fill")
-                                            .foregroundStyle(.green)
+                                            .foregroundStyle(SpectraStyle.accentText)
                                             .accessibilityLabel("Up to date")
                                     }
                                 }
@@ -364,7 +364,7 @@ struct SensorView: View {
             LabeledContent("Waiting for the sensor to reboot…") { ProgressView() }
         case .succeeded(let version):
             Label("Firmware installed", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(SpectraStyle.accentText)
             if !version.isEmpty {
                 InfoRow("Firmware", value: version)
             }
@@ -456,7 +456,7 @@ struct SensorView: View {
         case .connected(let name):
             HStack(spacing: 12) {
                 Label(name, systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(SpectraStyle.accentText)
                 Spacer()
                 Button("Disconnect", systemImage: "xmark.circle.fill", role: .destructive) {
                     link.disconnect()
@@ -464,7 +464,7 @@ struct SensorView: View {
                 .labelStyle(.iconOnly)
                 .font(.title2)
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.red)
+                .foregroundStyle(SpectraStyle.alertText)
                 .buttonStyle(.borderless)
             }
 
@@ -524,7 +524,7 @@ private struct FirmwareInstallSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.spectraPill)
                 .buttonBorderShape(.capsule)
 
                 Button("Cancel", role: .cancel, action: cancel)

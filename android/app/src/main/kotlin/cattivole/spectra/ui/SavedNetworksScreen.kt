@@ -194,7 +194,7 @@ private fun SavedNetworkRow(
                     if (password.isEmpty()) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                     when {
                         current -> Spectra.colors.success
-                        inRange -> MaterialTheme.colorScheme.primary
+                        inRange -> MaterialTheme.colorScheme.onSurfaceVariant
                         else -> MaterialTheme.colorScheme.outline
                     },
                 )

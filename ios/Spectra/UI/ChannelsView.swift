@@ -15,7 +15,7 @@ struct ChannelsView: View {
     private var five: [AccessPointReading] { inRange(.fiveGHz) }
 
     var body: some View {
-        List {
+        SpectraList {
                 if inRange.isEmpty && five.isEmpty {
                     ContentUnavailableView(
                         "Nothing on the air yet",
@@ -129,7 +129,7 @@ private struct ChannelRow: View {
                 .frame(minWidth: 36, alignment: .trailing)
             Gauge(value: level) { EmptyView() }
                 .gaugeStyle(.accessoryLinearCapacity)
-                .tint(level < 0.35 ? .green : level < 0.6 ? .yellow : level < 0.8 ? .orange : .red)
+                .tint(level < 0.6 ? SpectraStyle.accentText : SpectraStyle.caution)
             Text(onChannel.isEmpty ? "—" : "\(onChannel.count)")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -144,6 +144,8 @@ private struct ChannelRow: View {
 struct ChannelSpectrumChart: View {
     var readings: [AccessPointReading]
     var band: Band = .twoPointFourGHz
+
+    @Environment(\.colorScheme) private var scheme
 
     private static let floor = -100.0
 
@@ -268,12 +270,18 @@ struct ChannelSpectrumChart: View {
             }
         }
         .chartLegend(.hidden)
+        // The colours of the picture on the Wi-Fi tab: a cool one per stretch of channels.
+        .chartForegroundStyleScale(
+            domain: readings.map(\.bssid.description),
+            range: readings.map { AirTint.color(channel: $0.channel, dark: scheme == .dark) }
+        )
         .chartXScale(domain: channelDomain)
         .chartYScale(domain: Self.floor ... ceiling)
         .chartXAxis {
             AxisMarks(values: channelMarks) { _ in
                 AxisGridLine()
-                AxisValueLabel()
+                // Under its line: by default the number starts at it, and the last one is cut.
+                AxisValueLabel(anchor: .top)
             }
         }
         .chartYAxis {

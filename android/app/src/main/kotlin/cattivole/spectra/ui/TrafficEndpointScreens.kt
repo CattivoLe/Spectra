@@ -174,8 +174,8 @@ private fun EndpointRow(group: EndpointGroup, open: Boolean, onClick: () -> Unit
             }
         },
         badges = {
-            if (group.http2) Pill("H2", MaterialTheme.colorScheme.primary)
-            if (group.webSocket) Pill("WS", MaterialTheme.colorScheme.tertiary)
+            if (group.http2) Pill("H2", MaterialTheme.colorScheme.onSurfaceVariant)
+            if (group.webSocket) Pill("WS", MaterialTheme.colorScheme.onSurfaceVariant)
         },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

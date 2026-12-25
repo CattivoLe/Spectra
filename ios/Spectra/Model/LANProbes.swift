@@ -120,6 +120,7 @@ nonisolated enum LANProbes {
         var host = WindowsHost()
         let node = exchangeUDP(ip: ip, port: 137, payload: LANIdentity.netbiosNodeStatusRequest(), timeout: .milliseconds(800))
         for reply in node {
+            host.hardwareAddress = host.hardwareAddress ?? LANIdentity.netbiosAddress(reply)
             for entry in LANIdentity.parseNetBIOS(reply) {
                 if entry.suffix == 0x00, !entry.group, host.computerName == nil,
                    !entry.name.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -132,7 +133,7 @@ nonisolated enum LANProbes {
         if smb {
             readSMB(ip, into: &host)
         }
-        if host.computerName == nil && host.domain == nil && host.shares.isEmpty && !host.guestSession {
+        if host.computerName == nil && host.domain == nil && host.shares.isEmpty && !host.guestSession && host.hardwareAddress == nil {
             return nil
         }
         return host

@@ -1,6 +1,188 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "device.wake": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wake"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разбудить"
+          }
+        }
+      }
+    },
+    "Wake the computer": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разбудить компьютер"
+          }
+        }
+      }
+    },
+    "Computer's MAC address": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAC‑адрес компьютера"
+          }
+        }
+      }
+    },
+    "MAC address to wake it by": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAC‑адрес для пробуждения"
+          }
+        }
+      }
+    },
+    "Change the MAC address": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить MAC‑адрес"
+          }
+        }
+      }
+    },
+    "Phones are rarely allowed to read it. Look in the computer's network settings, and take the address of the cable connection if it has one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефонам его редко дают узнать. Посмотрите в сетевых настройках компьютера; если он подключён кабелем, берите адрес проводного подключения."
+          }
+        }
+      }
+    },
+    "The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакет пробуждения отправлен. Ответа на него не бывает, и компьютер проснётся, только если в его настройках включён Wake‑on‑LAN. Через минуту просканируйте сеть и проверьте, отвечает ли он."
+          }
+        }
+      }
+    },
+    "The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакет пробуждения ушёл только на последний адрес компьютера: отправить его всей сети этому телефону нельзя. Спящий компьютер он может разбудить, выключенный — вряд ли. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках компьютера."
+          }
+        }
+      }
+    },
+    "Not sent: this phone is not on the device's network. Join it and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отправлено: телефон сейчас не в сети этого устройства. Подключитесь к ней и попробуйте снова."
+          }
+        }
+      }
+    },
+    "Not sent. Check the Wi-Fi connection and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова."
+          }
+        }
+      }
+    },
+    "With an address here, the device's screen has a Wake button.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если указать адрес, на экране устройства появится кнопка «Разбудить»."
+          }
+        }
+      }
+    },
+    "Not sent: iOS does not let Spectra reach the local network. Turn on Spectra in Settings → Privacy & Security → Local Network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отправлено: iOS не пускает Spectra в локальную сеть. Включите Spectra в «Настройки → Конфиденциальность и безопасность → Локальная сеть»."
+          }
+        }
+      }
+    },
+    "Need attention": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Требуют внимания"
+          }
+        }
+      }
+    },
+    "Other devices": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остальные"
+          }
+        }
+      }
+    },
+    "%lld new": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых: %lld"
+          }
+        }
+      }
+    },
+    "Devices around the router": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства вокруг роутера"
+          }
+        }
+      }
+    },
     "%.0f bit/s": {
       "extractionState": "manual",
       "localizations": {
@@ -6401,16 +6583,6 @@
         }
       }
     },
-    "Open a device on the LAN tab and tap the bookmark next to a port that has a web page.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Откройте устройство на вкладке LAN и нажмите на закладку рядом с портом, у которого есть веб-страница."
-          }
-        }
-      }
-    },
     "parameter “%@”": {
       "localizations": {
         "ru": {
@@ -8019,17 +8191,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "На этом iPhone: %lld"
-          }
-        }
-      }
-    },
-    "On this network": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В этой сети"
           }
         }
       }
@@ -10076,17 +10237,6 @@
         }
       }
     },
-    "Showing only those. Tap to show every device.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показаны только они. Нажмите, чтобы показать все устройства."
-          }
-        }
-      }
-    },
     "Showing the first %lld of %lld. Narrow the filters to see the rest.": {
       "localizations": {
         "ru": {
@@ -10377,17 +10527,6 @@
         }
       }
     },
-    "Start speed test": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запустить тест скорости"
-          }
-        }
-      }
-    },
     "Started": {
       "localizations": {
         "ru": {
@@ -10610,16 +10749,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Т-Банк"
-          }
-        }
-      }
-    },
-    "The bookmark keeps a web page in Web interfaces on the LAN tab.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Закладка сохраняет веб-страницу в «Веб-интерфейсы» на вкладке LAN."
           }
         }
       }
@@ -10860,17 +10989,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Через Telnet на роутере попадало большинство роутерных ботнетов. Выключите его в настройках роутера."
-          }
-        }
-      }
-    },
-    "Telnet, open shares, remote access and the like. Tap to show only those.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Telnet, открытые папки, удалённый доступ и подобное. Нажмите, чтобы показать только их."
           }
         }
       }
@@ -20403,6 +20521,254 @@
           "stringUnit": {
             "state": "translated",
             "value": "Описания взяты из базы как есть, на английском. Касание открывает запись на nvd.nist.gov."
+          }
+        }
+      }
+    },
+    "Video": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видео"
+          }
+        }
+      }
+    },
+    "%lld open": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыто: %lld"
+          }
+        }
+      }
+    },
+    "All ports": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все порты"
+          }
+        }
+      }
+    },
+    "Open in browser": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в браузере"
+          }
+        }
+      }
+    },
+    "Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удерживайте порт с веб-страницей, чтобы сохранить её в «Веб-интерфейсы» на вкладке LAN."
+          }
+        }
+      }
+    },
+    "Open a device on the LAN tab, then touch and hold a port that has a web page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте устройство на вкладке LAN и удерживайте порт, у которого есть веб-страница."
+          }
+        }
+      }
+    },
+    "device.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть"
+          }
+        }
+      }
+    },
+    "quietest: channel %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "тише всего канал %lld"
+          }
+        }
+      }
+    },
+    "Networks on the air, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сети в эфире, %@"
+          }
+        }
+      }
+    },
+    "Loudest: %@, channel %lld. Quietest channel: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Громче всех: %1$@, канал %2$lld. Самый тихий канал: %3$lld."
+          }
+        }
+      }
+    },
+    "The way to the internet": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путь в интернет"
+          }
+        }
+      }
+    },
+    "Cut before the router": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обрыв до роутера"
+          }
+        }
+      }
+    },
+    "Cut after the router": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обрыв после роутера"
+          }
+        }
+      }
+    },
+    "Works": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает"
+          }
+        }
+      }
+    },
+    "Link check": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка ссылки"
+          }
+        }
+      }
+    },
+    "Add a site": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить сайт"
+          }
+        }
+      }
+    },
+    "With latency under load": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С задержкой под нагрузкой"
+          }
+        }
+      }
+    },
+    "The path to a site, hop by hop, on a map": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путь до сайта, узел за узлом, на карте"
+          }
+        }
+      }
+    },
+    "Where this phone connects": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Куда обращается этот телефон"
+          }
+        }
+      }
+    },
+    "A link or a message": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылка или сообщение"
+          }
+        }
+      }
+    },
+    "Bluetooth devices around this phone": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства Bluetooth вокруг этого телефона"
+          }
+        }
+      }
+    },
+    "Start": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить"
           }
         }
       }

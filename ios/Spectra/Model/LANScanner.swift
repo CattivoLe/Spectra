@@ -36,6 +36,18 @@ struct SubnetInfo {
     /// lease change, unlike `localIP`.
     var networkLabel: String { "\(formatIP(networkValue))/\(cidr)" }
 
+    /// The address every host of the subnet listens to, e.g. `192.168.1.255`; nil when the subnet has none.
+    var broadcastAddress: String? {
+        guard parseIP(localIP) != nil, parseIP(netmask) != nil, (8...30).contains(cidr) else { return nil }
+        return formatIP(broadcastValue)
+    }
+
+    /// Whether `ip` is an address of this subnet.
+    func contains(_ ip: String) -> Bool {
+        guard let other = parseIP(ip), parseIP(localIP) != nil, cidr > 0 else { return false }
+        return other & netmaskValue == networkValue
+    }
+
     /// Whether Wi-Fi has a global IPv6 address: joined to a network that
     /// simply offers no IPv4.
     static func hasRoutableIPv6(interface: String = "en0") -> Bool {
@@ -358,6 +370,7 @@ nonisolated private let bonjourServiceTypes = [
     "_googlecast._tcp", "_device-info._tcp", "_companion-link._tcp", "_apple-mobdev2._tcp",
     "_airplay._tcp", "_raop._tcp", "_hap._tcp", "_spotify-connect._tcp", "_ipp._tcp",
     "_printer._tcp", "_smb._tcp", "_ssh._tcp", "_http._tcp", Miio.serviceType,
+    "_workstation._tcp",
 ]
 
 /// Browses `bonjourServiceTypes` on Wi-Fi and resolves every instance to an
@@ -370,6 +383,7 @@ nonisolated private final class BonjourDiscovery: @unchecked Sendable {
     private var resolving: Set<NWEndpoint> = []
     private var namesByIP: [String: [(rank: Int, name: String)]] = [:]
     private var servicesByIP: [String: [ServiceAdvertisement]] = [:]
+    private var addressesByIP: [String: MACAddress] = [:]
     private var ipByEndpoint: [NWEndpoint: String] = [:]
     private var modelByEndpoint: [NWEndpoint: String] = [:]
     /// Instances no connection could reach, matched to a host by name at the end.
@@ -452,8 +466,9 @@ nonisolated private final class BonjourDiscovery: @unchecked Sendable {
         }
 
         let params: NWParameters
-        if service.hasSuffix("._udp") {
+        if service.hasSuffix("._udp") || service.hasPrefix("_workstation.") {
             // A UDP service (miIO) has no handshake: the connection is ready once the name resolves.
+            // A workstation names the discard port, where a TCP connection is always refused.
             params = NWParameters.udp
         } else {
             let tcp = NWProtocolTCP.Options()
@@ -501,6 +516,13 @@ nonisolated private final class BonjourDiscovery: @unchecked Sendable {
             servicesByIP[ip] = ads
             return
         }
+        // Says nothing but the name and the hardware address, so it is no service to list.
+        if service.hasPrefix("_workstation.") {
+            guard let found = LANIdentity.workstation(name) else { return }
+            namesByIP[ip, default: []].append((rank, found.name))
+            addressesByIP[ip] = MACAddress(bytes: found.address)
+            return
+        }
         // AirPlay audio names its instances "<MAC>@<device name>".
         var clean = name
         if let at = name.firstIndex(of: "@"),
@@ -536,7 +558,7 @@ nonisolated private final class BonjourDiscovery: @unchecked Sendable {
                 .map(\.name)
                 .filter { seen.insert($0).inserted }
         }
-        completion?(BonjourFindings(names: names, services: servicesByIP))
+        completion?(BonjourFindings(names: names, services: servicesByIP, addresses: addressesByIP))
         completion = nil
     }
 }
@@ -558,6 +580,7 @@ private extension BonjourDiscovery {
 nonisolated private struct BonjourFindings: Sendable {
     var names: [String: [String]] = [:]
     var services: [String: [ServiceAdvertisement]] = [:]
+    var addresses: [String: MACAddress] = [:]
 }
 
 /// Bonjour instance names by IPv4 address, gathered for `timeout` seconds.
@@ -770,6 +793,20 @@ final class LANScanner {
             device.portScanFraction = nil
             await enrich([device])
         }
+    }
+
+    /// Sends the Wake-on-LAN packet for `address` to the whole subnet when iOS lets it, and to `ip`, where the
+    /// computer was last seen. Says only what was sent.
+    func wake(_ ip: String, address: MACAddress) async -> WakeOnLAN.Outcome {
+        #if targetEnvironment(simulator)
+        // The network shown here is made up, so nothing is sent. This is what an iPhone answers.
+        return .direct
+        #else
+        guard let subnet = SubnetInfo.current(), subnet.contains(ip) else { return .away }
+        // From History this may be the first packet to the network: iOS drops it until its prompt is answered.
+        if await LocalNetworkAccess.check(timeout: .seconds(20)) == .denied { return .denied }
+        return await WakeOnLAN.send(address.bytes, everyone: subnet.broadcastAddress, alone: ip)
+        #endif
     }
 
     enum PortScope {
@@ -987,7 +1024,7 @@ final class LANScanner {
             let keptNames = (existing?.hostnames ?? []).filter { LANDevice.usefulHostname($0, ip: ip) != nil }
             let device = LANDevice(
                 ipAddress: ip,
-                macAddress: arpByIP[ip] ?? existing?.macAddress,
+                macAddress: arpByIP[ip] ?? bonjour.addresses[ip] ?? existing?.macAddress,
                 hostnames: Self.mergedNames(bonjourNames[ip] ?? [], keptNames),
                 openPorts: existing?.openPorts ?? [],
                 services: Self.mergedServices(bonjourServices[ip] ?? [], existing?.services ?? []),
@@ -1179,6 +1216,11 @@ final class LANScanner {
                 for await (ip, profile) in group {
                     guard let device = devices[ip] else { continue }
                     device.profile = profile.filled(from: device.profile)
+                    if let address = profile.windows?.hardwareAddress {
+                        device.macAddress = MACAddress(bytes: address)
+                        // A label may be kept by this address, when the name has changed since.
+                        labels.apply(to: device)
+                    }
                 }
             }
             start = end

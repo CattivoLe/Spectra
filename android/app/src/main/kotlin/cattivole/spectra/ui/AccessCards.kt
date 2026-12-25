@@ -1,41 +1,49 @@
 package cattivole.spectra.ui
 
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,13 +51,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.core.AccessReport
 import cattivole.spectra.core.InternetAccess
@@ -73,44 +90,15 @@ private fun InternetAccess.detail(): String = when (this) {
 
 @Composable
 internal fun InternetAccess.color(): Color = when (this) {
-    InternetAccess.FULL -> LampGreen
-    InternetAccess.FILTERED, InternetAccess.WHITELIST_ONLY -> LampYellow
-    InternetAccess.NONE -> LampRed
+    InternetAccess.FULL -> Spectra.colors.success
+    InternetAccess.FILTERED, InternetAccess.WHITELIST_ONLY -> Spectra.colors.warning
+    InternetAccess.NONE -> Spectra.colors.danger
 }
 
-// A real signal's colours, the same in light and dark themes: the lamps sit
-// in a dark housing either way.
-private val LampRed = Color(0xFFFF3B30)
-private val LampYellow = Color(0xFFFFC400)
-private val LampGreen = Color(0xFF30D158)
-private val LampHousing = Color(0xFF1F2023)
-
-/**
- * Three lamps in a dark housing, one lit: green for the open internet,
- * yellow for blocked services or an allow-list, red for nothing. An unlit
- * lamp keeps a dim tint of its own colour, so all three read as lamps.
- */
-@Composable
-fun TrafficLight(access: InternetAccess?, lamp: Dp = 12.dp, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(lamp * 0.7f))
-            .background(LampHousing)
-            .padding(lamp * 0.4f),
-        verticalArrangement = Arrangement.spacedBy(lamp * 0.3f),
-    ) {
-        for (state in listOf(InternetAccess.NONE, InternetAccess.WHITELIST_ONLY, InternetAccess.FULL)) {
-            val lit = access != null && state.color() == access.color()
-            val color = state.color()
-            Box(
-                Modifier
-                    .size(lamp)
-                    .then(if (lit) Modifier.shadow(lamp * 0.5f, CircleShape, ambientColor = color, spotColor = color) else Modifier)
-                    .clip(CircleShape)
-                    .background(if (lit) color else color.copy(alpha = 0.22f)),
-            )
-        }
-    }
+private fun InternetAccess.icon(): ImageVector = when (this) {
+    InternetAccess.FULL -> Icons.Rounded.Check
+    InternetAccess.FILTERED, InternetAccess.WHITELIST_ONLY -> Icons.Rounded.PriorityHigh
+    InternetAccess.NONE -> Icons.Rounded.Close
 }
 
 /** Wi-Fi, the mobile network, or whatever the system uses. */
@@ -150,7 +138,7 @@ internal fun routeText(route: ProbeRoute): String = when (route) {
     ProbeRoute.WIFI -> tr("The VPN is bypassed: the check measures the Wi-Fi or Ethernet connection itself.")
 }
 
-/** The verdict with its lamp, and the sites behind it. */
+/** The verdict with its sign, and the sites behind it. */
 internal fun LazyListScope.accessCard(report: AccessReport) {
     freeCard(
         "access",
@@ -160,7 +148,7 @@ internal fun LazyListScope.accessCard(report: AccessReport) {
         var expanded by rememberSaveable { mutableStateOf(false) }
         val verdict = report.verdict
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            TrafficLight(verdict, lamp = 14.dp)
+            RingMark(verdict.icon(), verdict.color())
             Column(Modifier.weight(1f)) {
                 Text(verdict.title(), style = MaterialTheme.typography.titleLarge)
                 Text(verdict.detail(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -174,7 +162,7 @@ internal fun LazyListScope.accessCard(report: AccessReport) {
                 }
             }
         }
-        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(top = 4.dp)) {
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(top = 4.dp), contentPadding = PaddingValues(0.dp)) {
             Text(if (expanded) tr("Hide sites") else tr("Sites asked"))
         }
         if (expanded) {
@@ -203,27 +191,25 @@ private fun ReachLine(reach: ResourceReach, note: String?) {
     }
 }
 
-/** The person's own sites as chips. Tap one to ask it; hold to remove it. */
+/** The person's own sites as chips on the page itself. Tap one to ask it; hold to remove it. */
 @OptIn(ExperimentalLayoutApi::class)
-internal fun LazyListScope.resourcesCard(link: LinkProbe) {
-    freeCard(
-        "resources",
-        header = tr("Resources"),
-        footer = tr("Tap a site to check it, hold to remove. Asked over HTTPS without loading the page."),
-        padding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
-    ) {
-        var text by rememberSaveable { mutableStateOf("") }
-        var rejected by rememberSaveable { mutableStateOf(false) }
-        val add = {
-            if (text.isNotBlank()) {
-                if (link.addResource(text)) text = "" else rejected = true
+internal fun LazyListScope.resources(link: LinkProbe) {
+    item(key = "resources-header", contentType = "header") {
+        SectionHeader(tr("Resources"), trailing = {
+            if (link.resources.isNotEmpty()) {
+                TextButton(onClick = { link.checkAllResources() }, enabled = link.checkingResources.isEmpty(), contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    Text(tr("Check all"))
+                }
             }
-        }
-        if (link.resources.isNotEmpty()) {
+        })
+    }
+    item(key = "resources", contentType = "resources") {
+        var adding by rememberSaveable { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (host in link.resources) {
                     // Keyed by site: the chip's menu state must follow its site when one before it goes.
-                    androidx.compose.runtime.key(host) {
+                    key(host) {
                         ResourceChip(
                             host,
                             link.resourceResults[host],
@@ -233,37 +219,74 @@ internal fun LazyListScope.resourcesCard(link: LinkProbe) {
                         )
                     }
                 }
+                val dashes = MaterialTheme.colorScheme.outline
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { adding = !adding }
+                        .drawBehind {
+                            val line = 1.dp.toPx()
+                            drawCircle(
+                                dashes,
+                                size.minDimension / 2 - line,
+                                style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))),
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (adding) Icons.Rounded.Remove else Icons.Rounded.Add,
+                        contentDescription = if (adding) tr("Cancel") else tr("Add a site"),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-            TextButton(
-                onClick = { link.checkAllResources() },
-                enabled = link.checkingResources.isEmpty(),
-                modifier = Modifier.padding(top = 6.dp),
-            ) {
-                androidx.compose.material3.Icon(Icons.Rounded.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(tr("Check all"), modifier = Modifier.padding(start = 6.dp))
+            if (adding) NewSite(link) { adding = false }
+            if (link.missingDefaultResources.isNotEmpty()) {
+                TextButton(onClick = { link.restoreDefaultResources() }) {
+                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(tr("Restore standard sites"), modifier = Modifier.padding(start = 6.dp))
+                }
             }
         }
-        if (link.missingDefaultResources.isNotEmpty()) {
-            TextButton(onClick = { link.restoreDefaultResources() }) {
-                androidx.compose.material3.Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(tr("Restore standard sites"), modifier = Modifier.padding(start = 6.dp))
-            }
+    }
+    item(key = "resources-footer", contentType = "footer") {
+        SectionFooter(tr("Tap a site to check it, hold to remove. Asked over HTTPS without loading the page."))
+    }
+}
+
+/** The field for a site of one's own. It opens ready to type in, and closes once the site is taken. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NewSite(link: LinkProbe, onDone: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var rejected by rememberSaveable { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    // The keyboard comes up after the focus and would cover the field: ask again as it rises.
+    val sight = remember { BringIntoViewRequester() }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(keyboard, rejected) { sight.bringIntoView() }
+    val add = {
+        if (text.isNotBlank()) {
+            if (link.addResource(text)) onDone() else rejected = true
         }
-        // A slim one-line field, the height of a chip: the card is about the sites, not the input.
-        val border = if (rejected) Spectra.colors.danger else Color.Transparent
+    }
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.bringIntoViewRequester(sight), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier
-                .padding(top = if (link.resources.isEmpty()) 0.dp else 4.dp)
                 .fillMaxWidth()
-                .height(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(1.dp, border, RoundedCornerShape(12.dp))
-                .padding(start = 12.dp, end = 4.dp),
+                .heightIn(min = 48.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, if (rejected) Spectra.colors.danger else MaterialTheme.colorScheme.outlineVariant, shape)
+                .padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            androidx.compose.material3.Icon(Icons.Rounded.Add, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (text.isEmpty()) {
                     Text(
@@ -288,7 +311,7 @@ internal fun LazyListScope.resourcesCard(link: LinkProbe) {
                         keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(onDone = { add() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
             }
             if (text.isNotBlank()) {
@@ -300,7 +323,7 @@ internal fun LazyListScope.resourcesCard(link: LinkProbe) {
                 tr("That is not a site name, or it is already in the list."),
                 style = MaterialTheme.typography.bodySmall,
                 color = Spectra.colors.danger,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(start = 14.dp),
             )
         }
     }
@@ -310,17 +333,22 @@ internal fun LazyListScope.resourcesCard(link: LinkProbe) {
 @Composable
 private fun ResourceChip(host: String, reach: ResourceReach?, checking: Boolean, onCheck: () -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val color = when {
-        reach == null || checking -> MaterialTheme.colorScheme.outline
-        reach.ok -> Spectra.colors.success
-        else -> Spectra.colors.danger
+    val failed = reach?.ok == false && !checking
+    val state = when {
+        checking -> tr("Checking…")
+        reach == null -> ""
+        reach.ok -> tr("Opens")
+        else -> tr("Does not open")
     }
     Box {
         Row(
             Modifier
+                .heightIn(min = 40.dp)
                 .clip(CircleShape)
-                .background(if (reach == null || checking) MaterialTheme.colorScheme.surfaceContainerHigh else color.copy(alpha = 0.16f))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, if (failed) Spectra.colors.danger.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant, CircleShape)
                 .combinedClickable(onClick = onCheck, onLongClick = { menu = true })
+                .semantics { stateDescription = state }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -328,7 +356,12 @@ private fun ResourceChip(host: String, reach: ResourceReach?, checking: Boolean,
             if (checking) {
                 CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
             } else {
-                Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+                val dot = when {
+                    reach == null -> MaterialTheme.colorScheme.outline
+                    reach.ok -> if (Spectra.colors.isDark) Color(0xFF6CC79B) else Color(0xFF2E9E6B)
+                    else -> Spectra.colors.danger
+                }
+                Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
             }
             Text(host, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             if (reach != null && !checking && reach.ok && reach.millis != null) {

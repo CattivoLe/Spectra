@@ -17,7 +17,6 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
@@ -94,8 +92,8 @@ internal fun kindIcon(kind: String): ImageVector = when (kind) {
 
 @Composable
 internal fun kindTint(kind: String): Color = when (kind) {
-    "lan" -> Spectra.colors.good
-    "internet" -> Spectra.colors.excellent
+    "lan" -> Spectra.colors.success
+    "internet" -> Spectra.colors.success
     "bluetooth" -> Spectra.colors.info
     "lora" -> Spectra.colors.revealed
     else -> MaterialTheme.colorScheme.primary
@@ -714,8 +712,6 @@ fun HistoryDetail(model: SpectraModel, nav: Navigator, id: String, area: History
             header = tr("Deauth detected"),
             key = { "d-" + it.id },
             sectionKey = "deauth",
-            headerTint = { Spectra.colors.danger },
-            headerIcon = Icons.Rounded.GppBad,
             dividerInset = 70.dp,
         ) { DeauthRow(it) }
         cardSection(

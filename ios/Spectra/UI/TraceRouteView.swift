@@ -12,7 +12,7 @@ struct TraceRouteView: View {
     private static let presets = ["1.1.1.1", "8.8.8.8", "google.com", "ya.ru"]
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 HStack(spacing: 10) {
                     Image(systemName: "scope").foregroundStyle(.secondary)
@@ -47,7 +47,7 @@ struct TraceRouteView: View {
                 }
                 if let failure = tracer.failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SpectraStyle.caution)
                 }
             } header: {
                 Text("Target")
@@ -102,7 +102,7 @@ struct TraceRouteView: View {
                         .font(.caption2.weight(.bold).monospacedDigit())
                         .foregroundStyle(.white)
                         .frame(minWidth: 22, minHeight: 22)
-                        .background(Circle().fill(point.ttl == path.last?.ttl ? Color.green : Color.accentColor))
+                        .background(Circle().fill(Color(hex: point.ttl == path.last?.ttl ? 0x00708F : 0x565C66)))
                         .overlay(Circle().stroke(.white, lineWidth: 1.5))
                 }
             }

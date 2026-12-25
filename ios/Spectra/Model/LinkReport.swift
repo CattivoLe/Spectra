@@ -40,6 +40,27 @@ struct SpeedSample: Codable, Equatable, Sendable {
     var isFull: Bool { streams != nil }
 }
 
+/// The quick speed measurement inside a connection check. Mirrors the Android `QuickSpeed`.
+nonisolated enum QuickSpeed {
+    static let firstUpload = 750_000
+    /// As much as the download takes.
+    static let largestUpload = 8_000_000
+
+    /// The size of a second upload, or nil when the first one took long enough to be believed. Only a fast
+    /// line sends more: it gets about a second and a half of data at the speed just seen.
+    static func nextUpload(after bytes: Int, seconds: TimeInterval) -> Int? {
+        guard seconds < 0.5, bytes < largestUpload else { return nil }
+        let wanted = Double(bytes) / max(seconds, 0.001) * 1.5
+        return Int(min(Double(largestUpload), max(Double(bytes) * 2, wanted)))
+    }
+
+    /// Bits per second, or nil for a transfer too short to tell. Many megabytes tell enough however fast they went.
+    static func rate(bytes: Int, seconds: TimeInterval) -> Double? {
+        guard seconds > 0, bytes >= 4_000_000 || (bytes >= 80_000 && seconds >= 0.25) else { return nil }
+        return Double(bytes) * 8 / seconds
+    }
+}
+
 struct RegionReach: Codable, Equatable, Sendable, Identifiable {
     var code: String
     var host: String

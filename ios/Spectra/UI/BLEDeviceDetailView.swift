@@ -29,26 +29,14 @@ struct BLEDeviceDetailView: View {
         let nearby = device.isNearby(at: snapshot == nil ? scanner.now : device.lastSeen)
         let quality = SignalQuality(rssi: device.rssi)
 
-        return List {
+        return SpectraList {
+            Section { header(device) }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets())
+                .listSectionSpacing(14)
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) {
-                        Image(systemName: device.systemImage)
-                            .font(.system(size: 34))
-                            .foregroundStyle(nearby ? quality.color : .secondary)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(device.displayName)
-                                .font(.title2.weight(.semibold))
-                                .fixedSize(horizontal: false, vertical: true)
-                            HStack(spacing: 6) {
-                                if let company = device.companyName, company != device.displayName {
-                                    Text(company)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
                     HStack(alignment: .firstTextBaseline) {
                         Text("\(device.rssi)")
                             .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
@@ -187,11 +175,40 @@ struct BLEDeviceDetailView: View {
         .summaryButton(isShown: snapshot == nil, subject: { .bluetooth(id: device.id.uuidString) })
     }
 
+    /// The device in the light, like a host of the LAN tab; one of an unknown kind keeps its symbol.
+    private func header(_ device: BLEDevice) -> some View {
+        let alarming = TrackerDetector.assess(device, now: snapshot == nil ? scanner.now : device.lastSeen)?.level == .alert
+        return VStack(spacing: 2) {
+            if device.art == .unknown {
+                Image(systemName: device.systemImage)
+                    .font(.system(size: 40))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 14)
+                    .accessibilityHidden(true)
+            } else {
+                DeviceStage(art: device.art, needsAttention: alarming, scanning: false)
+                    // The name goes over the last of the reflection, which has all but faded by then.
+                    .padding(.bottom, -12)
+            }
+            Text(device.displayName)
+                .font(.title.weight(.bold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let company = device.companyName, company != device.displayName {
+                Text(company)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     /// What kind of tag this is and whether it looks like it is travelling with the user.
     private func trackerSection(_ device: BLEDevice, _ assessment: TrackerAssessment) -> some View {
         let color: Color = switch assessment.level {
-        case .alert: .red
-        case .watch: .orange
+        case .alert: SpectraStyle.alertText
+        case .watch: SpectraStyle.caution
         case .info: .secondary
         }
         let minutes = Int(assessment.presentFor / 60)
@@ -272,7 +289,7 @@ struct BLEDeviceDetailView: View {
             case .failed(let message):
                 VStack(alignment: .leading, spacing: 6) {
                     Label(message, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SpectraStyle.caution)
                         .font(.subheadline)
                     Button("Try again", systemImage: "arrow.clockwise") {
                         scanner.connectGATT(device.id)

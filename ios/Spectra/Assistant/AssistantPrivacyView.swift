@@ -13,7 +13,7 @@ struct AssistantPrivacyView: View {
         @Bindable var lock = model.lock
 
         NavigationStack {
-            List {
+            SpectraList {
                 Section {
                     Toggle(isOn: Binding(
                         get: { lock.isEnabled },

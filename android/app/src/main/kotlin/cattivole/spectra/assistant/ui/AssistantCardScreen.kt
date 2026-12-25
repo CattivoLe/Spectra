@@ -48,7 +48,6 @@ import cattivole.spectra.assistant.CardEntry
 import cattivole.spectra.assistant.CardFinding
 import cattivole.spectra.assistant.CardRisk
 import cattivole.spectra.assistant.AssistantModel
-import cattivole.spectra.ui.SectionFooter
 import cattivole.spectra.ui.Spectra
 import cattivole.spectra.ui.SpectraScreen
 import cattivole.spectra.ui.card
@@ -234,7 +233,7 @@ private fun CheckRow(entry: CardEntry) {
     ) {
         when (entry.state) {
             CardEntry.State.WAITING, CardEntry.State.RUNNING -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            CardEntry.State.DONE -> Icon(Icons.Rounded.CheckCircle, null, tint = Spectra.colors.good, modifier = Modifier.size(18.dp))
+            CardEntry.State.DONE -> Icon(Icons.Rounded.CheckCircle, null, tint = Spectra.colors.success, modifier = Modifier.size(18.dp))
             else -> Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -357,7 +356,7 @@ fun CardRisk.color(): Color = when (this) {
     CardRisk.CRITICAL -> Spectra.colors.danger
     CardRisk.WARNING -> Spectra.colors.warning
     CardRisk.INFO -> Spectra.colors.info
-    CardRisk.OK -> Spectra.colors.good
+    CardRisk.OK -> Spectra.colors.success
 }
 
 fun CardRisk.label(): String = when (this) {

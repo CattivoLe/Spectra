@@ -26,6 +26,7 @@ import cattivole.spectra.core.ProbeResult
 import cattivole.spectra.core.RegionReach
 import cattivole.spectra.core.RemoteNote
 import cattivole.spectra.core.RemoteTrace
+import cattivole.spectra.core.QuickSpeed
 import cattivole.spectra.core.SpeedSample
 import cattivole.spectra.core.TraceHop
 import android.content.Context
@@ -88,6 +89,10 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
             app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(VIA_VPN, value).apply()
             publish()
         }
+
+    /** What the last check went through, which [route] may have left since. */
+    var reportRoute: ProbeRoute = ProbeRoute.WIFI
+        private set
 
     /** The mobile network instead of Wi-Fi. Ignored while [viaVpn] is on. */
     var viaCellular: Boolean
@@ -283,6 +288,7 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         job?.cancel()
         cancelRechecks()
         report = LinkReport()
+        reportRoute = route
         running = true
         phase = "Reading the network"
         fraction = 0.04f
@@ -890,54 +896,67 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         repeat(4) {
             tcpMillis(network, "1.1.1.1", 443, 2000)?.let { latency += it }
         }
-        val down = transfer(network, download = true)
-        val up = transfer(network, download = false)
+        val down = download(network)
+        val up = upload(network)
         SpeedSample(median(latency), down, up)
     }
 
-    private fun transfer(network: Network, download: Boolean): Double? {
-        val url = if (download) {
-            URL("https://speed.cloudflare.com/__down?bytes=10000000")
-        } else {
-            URL("https://speed.cloudflare.com/__up")
-        }
-        val connection = open(network, url, if (download) 8000 else 12000)
+    private fun download(network: Network): Double? {
+        val connection = open(network, URL("https://speed.cloudflare.com/__down?bytes=10000000"), 8000)
         val start = System.nanoTime()
         var total = 0L
         return try {
-            if (!download) {
-                val size = 750_000
-                connection.requestMethod = "POST"
-                connection.doOutput = true
-                connection.setFixedLengthStreamingMode(size)
-                connection.setRequestProperty("Content-Type", "application/octet-stream")
-                connection.outputStream.use { out ->
-                    val buf = ByteArray(8192)
-                    var left = size
-                    while (left > 0) {
-                        val n = minOf(buf.size, left)
-                        out.write(buf, 0, n)
-                        left -= n
-                    }
-                }
-                total = size.toLong()
-                connection.responseCode
-            } else {
-                if (connection.responseCode !in 200..299) return null
-                connection.inputStream.use { input ->
-                    val buf = ByteArray(16 * 1024)
-                    while (total < 8_000_000 && elapsedSeconds(start) < 5.0) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        total += n
-                    }
+            if (connection.responseCode !in 200..299) return null
+            connection.inputStream.use { input ->
+                val buf = ByteArray(16 * 1024)
+                while (total < 8_000_000 && elapsedSeconds(start) < 5.0) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
                 }
             }
-            val seconds = elapsedSeconds(start)
-            if (total < 80_000 || seconds < 0.25) null else total * 8.0 / seconds
+            QuickSpeed.rate(total, elapsedSeconds(start))
         } catch (_: Exception) {
-            val seconds = elapsedSeconds(start)
-            if (download && total >= 80_000 && seconds >= 0.25) total * 8.0 / seconds else null
+            QuickSpeed.rate(total, elapsedSeconds(start))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun upload(network: Network): Double? {
+        val first = upload(network, QuickSpeed.FIRST_UPLOAD) ?: return null
+        val size = QuickSpeed.nextUpload(QuickSpeed.FIRST_UPLOAD, first)
+        val second = size?.let { upload(network, it) }
+        return if (size != null && second != null) {
+            QuickSpeed.rate(size.toLong(), second)
+        } else {
+            QuickSpeed.rate(QuickSpeed.FIRST_UPLOAD.toLong(), first)
+        }
+    }
+
+    /** Seconds from the first byte sent to the server's answer, or null when it refused. */
+    private fun upload(network: Network, size: Int): Double? {
+        val connection = open(network, URL("https://speed.cloudflare.com/__up"), 12000)
+        return try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(size)
+            connection.setRequestProperty("Content-Type", "application/octet-stream")
+            // The handshake is not part of the speed.
+            connection.connect()
+            val start = System.nanoTime()
+            connection.outputStream.use { out ->
+                val buf = ByteArray(8192)
+                var left = size
+                while (left > 0) {
+                    val n = minOf(buf.size, left)
+                    out.write(buf, 0, n)
+                    left -= n
+                }
+            }
+            if (connection.responseCode in 200..299) elapsedSeconds(start) else null
+        } catch (_: Exception) {
+            null
         } finally {
             connection.disconnect()
         }

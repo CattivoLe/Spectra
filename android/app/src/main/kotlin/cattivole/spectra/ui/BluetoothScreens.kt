@@ -1,71 +1,69 @@
 package cattivole.spectra.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.TrackChanges
-import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
-import cattivole.spectra.platform.BleGattClient
-import androidx.compose.material.icons.rounded.Sell
-import androidx.compose.material.icons.rounded.Warning
-import cattivole.spectra.core.TrackerAssessment
-import cattivole.spectra.core.TrackerDetector
-import cattivole.spectra.core.BleAdvertisement
+import cattivole.spectra.core.BeaconDecode
 import cattivole.spectra.core.BleDevice
 import cattivole.spectra.core.BleServiceRef
-import cattivole.spectra.core.BeaconDecode
+import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.GattValue
 import cattivole.spectra.core.SignalQuality
+import cattivole.spectra.core.TrackerAssessment
+import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.WatchList
+import cattivole.spectra.core.art
 import cattivole.spectra.core.hex
+import cattivole.spectra.platform.BleGattClient
 import cattivole.spectra.platform.DeviceBleScanner
 
 internal enum class BleSort { SIGNAL, NAME, RECENT }
@@ -258,8 +256,10 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
                 )
             }
         }
-        if (heard.isNotEmpty()) {
-            item(key = "filters") { BleFilterRow(filter, setFilter) }
+        if ((ble.isScanning || heard.isNotEmpty()) && needle.isEmpty()) {
+            item(key = "scene", contentType = "scene") {
+                BleScene(heard.filter { it.isNearby(now) }, now, ble.isScanning) { nav.ble(it) }
+            }
         }
         if (ble.classicInquiry) {
             card(key = "classic", rows = listOf {
@@ -270,7 +270,7 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
         val rankedTrackers = trackers.sortedByDescending { it.second.level }
         val shownTrackers = if (trackersOpen) rankedTrackers else rankedTrackers.filter { it.second.level != TrackerAssessment.Level.INFO }
         val toggleTrackers = { trackersOpen = !trackersOpen }
-        val trackersTint: @Composable () -> Color = { if (alarming) Spectra.colors.danger else Spectra.colors.warning }
+        val trackersTint: @Composable () -> Color = { if (alarming) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant }
         val trackersTrailing: @Composable RowScope.() -> Unit = {
             Text(
                 if (trackersOpen) tr("Fold") else tr("All %d", trackers.size),
@@ -318,10 +318,12 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
             header = tr("Watching"),
             key = { "watch-" + it.address },
             sectionKey = "watching",
-            headerTint = { Spectra.colors.warning },
             headerIcon = Icons.Rounded.Star,
             dividerInset = 70.dp,
         ) { device -> BleRow(device, now, onClick = { nav.ble(device.address) }, watched = true) }
+        if (heard.isNotEmpty() && needle.isEmpty()) {
+            item(key = "filters") { BleFilterRow(filter, setFilter) }
+        }
         cardSection(
             rows,
             // With a filter on, the count is of what is listed.
@@ -358,11 +360,6 @@ private fun MenuCheck(selected: Boolean) {
 /** A tag in the Trackers section: what it is, whether its owner is nearby, and how long it has stayed. */
 @Composable
 private fun TrackerRow(device: BleDevice, assessment: TrackerAssessment, onClick: () -> Unit) {
-    val color = when (assessment.level) {
-        TrackerAssessment.Level.ALERT -> Spectra.colors.danger
-        TrackerAssessment.Level.WATCH -> Spectra.colors.warning
-        TrackerAssessment.Level.INFO -> MaterialTheme.colorScheme.outline
-    }
     val minutes = (assessment.presentFor / 60_000).toInt()
     val detail = listOfNotNull(
         assessment.ownerLabel?.let { tr(it) },
@@ -373,7 +370,8 @@ private fun TrackerRow(device: BleDevice, assessment: TrackerAssessment, onClick
         title = tr(assessment.kind.label),
         subtitle = detail,
         detail = device.address,
-        leading = { IconTile(if (assessment.level == TrackerAssessment.Level.ALERT) Icons.Rounded.Warning else Icons.Rounded.Sell, color) },
+        alert = assessment.level == TrackerAssessment.Level.ALERT,
+        leading = { DeviceArtView(DeviceArt.TAG, size = 40.dp) },
         trailing = { SignalTrailing(device.rssi, true, device.samples.map { it.rssi }) },
         onClick = onClick,
     )
@@ -392,7 +390,11 @@ fun BleRow(device: BleDevice, now: Long, onClick: () -> Unit, watched: Boolean =
             title = device.shownName(),
             subtitle = if (nearby) device.shownSubtitle() else tr("Out of range · %s", ago(device.lastSeen, now)),
             dimmed = !nearby,
-            leading = { IconTile(device.icon(), if (nearby) signalColor(device.rssi) else MaterialTheme.colorScheme.outline) },
+            leading = {
+                // A box would say that something was recognised; the plain sign says that nothing was.
+                val art = device.art
+                if (art == DeviceArt.UNKNOWN) IconTile(Icons.Rounded.Bluetooth, MaterialTheme.colorScheme.onSurfaceVariant) else DeviceArtView(art, size = 40.dp)
+            },
             badges = {
                 if (device.isConnectable == true) {
                     Icon(
@@ -446,7 +448,7 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
     val now = if (snapshot) device.lastSeen else model.ble.now
     val nearby = device.isNearby(now)
     val quality = SignalQuality.of(device.rssi)
-    val color = if (nearby) Spectra.colors.of(quality) else MaterialTheme.colorScheme.outline
+    val color = if (nearby) quality.color() else MaterialTheme.colorScheme.outline
     SpectraScreen(
         title = device.shownName(),
         subtitle = if (snapshot) entry?.let { tr("Saved %s", dateTime(it.savedAt)) } else device.address,
@@ -471,18 +473,23 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
             }
         },
     ) {
-        freeCard("hero") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconTile(device.icon(), color, size = 56.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(device.shownName(), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        if (device.isSpectraSensor) Pill(tr("Sensor"), MaterialTheme.colorScheme.primary)
-                        device.companyName?.takeIf { it != device.displayName }?.let { Pill(it, MaterialTheme.colorScheme.secondary) }
-                    }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
+        item(key = "hero", contentType = "scene") {
+            val tag = TrackerDetector.assess(device, now)
+            StageHeader(
+                art = device.art,
+                needsAttention = tag?.level == TrackerAssessment.Level.ALERT,
+                scanning = false,
+                title = device.shownName(),
+                about = device.companyName?.takeIf { it != device.displayName }.orEmpty(),
+                marks = listOfNotNull(
+                    tag?.let { tr(it.kind.label) to (it.level == TrackerAssessment.Level.ALERT) },
+                    (tr("Sensor") to false).takeIf { device.isSpectraSensor },
+                    (tr("Classic") to false).takeIf { device.transport == BleDevice.Transport.CLASSIC },
+                ).filter { it.first != device.shownName() },
+                symbol = Icons.Rounded.Bluetooth.takeIf { device.art == DeviceArt.UNKNOWN },
+            )
+        }
+        freeCard("signal") {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("${device.rssi}", style = MaterialTheme.typography.displayMedium.merge(Tabular), fontWeight = FontWeight.SemiBold)
                 Text(

@@ -27,168 +27,51 @@ struct ChecksView: View {
     /// A scanned Wi-Fi join code, explained instead of inspected as a link.
     @State private var wifiCode: (ssid: String, security: String?, hidden: Bool)?
     @FocusState private var editingLink: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
 
-    /// The last full test, or the speed kept on the current connection check.
-    private var speedSummary: String? {
-        if tester.running { return String(localized: "Measuring…") }
+    @Environment(LANScanner.self) private var lanScanner
+    @AppStorage(ProbeRoute.cellularKey) private var cellular = false
+
+    private var path: InternetPath {
+        let chosen = ProbeRoute(viaVpn: viaVpn, cellular: cellular)
+        return InternetPath(report: probe.report, running: probe.running, route: probe.report == nil ? chosen : probe.route ?? chosen)
+    }
+
+    /// The router's name from the LAN tab, unless its scan is of another network or knew only the address.
+    private var routerName: String? {
+        guard let router = lanScanner.gateway, router.displayName != router.ipAddress else { return nil }
+        if let asked = probe.report?.gateway?.name, asked != router.ipAddress { return nil }
+        return router.displayName
+    }
+
+    /// The speed of the last full test, or of the connection check.
+    private var speed: (down: Double?, up: Double?)? {
         let down = tester.result?.downBps ?? probe.report?.speed?.downBps
         let up = tester.result?.upBps ?? probe.report?.speed?.upBps
-        let parts = [down.map { "↓ " + rate($0) }, up.map { "↑ " + rate($0) }].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: "  ")
+        return down == nil && up == nil ? nil : (down, up)
     }
 
     var body: some View {
         Group {
             List {
                 Section {
-                    // Multi-line, so Return adds a line instead of closing the
-                    // keyboard: Done in the navigation bar and scrolling close it.
-                    HStack(alignment: .firstTextBaseline) {
-                        TextField("Paste a link or a whole message", text: $linkText, axis: .vertical)
-                            .lineLimit(1...5)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .focused($editingLink)
-                            .onChange(of: linkText) { _, _ in noLink = false }
-                        if !linkText.isEmpty {
-                            Button("Clear", systemImage: "xmark.circle.fill") {
-                                linkText = ""
-                                noLink = false
-                            }
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(.secondary)
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                    HStack {
-                        PasteButton(payloadType: String.self) { strings in
-                            Task { @MainActor in
-                                linkText = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                            }
-                        }
-                        .labelStyle(.titleAndIcon)
-                        .buttonBorderShape(.capsule)
-                        Button {
-                            editingLink = false
-                            scanning = true
-                        } label: {
-                            // Icon only: "Scan QR" wraps onto three lines in Russian.
-                            Image(systemName: "qrcode.viewfinder")
-                                .font(.body.weight(.medium))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(.fill.tertiary, in: .capsule)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(Text("Scan QR code"))
-                        Spacer()
-                        // Borderless: in a List row, any other button style fires
-                        // together with the Paste button next to it.
-                        let empty = linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        Button(action: checkLink) {
-                            Text("Check")
-                                .fontWeight(.semibold)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                                .foregroundStyle(empty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.white))
-                                .background(empty ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.tint), in: .capsule)
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(empty)
-                    }
-                    if noLink {
-                        Text("No link found in that text.")
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                    }
-                } header: {
-                    Text("Link")
-                } footer: {
-                    Text("Checked on this iPhone: the link is not sent anywhere. A QR code is read, never opened.")
+                    InternetPathView(path: path, routerName: routerName)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
-
-                Section {
-                    // There is nothing to open until the internet has been checked once.
-                    if probe.report != nil || probe.running {
-                        NavigationLink {
-                            LinkView()
-                        } label: {
-                            HStack(spacing: 12) {
-                                TrafficLight(access: probe.report?.access?.verdict, lamp: 9)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(probe.report?.access?.verdict.title ?? connectionTitle(probe))
-                                        .font(.body.weight(.medium))
-                                    Text(connectionDetail(probe))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
-                                }
-                            }
-                        }
-                    }
-                    VpnToggle(viaVpn: $viaVpn)
-                        .disabled(probe.running)
-                    if probe.running {
-                        ProgressView(value: probe.fraction)
-                            .tint(.teal)
-                    } else {
-                        Button {
-                            probe.check()
-                            showConnection = true
-                        } label: {
-                            Label(probe.report == nil ? "Check connection" : "Check again", systemImage: "gauge.with.dots.needle.67percent")
-                        }
-                    }
-                } header: {
-                    Text("Connection")
-                } footer: {
-                    Text("The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address.")
+                .listSectionSpacing(6)
+                Group {
+                    connectionSection
+                    linkSection
+                    ResourcesSection()
+                    toolsSection
                 }
-
-                ResourcesSection()
-
-                Section {
-                    NavigationLink {
-                        TraceRouteView()
-                    } label: {
-                        Label("Traceroute", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                    }
-                } footer: {
-                    Text("The path from this phone to any site or address, hop by hop, on a map.")
-                }
-
-                Section {
-                    NavigationLink {
-                        SpeedTestView()
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Speed test")
-                                if let summary = speedSummary {
-                                    Text(summary)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                }
-                            }
-                        } icon: {
-                            Image(systemName: "speedometer")
-                        }
-                    }
-                } header: {
-                    Text("Speed")
-                } footer: {
-                    Text("Eight seconds down and eight up, to Cloudflare or a Measurement Lab server you pick, with latency under load.")
-                }
-
-                Section {
-                    NavigationLink { SnifferView() } label: {
-                        Label("Traffic", systemImage: "waveform.path.ecg")
-                    }
-                }
+                .listRowBackground(SpectraStyle.card)
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background { SpectraBackground() }
             .toolbar {
                 if editingLink {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -232,6 +115,217 @@ struct ChecksView: View {
         }
     }
 
+    // MARK: Connection
+
+    private var connectionSection: some View {
+        Section {
+            let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            row {
+                verdict
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                checkButton
+            }
+            .padding(.vertical, 4)
+            if probe.running {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: probe.fraction)
+                        .tint(SpectraStyle.accentText)
+                    Text(Spectra.linkText(probe.phase.isEmpty ? "Checking…" : probe.phase))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            } else if let speed {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) {
+                        if let down = speed.down {
+                            SpeedNumber(title: "Download", bps: down)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if speed.down != nil, speed.up != nil { Divider() }
+                        if let up = speed.up {
+                            SpeedNumber(title: "Upload", bps: up)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let down = speed.down { SpeedNumber(title: "Download", bps: down) }
+                        if let up = speed.up { SpeedNumber(title: "Upload", bps: up) }
+                    }
+                }
+            }
+            VpnToggle(viaVpn: $viaVpn, showsText: false)
+                .disabled(probe.running)
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(VpnToggle.text(viaVpn: viaVpn, cellular: cellular))
+                Text("The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address.")
+            }
+        }
+    }
+
+    /// What the last check found. Opens the whole report.
+    @ViewBuilder private var verdict: some View {
+        if probe.report != nil {
+            Button { showConnection = true } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if path.hasProblem {
+                            Circle().fill(SpectraStyle.alert).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0.height + 2 }
+                        }
+                        Text(probe.report?.access?.verdict.title ?? connectionTitle(probe))
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.primary)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color.secondary)
+                    }
+                    if !probe.running {
+                        TimelineView(.periodic(from: .now, by: 30)) { _ in
+                            Text(verdictDetail)
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(Color.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Not checked yet")
+                    .font(.body.weight(.semibold))
+                Text("Internet, speed, countries and the path out of this network.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var verdictDetail: String {
+        guard let report = probe.report else { return "" }
+        if let ip = report.external?.ip {
+            let time = report.checkedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+            // Breaks between the two, not inside the time.
+            return ip + " · " + time.replacingOccurrences(of: " ", with: "\u{A0}")
+        }
+        if let detail = report.detail { return Spectra.linkText(detail) }
+        return checked(report.checkedAt)
+    }
+
+    private var checkButton: some View {
+        Button {
+            if probe.running { probe.stop() } else { probe.check() }
+        } label: {
+            Text(probe.running ? "Stop" : probe.report == nil ? "Check" : "Check again")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(SpectraStyle.accentText)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(.fill.tertiary, in: .capsule)
+        }
+        // Borderless: in a List row any other style fires together with the verdict next to it.
+        .buttonStyle(.borderless)
+        .fixedSize()
+    }
+
+    // MARK: Link
+
+    private var linkSection: some View {
+        Section {
+            let empty = linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            HStack(alignment: .top, spacing: 8) {
+                // Multi-line, so Return adds a line instead of closing the
+                // keyboard: Done in the navigation bar and scrolling close it.
+                HStack(spacing: 6) {
+                    TextField("A link or a message", text: $linkText, axis: .vertical)
+                        .lineLimit(1...5)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .focused($editingLink)
+                        .onChange(of: linkText) { _, _ in noLink = false }
+                    if linkText.isEmpty {
+                        PasteButton(payloadType: String.self) { strings in
+                            Task { @MainActor in
+                                linkText = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                        .tint(.gray)
+                    } else {
+                        Button("Clear", systemImage: "xmark.circle.fill") {
+                            linkText = ""
+                            noLink = false
+                        }
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.secondary)
+                        .buttonStyle(.borderless)
+                    }
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 8)
+                .padding(.vertical, 6)
+                .frame(minHeight: 44)
+                .background(.fill.tertiary, in: .rect(cornerRadius: 14))
+                Button {
+                    editingLink = false
+                    scanning = true
+                } label: {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.title3)
+                        .foregroundStyle(Color.primary)
+                        .frame(width: 44, height: 44)
+                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.separator) }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Scan QR code"))
+            }
+            .padding(.vertical, 2)
+            .listRowSeparator(.hidden)
+            if !empty {
+                Button(action: checkLink) {
+                    Text("Check")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(SpectraStyle.accentText)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(SpectraStyle.accentText.opacity(0.16), in: .capsule)
+                }
+                .buttonStyle(.borderless)
+                .listRowSeparator(.hidden)
+            }
+            if noLink {
+                Text("No link found in that text.")
+                    .font(.footnote)
+                    .foregroundStyle(SpectraStyle.alertText)
+            }
+        } header: {
+            Text("Link check")
+        } footer: {
+            Text("Checked on this iPhone: the link is not sent anywhere. A QR code is read, never opened.")
+        }
+    }
+
+    // MARK: Tools
+
+    private var toolsSection: some View {
+        Section {
+            NavigationLink { SpeedTestView() } label: {
+                ToolRow(title: "Speed test", detail: tester.running ? "Measuring…" : "With latency under load", systemImage: "speedometer")
+            }
+            NavigationLink { TraceRouteView() } label: {
+                ToolRow(title: "Traceroute", detail: "The path to a site, hop by hop, on a map", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+            }
+            NavigationLink { SnifferView() } label: {
+                ToolRow(title: "Traffic", detail: "Where this phone connects", systemImage: "waveform.path.ecg")
+            }
+        }
+    }
+
     /// A scanned code: links go to the inspector, Wi-Fi codes are explained,
     /// anything else lands in the field so the person can see it.
     private func handleScanned(_ payload: String) {
@@ -270,5 +364,58 @@ struct ChecksView: View {
         }
         noLink = false
         inspection = found
+    }
+}
+
+/// One direction of the line's speed: a large number with its unit.
+private struct SpeedNumber: View {
+    var title: LocalizedStringKey
+    var bps: Double
+
+    var body: some View {
+        // "312.4 Mbit/s": the unit is set smaller than the number.
+        let parts = rate(bps).split(separator: " ", maxSplits: 1).map(String.init)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(parts[0])
+                    .font(.title2.weight(.semibold).monospacedDigit())
+                if parts.count > 1 {
+                    Text(parts[1])
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ToolRow: View {
+    var title: LocalizedStringKey
+    var detail: LocalizedStringKey
+    var systemImage: String
+    @ScaledMetric(relativeTo: .body) private var iconWidth = 24
+
+    var body: some View {
+        // Not a Label: at a large text size it wraps the second line under the icon.
+        HStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .imageScale(.large)
+                .foregroundStyle(.secondary)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body.weight(.semibold))
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 3)
     }
 }

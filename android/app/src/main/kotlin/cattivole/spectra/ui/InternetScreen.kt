@@ -17,7 +17,7 @@ fun InternetScreen(model: SpectraModel, nav: Navigator) {
         actions = { HistoryButton(nav, HistoryArea.INTERNET) },
     ) {
         connectionEntry(model, nav)
-        linkCheckEntry(model, nav)
-        trafficEntry(model, nav)
+        resources(model.connection)
+        toolsEntry(model, nav)
     }
 }

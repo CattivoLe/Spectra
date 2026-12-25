@@ -603,7 +603,7 @@ fun AssistantModelsScreen(model: SpectraModel, nav: AssistantNav) {
                     alexcattivo.localchat.kit.ModelFit.TooBig -> " · " + tr("too big for this phone")
                 }
             },
-            leading = { IconTile(Icons.Rounded.Download, MaterialTheme.colorScheme.secondary) },
+            leading = { IconTile(Icons.Rounded.Download, MaterialTheme.colorScheme.onSurfaceVariant) },
             trailing = {
                 when (state) {
                     is alexcattivo.localchat.kit.DownloadState.Downloading -> Row {
@@ -743,7 +743,7 @@ fun AssistantInternetScreen(model: SpectraModel, nav: AssistantNav) {
             rows = listOf {
                 ListRow(
                     title = tr("Searches (%d)", searches?.size ?: 0),
-                    leading = { IconTile(Icons.Rounded.TravelExplore, MaterialTheme.colorScheme.secondary) },
+                    leading = { IconTile(Icons.Rounded.TravelExplore, MaterialTheme.colorScheme.onSurfaceVariant) },
                     onClick = nav::searches,
                 )
             },

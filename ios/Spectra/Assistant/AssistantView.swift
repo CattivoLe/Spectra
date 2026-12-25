@@ -42,12 +42,12 @@ struct AssistantView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
+            SpectraList {
                 if let warning = model.storageWarning {
-                    Text(warning).font(.footnote).foregroundStyle(.red)
+                    Text(warning).font(.footnote).foregroundStyle(SpectraStyle.alertText)
                 }
                 if let error = model.loadError {
-                    Text("Could not load the model: \(error)").font(.footnote).foregroundStyle(.orange)
+                    Text("Could not load the model: \(error)").font(.footnote).foregroundStyle(SpectraStyle.caution)
                 }
                 if !noModel {
                     Section {
@@ -256,7 +256,7 @@ struct AssistantView: View {
             } description: {
                 Text("The assistant runs a language model on this phone: nothing you ask leaves it. Download it once to start.")
             } actions: {
-                Button("Download the model") { showModels = true }.buttonStyle(.borderedProminent)
+                Button("Download the model") { showModels = true }.buttonStyle(.spectraPill)
             }
         } else if let folder, shown.isEmpty {
             ContentUnavailableView {
@@ -347,7 +347,7 @@ private struct MoveToFolderSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            SpectraList {
                 option(String(localized: "No folder"), symbol: "folder.badge.minus", selected: chat.folderID == nil) { onMove(nil) }
                 ForEach(folders) { folder in
                     option(folder.name, symbol: "folder", selected: chat.folderID == folder.id) { onMove(folder.id) }

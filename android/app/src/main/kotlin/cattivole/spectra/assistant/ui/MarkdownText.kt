@@ -3,7 +3,6 @@ package cattivole.spectra.assistant.ui
 import alexcattivo.localchat.kit.MarkdownBlock
 import alexcattivo.localchat.kit.MarkdownParser
 import cattivole.spectra.ui.tr
-import cattivole.spectra.ui.Spectra
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -131,24 +130,17 @@ private fun inline(source: String): AnnotatedString = buildAnnotatedString {
 
 /** The colours network data is drawn in, from the app's theme so they read in dark mode too. Mirrors iOS. */
 internal class NetworkPalette(
-    val address: Color,
-    val hardware: Color,
-    val port: Color,
-    val protocol: Color,
-    val strong: Color,
-    val fair: Color,
+    /** Addresses, ports and protocol names. */
+    val parts: Color,
+    val heard: Color,
     val weak: Color,
 ) {
     companion object {
         @Composable
         fun current() = NetworkPalette(
-            address = Spectra.colors.info,
-            hardware = Spectra.colors.warning,
-            port = Spectra.colors.revealed,
-            protocol = MaterialTheme.colorScheme.primary,
-            strong = Spectra.colors.success,
-            fair = Spectra.colors.warning,
-            weak = Spectra.colors.danger,
+            parts = MaterialTheme.colorScheme.primary,
+            heard = MaterialTheme.colorScheme.primary,
+            weak = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -170,21 +162,12 @@ private fun highlighted(source: String, palette: NetworkPalette): AnnotatedStrin
     val text = base.text
     return buildAnnotatedString {
         append(base)
-        for ((pattern, color) in listOf(
-            addressPattern to palette.address,
-            hardwarePattern to palette.hardware,
-            portPattern to palette.port,
-            protocolPattern to palette.protocol,
-        )) {
-            for (match in pattern.findAll(text)) addStyle(SpanStyle(color = color), match.range.first, match.range.last + 1)
+        for (pattern in listOf(addressPattern, hardwarePattern, portPattern, protocolPattern)) {
+            for (match in pattern.findAll(text)) addStyle(SpanStyle(color = palette.parts), match.range.first, match.range.last + 1)
         }
         for (match in signalPattern.findAll(text)) {
             val dBm = match.groupValues[1].toIntOrNull() ?: continue
-            val color = when {
-                dBm < 50 -> palette.strong
-                dBm < 70 -> palette.fair
-                else -> palette.weak
-            }
+            val color = if (dBm < 70) palette.heard else palette.weak
             addStyle(SpanStyle(color = color), match.range.first, match.range.last + 1)
         }
     }

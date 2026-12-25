@@ -15,7 +15,7 @@ struct SpeedTestView: View {
     private var server: SpeedServerChoice { SpeedServerChoice(raw: serverRaw) }
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 VpnToggle(viaVpn: $viaVpn)
                     .disabled(tester.running)
@@ -31,31 +31,41 @@ struct SpeedTestView: View {
             }
             Section {
                 // One row, so no separators cut through the card.
-                VStack(alignment: .leading, spacing: 14) {
-                    headline
-                    SpeedChart(points: tester.points)
-                        .frame(height: 160)
-                    if tester.running {
-                        ProgressView(value: tester.progress)
-                            .tint(.teal)
+                if isFresh {
+                    HStack(spacing: 12) {
+                        Text("Not measured yet")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Start") { tester.start(viaVpn: viaVpn, server: server) }
+                            .buttonStyle(.spectraPill)
+                            .fixedSize()
                     }
+                    .padding(.vertical, 4)
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        headline
+                        SpeedChart(points: tester.points)
+                            .frame(height: 160)
+                        if tester.running {
+                            ProgressView(value: tester.progress)
+                                .tint(SpectraStyle.accentText)
+                        }
+                    }
+                    .padding(.vertical, 6)
                 }
-                .padding(.vertical, 6)
+            } footer: {
+                if isFresh {
+                    Text(server == .cloudflare
+                         ? "Eight seconds down and eight up over several streams to Cloudflare's speed servers, which see your IP address. Latency is measured before and during the transfers, since a full queue is what makes a fast line feel slow."
+                         : "Eight seconds down and eight up over one stream each way to a Measurement Lab server. M-Lab publishes every measurement, your IP address included, as open data. Latency is measured before and during the transfers.")
+                }
             }
             if let result = tester.result {
                 resultsSection(result)
             } else if case .failed(let reason) = tester.phase {
                 Section {
                     Label(reason, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
-            } else if !tester.running {
-                Section {
-                    Button("Start speed test", systemImage: "speedometer") { tester.start(viaVpn: viaVpn, server: server) }
-                } footer: {
-                    Text(server == .cloudflare
-                         ? "Eight seconds down and eight up over several streams to Cloudflare's speed servers, which see your IP address. Latency is measured before and during the transfers, since a full queue is what makes a fast line feel slow."
-                         : "Eight seconds down and eight up over one stream each way to a Measurement Lab server. M-Lab publishes every measurement, your IP address included, as open data. Latency is measured before and during the transfers.")
+                        .foregroundStyle(SpectraStyle.caution)
                 }
             }
         }
@@ -77,13 +87,21 @@ struct SpeedTestView: View {
                 if tester.running {
                     Button("Stop", systemImage: "stop.fill", action: tester.stop)
                 } else {
-                    Button("Test again", systemImage: "arrow.clockwise") { tester.start(viaVpn: viaVpn, server: server) }
+                    if !isFresh {
+                        Button("Test again", systemImage: "arrow.clockwise") { tester.start(viaVpn: viaVpn, server: server) }
+                    }
                 }
             }
         }
         .onChange(of: tester.result) { _, result in
             if let result { probe.attach(speed: result.sample) }
         }
+    }
+
+    /// Nothing measured, running or failed: an empty chart would say nothing.
+    private var isFresh: Bool {
+        guard case .idle = tester.phase else { return false }
+        return tester.result == nil && !tester.running
     }
 
     private var serverLabel: String {
@@ -170,11 +188,11 @@ struct SpeedTestView: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let substitution = tester.substitution {
                     Label(substitution, systemImage: "arrow.triangle.swap")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SpectraStyle.caution)
                 }
                 if tester.throttled {
                     Label("Cloudflare limited this test after several in a row from your address, so the figures may be lower than the line can do.", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SpectraStyle.caution)
                 }
                 Text(verdict(result))
             }
@@ -198,11 +216,11 @@ struct SpeedTestView: View {
 
     private func gradeColor(_ grade: String) -> Color {
         switch grade {
-        case "A": .green
-        case "B": .mint
-        case "C": .yellow
-        case "D": .orange
-        default: .red
+        case "A": SpectraStyle.accentText
+        case "B": SpectraStyle.accentText
+        case "C": SpectraStyle.caution
+        case "D": SpectraStyle.caution
+        default: SpectraStyle.alertText
         }
     }
 
@@ -267,7 +285,7 @@ struct SpeedChart: View {
                 .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                 .interpolationMethod(.monotone)
         }
-        .chartForegroundStyleScale([downLabel: Color.teal, upLabel: Color.orange])
+        .chartForegroundStyleScale([downLabel: SpectraStyle.accentText, upLabel: Color(light: 0x6C7495, dark: 0x8E98C4)])
         .chartXScale(domain: 0 ... seconds)
         .chartYScale(domain: 0 ... ceiling)
         .chartXAxis {
@@ -304,7 +322,7 @@ struct SpeedServerPicker: View {
     private var selected: SpeedServerChoice { SpeedServerChoice(raw: serverRaw) }
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 row(.cloudflare, title: Text("Cloudflare"), detail: Text("Nearest edge, chosen by the network"))
             } footer: {

@@ -22,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -138,7 +138,7 @@ fun PcapScreen(
                 "choose",
                 footer = tr("Open a .pcap or .pcapng saved from Wireshark, tcpdump or the Cardputer. Spectra reads it on the phone and shows a rough decode: protocols, the busiest hosts and the first packets. Nothing leaves the device."),
             ) {
-                Button(onClick = { pick() }) { Text(tr("Choose a capture…")) }
+                FilledTonalButton(onClick = { pick() }) { Text(tr("Choose a capture…")) }
             }
 
             is PcapPhase.Loading -> freeCard("loading") {
@@ -151,7 +151,7 @@ fun PcapScreen(
             is PcapPhase.Failed -> freeCard("failed") {
                 Text(current.message, color = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { pick() }) { Text(tr("Choose a file…")) }
+                FilledTonalButton(onClick = { pick() }) { Text(tr("Choose a file…")) }
             }
 
             is PcapPhase.Loaded -> results(current.name, current.analysis, filter) { filter = it }
@@ -371,7 +371,7 @@ private fun ColumnScope.HandshakeContent(messages: Map<Int, Int>) {
     val present = (1..4).filter { (messages[it] ?: 0) > 0 }.toSet()
     val complete = present.containsAll(listOf(1, 2, 3, 4))
     val status = when {
-        complete -> Triple(Icons.Rounded.VerifiedUser, Spectra.colors.good, tr("Full handshake captured"))
+        complete -> Triple(Icons.Rounded.VerifiedUser, Spectra.colors.success, tr("Full handshake captured"))
         present.isEmpty() -> Triple(Icons.Rounded.RadioButtonUnchecked, MaterialTheme.colorScheme.onSurfaceVariant, tr("No handshake seen"))
         else -> Triple(Icons.Rounded.Warning, Spectra.colors.warning, tr("Partial handshake"))
     }
@@ -392,7 +392,7 @@ private fun ColumnScope.HandshakeContent(messages: Map<Int, Int>) {
                 Icon(
                     if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                     contentDescription = null,
-                    tint = if (on) Spectra.colors.good else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    tint = if (on) Spectra.colors.success else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                     modifier = Modifier.size(24.dp),
                 )
                 Text("M$number", style = MaterialTheme.typography.labelLarge)

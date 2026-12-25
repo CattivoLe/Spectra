@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -16,28 +17,35 @@ import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,18 +53,11 @@ import androidx.compose.ui.unit.dp
 import cattivole.spectra.core.LinkInspection
 import cattivole.spectra.core.LinkInspector
 import cattivole.spectra.core.QrPayload
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalContext
+import cattivole.spectra.core.SiteReport
+import cattivole.spectra.platform.SiteProbe
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import cattivole.spectra.core.SiteReport
-import cattivole.spectra.platform.SiteProbe
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -74,31 +75,36 @@ private fun scanQr(context: android.content.Context, onRead: (String) -> Unit, o
     }
 }
 
-/** The Internet tab's way in to the link check, the speed test and the traceroute. */
-fun LazyListScope.linkCheckEntry(model: cattivole.spectra.SpectraModel, nav: Navigator) {
+/** The Internet tab's way in to the link check, the speed test, the traceroute and the traffic. */
+fun LazyListScope.toolsEntry(model: cattivole.spectra.SpectraModel, nav: Navigator) {
     card(
         header = tr("Checks"),
         key = "checks",
         dividerInset = 70.dp,
         rows = listOf(
+            { ToolRow(tr("Check a link"), tr("Who really owns the site, look-alike names and phishing bait."), Icons.Rounded.Link) { nav.linkCheck() } },
             {
-                ListRow(
-                    title = tr("Check a link"),
-                    subtitle = tr("Who really owns the site, look-alike names and phishing bait."),
-                    leading = { IconTile(Icons.Rounded.Link, MaterialTheme.colorScheme.primary) },
-                    onClick = { nav.linkCheck() },
-                )
+                ToolRow(
+                    tr("Speed test"),
+                    if (model.speed.running) tr("Measuring…") else tr("With latency under load"),
+                    Icons.Rounded.Speed,
+                ) { nav.speedTest() }
             },
-            speedTestRow(model, nav),
-            {
-                ListRow(
-                    title = tr("Traceroute"),
-                    subtitle = tr("The path from this phone to any site or address, hop by hop, on a map."),
-                    leading = { IconTile(Icons.Rounded.Route, MaterialTheme.colorScheme.primary) },
-                    onClick = { nav.traceRoute() },
-                )
-            },
+            { ToolRow(tr("Traceroute"), tr("The path to a site, hop by hop, on a map"), Icons.Rounded.Route) { nav.traceRoute() } },
+            { TrafficRow(model, nav) },
         ),
+    )
+}
+
+/** A tool with a quiet icon: colour is kept for what a check finds. */
+@Composable
+internal fun ToolRow(title: String, detail: String, icon: ImageVector, alert: Boolean = false, onClick: () -> Unit) {
+    ListRow(
+        title = title,
+        subtitle = detail,
+        alert = alert,
+        leading = { IconTile(icon, MaterialTheme.colorScheme.onSurfaceVariant) },
+        onClick = onClick,
     )
 }
 
@@ -126,7 +132,7 @@ private fun LinkInspection.Verdict.icon(): ImageVector = when (this) {
 @Composable
 private fun LinkInspection.Verdict.color(): Color = when (this) {
     LinkInspection.Verdict.NO_FLAGS -> Spectra.colors.success
-    LinkInspection.Verdict.CAUTION -> Spectra.colors.weak
+    LinkInspection.Verdict.CAUTION -> Spectra.colors.warning
     LinkInspection.Verdict.SUSPICIOUS -> Spectra.colors.warning
     LinkInspection.Verdict.DANGEROUS -> Spectra.colors.danger
 }
@@ -263,7 +269,7 @@ fun LinkCheckScreen(model: cattivole.spectra.SpectraModel, nav: Navigator) {
                     if (!narrow) Text(tr("Paste"), modifier = Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.weight(1f))
-                Button(
+                FilledTonalButton(
                     onClick = {
                         checked = text
                         focus.clearFocus()
@@ -399,7 +405,7 @@ private fun LazyListScope.inspectionCards(inspection: LinkInspection, key: Strin
     val verdict = inspection.verdict
     freeCard("verdict-$key") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            IconTile(verdict.icon(), verdict.color(), size = 56.dp)
+            RingMark(verdict.icon(), verdict.color(), size = 52.dp)
             Column(Modifier.weight(1f)) {
                 Text(tr(verdict.title()), style = MaterialTheme.typography.titleLarge)
                 Text(tr(verdict.advice()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

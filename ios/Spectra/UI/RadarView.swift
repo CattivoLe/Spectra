@@ -98,8 +98,8 @@ struct RadarView: View {
 
     private func trendColor(_ trend: Proximity.Trend) -> Color {
         switch trend {
-        case .warmer: .orange
-        case .colder: .blue
+        case .warmer: SpectraStyle.caution
+        case .colder: SpectraStyle.accentText
         case .steady: .secondary
         }
     }
