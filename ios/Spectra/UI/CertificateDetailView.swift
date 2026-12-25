@@ -7,7 +7,7 @@ struct CertificateDetailView: View {
     private var fine: Bool { observation.error == nil && observation.trusted && observation.expected }
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text(Image(systemName: symbol))
@@ -76,17 +76,17 @@ struct CertificateDetailView: View {
                     }
                     InfoRow("Trusted by iOS") {
                         Text(observation.trusted ? "Yes" : "No")
-                            .foregroundStyle(observation.trusted ? Color.secondary : Color.red)
+                            .foregroundStyle(observation.trusted ? Color.secondary : SpectraStyle.alertText)
                     }
                     if let reason = observation.trustError {
                         Text(reason)
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(SpectraStyle.alertText)
                             .textSelection(.enabled)
                     }
                     InfoRow("Expected authority") {
                         Text(observation.expected ? "Yes" : "No")
-                            .foregroundStyle(observation.expected ? Color.secondary : Color.red)
+                            .foregroundStyle(observation.expected ? Color.secondary : SpectraStyle.alertText)
                     }
                 }
 
@@ -95,7 +95,7 @@ struct CertificateDetailView: View {
                         InfoRow("Valid from") { Text(from.formatted(date: .abbreviated, time: .shortened)) }
                         InfoRow("Valid until") {
                             Text(until.formatted(date: .abbreviated, time: .shortened))
-                                .foregroundStyle(until < .now ? Color.red : Color.secondary)
+                                .foregroundStyle(until < .now ? SpectraStyle.alertText : Color.secondary)
                         }
                         InfoRow("Remaining") { Text(remaining(until)) }
                     }
@@ -135,7 +135,7 @@ struct CertificateDetailView: View {
 
     private var color: Color {
         if observation.error != nil { return .secondary }
-        return fine ? .green : .red
+        return fine ? SpectraStyle.accentText : SpectraStyle.alertText
     }
 
     private var verdict: String {

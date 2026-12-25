@@ -26,11 +26,8 @@ enum SignalQuality {
 
     var color: Color {
         switch self {
-        case .excellent: .green
-        case .good: .mint
-        case .fair: .yellow
-        case .weak: .orange
-        case .poor: .red
+        case .excellent, .good, .fair: SpectraStyle.accentText
+        case .weak, .poor: .secondary
         }
     }
 
@@ -100,10 +97,10 @@ extension AccessPointReading {
 
     var securityColor: Color {
         switch auth.strength {
-        case .none: .orange
-        case .weak: .red
+        case .none: SpectraStyle.caution
+        case .weak: SpectraStyle.alertText
         case .fair: .secondary
-        case .strong: .green
+        case .strong: SpectraStyle.accentText
         }
     }
 }
@@ -126,9 +123,9 @@ nonisolated enum Units {
 extension RiskLevel {
     var color: Color {
         switch self {
-        case .high: .red
-        case .medium: .orange
-        case .low: .yellow
+        case .high: SpectraStyle.alertText
+        case .medium: SpectraStyle.caution
+        case .low: .secondary
         case .info: .gray
         }
     }

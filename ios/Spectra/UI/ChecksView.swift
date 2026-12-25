@@ -398,9 +398,16 @@ private struct ToolRow: View {
     var title: LocalizedStringKey
     var detail: LocalizedStringKey
     var systemImage: String
+    @ScaledMetric(relativeTo: .body) private var iconWidth = 24
 
     var body: some View {
-        Label {
+        // Not a Label: at a large text size it wraps the second line under the icon.
+        HStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .imageScale(.large)
+                .foregroundStyle(.secondary)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.semibold))
@@ -408,9 +415,6 @@ private struct ToolRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-        } icon: {
-            Image(systemName: systemImage)
-                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 3)
     }

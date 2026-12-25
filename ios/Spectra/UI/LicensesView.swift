@@ -5,7 +5,7 @@ struct LicensesView: View {
     private let components = ThirdPartyLicenses.bundled
 
     var body: some View {
-        List {
+        SpectraList {
             ForEach(ThirdPartyLicenses.Group.allCases, id: \.self) { group in
                 let shown = components.filter { $0.group == group }
                 if !shown.isEmpty {
@@ -40,7 +40,7 @@ private struct LicenseDetailView: View {
     var component: ThirdPartyLicenses.Component
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 if !component.version.isEmpty {
                     LabeledContent("Version", value: component.version)

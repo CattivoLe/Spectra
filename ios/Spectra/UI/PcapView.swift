@@ -61,7 +61,7 @@ struct PcapView: View {
     }
 
     var body: some View {
-        List {
+        SpectraList {
             switch phase {
             case .idle:
                 if let fileURL, capture == nil {
@@ -76,7 +76,7 @@ struct PcapView: View {
             case .failed(let message):
                 Section {
                     Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SpectraStyle.caution)
                     chooseButton(title: "Choose a file…")
                 }
             }
@@ -477,7 +477,7 @@ private struct HandshakeView: View {
     @ViewBuilder private var status: some View {
         if complete {
             Label("Full handshake captured", systemImage: "checkmark.seal.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(SpectraStyle.accentText)
                 .font(.callout)
         } else if present.isEmpty {
             Label("No handshake seen", systemImage: "circle.dashed")
@@ -485,7 +485,7 @@ private struct HandshakeView: View {
                 .font(.callout)
         } else {
             Label("Partial handshake", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(SpectraStyle.caution)
                 .font(.callout)
         }
     }
@@ -496,7 +496,7 @@ private struct HandshakeView: View {
         return VStack(spacing: 3) {
             Image(systemName: on ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
-                .foregroundStyle(on ? Color.green : Color.secondary.opacity(0.4))
+                .foregroundStyle(on ? SpectraStyle.accentText : Color.secondary.opacity(0.4))
             Text("M\(number)").font(.caption.weight(.semibold))
             Text(on ? "\(count)" : "—")
                 .font(.caption2.monospacedDigit())

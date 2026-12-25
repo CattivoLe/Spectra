@@ -48,6 +48,22 @@ Internet on iPhone, a new look:
 - Fixed: with the network's name unknown, the switch went back to Cellular each
   time it was scrolled into view.
 
+Bluetooth on iPhone, a new look:
+
+- The tab opens with this phone and the devices around it: the stronger the
+  signal, the nearer one stands. Headphones, watches, tags, computers and others
+  are drawn; those nothing is known about are dots. A tap opens a device, and a
+  red line leads to a tag that has stayed near you without its owner.
+- A device's own page opens with its drawing.
+
+The other screens on iPhone:
+
+- The connection report, speed test, traceroute, traffic, channels, a network,
+  History, the sensor and the Assistant have the same background and cards.
+- One set of colours everywhere: red for a problem, amber for something worth a
+  look, and the accent for what is fine. The traffic light in the connection
+  report is now a sign in a ring.
+
 Fixed, on iPhone and Android:
 
 - Port 5000 was always called UPnP. It is now told by what answers on it: a web

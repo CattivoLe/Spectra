@@ -10389,17 +10389,6 @@
         }
       }
     },
-    "Start speed test": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запустить тест скорости"
-          }
-        }
-      }
-    },
     "Started": {
       "localizations": {
         "ru": {
@@ -20620,6 +20609,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ссылка или сообщение"
+          }
+        }
+      }
+    },
+    "Bluetooth devices around this phone": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства Bluetooth вокруг этого телефона"
+          }
+        }
+      }
+    },
+    "Start": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить"
           }
         }
       }

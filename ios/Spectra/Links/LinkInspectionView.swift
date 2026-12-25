@@ -23,7 +23,7 @@ struct LinkInspectionView: View {
     }
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 VerdictHeader(verdict: combinedVerdict)
             }
@@ -295,9 +295,9 @@ private struct FindingRow: View {
 
     private var color: Color {
         switch finding.severity {
-        case .danger: .red
-        case .caution: .orange
-        case .info: finding.kind == .official ? .green : .secondary
+        case .danger: SpectraStyle.alertText
+        case .caution: SpectraStyle.caution
+        case .info: finding.kind == .official ? SpectraStyle.accentText : .secondary
         }
     }
 }
@@ -332,10 +332,10 @@ extension LinkInspection.Verdict {
 
     var color: Color {
         switch self {
-        case .noFlags: .green
-        case .caution: .yellow
-        case .suspicious: .orange
-        case .dangerous: .red
+        case .noFlags: SpectraStyle.accentText
+        case .caution: SpectraStyle.caution
+        case .suspicious: SpectraStyle.caution
+        case .dangerous: SpectraStyle.alertText
         }
     }
 }

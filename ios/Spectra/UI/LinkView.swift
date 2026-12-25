@@ -89,7 +89,7 @@ struct LinkView: View {
     @ViewBuilder
     private var liveList: some View {
         let report = probe.report
-        List {
+        SpectraList {
             Section {
                 VpnToggle(viaVpn: $viaVpn)
                     .disabled(probe.running)
@@ -99,7 +99,7 @@ struct LinkView: View {
                     // One row: a separator between the bar and its caption looked like a second bar.
                     VStack(alignment: .leading, spacing: 8) {
                         ProgressView(value: probe.fraction)
-                            .tint(.teal)
+                            .tint(SpectraStyle.accentText)
                         Text(linkText(probe.phase.isEmpty ? "Checking…" : probe.phase))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -159,7 +159,7 @@ struct LinkView: View {
                         Text("Run a check to see whether this network reaches the internet, how fast it is, which countries answer, and the path out.")
                     } actions: {
                         Button("Check connection", action: probe.check)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.spectraPill)
                     }
                 }
                 .listRowBackground(Color.clear)
@@ -192,7 +192,7 @@ struct LinkView: View {
     @ViewBuilder
     private func savedList(_ saved: SavedConnection) -> some View {
         let report = saved.snapshot
-        List {
+        SpectraList {
             Section {
                 Text(VpnToggle.text(viaVpn: saved.viaVpn, cellular: saved.viaCellular == true))
                     .foregroundStyle(.secondary)
@@ -267,7 +267,7 @@ struct LinkView: View {
             }
             Text(tlsVerdict(check))
                 .font(.footnote)
-                .foregroundStyle(check.intercepted ? Color.red : Color.secondary)
+                .foregroundStyle(check.intercepted ? SpectraStyle.alertText : Color.secondary)
         } header: {
             Text("HTTPS certificates")
         } footer: {
@@ -282,7 +282,7 @@ struct LinkView: View {
 
     private func observationColor(_ observation: TLSObservation) -> Color {
         if observation.error != nil { return .secondary }
-        return observation.trusted && observation.expected ? .green : .red
+        return observation.trusted && observation.expected ? SpectraStyle.accentText : SpectraStyle.alertText
     }
 
     private func tlsVerdict(_ check: TLSCheck) -> String {
@@ -322,7 +322,7 @@ struct LinkView: View {
                     Text(lies ? "Invents addresses for names that do not exist" : "Does not invent addresses for missing names")
                 } icon: {
                     Image(systemName: lies ? "exclamationmark.triangle.fill" : "checkmark.circle")
-                        .foregroundStyle(lies ? .orange : .secondary)
+                        .foregroundStyle(lies ? SpectraStyle.caution : .secondary)
                 }
                 .font(.subheadline)
             }
@@ -341,18 +341,18 @@ struct LinkView: View {
                     }
                 } icon: {
                     Image(systemName: substituted.isEmpty ? "checkmark.circle" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(substituted.isEmpty ? Color.secondary : substituted.contains { !$0.local } ? Color.red : Color.orange)
+                        .foregroundStyle(substituted.isEmpty ? Color.secondary : substituted.contains { !$0.local } ? SpectraStyle.alertText : SpectraStyle.caution)
                 }
                 .font(.subheadline)
             }
             if let doh = resolver.dohReachable {
                 LabeledContent("DNS over HTTPS") {
-                    Text(doh ? "Reachable" : "Blocked").foregroundStyle(doh ? Color.secondary : Color.orange)
+                    Text(doh ? "Reachable" : "Blocked").foregroundStyle(doh ? Color.secondary : SpectraStyle.caution)
                 }
             }
             if let dot = resolver.dotReachable {
                 LabeledContent("DNS over TLS") {
-                    Text(dot ? "Reachable" : "Blocked").foregroundStyle(dot ? Color.secondary : Color.orange)
+                    Text(dot ? "Reachable" : "Blocked").foregroundStyle(dot ? Color.secondary : SpectraStyle.caution)
                 }
             }
         } header: {
@@ -386,13 +386,13 @@ struct LinkView: View {
                         Spacer(minLength: 8)
                         Text(port.open ? LocalizedStringKey("port.open") : "Closed")
                             .font(.subheadline.weight(port.open ? .semibold : .regular))
-                            .foregroundStyle(port.open ? Color.red : Color.secondary)
+                            .foregroundStyle(port.open ? SpectraStyle.alertText : Color.secondary)
                     }
                 }
                 if !exposure.ports.isEmpty {
                     Text(exposureSummary(exposure))
                         .font(.footnote)
-                        .foregroundStyle(exposure.openPorts.isEmpty ? Color.secondary : Color.red)
+                        .foregroundStyle(exposure.openPorts.isEmpty ? Color.secondary : SpectraStyle.alertText)
                 }
                 if exposure.note != .none {
                     Text(exposure.note == .busy
@@ -651,7 +651,7 @@ struct LinkView: View {
     private func probeRow(_ title: LocalizedStringKey, _ result: ProbeResult, down: String) -> some View {
         LabeledContent(title) {
             Text(result.ok ? probeValue(result) : linkText(down))
-                .foregroundStyle(result.ok ? Color.secondary : Color.orange)
+                .foregroundStyle(result.ok ? Color.secondary : SpectraStyle.caution)
                 .monospacedDigit()
         }
     }
@@ -701,7 +701,7 @@ private struct PingValue: View {
     var body: some View {
         ZStack(alignment: .trailing) {
             Text(text)
-                .foregroundStyle(ok ? .green : .secondary)
+                .foregroundStyle(ok ? SpectraStyle.accentText : .secondary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
@@ -780,7 +780,7 @@ struct TraceHopRow: View {
             if let ms = hop.millis {
                 Text(millis(ms))
                     .font(compact ? .caption : .subheadline)
-                    .foregroundStyle(isTarget ? Color.green : Color.secondary)
+                    .foregroundStyle(isTarget ? SpectraStyle.accentText : Color.secondary)
                     .monospacedDigit()
             }
         }
@@ -843,9 +843,9 @@ func statusLabel(_ status: LinkStatus?) -> String {
 
 private func statusColor(_ status: LinkStatus?) -> Color {
     switch status {
-    case .online: return .green
-    case .captive, .lan: return .orange
-    case .offline, .noNetwork: return .red
+    case .online: return SpectraStyle.accentText
+    case .captive, .lan: return SpectraStyle.caution
+    case .offline, .noNetwork: return SpectraStyle.alertText
     case nil: return .secondary
     }
 }

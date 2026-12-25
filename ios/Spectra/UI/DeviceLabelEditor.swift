@@ -36,7 +36,7 @@ struct DeviceLabelEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SpectraForm {
                 Section {
                     TextField(suggestedName, text: $name)
                         .textInputAutocapitalization(.words)

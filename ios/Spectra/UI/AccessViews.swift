@@ -19,49 +19,46 @@ extension InternetAccess {
         }
     }
 
-    /// A real signal's colours, the same in light and dark mode: the lamps
-    /// sit in a dark housing either way.
     var color: Color {
         switch self {
-        case .full: Color(red: 0.19, green: 0.82, blue: 0.35)
-        case .filtered, .whitelistOnly: Color(red: 1, green: 0.77, blue: 0)
-        case .none: Color(red: 1, green: 0.23, blue: 0.19)
+        case .full: SpectraStyle.accentText
+        case .filtered, .whitelistOnly: SpectraStyle.caution
+        case .none: SpectraStyle.alertText
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .full: "checkmark"
+        case .filtered, .whitelistOnly: "exclamationmark"
+        case .none: "xmark"
         }
     }
 }
 
-/// Three lamps in a dark housing, one lit: green for the open internet,
-/// yellow for blocked services or an allow-list, red for nothing. An unlit
-/// lamp keeps a dim tint of its own colour, so all three read as lamps.
-struct TrafficLight: View {
-    var access: InternetAccess?
-    var lamp: CGFloat = 12
+/// The verdict as a sign in a thin ring.
+struct AccessMark: View {
+    var access: InternetAccess
 
     var body: some View {
-        VStack(spacing: lamp * 0.3) {
-            // Blocked services and an allow-list share the yellow lamp; the title tells them apart.
-            ForEach([InternetAccess.none, .whitelistOnly, .full], id: \.self) { state in
-                let lit = access.map { $0.color == state.color } ?? false
-                Circle()
-                    .fill(lit ? state.color : state.color.opacity(0.22))
-                    .frame(width: lamp, height: lamp)
-                    .shadow(color: lit ? state.color.opacity(0.9) : .clear, radius: lamp * 0.45)
-            }
-        }
-        .padding(lamp * 0.4)
-        .background(Color(red: 0.12, green: 0.125, blue: 0.137), in: .rect(cornerRadius: lamp * 0.7))
-        .accessibilityHidden(true)
+        Image(systemName: access.systemImage)
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(access.color)
+            .frame(width: 40, height: 40)
+            .background(access.color.opacity(0.12), in: .circle)
+            .overlay { Circle().strokeBorder(access.color.opacity(0.5)) }
+            .accessibilityHidden(true)
     }
 }
 
-/// The verdict with its lamp, and the sites behind it.
+/// The verdict with its sign, and the sites behind it.
 struct AccessSection: View {
     var report: AccessReport
 
     var body: some View {
         Section {
             HStack(spacing: 14) {
-                TrafficLight(access: report.verdict)
+                AccessMark(access: report.verdict)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(report.verdict.title)
                         .font(.headline)
@@ -72,7 +69,7 @@ struct AccessSection: View {
                     if report.verdict == .filtered {
                         Text(String(format: linkText("Not opening: %@"), report.unreachable.joined(separator: ", ")))
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(SpectraStyle.caution)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -99,7 +96,7 @@ private struct ReachRow: View {
     var body: some View {
         LabeledContent {
             Text(reach.ok ? millis(reach.millis ?? 0) : linkText("No reply"))
-                .foregroundStyle(reach.ok ? .green : .red)
+                .foregroundStyle(reach.ok ? SpectraStyle.accentText : SpectraStyle.alertText)
                 .monospacedDigit()
         } label: {
             VStack(alignment: .leading, spacing: 1) {

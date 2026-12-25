@@ -50,10 +50,10 @@ struct AssistantMarkdownView: View {
 
     private static let dataPatterns: [(NSRegularExpression, Color)] = {
         let specs: [(String, Color)] = [
-            (#"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?::\d{1,5})?(?:/\d{1,2})?\b"#, .blue),
-            (#"\b[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}\b"#, .orange),
-            (#"\b\d{1,5}/(?:tcp|udp)\b"#, .purple),
-            (#"\b(?:HTTPS?|SSH|RTSP|RTMP|SFTP|FTP|DNS|DHCP|SNMP|NTP|SMB|AFP|MQTT|WPA[23]?|WEP|WPS|ARP|ICMP|TCP|UDP|TLS|SSL|mDNS|UPnP|SSDP)\b"#, .teal),
+            (#"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?::\d{1,5})?(?:/\d{1,2})?\b"#, SpectraStyle.accentText),
+            (#"\b[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}\b"#, SpectraStyle.accentText),
+            (#"\b\d{1,5}/(?:tcp|udp)\b"#, SpectraStyle.accentText),
+            (#"\b(?:HTTPS?|SSH|RTSP|RTMP|SFTP|FTP|DNS|DHCP|SNMP|NTP|SMB|AFP|MQTT|WPA[23]?|WEP|WPS|ARP|ICMP|TCP|UDP|TLS|SSL|mDNS|UPnP|SSDP)\b"#, SpectraStyle.accentText),
         ]
         return specs.compactMap { pattern, color in
             (try? NSRegularExpression(pattern: pattern)).map { ($0, color) }
@@ -88,9 +88,8 @@ struct AssistantMarkdownView: View {
                 let start = attributed.characters.index(attributed.startIndex, offsetBy: lo)
                 let end = attributed.characters.index(attributed.startIndex, offsetBy: hi)
                 attributed[start..<end].foregroundColor = switch dBm {
-                case 0..<50: Color.green
-                case 50..<70: Color.orange
-                default: Color.red
+                case 0..<70: SpectraStyle.accentText
+                default: Color.secondary
                 }
             }
         }

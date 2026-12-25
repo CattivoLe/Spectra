@@ -41,7 +41,7 @@ struct JoinPasswordSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SpectraForm {
                 Section {
                     PasswordField(title: "Password", text: $password)
                 } footer: {
@@ -92,7 +92,7 @@ struct SavedNetworksView: View {
     var body: some View {
         let saved = link.savedNetworks
         let heard = nearby
-        List {
+        SpectraList {
             if !saved.isEmpty {
                 Section {
                     ForEach(saved) { network in
@@ -157,7 +157,7 @@ struct SavedNetworksView: View {
                     Image(systemName: network.password.isEmpty ? "lock.open.fill" : "lock.fill")
                         .font(.title3)
                         .frame(width: 28)
-                        .foregroundStyle(current ? AnyShapeStyle(.green) : inRange ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(current ? AnyShapeStyle(SpectraStyle.accentText) : inRange ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(network.ssid)
                             .font(.body.weight(.medium))
@@ -175,11 +175,11 @@ struct SavedNetworksView: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         if current {
-                            Text("Connected").font(.caption).foregroundStyle(.green)
+                            Text("Connected").font(.caption).foregroundStyle(SpectraStyle.accentText)
                         } else if joining {
                             Text("Connecting…").font(.caption).foregroundStyle(.secondary)
                         } else if let message = joiner.failure(for: network.ssid) {
-                            Text(message).font(.caption).foregroundStyle(.orange)
+                            Text(message).font(.caption).foregroundStyle(SpectraStyle.caution)
                         } else if inRange {
                             Text("In range").font(.caption).foregroundStyle(.secondary)
                         }
@@ -230,7 +230,7 @@ private struct NetworkEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SpectraForm {
                 Section {
                     TextField("Network name", text: $ssid)
                         .textInputAutocapitalization(.never)

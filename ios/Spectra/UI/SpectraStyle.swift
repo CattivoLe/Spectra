@@ -9,6 +9,60 @@ enum SpectraStyle {
     /// Red marks a problem and nothing else.
     static let alertText = Color(light: 0xC9202B, dark: 0xF27C80)
     static let alert = Color(hex: 0xF04A50)
+    /// Worth a look, but not a problem yet.
+    static let caution = Color(light: 0x8A5A00, dark: 0xE0B45C)
+}
+
+/// The one button that matters on an empty screen: the accent on a quiet capsule.
+struct SpectraPillStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(isEnabled ? AnyShapeStyle(SpectraStyle.accentText) : AnyShapeStyle(.tertiary))
+            .padding(.horizontal, 20)
+            .frame(minHeight: 44)
+            .background(.fill.tertiary, in: .capsule)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(.capsule)
+    }
+}
+
+extension ButtonStyle where Self == SpectraPillStyle {
+    static var spectraPill: SpectraPillStyle { SpectraPillStyle() }
+}
+
+/// A list on the Spectra page: cards over the shared background. A row that needs none sets its own background.
+struct SpectraList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        List {
+            Group { content }
+                .listRowBackground(SpectraStyle.card)
+        }
+        // The system tint is too pale for text on a white card.
+        .tint(SpectraStyle.accentText)
+        .scrollContentBackground(.hidden)
+        .background { SpectraBackground() }
+    }
+}
+
+/// `SpectraList` for forms.
+struct SpectraForm<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form {
+            Group { content }
+                .listRowBackground(SpectraStyle.card)
+        }
+        // The system tint is too pale for text on a white card.
+        .tint(SpectraStyle.accentText)
+        .scrollContentBackground(.hidden)
+        .background { SpectraBackground() }
+    }
 }
 
 /// The page behind the cards: near black or near white, with two faint pools of light.

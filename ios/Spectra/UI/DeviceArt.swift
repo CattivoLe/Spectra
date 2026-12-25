@@ -5,6 +5,8 @@ nonisolated enum DeviceArt: String, CaseIterable, Sendable {
     case router, phone, tablet, watch, laptop, desktop, tv, box, camera, speaker, storage, printer, console, board, plug, hub, unknown
     /// The internet, on the Internet tab only.
     case globe
+    /// On the Bluetooth tab only.
+    case earbuds, headphones, tag
 }
 
 extension LANDevice {
@@ -177,6 +179,22 @@ extension DeviceArt {
             pen.oval(32, 32, 26, 26, .globe, rim: true)
             for width in [9.0, 19] { pen.ring(32, 32, width, 26) }
             for (y, half) in [(20.0, 23.0), (32, 26), (44, 23)] { pen.arc(32, y, half, sag: 4) }
+        case .earbuds:
+            for (x, stem) in [(16.0, 21.4), (35, 37.2)] {
+                pen.box(stem, 28, 5.4, 30, 2.7, .pale)
+                pen.oval(x + 6.5, 27, 8.5, 9.5, .pale, rim: true)
+                pen.oval(x + 6.5, 26, 2.6, 4, .flat(0x2A2D36))
+            }
+        case .headphones:
+            pen.band(32, 34, 21, 24, 3.4, .aluminium)
+            pen.box(6, 32, 13, 26, 6, .graphite, rim: true)
+            pen.box(45, 32, 13, 26, 6, .graphite, rim: true)
+            pen.box(17, 34, 4, 22, 2, .fabric)
+            pen.box(43, 34, 4, 22, 2, .fabric)
+        case .tag:
+            pen.oval(32, 40, 18, 18, .aluminium)
+            pen.oval(32, 40, 16.4, 16.4, .pale, rim: true)
+            pen.oval(32, 40, 10, 10, .flat(0xC3C8D2), edge: 0x9DA4B1)
         case .unknown:
             pen.shape([(32, 20), (54, 28.5), (32, 37), (10, 28.5)], .flat(0x7A8090))
             pen.shape([(10, 28.5), (32, 37), (32, 58), (10, 49.5)], .flat(0x434854))
@@ -251,6 +269,17 @@ private struct ArtPen {
         path.move(to: CGPoint(x: from.0, y: from.1))
         path.addLine(to: CGPoint(x: to.0, y: to.1))
         context.stroke(path, with: material.shading(in: path.boundingRect), style: StrokeStyle(lineWidth: width, lineCap: .round))
+    }
+
+    /// Half an oval standing on its ends, like a headband.
+    func band(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat, _ width: CGFloat, _ material: ArtMaterial) {
+        var path = Path()
+        for step in 0...32 {
+            let angle = Double.pi * (1 + Double(step) / 32)
+            let point = CGPoint(x: x + rx * cos(angle), y: y + ry * sin(angle))
+            if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        context.stroke(path, with: material.shading(in: path.boundingRect), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
     }
 
     /// The lines of a globe: a meridian and a parallel.

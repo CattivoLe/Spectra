@@ -311,7 +311,7 @@ struct NetworksView: View {
                         Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a Cardputer.")
                     } actions: {
                         Button("Find sensor", action: openSensor)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.spectraPill)
                     }
                 } else if store.networks.isEmpty {
                     ContentUnavailableView(

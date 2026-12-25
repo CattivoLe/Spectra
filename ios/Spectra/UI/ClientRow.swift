@@ -10,7 +10,7 @@ struct ClientRow: View {
         HStack(spacing: 12) {
             Image(systemName: clientIcon)
                 .font(.title3)
-                .foregroundStyle(client.isAssociated ? .green : .secondary)
+                .foregroundStyle(client.isAssociated ? SpectraStyle.accentText : .secondary)
                 .frame(width: 30)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -21,10 +21,10 @@ struct ClientRow: View {
                     if client.mac.isLocallyAdministered {
                         Text("Random")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(SpectraStyle.accentText)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(.purple, in: .capsule)
+                            .background(SpectraStyle.accentText.opacity(0.16), in: .capsule)
                             .lineLimit(1)
                             .fixedSize()
                     }
@@ -86,7 +86,7 @@ struct ClientDetailView: View {
     @Environment(LANScanner.self) private var scanner
 
     var body: some View {
-        List {
+        SpectraList {
             Section {
                 InfoRow("MAC address", value: client.mac.description)
                 InfoRow("Signal", value: String(localized: "\(client.rssi) dBm"))
@@ -136,7 +136,7 @@ struct ClientDetailView: View {
                                 "\(insight.autoJoinOpen.joined(separator: ", ")): an open network with this name is here now — the device will auto‑join, and the name is easy to impersonate.",
                                 systemImage: "exclamationmark.triangle.fill"
                             )
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(SpectraStyle.caution)
                         }
                     }
                 }

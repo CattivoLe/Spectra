@@ -143,7 +143,7 @@ struct LANView: View {
                                         UIApplication.shared.open(url)
                                     }
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.spectraPill)
                                 Button("Scan again", action: scanner.scan)
                             }
                         } else if case .ipv6Only = scanner.state {
@@ -161,7 +161,7 @@ struct LANView: View {
                                 Text("Find devices, their MAC addresses and open ports on the network your iPhone is on.")
                             } actions: {
                                 Button("Scan", action: scanner.scan)
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(.spectraPill)
                             }
                         }
                     }

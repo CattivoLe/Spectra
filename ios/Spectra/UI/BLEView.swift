@@ -86,6 +86,22 @@ private struct BLEDeviceList: View {
     var showOutOfRange: Bool
     /// The Trackers section, folded to the tags that need a look; open, it lists every tag heard.
     @State private var trackersOpen = false
+    /// A device tapped in the scene.
+    @State private var opened: OpenedDevice?
+
+    /// Its own type: the rows of the list navigate by a bare `UUID`.
+    private struct OpenedDevice: Hashable { var id: UUID }
+
+    /// Everything within earshot, whatever the filters leave in the list.
+    private var stage: [BLESceneLayout.Device] {
+        let now = scanner.now
+        return scanner.devices.values.filter { $0.isNearby(at: now) }.map { device in
+            BLESceneLayout.Device(
+                id: device.id, art: device.art, rssi: device.orderRSSI, hasName: device.hasOwnName,
+                tracker: TrackerDetector.assess(device, now: now)?.level
+            )
+        }
+    }
 
     private var watching: [BLEDevice] {
         WatchList.present(watchList.ids, in: Array(scanner.devices.values), now: scanner.now)
@@ -128,7 +144,25 @@ private struct BLEDeviceList: View {
     }
 
     var body: some View {
-        List {
+        SpectraList {
+            if search.isEmpty, scanner.isScanning || !scanner.devices.isEmpty {
+                Section {
+                    BLESceneView(devices: stage, scanning: scanner.isScanning) { opened = OpenedDevice(id: $0) }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    if scanner.devices.isEmpty {
+                        Text("Devices appear as their advertisements arrive.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .multilineTextAlignment(.center)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                }
+                .listSectionSpacing(6)
+            }
             if !trackers.isEmpty, search.isEmpty {
                 let alarming = trackers.contains { $0.assessment.level == .alert }
                 // Tags near their owners are everyday keys and bags: folded away unless asked for, the alarming ones stay.
@@ -153,7 +187,7 @@ private struct BLEDeviceList: View {
                             } icon: {
                                 Image(systemName: "tag.fill")
                             }
-                            .foregroundStyle(alarming ? .red : .orange)
+                            .foregroundStyle(alarming ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
                             Spacer()
                             if trackersOpen || shown.count < trackers.count {
                                 HStack(spacing: 4) {
@@ -189,7 +223,6 @@ private struct BLEDeviceList: View {
                     }
                 } header: {
                     Label("Watching", systemImage: "star.fill")
-                        .foregroundStyle(.yellow)
                         .font(.subheadline.weight(.semibold))
                 }
             }
@@ -221,8 +254,9 @@ private struct BLEDeviceList: View {
                 }
             }
         }
+        .navigationDestination(item: $opened) { BLEDeviceDetailView(id: $0.id) }
         .overlay {
-            if scanner.devices.isEmpty {
+            if scanner.devices.isEmpty, !scanner.isScanning {
                 emptyState
             } else if visible.isEmpty, !search.isEmpty {
                 ContentUnavailableView.search(text: search)
@@ -262,17 +296,12 @@ private struct BLEDeviceList: View {
             } actions: {
                 if reason == .unauthorized, let url = URL(string: UIApplication.openSettingsURLString) {
                     Link("Open Settings", destination: url)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.spectraPill)
                 }
             }
         case .scanning:
-            ContentUnavailableView {
-                Label("Listening", systemImage: "wave.3.right")
-            } description: {
-                Text("Devices appear as their advertisements arrive.")
-            } actions: {
-                ProgressView()
-            }
+            // The scene says it.
+            EmptyView()
         case .idle:
             ContentUnavailableView {
                 Label("Bluetooth", systemImage: "wave.3.right")
@@ -280,7 +309,7 @@ private struct BLEDeviceList: View {
                 Text("Phones, headphones, sensors and other devices that are advertising nearby.")
             } actions: {
                 Button("Scan", action: scanner.start)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.spectraPill)
             }
         }
     }
@@ -423,11 +452,8 @@ struct BLEDeviceRow: View {
     private var isWatched: Bool { watchList.isWatched(device.id.uuidString) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: device.systemImage)
-                .font(.title3)
-                .foregroundStyle(nearby ? SignalQuality(rssi: device.rssi).color : .secondary)
-                .frame(width: 30)
+        HStack(spacing: 14) {
+            BLEDeviceIcon(device: device)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -450,12 +476,12 @@ struct BLEDeviceRow: View {
                             .fixedSize()
                     }
                     if device.isSpectraSensor {
-                        capsuleBadge("Sensor", color: .blue)
+                        capsuleBadge("Sensor")
                     }
                     if isWatched {
                         Image(systemName: "star.fill")
                             .font(.caption2)
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(SpectraStyle.accentText)
                             .fixedSize()
                     }
                 }
@@ -480,7 +506,7 @@ struct BLEDeviceRow: View {
                     .foregroundStyle(nearby ? .primary : .tertiary)
                     .accessibilityLabel("\(device.rssi) dBm")
                 if nearby {
-                    Sparkline(values: device.samples.suffix(24).map(\.rssi), color: SignalQuality(rssi: device.rssi).color)
+                    Sparkline(values: device.samples.suffix(24).map(\.rssi), color: .secondary)
                         .frame(width: 40, height: 14)
                         .accessibilityHidden(true)
                 }
@@ -510,18 +536,15 @@ struct TrackerRow: View {
 
     private var color: Color {
         switch assessment.level {
-        case .alert: .red
-        case .watch: .orange
+        case .alert: SpectraStyle.alertText
+        case .watch: SpectraStyle.caution
         case .info: .secondary
         }
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: assessment.level == .alert ? "exclamationmark.triangle.fill" : "tag.fill")
-                .font(.title3)
-                .foregroundStyle(color)
-                .frame(width: 30)
+        HStack(spacing: 14) {
+            DeviceArtView(art: .tag)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(device.displayName == assessment.kind.label ? device.displayName : "\(assessment.kind.label)")
@@ -560,13 +583,31 @@ struct TrackerRow: View {
     }
 }
 
-private func capsuleBadge(_ text: LocalizedStringKey, color: Color) -> some View {
+/// A drawing for a device whose kind is known, its symbol for any other.
+private struct BLEDeviceIcon: View {
+    var device: BLEDevice
+
+    var body: some View {
+        let art = device.art
+        if art == .unknown {
+            Image(systemName: device.systemImage)
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+        } else {
+            DeviceArtView(art: art)
+        }
+    }
+}
+
+private func capsuleBadge(_ text: LocalizedStringKey) -> some View {
     Text(text)
         .font(.caption2.weight(.medium))
-        .foregroundStyle(.white)
+        .foregroundStyle(SpectraStyle.accentText)
         .padding(.horizontal, 5)
         .padding(.vertical, 1)
-        .background(color, in: .capsule)
+        .background(SpectraStyle.accentText.opacity(0.16), in: .capsule)
         .lineLimit(1)
         .fixedSize()
         .layoutPriority(-1)

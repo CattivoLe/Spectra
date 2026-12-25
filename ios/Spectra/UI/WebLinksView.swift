@@ -12,7 +12,7 @@ struct WebLinksView: View {
 
     var body: some View {
         let groups = store.groups(current: scanner.webLinkNetwork)
-        List {
+        SpectraList {
             ForEach(groups) { group in
                 Section {
                     ForEach(group.links) { link in
@@ -116,7 +116,7 @@ struct WebLinksView: View {
             .swipeActions {
                 Button("Delete", systemImage: "trash", role: .destructive) { store.remove(link.id) }
                 Button("Edit…", systemImage: "pencil") { editing = link }
-                    .tint(.blue)
+                    .tint(SpectraStyle.accentText)
             }
         }
     }
@@ -174,7 +174,7 @@ private struct WebLinkEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SpectraForm {
                 Section("Name") {
                     TextField(link.deviceName, text: $name)
                 }

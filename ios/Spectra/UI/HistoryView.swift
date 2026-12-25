@@ -214,7 +214,7 @@ struct HistoryView: View {
     }
 
     private var sessionList: some View {
-        List {
+        SpectraList {
             ForEach(ordered) { entry in
                 let isExpanded = expanded.contains(entry.id)
                 Section {
@@ -486,7 +486,7 @@ private struct HistorySettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SpectraForm {
                 Section {
                     Toggle("Save scans automatically", isOn: $autosave)
                 } footer: {
@@ -516,7 +516,7 @@ struct HistoryDetailView: View {
     private var entry: HistoryEntry? { history.entries.first { $0.id == id }?.only(area) }
 
     var body: some View {
-        List {
+        SpectraList {
             if let entry {
                 locationSection(entry)
                 Section {

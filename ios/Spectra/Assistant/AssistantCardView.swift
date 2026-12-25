@@ -61,7 +61,7 @@ struct AssistantCardView: View {
 
     private func content(_ card: AssistantCard) -> some View {
         let facts = card.facts
-        return List {
+        return SpectraList {
             Section("Findings") {
                 ForEach(Array(facts.findings.enumerated()), id: \.offset) { _, finding in
                     FindingRow(finding: finding)
@@ -210,10 +210,10 @@ struct AssistantCardView: View {
 extension CardRisk {
     var color: Color {
         switch self {
-        case .critical: .red
-        case .warning: .orange
-        case .info: .blue
-        case .ok: .green
+        case .critical: SpectraStyle.alertText
+        case .warning: SpectraStyle.caution
+        case .info: SpectraStyle.accentText
+        case .ok: SpectraStyle.accentText
         }
     }
 
@@ -247,8 +247,8 @@ private struct CheckRow: View {
         HStack(spacing: 12) {
             switch entry.state {
             case .waiting, .running: ProgressView().controlSize(.small)
-            case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            default: Image(systemName: "exclamationmark.circle").foregroundStyle(.red)
+            case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(SpectraStyle.accentText)
+            default: Image(systemName: "exclamationmark.circle").foregroundStyle(SpectraStyle.alertText)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.label).font(.subheadline)
@@ -269,7 +269,7 @@ private struct EntryText: View {
             WebLine(entry: entry)
             if let images = entry.web?.images, !images.isEmpty { ImageStrip(images: images) }
             if entry.state == .failed {
-                Text(entry.text).font(.subheadline).foregroundStyle(.red)
+                Text(entry.text).font(.subheadline).foregroundStyle(SpectraStyle.alertText)
                 if assistant.assistantModelFile == nil {
                     Button("Model…", systemImage: "cpu") { showModels = true }.buttonStyle(.bordered)
                 }

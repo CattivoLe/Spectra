@@ -15,7 +15,7 @@ struct ChannelsView: View {
     private var five: [AccessPointReading] { inRange(.fiveGHz) }
 
     var body: some View {
-        List {
+        SpectraList {
                 if inRange.isEmpty && five.isEmpty {
                     ContentUnavailableView(
                         "Nothing on the air yet",
@@ -129,7 +129,7 @@ private struct ChannelRow: View {
                 .frame(minWidth: 36, alignment: .trailing)
             Gauge(value: level) { EmptyView() }
                 .gaugeStyle(.accessoryLinearCapacity)
-                .tint(level < 0.35 ? .green : level < 0.6 ? .yellow : level < 0.8 ? .orange : .red)
+                .tint(level < 0.6 ? SpectraStyle.accentText : SpectraStyle.caution)
             Text(onChannel.isEmpty ? "—" : "\(onChannel.count)")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
