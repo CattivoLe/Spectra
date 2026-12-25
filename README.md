@@ -239,7 +239,7 @@ LoRa-1262.
 
 `Editions/Store` is the App Store edition, an update of the published Probe Lab:
 its bundle identifier, purchase and file names stay as they were (`Edition.storage`),
-so history, labels, summaries and Pro carry over. It has none of the parts above, and
+so history, labels, summaries and Pro carry over. So does its icon. It has none of the parts above, and
 its Wi‑Fi tab appears with the first sensor (`Edition.showsWiFiWithoutSensor`): until
 then the way in is **Wi‑Fi sensor…** in the menu of the LAN tab. It carries no firmware
 images, and **Check for new firmware** asks veilixlab.com for the newest one;
@@ -368,8 +368,9 @@ runs, which a scan cannot see; a program is matched by its version. Entries on
 CISA's list of vulnerabilities used in real attacks are marked. The answers are
 kept on the phone.
 
-The App Store edition was published as Probe Lab, with an icon of the same design:
-Spectra's has an amber beam and red pixels, Probe Lab's is all cyan.
+The App Store edition was called Probe Lab until version 1.2 and keeps that app's icon.
+The design is the same: here and on Android it has an amber beam and red pixels, in the
+App Store edition it is all cyan. Each edition has its own in `ios/Editions`.
 
 ## Recording traffic
 

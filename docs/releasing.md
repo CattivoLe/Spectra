@@ -4,9 +4,7 @@ Releases are built on GitHub Actions and published as
 [GitHub releases](https://github.com/CattivoLe/Spectra/releases). The iOS app
 is not part of them: an iOS build cannot be handed out this way. It is built in
 Xcode, with the same version number. The App Store edition is the `SpectraStore`
-scheme: its build number (`CURRENT_PROJECT_VERSION` in `ios/project.yml`) only
-grows, and before an upload `ios/Tools/check_store_binary.py` must pass on the
-release build.
+scheme, see [below](#the-app-store-edition).
 
 ## What runs when
 
@@ -122,6 +120,37 @@ signs, checks that the APK has all three firmware bundles and no x86 code,
 verifies the signature and publishes. If a run fails after the tag is pushed,
 fix it, delete the tag (`git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`)
 and tag again.
+
+## The App Store edition
+
+1. Raise `CURRENT_PROJECT_VERSION` of `SpectraStore` and `SpectraStoreShare` in
+   `ios/project.yml`, then run `xcodegen generate` in `ios/`. The number only ever
+   grows, and App Store Connect takes each one once. `ProAccess.firstFreemiumBuild`
+   stays 3: it tells who bought the app while it was paid.
+2. Update `ios/fastlane/metadata` (texts, What's New, notes for App Review) and, if
+   the screens changed, the [pictures](screenshots.md#the-app-store-pictures).
+3. Run the tests of both schemes, then archive:
+
+   ```sh
+   cd ios
+   xcodebuild archive -project Spectra.xcodeproj -scheme SpectraStore \
+     -destination 'generic/platform=iOS' -archivePath /tmp/SpectraStore.xcarchive
+   ```
+
+4. Check the build for anything of the full edition. A signed archive holds a
+   provisioning profile that lists everything the App ID may do, VPN included, and the
+   check stops at it. So check a copy without the profiles:
+
+   ```sh
+   cp -R /tmp/SpectraStore.xcarchive/Products/Applications/SpectraStore.app /tmp/
+   find /tmp/SpectraStore.app -name embedded.mobileprovision -delete
+   Tools/check_store_binary.py /tmp/SpectraStore.app
+   ```
+
+5. Open the archive in Xcode (`open /tmp/SpectraStore.xcarchive`) and upload it.
+   Install it from TestFlight over the version in the App Store, and look at the
+   history, labels and settings. TestFlight always reports the original version as 1.0, so whether earlier buyers
+   keep Pro cannot be seen there; `ProAccessTests` cover the rule.
 
 ## Local builds
 
