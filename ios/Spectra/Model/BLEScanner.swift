@@ -71,10 +71,33 @@ final class BLEScanner: NSObject {
     func start() {
         pausedByUser = false
         wantsScan = true
+        #if DEBUG && targetEnvironment(simulator)
+        if ScreenshotDemo.isOn {
+            hearDemo()
+            return
+        }
+        #endif
         ensureCentral()
         beginScanIfPossible()
         ensureClock()
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private func hearDemo() {
+        guard !isScanning else { return }
+        scanningSince = .now
+        state = .scanning
+        ensureClock()
+        Task { @MainActor in
+            while isScanning {
+                for device in ScreenshotDemo.bluetooth {
+                    absorb(device.fields, from: device.id, peripheralName: nil, rssi: device.rssi + Int.random(in: -3...3))
+                }
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+        }
+    }
+    #endif
 
     func stop() {
         pausedByUser = true
@@ -218,11 +241,14 @@ final class BLEScanner: NSObject {
             txPower: (advertisementData[CBAdvertisementDataTxPowerLevelKey] as? NSNumber)?.intValue,
             isConnectable: (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue
         )
-        let id = peripheral.identifier
-        peripherals[id] = peripheral
+        peripherals[peripheral.identifier] = peripheral
+        absorb(fields, from: peripheral.identifier, peripheralName: peripheral.name, rssi: rssi)
+    }
+
+    private func absorb(_ fields: BLEFields, from id: UUID, peripheralName: String?, rssi: Int) {
         let seen = Date.now
         let device = devices[id] ?? newDevice(id, rssi: rssi == 127 ? -100 : rssi, seen: seen)
-        device.absorb(BLEAdvertisement.parse(fields), peripheralName: peripheral.name, rssi: rssi, at: seen)
+        device.absorb(BLEAdvertisement.parse(fields), peripheralName: peripheralName, rssi: rssi, at: seen)
         devices[id] = device
         if !hasDevices { hasDevices = true }
     }

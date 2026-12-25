@@ -465,13 +465,20 @@ struct SensorBar: View {
     private var title: String {
         switch link.state {
         case .connected(let name), .connecting(let name): name
-        case .demo: String(localized: "Demo sensor")
+        case .demo: demoTitle
         case .searching: String(localized: "Searching")
         case .bluetoothUnavailable(.poweredOff): String(localized: "Bluetooth is off")
         case .bluetoothUnavailable(.unauthorized): String(localized: "Bluetooth permission")
         case .bluetoothUnavailable(.unsupported): String(localized: "No Bluetooth")
         case .idle, .bluetoothUnavailable(.starting): String(localized: "No sensor")
         }
+    }
+
+    private var demoTitle: String {
+        #if DEBUG && targetEnvironment(simulator)
+        if ScreenshotDemo.isOn { return ScreenshotDemo.sensorName }
+        #endif
+        return String(localized: "Demo sensor")
     }
 
     private var battery: String? {

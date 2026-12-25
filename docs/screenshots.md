@@ -65,3 +65,22 @@ After new screenshots, render it again (macOS, for the system font):
   --allow-file-access-from-files --hide-scrollbars --window-size=2560,1100 \
   --screenshot="$PWD/docs/images/banner.png" "file://$PWD/docs/banner.html"
 ```
+
+## The App Store pictures
+
+The App Store edition has its own set, taken in the iOS simulator with made-up
+data ([`ScreenshotDemo.swift`](../ios/Spectra/Model/ScreenshotDemo.swift), debug
+builds in the simulator only). The speed test and the certificates of public
+sites are real.
+
+```sh
+cd ios
+Tools/screenshots.sh            # or 6.3, 6.9: one display size
+python3 Tools/creative_assets.py  # header and search pictures, from the 6.9" set
+python3 Tools/iap_image.py        # the picture of the Spectra Pro purchase
+```
+
+They land in `ios/fastlane/screenshots`, `creative` and `iap`; the texts of the
+store page are next to them in `metadata`. The assistant's picture needs Apple's
+on-device model, so it exists only in English, and its text is new every time:
+read it before using it.

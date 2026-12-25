@@ -11,16 +11,14 @@ nonisolated enum QRDecoder {
 
     /// The text of every code found, largest first. Vision reads QR, Aztec
     /// and Data Matrix; where it cannot run (the simulator, some older
-    /// devices) Core Image's QR detector takes over.
+    /// devices) or finds nothing Core Image's QR detector takes over: without
+    /// its models Vision may answer with an empty list instead of an error.
     static func payloads(in image: CGImage) throws -> [String] {
-        do {
-            return try visionPayloads(in: image)
-        } catch {
-            return coreImagePayloads(in: image)
-        }
+        let found = (try? visionPayloads(in: image)) ?? []
+        return found.isEmpty ? coreImagePayloads(in: image) : found
     }
 
-    private static func visionPayloads(in image: CGImage) throws -> [String] {
+    static func visionPayloads(in image: CGImage) throws -> [String] {
         let request = VNDetectBarcodesRequest()
         request.symbologies = symbologies
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
@@ -31,7 +29,7 @@ nonisolated enum QRDecoder {
             .compactMap(\.payloadStringValue)
     }
 
-    private static func coreImagePayloads(in image: CGImage) -> [String] {
+    static func coreImagePayloads(in image: CGImage) -> [String] {
         guard let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) else {
             return []
         }

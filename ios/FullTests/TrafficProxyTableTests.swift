@@ -112,7 +112,9 @@ struct TrafficProxyTableTests {
         // Hold the loop so nothing drains, then flood it.
         let gate = DispatchSemaphore(value: 0)
         proxy.loop.execute { gate.wait() }
-        for port in 0..<(TrafficProxy.maxBacklog + 100) { proxy.handle(dnsQuery(fromPort: port % 60000)) }
+        // A few ports only: every new one opens a socket, and four thousand at once left the tests running
+        // alongside without descriptors.
+        for i in 0..<(TrafficProxy.maxBacklog + 100) { proxy.handle(dnsQuery(fromPort: 20000 + i % 20)) }
         #expect(proxy.backlogState.pending == TrafficProxy.maxBacklog)
         gate.signal()
         try proxy.loop.submit {}.wait()
