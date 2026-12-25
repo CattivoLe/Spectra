@@ -167,6 +167,16 @@ final class SensorLink: NSObject {
     /// "Not connected". A firmware install and a reboot both set it.
     private var shouldReconnect = false
     private var demo: DemoSensor?
+    /// Questions about the network the sensor has not answered yet, by request id.
+    private var questions: [UInt8: LANQuestion] = [:]
+    private var lastQuestion: UInt8 = 0
+
+    private struct LANQuestion {
+        var continuation: CheckedContinuation<LANHelp.Addresses?, Never>
+        var found: [String: MACAddress] = [:]
+        var parts: Set<Int> = []
+        var timeout: Task<Void, Never>
+    }
 
     private enum Keys {
         static let lastSensor = "lastSensorIdentifier"
@@ -521,6 +531,56 @@ final class SensorLink: NSObject {
         saved.password(for: ssid)
     }
 
+    // MARK: Help on the phone's network
+
+    /// A sweep the sensor has to finish first, joining the network and the question itself.
+    private static let answerWait: Duration = .seconds(45)
+
+    private var canHelpOnLAN: Bool {
+        guard case .connected = state, control != nil, !updateHoldsScans, let info else { return false }
+        return info.proto >= SensorProtocol.lanHelpVersion
+    }
+
+    /// Sends one question and waits for its whole answer; nil when none comes.
+    private func ask(_ command: (UInt8) -> SensorProtocol.Command) async -> LANHelp.Addresses? {
+        guard canHelpOnLAN else { return nil }
+        lastQuestion &+= 1
+        let id = lastQuestion
+        let command = command(id)
+        return await withCheckedContinuation { continuation in
+            let timeout = Task { [weak self] in
+                try? await Task.sleep(for: Self.answerWait)
+                guard !Task.isCancelled else { return }
+                self?.finishQuestion(id, with: nil)
+            }
+            questions[id] = LANQuestion(continuation: continuation, timeout: timeout)
+            send(command)
+        }
+    }
+
+    private func finishQuestion(_ id: UInt8, with answer: LANHelp.Addresses?) {
+        guard let question = questions.removeValue(forKey: id) else { return }
+        question.timeout.cancel()
+        question.continuation.resume(returning: answer)
+    }
+
+    /// The link is gone, and the answers with it.
+    private func dropQuestions() {
+        for id in Array(questions.keys) { finishQuestion(id, with: nil) }
+    }
+
+    private func receive(_ part: LANHelp.Addresses) {
+        let id = part.answer.id
+        guard var question = questions[id] else { return }
+        question.found.merge(part.found) { $1 }
+        question.parts.insert(part.part)
+        questions[id] = question
+        guard question.parts.count >= part.parts else { return }
+        var whole = part
+        whole.found = question.found
+        finishQuestion(id, with: whole)
+    }
+
     // MARK: Plumbing
 
     private func send(_ command: SensorProtocol.Command) {
@@ -585,6 +645,14 @@ final class SensorLink: NSObject {
                 saved.receive(ssid: ssid, password: password, isLast: index + 1 == total)
                 return
             }
+            if case .addresses(let part) = message {
+                receive(part)
+                return
+            }
+            if case .wakeAnswer(let answer) = message {
+                finishQuestion(answer.id, with: LANHelp.Addresses(answer: answer, part: 0, parts: 1, found: [:]))
+                return
+            }
             if case .rawFrame(let fragment) = message {
                 handleRawFrame(fragment)
                 return
@@ -618,6 +686,7 @@ final class SensorLink: NSObject {
         batteryLevel = nil
         isCharging = nil
         store.abandonScan()
+        dropQuestions()
         finishFirmwareWrite(FirmwareUpdate.TransferError.linkLost)
     }
 
@@ -1007,6 +1076,7 @@ extension SensorLink: CBCentralManagerDelegate {
         endRawCapture()
         capFix = nil
         store.abandonScan()
+        dropQuestions()
         finishFirmwareWrite(FirmwareUpdate.TransferError.linkLost)
         state = .connecting(name: name(of: peripheral))
         central.connect(peripheral)
@@ -1104,5 +1174,68 @@ extension SensorLink: CBPeripheralDelegate {
         control = nil
         firmware = nil
         peripheral.discoverServices([SensorProtocol.service])
+    }
+}
+
+extension SensorLink: LANHelper {
+    func hardwareAddresses(of ips: [String], on subnet: SubnetInfo, ssid: String?) async -> LANHelp.Found {
+        var found = LANHelp.Found()
+        var networks = networksToTry(ssid)
+        for start in stride(from: 0, to: ips.count, by: LANHelp.atOnce) {
+            let some = Array(ips[start..<min(start + LANHelp.atOnce, ips.count)])
+            let (reply, network, trouble) = await askOnLAN(networks, subnet: subnet, ssid: ssid) { .findAddresses(id: $0, ssid: $1, ips: some) }
+            guard !Task.isCancelled, let reply else {
+                found.trouble = trouble
+                break
+            }
+            // The one that worked is enough for the rest of a long list.
+            networks = [network]
+            found.addresses.merge(reply.found) { $1 }
+        }
+        return found
+    }
+
+    func wake(_ address: MACAddress, last ip: String, on subnet: SubnetInfo, ssid: String?) async -> LANHelp.Wake {
+        let (reply, _, trouble) = await askOnLAN(networksToTry(ssid), subnet: subnet, ssid: ssid) {
+            .wake(id: $0, ssid: $1, address: address, last: ip)
+        }
+        if reply != nil { return .sent }
+        switch trouble {
+        case .needsPassword, .joinFailed, .notJoined, .elsewhere: return .elsewhere
+        case .noSensor, .oldFirmware, .noAnswer, nil: return .unavailable
+        }
+    }
+
+    private func networksToTry(_ ssid: String?) -> [String] {
+        let known = saved.joinable(ssid)
+        return known.isEmpty ? [""] : known
+    }
+
+    /// Asks with each of `networks` in turn until the sensor gets through to the phone's network. A sensor already on one
+    /// stays there whatever it is told.
+    private func askOnLAN(
+        _ networks: [String], subnet: SubnetInfo, ssid: String?,
+        _ command: (UInt8, String) -> SensorProtocol.Command
+    ) async -> (reply: LANHelp.Addresses?, network: String, trouble: LANHelp.Trouble?) {
+        guard case .connected = state, control != nil else { return (nil, "", .noSensor) }
+        if let info, info.proto < SensorProtocol.lanHelpVersion { return (nil, "", .oldFirmware) }
+        var trouble: LANHelp.Trouble?
+        for network in networks {
+            guard let reply = await ask({ command($0, network) }) else { return (nil, network, trouble ?? .noAnswer) }
+            let new: LANHelp.Trouble
+            switch reply.answer.status {
+            case .ok:
+                if reply.answer.place.isOn(subnet) { return (reply, network, nil) }
+                new = .elsewhere
+            case .notJoined: new = SavedNetworkList.letsSensorJoin ? .needsPassword(ssid) : .notJoined
+            case .noPassword: new = .needsPassword(network)
+            case .joinFailed: new = .joinFailed(network)
+            case .otherNetwork: new = .elsewhere
+            case .busy, .failed: return (nil, network, .noAnswer)
+            }
+            // The phone's own network comes first, and what went wrong there says the most.
+            trouble = trouble ?? new
+        }
+        return (nil, "", trouble)
     }
 }

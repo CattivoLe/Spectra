@@ -66,6 +66,11 @@ struct WakeOnLANTests {
         // A computer behind a firewall says nothing about itself.
         #expect(host(nil).canWake(typed: nil))
         #expect(host("smart-plug").canWake(typed: nil))
+        // TVs and players once their address is known, printers never.
+        #expect(LANDevice(ipAddress: "192.168.1.70", macAddress: typed, hostnames: ["Living-Room-TV.local"]).canWake(typed: nil))
+        #expect(!LANDevice(ipAddress: "192.168.1.70", macAddress: typed, hostnames: ["Canon-Printer.local"]).canWake(typed: nil))
+        // A TV that may be a Samsung one needs no address: it takes the power key.
+        #expect(LANDevice(ipAddress: "192.168.1.70", hostnames: ["Living-Room-TV.local"], openPorts: [DiscoveredPort(number: 8001, service: "HTTP")]).canWake(typed: nil))
         // The owner knows better, but the router and this phone are awake as it is.
         #expect(host("Living-Room-TV.local").canWake(typed: typed))
         #expect(!LANDevice(ipAddress: "192.168.1.1", isGateway: true).canWake(typed: typed))

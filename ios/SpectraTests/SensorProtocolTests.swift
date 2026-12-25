@@ -615,4 +615,44 @@ struct LastScanTests {
         #expect(network?.wasInLastScan == false)
         #expect(network?.isInRange == true)
     }
+
+    // MARK: Help on the phone's network (v12)
+
+    /// The bytes test_macs_answer_layout checks in the firmware.
+    @Test func decodesHardwareAddresses() throws {
+        var bytes: [UInt8] = [
+            0x27, 0x07, 0x00,
+            0xC0, 0xA8, 0x01, 0x4D, 0x18,
+            0xC0, 0xA8, 0x01, 0x01,
+            0x00, 0x01, 0x02,
+            0xC0, 0xA8, 0x01, 0x0A, 0x3C, 0x22, 0xFB, 0x11, 0x22, 0x33,
+            0xC0, 0xA8, 0x01, 0x46, 0x8C, 0xEC, 0x4B, 0x21, 0x32, 0x43,
+        ]
+        guard case .addresses(let part) = SensorProtocol.decode(Data(bytes)) else {
+            Issue.record("not decoded")
+            return
+        }
+        #expect(part.answer == LANHelp.Answer(id: 7, status: .ok, place: .init(ip: "192.168.1.77", prefix: 24, gateway: "192.168.1.1")))
+        #expect(part.parts == 1)
+        #expect(part.found["192.168.1.10"]?.description == "3C:22:FB:11:22:33")
+        #expect(part.found["192.168.1.70"]?.description == "8C:EC:4B:21:32:43")
+        bytes.removeLast()
+        #expect(SensorProtocol.decode(Data(bytes)) == nil)
+    }
+
+    @Test func decodesWakeAnswer() {
+        let bytes: [UInt8] = [0x28, 0x09, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        let answer = LANHelp.Answer(id: 9, status: .notJoined, place: .init(ip: "0.0.0.0", prefix: 0, gateway: "0.0.0.0"))
+        #expect(SensorProtocol.decode(Data(bytes)) == .wakeAnswer(answer))
+        #expect(SensorProtocol.decode(Data(bytes.dropLast())) == nil)
+    }
+
+    /// The bytes test_find_macs_request and test_wake_request read in the firmware.
+    @Test func encodesLANQuestions() {
+        let find = SensorProtocol.Command.findAddresses(id: 7, ssid: "Home", ips: ["192.168.1.10", "192.168.1.70"])
+        #expect([UInt8](find.data) == [0x10, 7, 4, 0x48, 0x6F, 0x6D, 0x65, 2, 192, 168, 1, 10, 192, 168, 1, 70])
+        let address = MACAddress(bytes: [0x8C, 0xEC, 0x4B, 0x21, 0x32, 0x43])
+        let wake = SensorProtocol.Command.wake(id: 9, ssid: "", address: address, last: "192.168.1.70")
+        #expect([UInt8](wake.data) == [0x11, 9, 0, 0x8C, 0xEC, 0x4B, 0x21, 0x32, 0x43, 192, 168, 1, 70])
+    }
 }

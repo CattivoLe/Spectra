@@ -7,6 +7,26 @@ notes name.
 
 ## Unreleased
 
+Wake-on-LAN through the sensor, on iPhone and Android (firmware 0.13.0, protocol 12):
+
+- After a LAN scan the sensor finds the MAC addresses the phone may not see, so a
+  computer can be woken without typing its address in.
+- The sensor sends the wake-up packet to the whole network when the phone may not: from
+  an iPhone, and from Android behind a VPN.
+- The sensor has to be on the phone's Wi-Fi. A Cardputer can be joined to it from its own
+  keyboard. Otherwise the app names the network, and a sensor that has its password joins
+  it for the question and leaves a few seconds later; for that the app has to know the
+  network's name and password. The App Store edition never asks a sensor to join.
+- When the sensor could not find an address, the device's screen says why, and has buttons
+  to give the sensor the network's password and to ask it again. The other band of the same
+  router will do: "Home" for "Home-5G".
+- TVs, set-top boxes and players have the Wake button too once their MAC address is known.
+- A Samsung TV on standby is turned on by the power key, as from its remote control, and
+  the app says whether it came on. This needs no sensor and no MAC address. The TV asks
+  once, while it is on, whether Spectra may control it.
+
+Internet, on iPhone and Android:
+
 - The traffic light is back on the Internet tab and in the connection report, on iPhone
   and Android: green when everything opens, yellow when some services are blocked or only
   an allow-list works, red when there is no internet.

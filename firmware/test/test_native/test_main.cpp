@@ -5,6 +5,7 @@
 
 #include "Bytes.h"
 #include "Crc32.h"
+#include "LanHelp.h"
 #include "Protocol.h"
 #include "Stream.h"
 
@@ -225,8 +226,104 @@ static void test_client_traffic_layout() {
   TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, kClientTrafficLength);
 }
 
+// ---------------------------------------------------------------------------
+// Hardware addresses and Wake-on-LAN for the phone
+// ---------------------------------------------------------------------------
+
+static void test_find_macs_request() {
+  const uint8_t bytes[] = {0x10, 7, 4, 'H', 'o', 'm', 'e', 2, 192, 168, 1, 10, 192, 168, 1, 70};
+  LanRequest request;
+  TEST_ASSERT_TRUE(parseLanRequest(bytes, sizeof(bytes), request));
+  TEST_ASSERT_EQUAL_UINT8(7, request.id);
+  TEST_ASSERT_EQUAL_STRING("Home", request.ssid);
+  TEST_ASSERT_EQUAL_UINT8(2, request.count);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes + 12, request.ips[1], 4);
+  // Every shorter write is refused whole.
+  for (size_t n = 0; n < sizeof(bytes); ++n) {
+    TEST_ASSERT_FALSE(parseLanRequest(bytes, n, request));
+  }
+  uint8_t many[4 + 33 * 4] = {0x10, 1, 0, 33};
+  TEST_ASSERT_FALSE(parseLanRequest(many, sizeof(many), request));
+  many[3] = 0;
+  TEST_ASSERT_FALSE(parseLanRequest(many, sizeof(many), request));
+}
+
+static void test_wake_request() {
+  uint8_t bytes[] = {0x11, 9, 0, 0x8C, 0xEC, 0x4B, 0x21, 0x32, 0x43, 192, 168, 1, 70};
+  LanRequest request;
+  TEST_ASSERT_TRUE(parseLanRequest(bytes, sizeof(bytes), request));
+  TEST_ASSERT_EQUAL_STRING("", request.ssid);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes + 3, request.mac, 6);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes + 9, request.last, 4);
+  TEST_ASSERT_FALSE(parseLanRequest(bytes, sizeof(bytes) - 1, request));
+  bytes[3] = 0xFF;  // a group address wakes nobody
+  TEST_ASSERT_FALSE(parseLanRequest(bytes, sizeof(bytes), request));
+  bytes[3] = 0x8C;
+  bytes[2] = 33;  // an SSID is at most 32 bytes
+  TEST_ASSERT_FALSE(parseLanRequest(bytes, sizeof(bytes), request));
+}
+
+static void test_subnet_arithmetic() {
+  const uint8_t mask[4] = {255, 255, 254, 0};
+  TEST_ASSERT_EQUAL_UINT8(23, prefixOf(mask));
+  const LanPlace place = {{192, 168, 4, 20}, 23, {192, 168, 4, 1}};
+  const uint8_t inside[4] = {192, 168, 5, 200};
+  const uint8_t outside[4] = {192, 168, 6, 1};
+  TEST_ASSERT_TRUE(inSubnet(inside, place));
+  TEST_ASSERT_FALSE(inSubnet(outside, place));
+  uint8_t all[4];
+  broadcastOf(place, all);
+  const uint8_t want[4] = {192, 168, 5, 255};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, all, 4);
+}
+
+static void test_wake_packet() {
+  const uint8_t mac[6] = {0x8C, 0xEC, 0x4B, 0x21, 0x32, 0x43};
+  uint8_t packet[kWakePacketSize];
+  wakePacket(mac, packet);
+  for (int i = 0; i < 6; ++i) {
+    TEST_ASSERT_EQUAL_HEX8(0xFF, packet[i]);
+  }
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(mac, packet + 6, 6);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(mac, packet + 96, 6);
+}
+
+// The bytes SensorProtocol tests expect on both phones.
+static void test_macs_answer_layout() {
+  const LanPlace place = {{192, 168, 1, 77}, 24, {192, 168, 1, 1}};
+  const LanFound found[2] = {{{192, 168, 1, 10}, {0x3C, 0x22, 0xFB, 0x11, 0x22, 0x33}},
+                             {{192, 168, 1, 70}, {0x8C, 0xEC, 0x4B, 0x21, 0x32, 0x43}}};
+  uint8_t out[kMacsHead + 2 * kMacsRow];
+  const uint8_t want[] = {
+      0x27, 0x07, 0x00,                          // type, request, status
+      0xC0, 0xA8, 0x01, 0x4D, 0x18,              // the sensor's address, /24
+      0xC0, 0xA8, 0x01, 0x01,                    // router
+      0x00, 0x01, 0x02,                          // part 0 of 1, two pairs
+      0xC0, 0xA8, 0x01, 0x0A, 0x3C, 0x22, 0xFB, 0x11, 0x22, 0x33,
+      0xC0, 0xA8, 0x01, 0x46, 0x8C, 0xEC, 0x4B, 0x21, 0x32, 0x43,
+  };
+  TEST_ASSERT_EQUAL_size_t(sizeof(want), putMacsPart(out, 7, kLanOk, place, found, 2, 0, 2));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof(want));
+  // One pair a part: the second part carries the second pair.
+  TEST_ASSERT_EQUAL_size_t(kMacsHead + kMacsRow, putMacsPart(out, 7, kLanOk, place, found, 2, 1, 1));
+  TEST_ASSERT_EQUAL_UINT8(1, out[12]);
+  TEST_ASSERT_EQUAL_UINT8(2, out[13]);
+  TEST_ASSERT_EQUAL_UINT8(70, out[18]);
+  // Nothing found is still one part.
+  TEST_ASSERT_EQUAL_size_t(kMacsHead, putMacsPart(out, 7, kLanNotJoined, LanPlace{}, nullptr, 0, 0, 1));
+  TEST_ASSERT_EQUAL_UINT8(1, out[13]);
+  TEST_ASSERT_EQUAL_size_t(16, macsPerPart(182));
+  TEST_ASSERT_EQUAL_size_t(1, macsPerPart(20));
+  TEST_ASSERT_EQUAL_size_t(32, macsPerPart(514));
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_find_macs_request);
+  RUN_TEST(test_wake_request);
+  RUN_TEST(test_subnet_arithmetic);
+  RUN_TEST(test_wake_packet);
+  RUN_TEST(test_macs_answer_layout);
   RUN_TEST(test_dwell_budget);
   RUN_TEST(test_traffic_is_scaled_to_the_old_window);
   RUN_TEST(test_client_counts_by_direction);

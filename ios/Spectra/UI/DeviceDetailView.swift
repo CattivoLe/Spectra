@@ -230,11 +230,12 @@ struct DeviceDetailView: View {
                 }
                 if canWake {
                     action("device.wake", "power") {
-                        if let address = wakeAddress(of: device) { wake(device, address) } else { askAddress(of: device) }
+                        let address = wakeAddress(of: device)
+                        if address != nil || device.mayBeSamsungTV { wake(device, address) } else { askAddress(of: device) }
                     }
                     .disabled(waking)
                     .opacity(waking ? 0.45 : 1)
-                    .accessibilityLabel(Text("Wake the computer"))
+                    .accessibilityLabel(Text("Wake the device"))
                 }
             }
             if let fraction = device.portScanFraction {
@@ -248,6 +249,15 @@ struct DeviceDetailView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
             }
+            if waking, scanner.tvIsAsking {
+                Text("The TV is asking on its screen whether Spectra may control it. Choose Allow there.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 12)
+            }
             if canWake, let woken {
                 Text(words(for: woken))
                     .font(.subheadline)
@@ -255,11 +265,14 @@ struct DeviceDetailView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
-                Button("Change the MAC address") { askAddress(of: device) }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(SpectraStyle.accentText)
-                    .buttonStyle(.borderless)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, woken.isAboutPacket ? 0 : 12)
+                if woken.isAboutPacket {
+                    Button("Change the MAC address") { askAddress(of: device) }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(SpectraStyle.accentText)
+                        .buttonStyle(.borderless)
+                        .padding(.bottom, 12)
+                }
             }
         }
     }
@@ -276,25 +289,37 @@ struct DeviceDetailView: View {
         askingAddress = true
     }
 
-    private func wake(_ device: LANDevice, _ address: MACAddress) {
+    private func wake(_ device: LANDevice, _ address: MACAddress?) {
         waking = true
         woken = nil
         Task {
-            let outcome = await scanner.wake(device.ipAddress, address: address)
+            let outcome = await scanner.wake(device, address: address)
             waking = false
+            if outcome == .needsAddress {
+                askAddress(of: device)
+                return
+            }
             woken = outcome
             AccessibilityNotification.Announcement(words(for: outcome)).post()
         }
     }
 
-    /// Never says that the computer woke up: nothing answers the packet.
+    /// Never says that a computer woke up: nothing answers the packet. A Samsung TV does say.
     private func words(for outcome: WakeOnLAN.Outcome) -> String {
         switch outcome {
-        case .sent: String(localized: "The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
-        case .direct: String(localized: "The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+        case .sent: String(localized: "The wake-up packet is sent. There is never a reply to it, and the device wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
+        case .direct: String(localized: "The wake-up packet went only to the device's last address: this phone may not send it to the whole network. It can wake a sleeping device, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the device's settings.")
+        case .directSensorElsewhere: String(localized: "The wake-up packet went only to the device's last address. The sensor can send it to the whole network, but it is not on this Wi-Fi. There is never a reply, and Wake-on-LAN has to be turned on in the device's settings.")
+        case .sensor: String(localized: "The sensor sent the wake-up packet to the whole network. There is never a reply to it, and the device wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
         case .away: String(localized: "Not sent: this phone is not on the device's network. Join it and try again.")
         case .denied: String(localized: "Not sent: iOS does not let Spectra reach the local network. Turn on Spectra in Settings → Privacy & Security → Local Network.")
-        case .failed: String(localized: "Not sent. Check the Wi-Fi connection and try again.")
+        case .failed, .needsAddress: String(localized: "Not sent. Check the Wi-Fi connection and try again.")
+        case .tvTurnedOn: String(localized: "The TV turned on.")
+        case .tvStaysOff: String(localized: "The TV took the command but stayed off.")
+        case .tvIsOn: String(localized: "The TV is already on.")
+        case .tvAllowed: String(localized: "Done. From now on this button turns the TV on.")
+        case .tvRefused: String(localized: "The TV did not give permission. Try again and choose Allow on its screen. If it does not ask, allow Spectra in the TV's list of connected devices.")
+        case .tvNeedsPermission: String(localized: "The TV is on standby and does not know Spectra yet. Turn it on with its remote, press this button again and choose Allow on the TV's screen. This is needed once.")
         }
     }
 
@@ -467,6 +492,9 @@ struct DeviceDetailView: View {
                     InfoRow("Address type", value: String(localized: "Maker-assigned (\(mfr))"))
                 }
             }
+            if device.macAddress == nil, snapshot == nil, !device.isGateway, !device.isLocalDevice, let help = scanner.addressHelp {
+                sensorHelp(help)
+            }
             if let maker = device.identity.manufacturer {
                 InfoRow("Manufacturer", value: maker)
             }
@@ -486,6 +514,47 @@ struct DeviceDetailView: View {
             }
             InfoRow("First seen") { Text(device.firstSeen.formatted(date: .abbreviated, time: .shortened)) }
             InfoRow("Last seen") { Text(device.lastSeen, style: .relative) }
+        }
+    }
+
+    /// Why the address is not there yet, and what would help the sensor find it.
+    private func sensorHelp(_ help: LANHelp.Progress) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("MAC address")
+            Text(words(for: help))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            switch help {
+            case .asking:
+                ProgressView()
+            case .trouble(.needsPassword(let ssid?)), .trouble(.joinFailed(let ssid)):
+                Edition.SensorPassword(ssid: ssid) { scanner.askSensorAgain() }
+                askAgain
+            case .answered, .trouble:
+                askAgain
+            }
+        }
+        .buttonStyle(.borderless)
+        .font(.body)
+    }
+
+    private var askAgain: some View {
+        Button("Ask the sensor again") { scanner.askSensorAgain() }
+            .disabled(scanner.isScanning)
+    }
+
+    private func words(for help: LANHelp.Progress) -> String {
+        switch help {
+        case .asking, .trouble(.noSensor): String(localized: "The sensor is finding it…")
+        case .answered: String(localized: "The sensor asked, but got no address it could trust.")
+        case .trouble(.oldFirmware): String(localized: "The sensor could find it, but its firmware is too old. Install the new one on the Sensor screen.")
+        case .trouble(.needsPassword(let ssid?)): String(localized: "The sensor could find it, but it is not on “\(ssid)” and does not have the password.")
+        case .trouble(.needsPassword(nil)): String(localized: "The sensor could find it, but it is not on this Wi-Fi, and the app does not know the network's name.")
+        case .trouble(.joinFailed(let ssid)): String(localized: "The sensor could not join “\(ssid)”. Check its password. A board without 5 GHz needs a 2.4 GHz network.")
+        case .trouble(.notJoined): String(localized: "The sensor could find it, but it is not on this Wi-Fi. A Cardputer can be joined to it from its own keyboard.")
+        case .trouble(.elsewhere): String(localized: "The sensor could find it, but it is on another network.")
+        case .trouble(.noAnswer): String(localized: "The sensor did not answer. Ask it again in a minute.")
         }
     }
 

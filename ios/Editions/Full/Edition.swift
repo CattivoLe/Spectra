@@ -103,6 +103,7 @@ final class Edition {
     }
 
     typealias SavedNetworks = SavedNetworksView
+    typealias SensorPassword = SensorPasswordButton
 
     /// A sniffer screen a card's step opens, filled in with the recorded request.
     enum StepScreen: Hashable {

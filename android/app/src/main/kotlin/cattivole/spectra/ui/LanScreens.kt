@@ -106,6 +106,8 @@ import kotlinx.coroutines.launch
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.WakeOnLan
 import cattivole.spectra.core.WakeResult
+import cattivole.spectra.core.mayBeSamsungTv
+import cattivole.spectra.core.LanHelp
 import cattivole.spectra.core.canWake
 import cattivole.spectra.core.webAddress
 
@@ -520,13 +522,54 @@ private fun WakeAddressDialog(known: MacAddress?, onWake: (MacAddress) -> Unit, 
     )
 }
 
+/** Why the address is not there yet, and what would help the sensor find it. */
+@Composable
+private fun SensorHelpRow(help: LanHelp.Progress, onAsk: () -> Unit, onPassword: (String) -> Unit) {
+    val trouble = (help as? LanHelp.Progress.Failed)?.trouble
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(tr("MAC address"))
+        Text(help.words(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val network = when (trouble) {
+            is LanHelp.Trouble.NeedsPassword -> trouble.ssid
+            is LanHelp.Trouble.JoinFailed -> trouble.ssid
+            else -> null
+        }
+        network?.let { name -> TextButton(onClick = { onPassword(name) }) { Text(tr("Give the sensor the password")) } }
+        if (help != LanHelp.Progress.Asking) TextButton(onClick = onAsk) { Text(tr("Ask the sensor again")) }
+    }
+}
+
+private fun LanHelp.Progress.words(): String = when (this) {
+    LanHelp.Progress.Asking -> tr("The sensor is finding it…")
+    LanHelp.Progress.Answered -> tr("The sensor asked, but got no address it could trust.")
+    is LanHelp.Progress.Failed -> when (val why = trouble) {
+        LanHelp.Trouble.OldFirmware -> tr("The sensor could find it, but its firmware is too old. Install the new one on the Sensor screen.")
+        is LanHelp.Trouble.NeedsPassword -> if (why.ssid != null) {
+            tr("The sensor could find it, but it is not on “%s” and does not have the password.", why.ssid)
+        } else {
+            tr("The sensor could find it, but it is not on this Wi-Fi, and the app does not know the network's name.")
+        }
+        is LanHelp.Trouble.JoinFailed -> tr("The sensor could not join “%s”. Check its password. A board without 5 GHz needs a 2.4 GHz network.", why.ssid)
+        LanHelp.Trouble.Elsewhere -> tr("The sensor could find it, but it is on another network.")
+        LanHelp.Trouble.NoSensor, LanHelp.Trouble.NoAnswer -> tr("The sensor did not answer. Ask it again in a minute.")
+    }
+}
+
 /** Never says that the computer woke up: nothing answers the packet. */
 private fun WakeResult.words(): String = when (this) {
-    WakeResult.SENT -> tr("The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
-    WakeResult.DIRECT -> tr("The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+    WakeResult.SENT -> tr("The wake-up packet is sent. There is never a reply to it, and the device wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
+    WakeResult.DIRECT -> tr("The wake-up packet went only to the device's last address: this phone may not send it to the whole network. It can wake a sleeping device, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the device's settings.")
+    WakeResult.DIRECT_SENSOR_ELSEWHERE -> tr("The wake-up packet went only to the device's last address. The sensor can send it to the whole network, but it is not on this Wi-Fi. There is never a reply, and Wake-on-LAN has to be turned on in the device's settings.")
+    WakeResult.SENSOR -> tr("The sensor sent the wake-up packet to the whole network. There is never a reply to it, and the device wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
     WakeResult.AWAY -> tr("Not sent: this phone is not on the device's network. Join it and try again.")
     WakeResult.HELD_BY_VPN -> tr(LAN_HELD_BY_VPN)
-    WakeResult.FAILED -> tr("Not sent. Check the Wi-Fi connection and try again.")
+    WakeResult.FAILED, WakeResult.NEEDS_ADDRESS -> tr("Not sent. Check the Wi-Fi connection and try again.")
+    WakeResult.TV_TURNED_ON -> tr("The TV turned on.")
+    WakeResult.TV_STAYS_OFF -> tr("The TV took the command but stayed off.")
+    WakeResult.TV_IS_ON -> tr("The TV is already on.")
+    WakeResult.TV_ALLOWED -> tr("Done. From now on this button turns the TV on.")
+    WakeResult.TV_REFUSED -> tr("The TV did not give permission. Try again and choose Allow on its screen. If it does not ask, allow Spectra in the TV's list of connected devices.")
+    WakeResult.TV_NEEDS_PERMISSION -> tr("The TV is on standby and does not know Spectra yet. Turn it on with its remote, press this button again and choose Allow on the TV's screen. This is needed once.")
 }
 
 private const val VULNERABILITIES_SHOWN = 3
@@ -761,17 +804,31 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
     var waking by remember { mutableStateOf(false) }
     var woken by rememberSaveable { mutableStateOf<WakeResult?>(null) }
     val scope = rememberCoroutineScope()
-    val wake = { address: MacAddress ->
+    val wake = { address: MacAddress? ->
         waking = true
         woken = null
         scope.launch {
             try {
-                woken = lan.wake(device.ipAddress, address)
+                val outcome = lan.wake(device, address)
+                if (outcome == WakeResult.NEEDS_ADDRESS) askingAddress = true else woken = outcome
             } finally {
                 waking = false
             }
         }
         Unit
+    }
+    /** The network the sensor is being given the password of. */
+    var sensorPasswordFor by rememberSaveable { mutableStateOf<String?>(null) }
+    sensorPasswordFor?.let { name ->
+        NetworkEditor(
+            initial = name to model.link.knownPassword(name).orEmpty(),
+            onDismiss = { sensorPasswordFor = null },
+            onSave = { ssid, password ->
+                sensorPasswordFor = null
+                model.link.saveNetwork(ssid, password)
+                lan.askSensorAgain()
+            },
+        )
     }
     if (askingAddress) {
         WakeAddressDialog(
@@ -814,8 +871,9 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                 onOpenStream = device.openPorts.firstNotNullOfOrNull { device.streamAddress(it.number) }?.let { { editableStream = it } },
                 onScan = if (snapshot) null else ({ lan.scanHostPorts(ip) }),
                 busy = lan.scanning || device.portScanFraction != null,
-                onWake = if (device.canWake(typedAddress)) ({ if (wakeAddress != null) wake(wakeAddress) else askingAddress = true }) else null,
+                onWake = if (device.canWake(typedAddress)) ({ if (wakeAddress != null || device.mayBeSamsungTv) wake(wakeAddress) else askingAddress = true }) else null,
                 waking = waking,
+                tvIsAsking = lan.tvIsAsking,
                 woken = woken,
                 onChangeAddress = { askingAddress = true },
             )
@@ -984,6 +1042,9 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                         )
                     }
                 }
+                if (device.macAddress == null && !snapshot && !device.isGateway && !device.isLocalDevice) {
+                    lan.addressHelp?.let { help -> add { SensorHelpRow(help, lan::askSensorAgain, onPassword = { sensorPasswordFor = it }) } }
+                }
                 device.identity.manufacturer?.let { add { InfoRow(tr("Manufacturer"), it) } }
                 device.identity.operatingSystem?.let { add { InfoRow(tr("System"), it) } }
                 device.identity.model?.let { add { InfoRow(tr("Model"), it) } }
@@ -1060,6 +1121,7 @@ private fun DeviceHero(
     busy: Boolean,
     onWake: (() -> Unit)?,
     waking: Boolean,
+    tvIsAsking: Boolean,
     woken: WakeResult?,
     onChangeAddress: () -> Unit,
 ) {
@@ -1085,19 +1147,20 @@ private fun DeviceHero(
                 onScan?.let {
                     BigButton(tr("Scan"), Icons.Rounded.Search, enabled = !busy, spoken = if (device.portsScanned) tr("Rescan ports") else tr("Scan ports"), onClick = it)
                 },
-                onWake?.let { BigButton(tr("Wake##device"), Icons.Rounded.PowerSettingsNew, enabled = !waking, spoken = tr("Wake the computer"), onClick = it) },
+                onWake?.let { BigButton(tr("Wake##device"), Icons.Rounded.PowerSettingsNew, enabled = !waking, spoken = tr("Wake the device"), onClick = it) },
             ),
         )
         device.portScanFraction?.let { ProgressRow(tr("Scanning ports…"), it, "${(it * 100).toInt()}%") }
-        if (onWake != null && woken != null) {
+        val said = if (waking && tvIsAsking) tr("The TV is asking on its screen whether Spectra may control it. Choose Allow there.") else woken?.words()
+        if (onWake != null && said != null) {
             Text(
-                woken.words(),
+                said,
                 Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            TextButton(onClick = onChangeAddress) { Text(tr("Change the MAC address")) }
+            if (woken?.isAboutPacket == true) TextButton(onClick = onChangeAddress) { Text(tr("Change the MAC address")) }
         }
     }
 }
