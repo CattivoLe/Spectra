@@ -48,7 +48,13 @@ final class DemoSensor {
             emit(SensorProtocol.encode(.probeReq(scanID: scanID, probe: drifted)))
             probeSent += 1
         }
-        for event in demoDeauths {
+        #if DEBUG && targetEnvironment(simulator)
+        // The pictures show the list of networks, not an attack that comes and goes at random.
+        let quiet = ScreenshotDemo.isOn
+        #else
+        let quiet = false
+        #endif
+        for event in demoDeauths where !quiet {
             guard Double.random(in: 0...1) > 0.7 else { continue }
             emit(SensorProtocol.encode(.deauth(scanID: scanID, event: event)))
         }

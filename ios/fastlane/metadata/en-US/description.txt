@@ -1,0 +1,50 @@
+Spectra is a pocket digital-security lab, called Probe Lab until version 2.0. It shows what is really going on in your network and around you, and explains what it finds in plain words.
+
+NETWORK
+• Every device on your Wi-Fi: name, maker, model, open ports and when it first appeared.
+• Open ports rated by risk: Telnet, router admin pages without encryption, open shares, remote access.
+• Ports your router forwards over UPnP: which devices the internet can reach.
+• Xiaomi Mi Home appliances are found too; a camera's port opens its video stream.
+• Known vulnerabilities from the public NVD database; you see the query before it goes.
+• Web interfaces of the router, cameras and storage in one list; Wake-on-LAN for sleeping computers.
+• A notification when a new device joins; label your own devices and mark them trusted.
+
+WI-FI, WITH A SENSOR BOARD (OPTIONAL)
+• iPhone apps cannot list nearby Wi-Fi networks, so an ESP32 board can be Spectra's radio, over Bluetooth. The board is not included; the rest works without it.
+• Networks around you with their channels, signal and security, and the quietest channel for your router.
+• Devices on a network, hidden networks, warnings about deauthentication attacks.
+• Packet recording to a pcap file for analysis.
+• For M5Stack Cardputer ADV, ESP32-C5 (also 5 GHz), ESP32-S3 and WROOM-32. Firmware: veilixlab.com/flash, from a computer.
+
+BLUETOOTH
+• Bluetooth Low Energy devices around you, with signal strength and its history.
+• Tile, Samsung SmartTag, Chipolo and Find My Device tags, with a warning when a tag away from its owner stays near you.
+• GATT services and characteristics, with standard values decoded.
+
+LINKS AND QR CODES
+• Phishing checks on the iPhone, also from the Share menu in Mail, Safari and Messages.
+• The site's certificate and the domain's age: a days-old domain is a common sign of a scam.
+• Redirects expanded without opening the page; QR codes read with the camera or from a photo.
+
+INTERNET
+• An access traffic light: the internet is fully open, some services are blocked, or only an allow-list works.
+• Resources: your own addresses, checked with one tap.
+• Traceroute to any site or address: hops, delays and cities; with Pro, the route on a map.
+• Internet, gateway, DNS, public address and provider, through Wi‑Fi, cellular or VPN.
+• Signs of HTTPS interception by a proxy or antivirus, and who really answers your DNS lookups, compared to an independent server.
+• A traceroute from the phone and paths toward you from other countries; which countries' sites open.
+• Which of your router's ports the internet can see.
+• A full speed test: download, upload, latency under load and a bufferbloat grade.
+
+ASSISTANT (PRO)
+• Assistant on the network, a device, Bluetooth, the internet or a link shows the findings and explains them in plain words.
+• The language model runs on the iPhone itself: one download (2.1 GB), then no internet needed. It takes an iPhone with 6 GB of memory. On an iPhone with Apple Intelligence and iOS 26, Apple's on-device model can be used instead, with nothing to download.
+• More detail and Deep analysis can search the web if you turn that on: a query holds only a device's maker and model or a link's domain.
+
+SPECTRA PRO
+A one-time purchase, no subscription, shared with your family: the assistant, the traceroute map, unlimited Resources, all of History instead of the last 7 days, JSON and CSV export, a scan of all 65535 ports, Face ID lock. The rest works without it, the Wi-Fi sensor included. Everyone who bought Probe Lab before version 1.2 has Pro for good.
+
+PRIVACY
+No accounts, ads or analytics. Results are kept on your iPhone. The services contacted during checks are listed in the privacy policy and on the About screen.
+
+iOS limits: the app hears Bluetooth Low Energy advertisements only, and iOS withholds Apple's data in them, so AirTags are not recognised — iOS itself warns you about an AirTag that is not yours. The device scan works on networks with IPv4.

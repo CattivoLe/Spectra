@@ -59,6 +59,15 @@ struct PaywallView: View {
     @Environment(ProAccess.self) private var pro
     @Environment(\.dismiss) private var dismiss
 
+    /// The testing switch stays out of the App Store pictures.
+    private var showsTesting: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        pro.canOverride && !ScreenshotDemo.isOn
+        #else
+        pro.canOverride
+        #endif
+    }
+
     private var features: [Feature] {
         guard let feature else { return Feature.allCases }
         return [feature] + Feature.allCases.filter { $0 != feature }
@@ -140,7 +149,7 @@ struct PaywallView: View {
                     .disabled(pro.restoring)
                 }
 
-                if pro.canOverride {
+                if showsTesting {
                     Section {
                         Picker("Pro status", selection: Binding(get: { pro.testOverride }, set: { pro.setTestOverride($0) })) {
                             Text("As the App Store says").tag(ProTestOverride.none)

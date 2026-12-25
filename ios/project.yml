@@ -271,3 +271,28 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab.tests
         # The shared tests say `@testable import Spectra`; here that is the Store app's module.
         OTHER_SWIFT_FLAGS: $(inherited) -module-alias Spectra=SpectraStore
+
+  # Takes the App Store pictures (Tools/screenshots.sh); not part of the tests.
+  SpectraScreenshots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - ScreenshotTests
+    dependencies:
+      - target: SpectraStore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab.screenshots
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: SpectraStore
+        TARGETED_DEVICE_FAMILY: "1"
+
+schemes:
+  SpectraScreenshots:
+    build:
+      targets:
+        SpectraStore: all
+        SpectraScreenshots: [test]
+    test:
+      targets:
+        - SpectraScreenshots

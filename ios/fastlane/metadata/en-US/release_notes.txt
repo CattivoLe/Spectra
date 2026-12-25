@@ -1,0 +1,9 @@
+Probe Lab is now called Spectra. It is the same app: your history, device names, settings and Pro stay where they are.
+
+• A new look. LAN and Bluetooth open with a scene of the devices around you, Internet shows the way from the phone to the outside, and red marks only what needs attention.
+• Wi‑Fi sensor (optional): connect an ESP32 board over Bluetooth and a Wi‑Fi tab appears with the networks around you, their channels and security, the devices on them, and warnings about deauth attacks. Free.
+• Known vulnerabilities: ask the NVD database about a device's model and the programs it names. You see the exact words before they are sent.
+• Web interfaces: the pages of your router, camera or storage in one list.
+• The connection check compares your DNS answers with an independent server.
+• Wake-on-LAN: a button that sends a sleeping computer the packet to wake it.
+• The assistant links its words to the devices they are about.

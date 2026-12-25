@@ -1896,6 +1896,16 @@
         }
       }
     },
+    "%lld s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld с"
+          }
+        }
+      }
+    },
     "%lld nearby": {
       "localizations": {
         "ru": {

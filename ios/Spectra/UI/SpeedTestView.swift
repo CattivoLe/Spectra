@@ -229,7 +229,7 @@ struct SpeedTestView: View {
 
     private func mbps(_ bps: Double) -> String {
         let value = bps / 1_000_000
-        return value >= 100 ? String(format: "%.0f", value) : String(format: "%.1f", value)
+        return value.formatted(.number.precision(.fractionLength(value >= 100 ? 0 : 1)))
     }
 }
 
@@ -295,7 +295,7 @@ struct SpeedChart: View {
             AxisMarks(values: .stride(by: 2)) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let seconds = value.as(Double.self) { Text(verbatim: "\(Int(seconds)) s") }
+                    if let seconds = value.as(Double.self) { Text("\(Int(seconds)) s") }
                 }
             }
         }
