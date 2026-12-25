@@ -3,17 +3,24 @@
 Releases are built on GitHub Actions and published as
 [GitHub releases](https://github.com/CattivoLe/Spectra/releases). The iOS app
 is not part of them: an iOS build cannot be handed out this way. It is built in
-Xcode, with the same version number. (Its App Store sibling is Probe Lab.)
+Xcode, with the same version number. The App Store edition is the `SpectraStore`
+scheme: its build number (`CURRENT_PROJECT_VERSION` in `ios/project.yml`) only
+grows, and before an upload `ios/Tools/check_store_binary.py` must pass on the
+release build.
 
 ## What runs when
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
-| [`ci.yml`](../.github/workflows/ci.yml) | pull request, push to `main` (not for `*.md`/`docs/` only changes) | firmware host tests, firmware for the four boards, Android unit tests, an arm64 debug APK |
+| [`ci.yml`](../.github/workflows/ci.yml) | pull request, push to `main` (not for `*.md`/`docs/` only changes) | firmware host tests, firmware for the four boards, Android unit tests, an arm64 debug APK; tests of both iPhone editions and the check of the App Store build |
 | [`release.yml`](../.github/workflows/release.yml) | tag `vX.Y.Z` | the same with a release APK; signs it and publishes the release |
 | `release.yml` | run by hand (Actions → Release → Run workflow) | dry run: builds everything and keeps it as the run's artifacts, publishes nothing |
 
-Both use [`build.yml`](../.github/workflows/build.yml). The firmware jobs run
+The iPhone jobs are in [`ios.yml`](../.github/workflows/ios.yml), on GitHub's
+`xcode-27` runners. `llama.xcframework` is built once per version of llama.cpp
+(about 15 minutes) and then taken from the cache.
+
+Both workflows use [`build.yml`](../.github/workflows/build.yml) for the rest. The firmware jobs run
 first, one per board (`m5stack-cardputer-adv`, `esp32-c5-n4`,
 `esp32-wroom32-ch340`, `esp32-s3-n8`), and hand their images to the Android job, which packs
 them into the APK as flashing bundles (`packFlashBundle` in
@@ -42,8 +49,8 @@ so anyone can check that it was built by this repository's workflow.
 - **App:** `versionName` in `android/app/build.gradle.kts`. The tag must be
   `v` + `versionName`, or the release workflow stops. `versionCode` is derived
   from it (`1.2.3` → `10203`), so there is nothing else to bump for Android.
-- **iPhone app:** `MARKETING_VERSION` of the `Spectra` and `SpectraTunnel`
-  targets in `ios/Spectra.xcodeproj`, the same as `versionName`.
+- **iPhone app:** `MARKETING_VERSION` in `ios/project.yml`, one for all
+  targets, the same as `versionName`.
 - **Sensor firmware:** `kFirmwareTag` in `firmware/src/main.cpp`
   (`"SPECTRA-FW:x.y.z"`). It has its own version because the app compares it
   with the sensor's to offer an update: raise it only when the firmware
@@ -94,7 +101,7 @@ CI never asks for them: only `release.yml` signs.
 ## Each release
 
 1. Raise `versionName` in `android/app/build.gradle.kts` and
-   `MARKETING_VERSION` in `ios/Spectra.xcodeproj` to the same number. If the
+   `MARKETING_VERSION` in `ios/project.yml` to the same number. If the
    firmware changed, raise `kFirmwareTag` in `firmware/src/main.cpp` too.
 2. In `CHANGELOG.md`, turn `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`
    and list the changes. That section becomes the release text, with the

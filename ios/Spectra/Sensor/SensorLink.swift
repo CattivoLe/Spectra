@@ -7,8 +7,11 @@ import os
 /// Connection and firmware update trail, readable in Console as subsystem cattivole.spectra.
 private let log = Logger(subsystem: "cattivole.spectra", category: "sensor")
 
-/// The Bluetooth connection to a Spectra sensor (a Cardputer running the
-/// firmware in /firmware), or the built-in demo standing in for one.
+/// The Bluetooth connection to a Spectra sensor (a Cardputer or a bare ESP32 board running the firmware in
+/// /firmware), or the built-in demo standing in for one.
+///
+/// Not everyone has a sensor, so Bluetooth is not touched for it until one is looked for: `activate()` runs at launch
+/// only when a sensor was connected before.
 @Observable
 final class SensorLink: NSObject {
     enum State: Equatable {
@@ -31,7 +34,13 @@ final class SensorLink: NSObject {
         var lastSeen: Date
     }
 
-    private(set) var state: State = .bluetoothUnavailable(.starting)
+    private(set) var state: State = .idle
+    /// A sensor was connected on this phone and not removed since. Remembered.
+    private(set) var hasSensor: Bool {
+        didSet { UserDefaults.standard.set(hasSensor, forKey: Keys.hasSensor) }
+    }
+    /// "Find sensor" was pressed before Bluetooth was up.
+    private var wantsSearch = false
     private(set) var discovered: [DiscoveredSensor] = []
     private(set) var info: SensorInfo?
     private(set) var batteryLevel: Int?
@@ -42,9 +51,8 @@ final class SensorLink: NSObject {
     /// first step of a scan, and again once the scan ends.
     private(set) var loraTune: (freqKHz: UInt32, spreadingFactor: Int, step: Int, total: Int)?
     private var loraWatch: Task<Void, Never>?
-    private let knownNetworks = KnownNetworks()
-    /// Bumped when the stored passwords change, so views reading them redraw.
-    private var knownRevision = 0
+    /// The networks with passwords the app shares with the sensor. Only the Full edition keeps any.
+    let saved = SavedNetworkList()
     struct CapFix: Equatable {
         var latitude: Double
         var longitude: Double
@@ -144,7 +152,7 @@ final class SensorLink: NSObject {
 
     private let store: NetworkStore
     private let history: HistoryStore
-    private var central: CBCentralManager!
+    private var central: CBCentralManager?
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var sensor: CBPeripheral?
     private var control: CBCharacteristic?
@@ -159,9 +167,20 @@ final class SensorLink: NSObject {
     /// "Not connected". A firmware install and a reboot both set it.
     private var shouldReconnect = false
     private var demo: DemoSensor?
+    /// Questions about the network the sensor has not answered yet, by request id.
+    private var questions: [UInt8: LANQuestion] = [:]
+    private var lastQuestion: UInt8 = 0
+
+    private struct LANQuestion {
+        var continuation: CheckedContinuation<LANHelp.Addresses?, Never>
+        var found: [String: MACAddress] = [:]
+        var parts: Set<Int> = []
+        var timeout: Task<Void, Never>
+    }
 
     private enum Keys {
         static let lastSensor = "lastSensorIdentifier"
+        static let hasSensor = "sensorAdded"
         static let liveInterval = "liveInterval"
         static let alertMode = "sensorAlertMode"
     }
@@ -183,24 +202,40 @@ final class SensorLink: NSObject {
         liveInterval = saved.flatMap { Self.liveIntervals.contains($0) ? $0 : nil } ?? 30
         let savedAlerts = UserDefaults.standard.object(forKey: Keys.alertMode) as? Int
         alertMode = savedAlerts.flatMap(AlertMode.init(rawValue:)) ?? .soundAndLight
+        // Versions before the flag remembered only the sensor itself.
+        hasSensor = UserDefaults.standard.object(forKey: Keys.hasSensor) as? Bool
+            ?? (UserDefaults.standard.string(forKey: Keys.lastSensor) != nil)
         super.init()
-        central = CBCentralManager(delegate: self, queue: nil)
+        self.saved.send = { [weak self] in self?.send($0) }
+        if hasSensor { activate() }
+    }
+
+    /// Brings Bluetooth up for the sensor. The first call shows the system's Bluetooth question.
+    private func activate() {
+        guard central == nil else { return }
+        state = .bluetoothUnavailable(.starting)
+        central = CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
     }
 
     // MARK: Actions
 
     func startSearching() {
+        guard central?.state == .poweredOn else {
+            wantsSearch = true
+            activate()
+            return
+        }
         beginScan(autoConnect: false)
     }
 
     func stopSearching() {
         guard state == .searching else { return }
-        central.stopScan()
+        central?.stopScan()
         state = .idle
     }
 
     func connect(to id: UUID) {
-        guard let peripheral = peripherals[id] else { return }
+        guard let central, let peripheral = peripherals[id] else { return }
         central.stopScan()
         userDisconnected = false
         sensor = peripheral
@@ -212,12 +247,20 @@ final class SensorLink: NSObject {
     func disconnect() {
         userDisconnected = true
         shouldReconnect = false
+        wantsSearch = false
         UserDefaults.standard.removeObject(forKey: Keys.lastSensor)
         if let sensor {
-            central.cancelPeripheralConnection(sensor)
+            central?.cancelPeripheralConnection(sensor)
         }
         resetConnection()
         state = .idle
+    }
+
+    /// Forgets that there is a sensor: the next launch leaves Bluetooth alone. What it saved in History stays.
+    func removeSensor() {
+        if state == .demo { setDemo(false) }
+        disconnect()
+        hasSensor = false
     }
 
     func scanLoRa() {
@@ -456,7 +499,7 @@ final class SensorLink: NSObject {
     func setDemo(_ on: Bool) {
         if on {
             if sensor != nil { disconnect() }
-            central.stopScan()
+            central?.stopScan()
             let demo = DemoSensor { [weak self] data in self?.receive(data) }
             demo.interval = liveInterval
             self.demo = demo
@@ -480,63 +523,65 @@ final class SensorLink: NSObject {
 
     /// Names of the networks a password is stored for.
     var knownSSIDs: Set<String> {
-        _ = knownRevision
-        return Set(knownNetworks.all().filter { !$0.password.isEmpty }.map(\.ssid))
+        saved.knownSSIDs
     }
 
     /// The stored password for this network name, or nil when none was saved.
     func knownPassword(for ssid: String) -> String? {
-        _ = knownRevision
-        return knownNetworks.all().first { $0.ssid == ssid && !$0.password.isEmpty }?.password
+        saved.password(for: ssid)
     }
 
-    /// Every network the app keeps, newest first: the password, or "" for an open one.
-    var savedNetworks: [SavedWiFiNetwork] {
-        _ = knownRevision
-        return knownNetworks.all()
+    // MARK: Help on the phone's network
+
+    /// A sweep the sensor has to finish first, joining the network and the question itself.
+    private static let answerWait: Duration = .seconds(45)
+
+    private var canHelpOnLAN: Bool {
+        guard case .connected = state, control != nil, !updateHoldsScans, let info else { return false }
+        return info.proto >= SensorProtocol.lanHelpVersion
     }
 
-    /// Adds or replaces a network by hand; the sensor gets it too when it has a password.
-    func saveNetwork(ssid: String, password: String) {
-        let name = ssid.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        knownNetworks.remember(ssid: name, password: password)
-        knownRevision += 1
-        if !password.isEmpty { send(.rememberWifi(ssid: name, password: password)) }
-    }
-
-    /// Drops a network from the app's list. The sensor's own copy goes with the next full list it is sent.
-    func forgetSaved(ssid: String) {
-        knownNetworks.forget(ssid: ssid)
-        knownRevision += 1
-        pushKnownNetworks()
-    }
-
-    /// A password that just put the phone on `ssid`. Kept with the sensor's
-    /// list and handed to the Cardputer, so either can rejoin.
-    func rememberJoined(ssid: String, password: String) {
-        guard !password.isEmpty else {
-            // An open network goes on the phone's own list only; there is nothing for the sensor to keep.
-            if !knownNetworks.all().contains(where: { $0.ssid == ssid }) {
-                knownNetworks.remember(ssid: ssid, password: "")
-                knownRevision += 1
+    /// Sends one question and waits for its whole answer; nil when none comes.
+    private func ask(_ command: (UInt8) -> SensorProtocol.Command) async -> LANHelp.Addresses? {
+        guard canHelpOnLAN else { return nil }
+        lastQuestion &+= 1
+        let id = lastQuestion
+        let command = command(id)
+        return await withCheckedContinuation { continuation in
+            let timeout = Task { [weak self] in
+                try? await Task.sleep(for: Self.answerWait)
+                guard !Task.isCancelled else { return }
+                self?.finishQuestion(id, with: nil)
             }
-            return
+            questions[id] = LANQuestion(continuation: continuation, timeout: timeout)
+            send(command)
         }
-        knownNetworks.remember(ssid: ssid, password: password)
-        knownRevision += 1
-        send(.rememberWifi(ssid: ssid, password: password))
+    }
+
+    private func finishQuestion(_ id: UInt8, with answer: LANHelp.Addresses?) {
+        guard let question = questions.removeValue(forKey: id) else { return }
+        question.timeout.cancel()
+        question.continuation.resume(returning: answer)
+    }
+
+    /// The link is gone, and the answers with it.
+    private func dropQuestions() {
+        for id in Array(questions.keys) { finishQuestion(id, with: nil) }
+    }
+
+    private func receive(_ part: LANHelp.Addresses) {
+        let id = part.answer.id
+        guard var question = questions[id] else { return }
+        question.found.merge(part.found) { $1 }
+        question.parts.insert(part.part)
+        questions[id] = question
+        guard question.parts.count >= part.parts else { return }
+        var whole = part
+        whole.found = question.found
+        finishQuestion(id, with: whole)
     }
 
     // MARK: Plumbing
-
-    /// The sensor draws this list. Eighty is as many as its screen buffer keeps.
-    private func pushKnownNetworks() {
-        send(.resetKnown)
-        for network in knownNetworks.all().filter({ !$0.password.isEmpty }).prefix(80) {
-            send(.rememberWifi(ssid: network.ssid, password: network.password))
-        }
-    }
 
     private func send(_ command: SensorProtocol.Command) {
         guard let sensor, let control, case .connected = state else { return }
@@ -597,12 +642,15 @@ final class SensorLink: NSObject {
                 return
             }
             if case .knownWifi(let index, let total, let ssid, let password) = message {
-                knownNetworks.remember(ssid: ssid, password: password)
-                knownRevision += 1
-                if index + 1 == total {
-                    send(.ackKnown)
-                    pushKnownNetworks()
-                }
+                saved.receive(ssid: ssid, password: password, isLast: index + 1 == total)
+                return
+            }
+            if case .addresses(let part) = message {
+                receive(part)
+                return
+            }
+            if case .wakeAnswer(let answer) = message {
+                finishQuestion(answer.id, with: LANHelp.Addresses(answer: answer, part: 0, parts: 1, found: [:]))
                 return
             }
             if case .rawFrame(let fragment) = message {
@@ -619,7 +667,7 @@ final class SensorLink: NSObject {
 
     private var sensorSource: String {
         if case .connected(let name) = state { return name }
-        return "Cardputer"
+        return "Sensor"
     }
 
     private func name(of peripheral: CBPeripheral) -> String {
@@ -638,12 +686,13 @@ final class SensorLink: NSObject {
         batteryLevel = nil
         isCharging = nil
         store.abandonScan()
+        dropQuestions()
         finishFirmwareWrite(FirmwareUpdate.TransferError.linkLost)
     }
 
     private func updateIdleState() {
-        switch central.state {
-        case .poweredOn: state = .idle
+        switch central?.state {
+        case .poweredOn, nil: state = .idle
         case .poweredOff: state = .bluetoothUnavailable(.poweredOff)
         case .unauthorized: state = .bluetoothUnavailable(.unauthorized)
         case .unsupported: state = .bluetoothUnavailable(.unsupported)
@@ -654,7 +703,7 @@ final class SensorLink: NSObject {
     /// Reconnects to the sensor used last time, if iOS still knows it.
     @discardableResult
     private func restoreLastSensor() -> Bool {
-        guard sensor == nil,
+        guard sensor == nil, let central,
               let saved = UserDefaults.standard.string(forKey: Keys.lastSensor),
               let id = UUID(uuidString: saved),
               let peripheral = central.retrievePeripherals(withIdentifiers: [id]).first
@@ -665,7 +714,8 @@ final class SensorLink: NSObject {
     }
 
     private func beginScan(autoConnect: Bool) {
-        guard central.state == .poweredOn, sensor == nil else { return }
+        guard let central, central.state == .poweredOn, sensor == nil else { return }
+        wantsSearch = false
         shouldReconnect = autoConnect
         discovered = []
         state = .searching
@@ -905,7 +955,7 @@ final class SensorLink: NSObject {
             try? await Task.sleep(for: .milliseconds(250))
         }
         firmwareUpdate = FirmwareUpdateProgress(
-            stage: .failed(String(localized: "The sensor rebooted, but the app could not reconnect. It is looking for the Cardputer again."))
+            stage: .failed(String(localized: "The sensor rebooted, but the app could not reconnect. It is looking for it again."))
         )
         shouldReconnect = true
         beginScan(autoConnect: true)
@@ -955,7 +1005,11 @@ extension SensorLink: CBCentralManagerDelegate {
         }
         updateIdleState()
         if central.state == .poweredOn {
-            restoreLastSensor()
+            if wantsSearch {
+                beginScan(autoConnect: false)
+            } else {
+                restoreLastSensor()
+            }
         }
         #if targetEnvironment(simulator)
         // There is no Bluetooth in the simulator; show something to look at.
@@ -1022,6 +1076,7 @@ extension SensorLink: CBCentralManagerDelegate {
         endRawCapture()
         capFix = nil
         store.abandonScan()
+        dropQuestions()
         finishFirmwareWrite(FirmwareUpdate.TransferError.linkLost)
         state = .connecting(name: name(of: peripheral))
         central.connect(peripheral)
@@ -1066,6 +1121,7 @@ extension SensorLink: CBPeripheralDelegate {
     ) {
         guard characteristic.uuid == SensorProtocol.results, characteristic.isNotifying else { return }
         state = .connected(name: name(of: peripheral))
+        hasSensor = true
         // The sensor keeps the last interval, and the phone sets it again on
         // every connect. An update in progress keeps the sensor quiet instead.
         if updateHoldsScans {
@@ -1074,7 +1130,7 @@ extension SensorLink: CBPeripheralDelegate {
         }
         send(.setInterval(seconds: liveInterval))
         send(.setPeer(name: UIDevice.current.name))
-        pushKnownNetworks()
+        saved.push()
         pushAlertSettings()
         if liveInterval == 0 {
             send(.scanOnce)
@@ -1118,5 +1174,68 @@ extension SensorLink: CBPeripheralDelegate {
         control = nil
         firmware = nil
         peripheral.discoverServices([SensorProtocol.service])
+    }
+}
+
+extension SensorLink: LANHelper {
+    func hardwareAddresses(of ips: [String], on subnet: SubnetInfo, ssid: String?) async -> LANHelp.Found {
+        var found = LANHelp.Found()
+        var networks = networksToTry(ssid)
+        for start in stride(from: 0, to: ips.count, by: LANHelp.atOnce) {
+            let some = Array(ips[start..<min(start + LANHelp.atOnce, ips.count)])
+            let (reply, network, trouble) = await askOnLAN(networks, subnet: subnet, ssid: ssid) { .findAddresses(id: $0, ssid: $1, ips: some) }
+            guard !Task.isCancelled, let reply else {
+                found.trouble = trouble
+                break
+            }
+            // The one that worked is enough for the rest of a long list.
+            networks = [network]
+            found.addresses.merge(reply.found) { $1 }
+        }
+        return found
+    }
+
+    func wake(_ address: MACAddress, last ip: String, on subnet: SubnetInfo, ssid: String?) async -> LANHelp.Wake {
+        let (reply, _, trouble) = await askOnLAN(networksToTry(ssid), subnet: subnet, ssid: ssid) {
+            .wake(id: $0, ssid: $1, address: address, last: ip)
+        }
+        if reply != nil { return .sent }
+        switch trouble {
+        case .needsPassword, .joinFailed, .notJoined, .elsewhere: return .elsewhere
+        case .noSensor, .oldFirmware, .noAnswer, nil: return .unavailable
+        }
+    }
+
+    private func networksToTry(_ ssid: String?) -> [String] {
+        let known = saved.joinable(ssid)
+        return known.isEmpty ? [""] : known
+    }
+
+    /// Asks with each of `networks` in turn until the sensor gets through to the phone's network. A sensor already on one
+    /// stays there whatever it is told.
+    private func askOnLAN(
+        _ networks: [String], subnet: SubnetInfo, ssid: String?,
+        _ command: (UInt8, String) -> SensorProtocol.Command
+    ) async -> (reply: LANHelp.Addresses?, network: String, trouble: LANHelp.Trouble?) {
+        guard case .connected = state, control != nil else { return (nil, "", .noSensor) }
+        if let info, info.proto < SensorProtocol.lanHelpVersion { return (nil, "", .oldFirmware) }
+        var trouble: LANHelp.Trouble?
+        for network in networks {
+            guard let reply = await ask({ command($0, network) }) else { return (nil, network, trouble ?? .noAnswer) }
+            let new: LANHelp.Trouble
+            switch reply.answer.status {
+            case .ok:
+                if reply.answer.place.isOn(subnet) { return (reply, network, nil) }
+                new = .elsewhere
+            case .notJoined: new = SavedNetworkList.letsSensorJoin ? .needsPassword(ssid) : .notJoined
+            case .noPassword: new = .needsPassword(network)
+            case .joinFailed: new = .joinFailed(network)
+            case .otherNetwork: new = .elsewhere
+            case .busy, .failed: return (nil, network, .noAnswer)
+            }
+            // The phone's own network comes first, and what went wrong there says the most.
+            trouble = trouble ?? new
+        }
+        return (nil, "", trouble)
     }
 }

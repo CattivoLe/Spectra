@@ -215,6 +215,13 @@ final class LinkProbe {
     private func perform(_ mine: Int) async {
         guard var current = report else { return }
         func live() -> Bool { token == mine && !Task.isCancelled }
+        #if DEBUG && targetEnvironment(simulator)
+        if ScreenshotDemo.isOn {
+            let demo = await ScreenshotDemo.report()
+            if live() { report = demo }
+            return
+        }
+        #endif
         let throughVpn = UserDefaults.standard.bool(forKey: "probeViaVpn")
         let interface: NWInterface.InterfaceType?
         switch await LinkHTTP.probeInterface(viaVpn: throughVpn) {

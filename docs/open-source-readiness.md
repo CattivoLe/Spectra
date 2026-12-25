@@ -121,8 +121,8 @@
 | Компонент | Лицензия | Требования / риск |
 |-----------|----------|-------------------|
 | llama.cpp / ggml (тег b12359, скачивается скриптами) | MIT | Атрибуция в бинарях |
-| GRDB 7.12.0 (вендорено в `ios/Packages/GRDBSQLCipher`) | MIT | `LICENSE` уже рядом. `LOCALCHAT-NOTES.md` говорит «документация удалена», но `Documentation.docc` (≈200 файлов, картинки) на месте — можно удалить для облегчения репо |
-| SQLCipher.swift 4.20.0, sqlcipher-android 4.6.1 | SQLCipher Community (BSD-3 стиль), SQLite — public domain | Копирайт и дисклеймер в бинарях |
+| GRDB 7.12.0 (SwiftPM) | MIT | Атрибуция в бинарях |
+| sqlcipher-android 4.6.1 | SQLCipher Community (BSD-3 стиль), SQLite — public domain | Копирайт и дисклеймер в бинарях |
 | swift-nio, swift-nio-ssl (BoringSSL), swift-atomics/collections/system, swift-jinja | Apache-2.0 (+ OpenSSL/ISC у BoringSSL) | Текст лицензии, NOTICE.txt |
 | SwiftSoup, jsoup, Brotli dec, M5Stack-библиотеки, RadioLib, IRremote | MIT | Атрибуция |
 | AndroidX, Kotlin, coroutines, OkHttp, osmdroid, NimBLE-Arduino, ESP-IDF | Apache-2.0 | Текст лицензии |

@@ -1,4 +1,3 @@
-import MapKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -15,6 +14,7 @@ enum HistoryGrouping: String, CaseIterable, Identifiable {
 struct HistoryView: View {
     var area: HistoryArea
     @Environment(HistoryStore.self) private var history
+    @Environment(Edition.self) private var edition
     @AppStorage("historyGrouping") private var grouping: HistoryGrouping = .date
     @AppStorage("autosaveHistory") private var autosave = true
     @State private var confirmClear = false
@@ -24,26 +24,31 @@ struct HistoryView: View {
     @State private var openedNewest = false
     /// A session opened from the map.
     @State private var opened: UUID?
-    @State private var selectedPin: HistoryPin?
-    @State private var showUnlocated = false
-    @State private var camera: MapCameraPosition = .automatic
     @State private var shareItem: ShareItem?
+    @State private var locked: Feature?
     /// Shows the sessions imported from another phone instead of this iPhone's own.
     @State private var importedShelf = false
     @State private var importing = false
     @State private var importResult: String?
-    // Live map is hidden for now.
-    // @State private var showLive = false
 
     /// This tab's part of every saved session.
     private var all: [HistoryEntry] { history.entries.forArea(area) }
 
     private var hasImported: Bool { all.contains { $0.importedFrom != nil } }
 
-    private var shown: [HistoryEntry] {
+    /// This shelf's sessions, all of them: what Clear removes.
+    private var shelf: [HistoryEntry] {
         let imported = importedShelf && hasImported
         return all.filter { ($0.importedFrom != nil) == imported }
     }
+
+    /// What the list shows. Sessions older than the edition shows stay saved.
+    private var shown: [HistoryEntry] {
+        guard let cutoff = edition.historyCutoff else { return shelf }
+        return shelf.filter { $0.savedAt >= cutoff }
+    }
+
+    private var hiddenCount: Int { shelf.count - shown.count }
 
     /// The sessions in the order they are listed: newest first, or place by place.
     private var ordered: [HistoryEntry] {
@@ -54,40 +59,13 @@ struct HistoryView: View {
         return places.flatMap { place in newest.filter { $0.placeName == place } }
     }
 
-    /// Saved scans that carry a fix, one point per place (~55 m).
-    private var pins: [HistoryPin] {
-        let located = shown.filter { $0.latitude != nil && $0.longitude != nil }
-        let buckets = Dictionary(grouping: located) { entry -> String in
-            let scale = 2000.0
-            let lat = Int(((entry.latitude ?? 0) * scale).rounded())
-            let lon = Int(((entry.longitude ?? 0) * scale).rounded())
-            return "\(lat)_\(lon)"
-        }
-        return buckets.map { key, entries in
-            let newest = entries.max { $0.savedAt < $1.savedAt } ?? entries[0]
-            let latitude = entries.compactMap(\.latitude).reduce(0, +) / Double(entries.count)
-            let longitude = entries.compactMap(\.longitude).reduce(0, +) / Double(entries.count)
-            return HistoryPin(
-                id: key,
-                coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
-                label: newest.placeLabel ?? String(format: "%.4f, %.4f", latitude, longitude),
-                entries: entries.sorted { $0.savedAt > $1.savedAt }
-            )
-        }
-        .sorted { $0.id < $1.id }
-    }
-
-    private var unlocated: [HistoryEntry] {
-        shown.filter { $0.latitude == nil || $0.longitude == nil }.sorted { $0.savedAt > $1.savedAt }
-    }
-
-    private var showsMap: Bool { grouping == .place && !pins.isEmpty }
+    private var showsMap: Bool { Edition.showsPlaces && grouping == .place && shown.contains(where: \.hasFix) }
 
     var body: some View {
         SwiftUI.Group {
             SwiftUI.Group {
                 if showsMap {
-                    placeMap
+                    Edition.HistoryMap(entries: shown, opened: $opened)
                 } else {
                     sessionList
                 }
@@ -136,22 +114,15 @@ struct HistoryView: View {
             .sheet(isPresented: $showSettings) {
                 HistorySettingsView(autosave: $autosave)
             }
-            .sheet(item: $selectedPin) { pin in
-                pinSheet(title: pin.label, entries: pin.entries)
-            }
-            .sheet(isPresented: $showUnlocated) {
-                pinSheet(title: String(localized: "No location"), entries: unlocated)
-            }
             .shareSheet(item: $shareItem)
-            // Live map is hidden for now.
-            // .fullScreenCover(isPresented: $showLive) { LiveMapView() }
+            .unlockSheet($locked)
             .toolbar { historyToolbar }
         }
     }
 
     @ToolbarContentBuilder
     private var historyToolbar: some ToolbarContent {
-        if !shown.isEmpty {
+        if Edition.showsPlaces, !shown.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
                 groupingButton(.date)
             }
@@ -166,11 +137,11 @@ struct HistoryView: View {
             Menu {
                 Button("Import…", systemImage: "square.and.arrow.down") { importing = true }
                 if !shown.isEmpty {
-                    HistoryExportMenu(entries: shown, shareItem: $shareItem)
+                    HistoryExportMenu(entries: shown, shareItem: $shareItem, locked: $locked)
                 }
                 Divider()
                 Button("Settings…", systemImage: "gearshape") { showSettings = true }
-                if !shown.isEmpty {
+                if !shelf.isEmpty {
                     Divider()
                     Button("Clear history", systemImage: "trash", role: .destructive) {
                         confirmClear = true
@@ -180,10 +151,6 @@ struct HistoryView: View {
                 Label("More", systemImage: "ellipsis.circle")
             }
         }
-    }
-
-    private func exportMenu(entries: [HistoryEntry]) -> some View {
-        HistoryExportMenu(entries: entries, shareItem: $shareItem)
     }
 
     private func importHistory(from url: URL) {
@@ -225,7 +192,8 @@ struct HistoryView: View {
                         placeFirst: grouping == .place,
                         isExpanded: isExpanded,
                         shareItem: $shareItem,
-                        openPlace: entry.hasFix ? { opened = entry.id } : nil,
+                        locked: $locked,
+                        openPlace: Edition.showsPlaces && entry.hasFix ? { opened = entry.id } : nil,
                         delete: { history.delete(entry.id, area: area) }
                     ) {
                         withAnimation(.easeInOut(duration: 0.2)) {
@@ -236,6 +204,19 @@ struct HistoryView: View {
                     if isExpanded { Text(entry.savedLine) }
                 }
             }
+            if hiddenCount > 0 {
+                Section {
+                    Button { locked = .fullHistory } label: {
+                        HStack {
+                            Label("Older sessions: \(hiddenCount)", systemImage: "clock.arrow.circlepath")
+                            Spacer()
+                            Edition.LockBadge()
+                        }
+                    }
+                } footer: {
+                    Text("Older sessions stay on this iPhone.")
+                }
+            }
         }
         .onAppear {
             guard !openedNewest else { return }
@@ -243,64 +224,18 @@ struct HistoryView: View {
             if let newest = ordered.first { expanded.insert(newest.id) }
         }
         .overlay {
-            if shown.isEmpty {
+            if shown.isEmpty, hiddenCount == 0 {
                 ContentUnavailableView(
                     "Nothing saved",
                     systemImage: "clock.arrow.circlepath",
-                    description: Text(area.emptyHint)
+                    description: Text(autosave
+                                      ? area.emptyHint
+                                      : String(localized: "Autosave is off. Use the save button on a scan or a check to keep it here."))
                 )
             }
         }
     }
 
-    private var placeMap: some View {
-        Map(position: $camera) {
-            ForEach(pins) { pin in
-                Annotation("", coordinate: pin.coordinate, anchor: .center) {
-                    HistoryMapPin(pin: pin) { open(pin) }
-                }
-            }
-        }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .onAppear { camera = .automatic }
-        .onChange(of: pins.map(\.id)) { _, _ in camera = .automatic }
-        .overlay(alignment: .bottom) {
-            if !unlocated.isEmpty {
-                Button {
-                    showUnlocated = true
-                } label: {
-                    Text("\(unlocated.count) without a location")
-                }
-                .buttonStyle(.bordered)
-                .padding(.bottom, 12)
-            }
-        }
-    }
-
-    private func open(_ pin: HistoryPin) {
-        if pin.entries.count == 1, let entry = pin.entries.first {
-            opened = entry.id
-        } else {
-            selectedPin = pin
-        }
-    }
-
-    private func pinSheet(title: String, entries: [HistoryEntry]) -> some View {
-        NavigationStack {
-            List(entries) { entry in
-                Button {
-                    selectedPin = nil
-                    showUnlocated = false
-                    opened = entry.id
-                } label: {
-                    EntryRow(entry: entry)
-                }
-            }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium, .large])
-    }
 }
 
 /// The tab's name under the History title, where the system can show one.
@@ -328,62 +263,11 @@ struct HistoryButton: ToolbarContent {
     }
 }
 
-/// Scans that share a place, drawn as one point.
-private struct HistoryPin: Identifiable {
-    var id: String
-    var coordinate: CLLocationCoordinate2D
-    var label: String
-    var entries: [HistoryEntry]
-
-    var symbol: String {
-        let symbols = Set(entries.map(\.rowSystemImage))
-        return symbols.count == 1 ? symbols.first ?? "mappin" : "mappin.and.ellipse"
-    }
-}
-
-private struct HistoryMapPin: View {
-    var pin: HistoryPin
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: pin.symbol)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(.tint, in: Circle())
-                        .overlay(Circle().stroke(.white, lineWidth: 2))
-                    if pin.entries.count > 1 {
-                        Text("\(pin.entries.count)")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(.white, in: Capsule())
-                            .offset(x: 8, y: -6)
-                    }
-                }
-                Text(pin.label)
-                    .font(.caption2.weight(.semibold))
-                    .lineLimit(1)
-                    .frame(maxWidth: 140)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.ultraThinMaterial, in: Capsule())
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(pin.label)
-    }
-}
-
 extension HistoryEntry {
     /// The place's name; empty when the session has none.
-    fileprivate var placeName: String { placeLabel ?? "" }
+    var placeName: String { placeLabel ?? "" }
 
-    fileprivate var hasFix: Bool { latitude != nil && longitude != nil }
+    var hasFix: Bool { latitude != nil && longitude != nil }
 
     fileprivate var hasRecords: Bool {
         !networks.isEmpty || !probes.isEmpty || !deauths.isEmpty || !lan.isEmpty || !bluetooth.isEmpty || !connections.isEmpty
@@ -394,14 +278,14 @@ extension HistoryEntry {
         source == "This iPhone" ? String(localized: "This iPhone") : source
     }
 
-    fileprivate var dayName: String {
+    var dayName: String {
         let calendar = Calendar.current
         if calendar.isDateInToday(savedAt) { return String(localized: "Today") }
         if calendar.isDateInYesterday(savedAt) { return String(localized: "Yesterday") }
         return savedAt.formatted(.dateTime.weekday(.wide).month().day())
     }
 
-    fileprivate var savedLine: String {
+    var savedLine: String {
         "\(sourceName) · \(savedAt.formatted(date: .abbreviated, time: .shortened))"
     }
 }
@@ -412,6 +296,7 @@ private struct SessionHeader: View {
     var placeFirst: Bool
     var isExpanded: Bool
     @Binding var shareItem: ShareItem?
+    @Binding var locked: Feature?
     /// Shows where the session was saved, when it carries a fix.
     var openPlace: (() -> Void)?
     var delete: () -> Void
@@ -434,6 +319,11 @@ private struct SessionHeader: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
+                    if entry.newHostCount > 0 {
+                        Text("\(entry.newHostCount) new")
+                            .font(.caption)
+                            .foregroundStyle(SpectraStyle.accentText)
+                    }
                     Text("\(entry.itemCount)")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -449,7 +339,7 @@ private struct SessionHeader: View {
                 if let openPlace {
                     Button("Show where it was saved", systemImage: "map", action: openPlace)
                 }
-                HistoryExportMenu(entries: [entry], shareItem: $shareItem)
+                HistoryExportMenu(entries: [entry], shareItem: $shareItem, locked: $locked)
                 Divider()
                 Button("Delete", systemImage: "trash", role: .destructive, action: delete)
             } label: {
@@ -463,25 +353,9 @@ private struct SessionHeader: View {
     }
 }
 
-/// One session of a place, as the map's sheet lists them.
-private struct EntryRow: View {
-    var entry: HistoryEntry
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(entry.dayName) · \(entry.itemCount)")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
-            Text(entry.savedLine)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-    }
-}
-
 private struct HistorySettingsView: View {
     @Binding var autosave: Bool
+    @State private var infoPage: Edition.InfoPage?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -492,7 +366,9 @@ private struct HistorySettingsView: View {
                 } footer: {
                     Text("When on, Wi‑Fi, LAN and Bluetooth scans are kept in History on their own. Scans of the same kind, on the same day, in the same place are merged into one session instead of piling up.")
                 }
+                Edition.InfoButtons(page: $infoPage)
             }
+            .infoSheet($infoPage)
             .navigationTitle("History settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -511,6 +387,7 @@ struct HistoryDetailView: View {
     @Environment(HistoryStore.self) private var history
     @Environment(\.dismiss) private var dismiss
     @State private var shareItem: ShareItem?
+    @State private var locked: Feature?
 
     /// The session as this tab shows it: another tab's records in it stay out of sight.
     private var entry: HistoryEntry? { history.entries.first { $0.id == id }?.only(area) }
@@ -518,7 +395,7 @@ struct HistoryDetailView: View {
     var body: some View {
         SpectraList {
             if let entry {
-                locationSection(entry)
+                Edition.HistoryPlace(entry: entry)
                 Section {
                     HistoryRows(entry: entry)
                 } footer: {
@@ -529,10 +406,11 @@ struct HistoryDetailView: View {
         .navigationTitle(entry?.dayName ?? String(localized: "History"))
         .navigationBarTitleDisplayMode(.inline)
         .shareSheet(item: $shareItem)
+        .unlockSheet($locked)
         .toolbar {
             if let entry {
                 ToolbarItem(placement: .topBarTrailing) {
-                    HistoryExportMenu(entries: [entry], shareItem: $shareItem)
+                    HistoryExportMenu(entries: [entry], shareItem: $shareItem, locked: $locked)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Delete", systemImage: "trash", role: .destructive) {
@@ -544,33 +422,6 @@ struct HistoryDetailView: View {
         }
     }
 
-    /// Where the phone was when it saved, for phone-side captures that carry a fix.
-    @ViewBuilder
-    private func locationSection(_ entry: HistoryEntry) -> some View {
-        if let lat = entry.latitude, let lon = entry.longitude {
-            let coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-            Section("Where") {
-                Map(initialPosition: .region(MKCoordinateRegion(
-                    center: coordinate,
-                    span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                ))) {
-                    Marker(entry.source, coordinate: coordinate)
-                }
-                .frame(height: 150)
-                .allowsHitTesting(false)
-                .listRowInsets(EdgeInsets())
-
-                Button {
-                    let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
-                    item.name = entry.source
-                    item.openInMaps()
-                } label: {
-                    Label(String(format: "%.5f, %.5f", lat, lon), systemImage: "location.fill")
-                        .monospacedDigit()
-                }
-            }
-        }
-    }
 }
 
 /// Every record of a session, as rows that open the same cards as the live lists.
@@ -658,11 +509,23 @@ private struct HistoryRows: View {
 struct HistoryExportMenu: View {
     var entries: [HistoryEntry]
     @Binding var shareItem: ShareItem?
+    /// Set instead of opening the menu when the edition keeps export for those who bought it.
+    @Binding var locked: Feature?
+    @Environment(Edition.self) private var edition
 
     var body: some View {
+        if edition.allows(.export) {
+            menu
+        } else {
+            Button("Export", systemImage: "square.and.arrow.up") { locked = .export }
+        }
+    }
+
+    private var menu: some View {
         Menu {
             Button("Spectra") { share(HistoryDocument.file(entries, from: origin)) }
-            ForEach(Exporter.Format.allCases) { format in
+            // A map file of sessions without places would be empty.
+            ForEach(Exporter.Format.allCases.filter { Edition.showsPlaces || !$0.needsPlaces }) { format in
                 Button(format.label) { share(Exporter.file(format, from: entries)) }
             }
         } label: {

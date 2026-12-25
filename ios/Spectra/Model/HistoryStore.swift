@@ -339,7 +339,7 @@ final class HistoryStore {
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        file = base.appendingPathComponent("spectra-history.json")
+        file = base.appendingPathComponent(Edition.storage.history)
         if let data = try? Data(contentsOf: file),
            let decoded = try? JSONDecoder().decode([HistoryEntry].self, from: data) {
             sightings = Sightings(decoded)

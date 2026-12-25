@@ -10,11 +10,11 @@ struct SpectraApp: App {
     @State private var lanScanner: LANScanner
     @State private var linkProbe = LinkProbe()
     @State private var bleScanner: BLEScanner
-    @State private var location = LocationService()
     @State private var watchList = WatchList()
     @State private var webLinks = WebLinks()
-    @State private var joiner = WiFiJoiner()
-    @State private var sniffer = TrafficSniffer()
+    @State private var wifi: CurrentWiFi
+    /// What this edition adds: see Editions/.
+    @State private var edition: Edition
     @State private var speedTester = SpeedTester()
     @State private var resourceWatch = ResourceWatch()
     @State private var routeTracer = RouteTracer()
@@ -29,22 +29,26 @@ struct SpectraApp: App {
         let history = HistoryStore()
         let lanScanner = LANScanner()
         let bleScanner = BLEScanner()
+        let wifi = CurrentWiFi()
         // Here rather than in a view's task: the lists may start filling before any view appears.
         store.earlier = { [weak history] in history?.sightings.first($0) }
         bleScanner.earlier = { [weak history] in history?.sightings.first(bluetooth: $0) }
         lanScanner.earlier = { [weak history] in history?.sightings.first($0, networks: $1) }
         _lanScanner = State(initialValue: lanScanner)
         _bleScanner = State(initialValue: bleScanner)
+        _wifi = State(initialValue: wifi)
+        _edition = State(initialValue: Edition(wifi: wifi))
         _store = State(initialValue: store)
         _history = State(initialValue: history)
-        _link = State(initialValue: SensorLink(store: store, history: history))
+        let link = SensorLink(store: store, history: history)
+        lanScanner.helper = link
+        _link = State(initialValue: link)
         UNUserNotificationCenter.current().delegate = NewDeviceNotifier.presenter
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .assistantLock(assistant)
+            edition.provide(to: RootView(showsWiFi: RootView.showsWiFi(link)).assistantLock(assistant))
                 .environment(assistant)
                 .environment(captures)
                 .environment(store)
@@ -59,31 +63,22 @@ struct SpectraApp: App {
                 .environment(resourceWatch)
                 .environment(routeTracer)
                 .environment(linkShelf)
+                .environment(\.linkScreen, linkShelf.screenHooks)
                 .environment(vulnerabilities)
                 .environment(bleScanner)
-                .environment(location)
                 .environment(watchList)
                 .environment(webLinks)
-                .environment(joiner)
-                .environment(sniffer)
+                .environment(wifi)
                 .onChange(of: watchList.ids, initial: true) { _, ids in
                     link.setWatched(ids)
                 }
                 .task {
-                    joiner.onJoined = { [weak link] ssid, password in
-                        link?.rememberJoined(ssid: ssid, password: password)
-                    }
-                    history.locationProvider = { [weak location] in
-                        location?.coordinate.map { ($0.latitude, $0.longitude) }
-                    }
-                    location.start()
+                    edition.start(history: history, link: link)
                     let sources = AssistantSources(
                         store: store, lan: lanScanner, ble: bleScanner, history: history,
-                        link: link, probe: linkProbe, joiner: joiner, speed: speedTester, captures: captures,
+                        link: link, probe: linkProbe, wifi: wifi, speed: speedTester, captures: captures, traffic: edition.traffic,
                         resources: resourceWatch, tracer: routeTracer, links: linkShelf, vulnerabilities: vulnerabilities
                     )
-                    captures.recordedTraffic = { [weak sniffer] in sniffer?.assistantRecording }
-                    captures.library = sniffer.library
                     let actions = AssistantActions(sources: sources)
                     assistant.actions = actions
                     assistant.cards = AssistantCardRunner(assistant: assistant, sources: sources, actions: actions)
@@ -100,10 +95,18 @@ struct RootView: View {
         private static let key = "lastTab"
 
         /// The tab the app was left on; the app opens on it again.
-        static var last: Tab {
-            get { UserDefaults.standard.string(forKey: key).flatMap(Tab.init) ?? .networks }
-            set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+        static func last(showsWiFi: Bool) -> Tab {
+            let first: Tab = showsWiFi ? .networks : .lan
+            let last = UserDefaults.standard.string(forKey: key).flatMap(Tab.init) ?? first
+            return last == .networks ? first : last
         }
+
+        func remember() { UserDefaults.standard.set(rawValue, forKey: Self.key) }
+    }
+
+    /// iOS lists no networks by itself: without a sensor the tab has nothing to show.
+    static func showsWiFi(_ link: SensorLink) -> Bool {
+        Edition.showsWiFiWithoutSensor || link.hasSensor || link.isConnected
     }
 
     @Environment(HistoryStore.self) private var history
@@ -117,9 +120,15 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("autosaveHistory") private var autosave = true
     @AppStorage("notifyNewDevices") private var notifyNewDevices = true
-    @State private var tab = Tab.last
+    @State private var tab: Tab
     @State private var showSensor = false
     @State private var notice: SaveNotice?
+
+    init(showsWiFi: Bool) {
+        _tab = State(initialValue: Tab.last(showsWiFi: showsWiFi))
+    }
+
+    private var showsWiFi: Bool { Self.showsWiFi(link) }
 
     /// Folds whatever each source has found into its History session. Each
     /// upsert is silent and no-ops when there is nothing to save, so it is safe
@@ -160,10 +169,12 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            NetworksView(openSensor: { showSensor = true })
-                .tabItem { Label("Wi‑Fi", systemImage: "wifi") }
-                .tag(Tab.networks)
-            LANView()
+            if showsWiFi {
+                NetworksView(openSensor: { showSensor = true })
+                    .tabItem { Label("Wi‑Fi", systemImage: "wifi") }
+                    .tag(Tab.networks)
+            }
+            LANView(openSensor: showsWiFi ? nil : { showSensor = true })
                 .tabItem { Label("LAN", systemImage: "network") }
                 .tag(Tab.lan)
             // Checks of the way out: connection, link, speed, route and the phone's own traffic.
@@ -177,7 +188,11 @@ struct RootView: View {
                 .tabItem { Label("Assistant", systemImage: "sparkles") }
                 .tag(Tab.assistant)
         }
-        .onChange(of: tab) { _, tab in Tab.last = tab }
+        .onChange(of: tab) { _, tab in tab.remember() }
+        .onChange(of: showsWiFi) { _, shown in
+            // The first connection opens the new tab; removing the sensor leaves it.
+            if shown { tab = .networks } else if tab == .networks { tab = .lan }
+        }
         .sheet(isPresented: $showSensor) {
             SensorView()
         }
@@ -234,9 +249,9 @@ struct SavedToast: View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.title3)
-                .foregroundStyle(.green)
+                .foregroundStyle(SpectraStyle.accentText)
             VStack(alignment: .leading, spacing: 1) {
-                Text(notice.fromSensor ? "Cardputer scan saved" : "Saved to History")
+                Text(notice.fromSensor ? "Sensor scan saved" : "Saved to History")
                     .font(.subheadline.weight(.semibold))
                 Text("\(notice.kind.title) · \(notice.count)")
                     .font(.caption)

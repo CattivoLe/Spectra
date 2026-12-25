@@ -6,6 +6,7 @@ import LocalChatKit
 /// internet search and privacy settings. Mirrors AssistantHomeScreen in AssistantScreens.kt.
 struct AssistantView: View {
     @Environment(AssistantModel.self) private var model
+    @Environment(Edition.self) private var edition
     @State private var chats: [Chat] = []
     @State private var folders: [ChatFolder] = []
     /// Each saved card's worst finding, for the label of its row.
@@ -32,7 +33,12 @@ struct AssistantView: View {
         let id = UUID()
     }
 
-    private var noModel: Bool { model.assistantModelFile == nil }
+    /// Why no engine can write, when none can: the tab says so instead of the journal.
+    private var blocker: EngineBlocker? {
+        if case .blocked(let blocker) = model.selection { return blocker }
+        return nil
+    }
+    private var noModel: Bool { blocker != nil }
     private var recording: UUID? {
         if let id = model.recordingFolderID, folders.contains(where: { $0.id == id }) { return id }
         return UserDefaults.standard.string(forKey: "assistant.summariesFolder").flatMap(UUID.init(uuidString:))
@@ -41,13 +47,21 @@ struct AssistantView: View {
     private var shown: [Chat] { folder.map { folder in chats.filter { $0.folderID == folder.id } } ?? chats }
 
     var body: some View {
+        if edition.allows(.assistant) { journal } else { Edition.AssistantIntro() }
+    }
+
+    private var journal: some View {
         NavigationStack(path: $path) {
             SpectraList {
                 if let warning = model.storageWarning {
                     Text(warning).font(.footnote).foregroundStyle(SpectraStyle.alertText)
                 }
-                if let error = model.loadError {
+                if let error = model.loadError, model.selection.engine == .ministral {
                     Text("Could not load the model: \(error)").font(.footnote).foregroundStyle(SpectraStyle.caution)
+                }
+                if let blocker, !chats.isEmpty {
+                    // Saved summaries stay readable; the reason sits above them.
+                    Text(blocker.message).font(.footnote).foregroundStyle(SpectraStyle.caution)
                 }
                 if !noModel {
                     Section {
@@ -116,14 +130,14 @@ struct AssistantView: View {
                 // The model is loaded when the tab is first opened, not at launch: it takes gigabytes of memory.
                 await model.ensureStarted()
             }
-            .task {
+            .task(id: model.storeGeneration) {
                 do {
                     for try await list in model.store.observeChats() { await reload(list) }
                 } catch {
                     errorText = error.localizedDescription
                 }
             }
-            .task {
+            .task(id: model.storeGeneration) {
                 do {
                     for try await list in model.store.observeFolders() {
                         folders = list
@@ -235,8 +249,8 @@ struct AssistantView: View {
                 }
                 Divider()
             }
-            // One model, no picker: this only leads to its page (download, delete, free up space).
-            Button("Model…", systemImage: "cpu") { showModels = true }
+            // The engine (automatic, Ministral or Apple Intelligence) and Ministral's file: download, delete, free up space.
+            Button("Engine and model…", systemImage: "cpu") { showModels = true }
             Button("Internet…", systemImage: "globe") { showWeb = true }
             Button("Privacy…", systemImage: "hand.raised") { showPrivacy = true }
             if !chats.isEmpty {
@@ -250,13 +264,17 @@ struct AssistantView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if noModel {
+        if let blocker, chats.isEmpty {
             ContentUnavailableView {
-                Label("No model yet", systemImage: "sparkles")
+                Label(blocker.title, systemImage: "sparkles")
             } description: {
-                Text("The assistant runs a language model on this phone: nothing you ask leaves it. Download it once to start.")
+                Text(blocker.message)
             } actions: {
-                Button("Download the model") { showModels = true }.buttonStyle(.spectraPill)
+                if blocker.offersDownload {
+                    Button("Download the model") { showModels = true }.buttonStyle(.spectraPill)
+                } else {
+                    Button("Engine and model…") { showModels = true }.buttonStyle(.bordered)
+                }
             }
         } else if let folder, shown.isEmpty {
             ContentUnavailableView {
@@ -275,7 +293,7 @@ struct AssistantView: View {
 
     @ViewBuilder
     private var modelStatus: some View {
-        let text: String? = switch model.controller.state {
+        let text: String? = switch model.engineState {
         case .loading: String(localized: "Loading the model…")
         case .unloadedForMemory: String(localized: "The model was unloaded to free memory and will load again with the next summary")
         default: nil

@@ -16,18 +16,8 @@ struct NetworkDetailView: View {
 
     @Environment(NetworkStore.self) private var store
     @Environment(SensorLink.self) private var link
-    @Environment(WiFiJoiner.self) private var joiner
-    @State private var pendingJoin: PendingJoin?
-    @State private var passphrase = ""
+    @Environment(CurrentWiFi.self) private var wifi
     @State private var decoding: PcapView.Capture?
-
-    /// A secured network waiting for its password before the join is applied.
-    private struct PendingJoin: Identifiable {
-        let id = UUID()
-        var ssid: String
-        var isWEP: Bool
-        var hidden: Bool
-    }
 
     var body: some View {
         if let network = snapshot ?? lookup.flatMap({ store.networks[$0] }) {
@@ -154,7 +144,7 @@ struct NetworkDetailView: View {
             }
 
             if let ssid = network.revealedSSID ?? reading.ssid {
-                connectionSection(ssid: ssid, hidden: reading.ssid == nil, method: reading.auth.joinMethod)
+                Edition.NetworkConnection(ssid: ssid, hidden: reading.ssid == nil, method: reading.auth.joinMethod)
             }
 
             // Clients (stations associated with this AP).
@@ -203,82 +193,7 @@ struct NetworkDetailView: View {
         // Only a network still in the live list: a saved one is not in what the summary reads.
         .summaryButton(isShown: lookup != nil, subject: { .wifi(bssid: network.latest.bssid.description) })
         .onDisappear { link.stopRawCapture() }
-        .task { await joiner.refreshCurrent() }
-        .sheet(item: $pendingJoin) { join in
-            JoinPasswordSheet(ssid: join.ssid, password: $passphrase) {
-                let password = passphrase
-                Task { await joiner.join(ssid: join.ssid, passphrase: password, isWEP: join.isWEP, hidden: join.hidden) }
-            }
-        }
-    }
-
-    // MARK: Join this network from the phone
-
-    @ViewBuilder
-    private func connectionSection(ssid: String, hidden: Bool, method: AuthMode.JoinMethod) -> some View {
-        Section {
-            if case .joining(let joining) = joiner.status, joining == ssid {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Connecting…").foregroundStyle(.secondary)
-                }
-            } else if joiner.isOn(ssid) {
-                Label("Connected", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(SpectraStyle.accentText)
-                Button(role: .destructive) {
-                    joiner.forget(ssid: ssid)
-                } label: {
-                    Label("Forget this network", systemImage: "wifi.slash")
-                }
-            } else {
-                if let message = joiner.failure(for: ssid) {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SpectraStyle.caution)
-                        .font(.subheadline)
-                }
-                connectButton(ssid: ssid, hidden: hidden, method: method)
-            }
-        } header: {
-            Text("Connection")
-        } footer: {
-            switch method {
-            case .open:
-                Text("This network is open. iOS will ask you to confirm before joining.")
-            case .unsupported:
-                Text("Enterprise and other 802.1X networks have to be joined from Settings.")
-            case .psk, .wep:
-                Text("Once the iPhone joins, Spectra keeps the password and hands it to the Cardputer too.")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func connectButton(ssid: String, hidden: Bool, method: AuthMode.JoinMethod) -> some View {
-        switch method {
-        case .unsupported:
-            EmptyView()
-        case .open:
-            Button {
-                Task { await joiner.join(ssid: ssid, passphrase: nil, isWEP: false, hidden: hidden) }
-            } label: {
-                Label("Connect to this network", systemImage: "wifi")
-            }
-        case .psk, .wep:
-            let saved = link.knownPassword(for: ssid)
-            if let saved {
-                Button {
-                    Task { await joiner.join(ssid: ssid, passphrase: saved, isWEP: method == .wep, hidden: hidden) }
-                } label: {
-                    Label("Connect with the saved password", systemImage: "wifi")
-                }
-            }
-            Button {
-                passphrase = saved ?? ""
-                pendingJoin = PendingJoin(ssid: ssid, isWEP: method == .wep, hidden: hidden)
-            } label: {
-                Label(saved == nil ? "Enter password & connect" : "Use another password", systemImage: saved == nil ? "wifi" : "key")
-            }
-        }
+        .task { await wifi.refresh() }
     }
 
     /// What the ✨ button asks: this one network by name and BSSID, so the assistant's Wi‑Fi list puts it first,
@@ -442,7 +357,7 @@ struct SignalHistoryChart: View {
                 AxisGridLine()
                 // Anchored at the trailing edge so the newest label, right
                 // at the end of the plot, is not clipped.
-                AxisValueLabel(format: .dateTime.hour().minute().second(), anchor: .topTrailing)
+                AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute().second(), anchor: .topTrailing)
             }
         }
         .overlay {

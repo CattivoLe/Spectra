@@ -4,7 +4,7 @@ import Foundation
 /// from the components' own license files; see THIRD_PARTY_LICENSES.md).
 enum ThirdPartyLicenses {
     enum Group: String, CaseIterable, Decodable {
-        case app, code, firmware, data
+        case app, code, firmware, model, data
     }
 
     struct Component: Identifiable, Hashable {
@@ -38,11 +38,13 @@ enum ThirdPartyLicenses {
         var texts: [String: String]
     }
 
-    /// The components that ship in the app for `platform` ("ios" or "android"), in the file's order.
-    static func parse(_ data: Data, platform: String = "ios") throws -> [Component] {
+    /// The components that ship in the app for `platform` ("ios" or "android"), in the file's order, without the ones
+    /// this edition is built without.
+    static func parse(_ data: Data, platform: String = "ios", absent: Set<String> = Edition.absentComponents,
+                      absentGroups: Set<Group> = Edition.absentLicenseGroups) throws -> [Component] {
         let file = try JSONDecoder().decode(File.self, from: data)
         return file.components.enumerated().compactMap { index, item in
-            guard item.platforms.contains(platform) else { return nil }
+            guard item.platforms.contains(platform), !absent.contains(item.name), !absentGroups.contains(item.group) else { return nil }
             return Component(
                 id: index, name: item.name, group: item.group, version: item.version, url: item.url,
                 license: item.license, copyright: item.copyright, notice: item.notice,

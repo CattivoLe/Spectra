@@ -114,6 +114,9 @@ private struct ReachRow: View {
 /// The person's own sites as chips. Tap one to ask it; hold to remove it.
 struct ResourcesSection: View {
     @Environment(ResourceWatch.self) private var watch
+    @Environment(Edition.self) private var edition
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var locked: Feature?
     @State private var newSite = ""
     @State private var rejected = false
     @State private var adding = false
@@ -176,7 +179,7 @@ struct ResourcesSection: View {
                     .padding(.leading, 14)
                     .bareRow()
             }
-            if !watch.missingDefaults.isEmpty {
+            if !watch.missingDefaults.isEmpty, fits(watch.hosts.count + watch.missingDefaults.count) {
                 Button("Restore standard sites", systemImage: "arrow.uturn.backward") { watch.restoreDefaults() }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(SpectraStyle.accentText)
@@ -184,9 +187,16 @@ struct ResourcesSection: View {
                     .bareRow()
             }
         } header: {
-            HStack {
-                Text("Resources")
-                Spacer()
+            let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
+            row {
+                HStack {
+                    Text("Resources")
+                    if let limit = edition.siteLimit {
+                        Text("\(min(watch.hosts.count, limit)) of \(limit)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if !textSize.isAccessibilitySize { Spacer() }
                 if !watch.hosts.isEmpty {
                     Button("Check all") { watch.checkAll() }
                         .font(.footnote.weight(.semibold))
@@ -197,11 +207,21 @@ struct ResourcesSection: View {
         } footer: {
             Text("Tap a site to check it, hold to remove. Asked over HTTPS without loading the page.")
         }
+        .unlockSheet($locked)
     }
+
+    /// Whether a list of `count` sites is within what the edition allows.
+    private func fits(_ count: Int) -> Bool { edition.siteLimit.map { count <= $0 } ?? true }
 
     private func add() {
         let text = newSite
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        // Sites kept from before the limit stay; only a new one needs room.
+        guard fits(watch.hosts.count + 1) else {
+            editing = false
+            locked = .unlimitedSites
+            return
+        }
         if watch.add(text) {
             newSite = ""
             adding = false

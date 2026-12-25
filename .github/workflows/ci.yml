@@ -21,3 +21,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       variant: debug
+
+  ios:
+    # Tests of both iPhone editions and the check of the App Store build.
+    uses: ./.github/workflows/ios.yml

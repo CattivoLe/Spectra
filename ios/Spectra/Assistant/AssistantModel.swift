@@ -8,11 +8,18 @@ import LocalChatKit
 @MainActor
 @Observable
 final class AssistantModel {
-    let store: ChatStore
+    /// The saved summaries. Replaced once by `reopenStore()` when the app started while the phone was locked.
+    private(set) var store: ChatStore
+    /// Grows when `store` is replaced, so screens observing it start over.
+    private(set) var storeGeneration = 0
+    /// The store in use is a temporary one in memory: the file could not be opened.
+    private var storeIsTemporary = false
+    private var protectedDataObserver: (any NSObjectProtocol)?
+    private var activeObserver: (any NSObjectProtocol)?
     let controller = EngineController()
     let library: ModelLibrary
     let lock = AppLock()
-    let web = WebAccess()
+    let web = WebAccess(secrets: KeychainSecretStore(service: Edition.storage.webSecrets))
     /// A query waiting for the user's OK before it goes to the internet.
     var pendingSearch: PendingSearch?
     /// The checks a summary card's step buttons run. Set once by the app.
@@ -20,11 +27,71 @@ final class AssistantModel {
     /// The ✨ summary cards: findings at once, the model's plain words under them, buttons instead of a text field.
     /// Set once by the app, with the sources it reads.
     var cards: AssistantCardRunner?
-    private let keyProvider = KeychainKeyProvider()
 
     static weak var shared: AssistantModel?
     /// The system may wake the app before the model exists: its request is parked here.
     static var pendingBackgroundCompletion: (() -> Void)?
+
+    // MARK: - Engines
+
+    /// What the user picked under Engine and model. Automatic unless they chose one.
+    var engineChoice: AssistantEngineChoice = AssistantEngineChoice(rawValue: UserDefaults.standard.string(forKey: AssistantEngineChoice.key) ?? "") ?? .automatic {
+        didSet {
+            guard engineChoice != oldValue else { return }
+            UserDefaults.standard.set(engineChoice.rawValue, forKey: AssistantEngineChoice.key)
+            Task { await applyEngine() }
+        }
+    }
+
+    /// Apple's model on this iPhone in the app's language, refreshed by `refreshEngines()`.
+    private(set) var appleStatus: AppleModelStatus = AppleModel.status()
+
+    /// Ministral: downloaded (and whether the phone has the memory for it), downloading, or not here.
+    var ministralState: MinistralState {
+        let comfortable = AssistantSupport.runsHere
+        if assistantModelFile != nil { return .downloaded(comfortable: comfortable) }
+        if let id = assistantCatalogModel?.id, let download = library.downloads[id] {
+            switch download {
+            case .downloading, .verifying: return .downloading
+            case .paused, .failed: break
+            }
+        }
+        return .notDownloaded(comfortable: comfortable, canDownload: AssistantSupport.fit != .tooBig)
+    }
+
+    var selection: EngineSelection {
+        AssistantEngineSelector.select(engineChoice, ministral: ministralState, apple: appleStatus)
+    }
+
+    /// The engine that writes the next text, or `nil` with `selection` saying why none can.
+    var engine: (any AssistantEngine)? {
+        switch selection.engine {
+        case .ministral: llama
+        case .apple: apple
+        case nil: nil
+        }
+    }
+
+    /// The engine's state for the screens: Apple's model has no loading of its own.
+    var engineState: EngineController.State { engine?.state ?? controller.state }
+
+    @ObservationIgnored private lazy var llama = LlamaAssistantEngine(controller: controller) { [weak self] in self?.currentModelName }
+    @ObservationIgnored private lazy var apple: (any AssistantEngine)? = AppleModel.makeEngine()
+
+    /// Checks Apple's model again: Apple Intelligence may have been turned on or off, or finished its download.
+    func refreshEngines() {
+        let status = AppleModel.status()
+        if status != appleStatus { appleStatus = status }
+    }
+
+    /// Loads Ministral when it is the engine, and frees its gigabytes when Apple's model took over.
+    func applyEngine() async {
+        if selection.engine == .ministral {
+            if controller.state == .empty { await loadSelectedModel() }
+        } else if controller.state != .empty {
+            await controller.unload()
+        }
+    }
 
     /// Name of the selected model, for display.
     var currentModelName: String? {
@@ -36,7 +103,7 @@ final class AssistantModel {
         library.installed.first { $0.fileName == selectedModel }?.menuName
     }
 
-    /// The one model the assistant runs (chosen by comparing small models on Spectra's own tasks): the catalog's only
+    /// The one model the assistant runs (chosen by comparing small models on the app's own tasks): the catalog's only
     /// chat model.
     var assistantCatalogModel: CatalogModel? { library.catalog.first { !$0.isEmbedding } }
 
@@ -63,23 +130,24 @@ final class AssistantModel {
     }
 
     static let selectedModelKey = "assistant.selectedModel"
-    private let modelsDirectory: URL
 
     init() {
-        modelsDirectory = URL.applicationSupportDirectory.appending(path: "Spectra/Models")
-        try? FileManager.default.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: Self.modelsDirectory, withIntermediateDirectories: true)
         let catalogData = Bundle.main.url(forResource: "AssistantModels", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
         let catalog = (try? ModelCatalog.decode(catalogData ?? Data())) ?? []
-        library = ModelLibrary(directory: modelsDirectory, catalog: catalog)
+        library = ModelLibrary(directory: Self.modelsDirectory, catalog: catalog,
+                               configuration: ModelLibrary.backgroundConfiguration(identifier: Edition.storage.modelDownloads))
         library.wifiOnly = UserDefaults.standard.object(forKey: "assistant.wifiOnly") as? Bool ?? true
 
-        let databaseURL = URL.applicationSupportDirectory.appending(path: "Spectra/assistant.sqlite")
         do {
-            store = try ChatStore(url: databaseURL, keyProvider: keyProvider)
+            store = try ChatStore(url: Self.databaseURL)
         } catch {
-            // Last resort: the database file is damaged or unreachable.
+            // The file is under Data Protection `complete`: a launch in the background while the phone is locked (a
+            // model download finishing) cannot open it. Run on a temporary store and open the file once the phone
+            // is unlocked; if it still fails, the file is damaged or unreachable and the tab says so.
             store = (try? ChatStore()) ?? { fatalError("Could not even create a temporary store") }()
-            storageWarning = String(localized: "Could not open the saved summaries: \(error.localizedDescription). New ones will not be saved.")
+            storeIsTemporary = true
+            storageWarning = String(localized: "Could not open the saved summaries: \(error.localizedDescription). New summaries will not be saved.")
         }
         selectedModel = UserDefaults.standard.string(forKey: Self.selectedModelKey)
 
@@ -88,42 +156,51 @@ final class AssistantModel {
         Self.pendingBackgroundCompletion = nil
         Self.shared = self
         Self.removeDossier()
-        Task { await removeOldChats() }
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshEngines() }
+        }
+        protectedDataObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reopenStore() }
+        }
         library.onInstalledChanged = { [weak self] in
             guard let self else { return }
             Task {
                 self.refreshModels()
-                if self.controller.state == .empty { await self.loadSelectedModel() }
+                await self.applyEngine()
             }
         }
     }
 
+    /// Opens the summaries file if the app is still on the temporary store.
+    func reopenStore() {
+        guard storeIsTemporary, let opened = try? ChatStore(url: Self.databaseURL) else { return }
+        store = opened
+        storeIsTemporary = false
+        storageWarning = nil
+        storeGeneration += 1
+    }
+
     func start() async {
+        reopenStore()
         refreshModels()
-        await loadSelectedModel()
+        await applyEngine()
     }
 
     /// The dossier the chat used to keep: its notes and the baselines of every device ever seen. Nothing reads it
     /// since the assistant became summary cards, so the file goes at start (it was rewritten on every autosave tick).
-    static func removeDossier(in directory: URL = URL.applicationSupportDirectory.appending(path: "Spectra")) {
+    static func removeDossier(in directory: URL = AssistantModel.directory) {
         try? FileManager.default.removeItem(at: directory.appending(path: "assistant_memory.json"))
     }
 
-    private static let oldChatsRemovedKey = "assistant.oldChatsRemoved"
-
-    /// The assistant was a chat before it became summary cards. Those chats are erased once, with whatever they
-    /// searched: nothing shows them any more. Summaries and folders stay.
-    func removeOldChats() async {
-        guard !UserDefaults.standard.bool(forKey: Self.oldChatsRemovedKey) else { return }
-        do {
-            let old = try await store.chats().filter { !CardSubjects.isCard($0.subject) }
-            for chat in old { try await store.deleteChat(chat.id) }
-            if !old.isEmpty { try await store.vacuum() }
-            UserDefaults.standard.set(true, forKey: Self.oldChatsRemovedKey)
-        } catch {
-            // Tried again at the next start.
-        }
-    }
+    /// Where the assistant keeps its model and summaries, a folder of Application Support. Summaries are in plain
+    /// SQLite under Data Protection `complete` (see `ChatStore`); the model file is excluded from backups.
+    static let directory = URL.applicationSupportDirectory.appending(path: Edition.storage.assistant)
+    static let modelsDirectory = directory.appending(path: "Models")
+    static let databaseURL = directory.appending(path: "summaries.sqlite")
 
     private var startup: Task<Void, Never>?
     /// Loads the model the first time anything needs the assistant: its tab, or a summary opened from another screen.
@@ -135,6 +212,7 @@ final class AssistantModel {
     }
 
     func refreshModels() {
+        refreshEngines()
         library.refreshInstalled()
         updateEmbedder()
         // Always the assistant's own model: a model picked before there was only one is never loaded again.
@@ -149,7 +227,7 @@ final class AssistantModel {
         let file = library.embeddingModel?.fileName
         guard file != embedderFile else { return }
         embedderFile = file
-        web.embedder = file.map { LazyEmbedder(modelAt: modelsDirectory.appending(path: $0)) }
+        web.embedder = file.map { LazyEmbedder(modelAt: Self.modelsDirectory.appending(path: $0)) }
     }
 
     /// Shows "Send this query to the internet?" and waits. Closing the sheet without choosing sends nothing.
@@ -230,7 +308,7 @@ final class AssistantModel {
             selectedModel = nil
         }
         try library.delete(file)
-        if controller.state == .empty { await loadSelectedModel() }
+        await applyEngine()
     }
 
     func loadSelectedModel() async {
@@ -240,7 +318,7 @@ final class AssistantModel {
             // 8192, as in LocalChat: app data, web excerpts and check results all ride in the question, and long chats
             // fit without trimming. The cost is KV-cache memory, measured on a Mac: +74 MB for Gemma 4 E2B,
             // +129 MB for Qwen 3.5 4B, +224 MB for Gemma 4 E4B.
-            try await controller.load(modelAt: modelsDirectory.appending(path: file), config: EngineConfig(contextLength: 8192))
+            try await controller.load(modelAt: Self.modelsDirectory.appending(path: file), config: EngineConfig(contextLength: 8192))
         } catch {
             loadError = error.localizedDescription
         }

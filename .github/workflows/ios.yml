@@ -1,0 +1,88 @@
+name: iOS
+
+# Both iPhone editions, called by ci.yml: the tests of each, and for the App Store one a release build searched for
+# anything only the Full edition may have. Nothing is signed or published here: that is done from Xcode.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  LLAMA: ios/Packages/LocalChatEngine/Vendor/llama.xcframework
+
+jobs:
+  # About 15 minutes, once per version of llama.cpp; the editions then take it from the cache.
+  llama:
+    name: llama.xcframework
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: ${{ env.LLAMA }}
+          key: llama-ios-${{ hashFiles('ios/Tools/build-llama.sh') }}
+          lookup-only: true
+
+      - name: Build llama.cpp
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ios/Tools/build-llama.sh
+
+  test:
+    name: iOS (${{ matrix.scheme }})
+    needs: llama
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [Spectra, SpectraStore]
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.LLAMA }}
+          key: llama-ios-${{ hashFiles('ios/Tools/build-llama.sh') }}
+          fail-on-cache-miss: true
+
+      - name: Generate the project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # Firmware images are not built here: the app is made without them, and the tests bring their own.
+      - name: Test
+        env:
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          id=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          phones = [d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone") and "Duo" not in d["name"]]
+          print(phones[-1] if phones else "")')
+          test -n "$id" || { echo "::error::No iPhone simulator on this runner"; exit 1; }
+          set -o pipefail
+          xcodebuild test -project Spectra.xcodeproj -scheme "$SCHEME" -destination "platform=iOS Simulator,id=$id" \
+            -testLanguage en -testRegion US -resultBundlePath "$RUNNER_TEMP/$SCHEME.xcresult" \
+            | grep -vE '^ {4}|^$' | tail -n 400
+
+      - name: Search the App Store build for traces of the Full edition
+        if: matrix.scheme == 'SpectraStore'
+        run: |
+          xcodebuild build -quiet -project Spectra.xcodeproj -scheme SpectraStore -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/release" CODE_SIGNING_ALLOWED=NO
+          Tools/check_store_binary.py "$RUNNER_TEMP/release/Build/Products/Release-iphoneos/SpectraStore.app"
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ios-tests-${{ matrix.scheme }}
+          path: ${{ runner.temp }}/${{ matrix.scheme }}.xcresult
+          if-no-files-found: ignore

@@ -1,7 +1,8 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Chat storage (encrypted SQLite), model downloads and web search (with page reading) for the Assistant tab.
+// Summary storage (SQLite under iOS Data Protection), model downloads and web search (with page reading) for the
+// Assistant tab. Plain GRDB, no SQLCipher: the app ships no encryption of its own (see ChatStore).
 let package = Package(
     name: "LocalChatKit",
     platforms: [.iOS("18.0")],
@@ -10,8 +11,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../LocalChatEngine"),
-        // GRDB 7.12.0 built with SQLCipher (database encryption), see ../GRDBSQLCipher/LOCALCHAT-NOTES.md.
-        .package(path: "../GRDBSQLCipher"),
+        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.0"),
         // Parses the HTML of pages found on the web, to pull out their main text.
         .package(url: "https://github.com/scinfu/SwiftSoup.git", exact: "2.14.3"),
     ],
@@ -20,7 +20,7 @@ let package = Package(
             name: "LocalChatKit",
             dependencies: [
                 .product(name: "LocalChatEngine", package: "LocalChatEngine"),
-                .product(name: "GRDB", package: "GRDBSQLCipher"),
+                .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "SwiftSoup", package: "SwiftSoup"),
             ]
         ),

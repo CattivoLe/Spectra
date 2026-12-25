@@ -10,7 +10,7 @@ public protocol SecretStore: Sendable {
 
 public struct KeychainSecretStore: SecretStore {
     private let service: String
-    public init(service: String = "cattivole.Spectra.assistant.web") { self.service = service }
+    public init(service: String) { self.service = service }
 
     public func read(_ account: String) -> String? {
         let query: [String: Any] = [
@@ -149,7 +149,7 @@ public final class WebAccess {
     private let secrets: any SecretStore
     private let sessionFactory: @Sendable () -> URLSession
 
-    public init(defaults: UserDefaults = .standard, secrets: any SecretStore = KeychainSecretStore(),
+    public init(defaults: UserDefaults = .standard, secrets: any SecretStore,
                 sessionFactory: @escaping @Sendable () -> URLSession = { WebClient.makeSession() }) {
         self.defaults = defaults
         self.secrets = secrets

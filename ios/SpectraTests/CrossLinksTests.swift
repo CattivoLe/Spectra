@@ -225,37 +225,7 @@ struct CrossLinksTests {
         })) == nil)
     }
 
-    // MARK: - Traffic, captures, history
-
-    @Test func recordedTrafficAndTheLastCaptureNameTheHost() {
-        func flow(_ id: Int64, to destination: String, port: Int = 443, tls: Bool = true, request: String? = nil) -> TrafficFlow {
-            TrafficFlow(id: id, proto: "TCP", source: "10.0.0.2", sourcePort: 50_000, destination: destination, destinationPort: port,
-                        request: request, tls: tls, startedAt: 0, lastAt: 1000)
-        }
-        let flows = [flow(1, to: camera.ip, port: 80, tls: false, request: "GET /"), flow(2, to: camera.ip), flow(3, to: "93.184.216.34"),
-                     flow(4, to: router.ip, port: 53, tls: false)]
-        let peers = AssistantSources.localPeers(flows, hosts: [router.ip, camera.ip])
-        // The name lookup the router answers is not a talk with the router.
-        #expect(peers == [.init(address: camera.ip, connections: 2, cleartext: true)])
-        var s = snapshot(hosts: [router, camera])
-        s.localPeers = peers
-        s.captureName = "Home.pcap"
-        s.captureTalkers = [.init(address: "44:19:b6:00:00:64", packets: 310)]
-        #expect(texts(CrossLinks.host(s, camera, now: now)) == [
-            String(localized: "The phone talked to it in the recorded traffic: \(2) connections, some unencrypted."),
-            String(localized: "In the last capture (\("Home.pcap")): \(310) packets from or to it."),
-        ])
-        // The recording's own card names the device behind the address.
-        let card = AssistantCards.traffic(flows, name: "x", digest: "d", local: [camera.ip: "IPC-Yard · Hikvision"])
-        #expect(card.findings.contains { $0.text == String(localized: "The phone talked to devices on your network: \("IPC-Yard · Hikvision (192.168.1.64)").") })
-        #expect(card.data.contains("IPC-Yard · Hikvision (192.168.1.64) ×2, plain HTTP"))
-        // One connection's card says the server is a device of the network.
-        let context = TrafficCards.Context(session: nil, flows: flows, local: [camera.ip: "IPC-Yard · Hikvision"])
-        let connection = TrafficCards.connection(flows[1], context)
-        #expect(connection.findings.contains { $0.text == String(localized: "The server is a device on your network: \("IPC-Yard · Hikvision") (\(camera.ip)).") })
-        #expect(connection.data.contains("found by the LAN scan: IPC-Yard · Hikvision (192.168.1.64)"))
-        #expect(TrafficCards.localTie(flows[2], context) == nil)
-    }
+    // MARK: - History
 
     @Test func aDeviceMetLongAgoSaysSinceWhen() {
         var old = camera
@@ -349,25 +319,6 @@ struct CrossLinksTests {
         twin.ip = "192.168.1.11"
         #expect(CrossLinks.link(snapshot(hosts: [nas, twin]), host: "diskstation.local", site: "").isEmpty)
         #expect(CrossLinks.link(s, host: "", site: "").isEmpty)
-    }
-
-    @Test func aLinkToASiteThePhoneAlreadyTalksToSaysSo() {
-        func flow(_ id: Int64, _ host: String?, port: Int = 443) -> TrafficFlow {
-            TrafficFlow(id: id, proto: port == 53 ? "UDP" : "TCP", source: "10.0.0.2", sourcePort: 50_000, destination: "93.184.216.34",
-                        destinationPort: port, host: host, tls: port != 53, startedAt: 0, lastAt: 1000)
-        }
-        let hosts = AssistantSources.trafficHosts([flow(1, "api.Shop.example"), flow(2, "api.shop.example"), flow(3, "cdn.shop.example"),
-                                                   flow(4, "other.example"), flow(5, nil), flow(6, "shop.example", port: 53)])
-        #expect(hosts == [.init(host: "api.shop.example", connections: 2), .init(host: "cdn.shop.example", connections: 1),
-                          .init(host: "other.example", connections: 1)])
-        var s = snapshot()
-        s.trafficHosts = hosts
-        let links = CrossLinks.link(s, host: "www.shop.example", site: "shop.example")
-        #expect(texts(links) == [String(localized: "The phone already talks to this site: \(3) connections in the recorded traffic.")])
-        #expect(links[0].line.contains("api.shop.example, cdn.shop.example"))
-        // Another site whose name only ends alike is not this one.
-        #expect(CrossLinks.link(s, host: "notshop.example", site: "notshop.example").isEmpty)
-        #expect(CrossLinks.link(s, host: "evil-shop.example.com", site: "example.com").isEmpty)
     }
 
     @Test func theLinkCardCarriesItsTies() {

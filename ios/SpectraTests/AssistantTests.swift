@@ -120,7 +120,7 @@ struct AssistantActionsTests {
         let link = SensorLink(store: store, history: history)
         let sources = AssistantSources(
             store: store, lan: LANScanner(), ble: BLEScanner(), history: history,
-            link: link, probe: LinkProbe(), joiner: WiFiJoiner(), speed: SpeedTester(), captures: CaptureShelf()
+            link: link, probe: LinkProbe(), wifi: CurrentWiFi(), speed: SpeedTester(), captures: CaptureShelf()
         )
         return (sources, link)
     }

@@ -8,6 +8,16 @@ DerivedData/
 xcuserdata/
 *.xcuserdatad/
 
+# Made by `xcodegen generate` from ios/project.yml; only the packages' versions are kept.
+ios/Spectra.xcodeproj/*
+!ios/Spectra.xcodeproj/project.xcworkspace/
+ios/Spectra.xcodeproj/project.xcworkspace/*
+!ios/Spectra.xcodeproj/project.xcworkspace/xcshareddata/
+ios/Spectra.xcodeproj/project.xcworkspace/xcshareddata/*
+!ios/Spectra.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+ios/Spectra.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
+!ios/Spectra.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
 # Signing
 ios/Config/Signing.local.xcconfig
 

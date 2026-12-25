@@ -86,7 +86,7 @@ nonisolated enum CardSubject: Equatable, Hashable, Sendable {
 
 /// How a saved card remembers its subject (in the chat's `subject` column), so the journal can refresh it.
 nonisolated enum CardSubjects {
-    static let prefix = "spectra-card:"
+    static let prefix = Edition.storage.cardPrefix
 
     static func encode(_ subject: CardSubject) -> String {
         prefix + {
@@ -603,67 +603,7 @@ nonisolated enum AssistantCards {
         }
     }
 
-    // MARK: - Recorded traffic and captures
-
-    /// `local`: devices of the user's own network by their address, as the LAN scan names them.
-    static func traffic(_ flows: [TrafficFlow], name: String, digest: String, local: [String: String] = [:]) -> CardFacts {
-        var found: [CardFinding] = []
-        var digest = digest
-        // Servers that are devices of the user's own network: the LAN scan knows them by the same address.
-        let peers = AssistantSources.localPeers(flows, hosts: Set(local.keys))
-        if !peers.isEmpty {
-            func who(_ peer: AssistantSnapshot.LocalPeer) -> String { "\(local[peer.address] ?? peer.address) (\(peer.address))" }
-            let names = peers.prefix(3).map(who).joined(separator: ", ") + (peers.count > 3 ? " +\(peers.count - 3)" : "")
-            found.append(.init(risk: .info, text: String(localized: "The phone talked to devices on your network: \(names).")))
-            digest += "\nServers that are devices of the user's own local network, by the LAN scan: "
-                + peers.prefix(6).map { "\(who($0)) ×\($0.connections)\($0.cleartext ? ", plain HTTP" : "")" }.joined(separator: "; ") + "."
-        }
-        if flows.isEmpty {
-            found.append(.init(risk: .info, text: String(localized: "Nothing was recorded: no connections went out.")))
-        } else {
-            let cleartext = Array(Set(flows.filter { $0.kind == .http && !$0.tls }.map(\.title))).sorted()
-            if !cleartext.isEmpty {
-                let hosts = cleartext.prefix(3).map { AssistantDigest.clean($0, limit: 30) }.joined(separator: ", ")
-                found.append(.init(risk: .warning, text: String(localized: "Unencrypted HTTP to \(hosts): what was sent can be read on the way.")))
-            }
-            found += endpointFindings(flows)
-            let servers = Set(flows.map(\.title)).count
-            let apps = Set(flows.compactMap(\.app)).count
-            var line = String(localized: "\(flows.count) connections to \(servers) servers.")
-            if apps > 0 { line += " " + String(localized: "Apps: \(apps).") }
-            found.append(.init(risk: .info, text: line))
-            let busiest = Dictionary(grouping: flows, by: \.title).max { a, b in
-                a.value.reduce(0) { $0 + $1.sent + $1.received } < b.value.reduce(0) { $0 + $1.sent + $1.received }
-            }
-            if let busiest { found.append(.init(risk: .info, text: String(localized: "Most data went to \(AssistantDigest.clean(busiest.key, limit: 40))."))) }
-            let refused = flows.filter(\.refused).count
-            if refused > 0 { found.append(.init(risk: .info, text: String(localized: "\(refused) connections refused Spectra's certificate."))) }
-            if cleartext.isEmpty { found.append(.init(risk: .ok, text: String(localized: "Everything went encrypted."))) }
-        }
-        return CardFacts(subject: .traffic, title: name, findings: ranked(found), steps: [], data: digest, deepData: digest)
-    }
-
-    /// What the recording's endpoints show: secrets in addresses, the one that fails, the slowest, the busiest, trackers.
-    private static func endpointFindings(_ flows: [TrafficFlow]) -> [CardFinding] {
-        let groups = EndpointGroup.build(flows)
-        guard !groups.isEmpty else { return [] }
-        var found: [CardFinding] = []
-        let scans = TrafficAudit.scan(RequestHit.all(flows).filter { !$0.exchange.method.isEmpty })
-        for issue in TrafficAudit.issues(scans) where [.secretUnencrypted, .secretInAddress, .tracker].contains(issue.kind) {
-            found.append(issue.finding)
-        }
-        func name(_ group: EndpointGroup) -> String { AssistantDigest.clean(group.endpoint.key, limit: 60) }
-        if let failing = groups.filter({ $0.errors > 0 }).max(by: { $0.errors < $1.errors }) {
-            found.append(.init(risk: .warning, text: String(localized: "Fails most often: \(name(failing)), errors \(failing.errors) of \(failing.hits.count).")))
-        }
-        if let slowest = groups.max(by: { ($0.typicalMs ?? 0) < ($1.typicalMs ?? 0) }), let typical = slowest.typicalMs, typical >= TrafficAudit.slowTypicalMs {
-            found.append(.init(risk: .warning, text: String(localized: "Slowest: \(name(slowest)), usually \(TrafficAudit.duration(typical)).")))
-        }
-        if let busiest = groups.first, busiest.hits.count > 1 {
-            found.append(.init(risk: .info, text: String(localized: "Most requested: \(name(busiest)), \(busiest.hits.count) times; endpoints in all: \(groups.count).")))
-        }
-        return found
-    }
+    // MARK: - Captures
 
     /// Plain-text protocols in a capture: logins and pages there can be read by anyone who records them.
     private static let cleartext: Set<String> = ["HTTP", "Telnet", "FTP", "POP3", "IMAP", "SMTP"]
@@ -849,27 +789,43 @@ nonisolated enum CardPrompts {
 
     /// The one user turn: the check just run (if any) and, after a check, the summary already shown; then the card's
     /// findings and the data behind them.
-    static func user(_ facts: CardFacts, action: CardAction, check: CardCheck? = nil, earlier: String? = nil, web: SearchPayload? = nil) -> String {
+    /// `limits` cut the blocks for a model with a small window (Apple's, 4096 tokens); `.full` leaves the prompt whole.
+    static func user(_ facts: CardFacts, action: CardAction, check: CardCheck? = nil, earlier: String? = nil, web: SearchPayload? = nil,
+                     limits: PromptLimits = .full) -> String {
         if action == .check, let check {
             // Only the check and what was already said: with the findings and data in front of it, a small model
             // retells the card. The question comes last, right after the result.
             var parts = ["Subject: \(facts.title)"]
-            if let earlier, !earlier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                parts.append("Already told the user (do not repeat any of it):\n\(earlier.prefix(600))")
+            if let earlier, !earlier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, limits.earlier > 0 {
+                parts.append("Already told the user (do not repeat any of it):\n\(earlier.prefix(limits.earlier))")
             }
-            parts.append("<check name=\"\(check.title)\">\n\(check.result.prefix(checkBudget))\n</check>")
+            parts.append("<check name=\"\(check.title)\">\n\(check.result.prefix(limits.check))\n</check>")
             parts.append("What did this check show?")
             return parts.joined(separator: "\n\n")
         }
         let findings = facts.findings.map { "- [\($0.risk.name)] \($0.text)" }.joined(separator: "\n")
-        let data = action == .deep ? facts.deepData : facts.data
+        let data = clip(action == .deep ? facts.deepData : facts.data, to: limits.data)
         var parts: [String] = []
-        if let check { parts.append("<check name=\"\(check.title)\">\n\(check.result.prefix(checkBudget))\n</check>") }
+        if let check { parts.append("<check name=\"\(check.title)\">\n\(check.result.prefix(limits.check))\n</check>") }
         parts.append("Subject: \(facts.title)\nFindings of the app:\n\(findings)")
         parts.append("<data>\n\(data)\n</data>")
         // "More detail" gets the best passages only, so its first words do not wait; the deep analysis reads them all.
-        if let web, let block = webBlock(web, budget: action == .deep ? webBudget : webBudgetShort) { parts.append(block) }
+        let webLimit = action == .deep ? limits.web : limits.webShort
+        if let web, webLimit > 0, let block = webBlock(web, budget: webLimit) { parts.append(block) }
         return parts.joined(separator: "\n\n")
+    }
+
+    /// The data cut to `limit` characters at a line end, and a line saying how much was left out, so the model
+    /// does not take the rest for "nothing else found". The data's sections come most important first (threats,
+    /// the subject, then History), so the start is what stays.
+    static func clip(_ text: String, to limit: Int?) -> String {
+        guard let limit, text.count > limit else { return text }
+        var kept = String(text.prefix(limit))
+        if let lastBreak = kept.lastIndex(of: "\n"), kept.distance(from: kept.startIndex, to: lastBreak) >= limit / 2 {
+            kept = String(kept[..<lastBreak])
+        }
+        let left = text.dropFirst(kept.count).split(separator: "\n", omittingEmptySubsequences: true).count
+        return kept + "\n[… \(max(left, 1)) more lines left out to fit the model]"
     }
 
     /// The search results the model reads: the passages picked from each page under its number, or the snippets.

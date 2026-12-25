@@ -172,7 +172,7 @@ struct AssistantSearchesView: View {
                     }
                     .onDelete(perform: delete)
                 } footer: {
-                    Text("What a search found is kept for 24 hours: a query worded almost the same is answered from it, and nothing is sent again. The pages are kept on the phone, encrypted with the summaries.")
+                    Text("What a search found is kept for 24 hours: a query worded almost the same is answered from it, and nothing is sent again. The pages are kept on the phone, protected like the summaries.")
                 }
             }
         }

@@ -5,6 +5,26 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+Wake-on-LAN through the sensor, on iPhone and Android (firmware 0.13.0, protocol 12):
+
+- After a LAN scan the sensor finds the MAC addresses the phone may not see, so a
+  computer can be woken without typing its address in.
+- The sensor sends the wake-up packet to the whole network when the phone may not: from
+  an iPhone, and from Android behind a VPN.
+- The sensor has to be on the phone's Wi-Fi. A Cardputer can be joined to it from its own
+  keyboard. Otherwise the app names the network, and a sensor that has its password joins
+  it for the question and leaves a few seconds later; for that the app has to know the
+  network's name and password. The App Store edition never asks a sensor to join.
+- When the sensor could not find an address, the device's screen says why, and has buttons
+  to give the sensor the network's password and to ask it again. The other band of the same
+  router will do: "Home" for "Home-5G".
+- TVs, set-top boxes and players have the Wake button too once their MAC address is known.
+- A Samsung TV on standby is turned on by the power key, as from its remote control, and
+  the app says whether it came on. This needs no sensor and no MAC address. The TV asks
+  once, while it is on, whether Spectra may control it.
+
 ## 2.0.0 (2026-12-25)
 
 A new look for the Android and iPhone apps, Wake-on-LAN, and sensor firmware 0.11.1,

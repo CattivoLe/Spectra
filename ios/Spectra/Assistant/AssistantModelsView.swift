@@ -2,8 +2,9 @@ import SwiftUI
 import LocalChatEngine
 import LocalChatKit
 
-/// The assistant's model: one, chosen by comparing small models on Spectra's own tasks. Download it (or delete it), optionally add the small
-/// model that helps web search rank pages by meaning, and clear out models left from before there was only one.
+/// The assistant's engine and model. The engine: automatic, Ministral or Apple Intelligence. The model: one, chosen by
+/// comparing small models on the app's own tasks. Download it (or delete it), optionally add the small model that helps
+/// web search rank pages by meaning, and clear out models left from before there was only one.
 struct AssistantModelsView: View {
     @Environment(AssistantModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -17,6 +18,8 @@ struct AssistantModelsView: View {
     var body: some View {
         NavigationStack {
             SpectraList {
+                AssistantEngineSection()
+
                 if let chat = model.assistantCatalogModel {
                     Section {
                         if let installed = model.assistantModelFile {
@@ -27,7 +30,12 @@ struct AssistantModelsView: View {
                     } header: {
                         Text("Assistant")
                     } footer: {
-                        Text("Downloaded once from Hugging Face, then it works on this phone without the internet. The file is checked against its checksum.")
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Downloaded once from Hugging Face (\(Self.size(chat.sizeBytes))), then it works on this phone without the internet. The file is checked against its SHA-256 checksum.")
+                            if !AssistantSupport.runsHere {
+                                Text(AssistantSupport.memoryNote).foregroundStyle(SpectraStyle.caution)
+                            }
+                        }
                     }
                 }
 
@@ -62,9 +70,11 @@ struct AssistantModelsView: View {
 
                 Section {
                     Toggle("Download over Wi‑Fi only", isOn: Binding(get: { library.wifiOnly }, set: { model.setWifiOnly($0) }))
+                } footer: {
+                    Text("The model is \(Self.size(model.assistantCatalogModel?.sizeBytes ?? 0)). Over mobile data that much may cost money or use up your plan.")
                 }
             }
-            .navigationTitle("Model")
+            .navigationTitle("Engine and model")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .confirmationDialog(
@@ -214,6 +224,70 @@ private struct AssistantCatalogRow: View {
                     Button("Reset", systemImage: "xmark.circle") { library.cancel(item) }
                 }
                 .buttonStyle(.borderless)
+            }
+        }
+    }
+}
+
+/// Which engine writes the texts: automatic, or one of the two by hand, each with what it needs on this iPhone.
+private struct AssistantEngineSection: View {
+    @Environment(AssistantModel.self) private var model
+
+    var body: some View {
+        Section {
+            Picker("Engine", selection: Binding(get: { model.engineChoice }, set: { model.engineChoice = $0 })) {
+                ForEach(AssistantEngineChoice.allCases, id: \.self) { choice in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(choice))
+                        Text(detail(choice)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .tag(choice)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } header: {
+            Text("Engine")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                switch model.selection {
+                case .ready(let kind):
+                    Text("Summaries are written by \(kind.title).")
+                case .blocked(let blocker):
+                    Text(blocker.message).foregroundStyle(SpectraStyle.caution)
+                }
+                Text("Both run on this iPhone: the findings and data never leave it. Apple's model needs no download but reads less data at once and does not support every language.")
+            }
+        }
+        .task { model.refreshEngines() }
+    }
+
+    private func title(_ choice: AssistantEngineChoice) -> String {
+        switch choice {
+        case .automatic: String(localized: "Automatic")
+        case .ministral, .apple: choice.engine?.title ?? ""
+        }
+    }
+
+    private func detail(_ choice: AssistantEngineChoice) -> String {
+        switch choice {
+        case .automatic:
+            return String(localized: "Ministral when it is downloaded, else Apple Intelligence")
+        case .ministral:
+            switch model.ministralState {
+            case .downloaded: return String(localized: "Downloaded")
+            case .downloading: return String(localized: "Downloading…")
+            case .notDownloaded(_, true): return String(localized: "Download below, \(AssistantModelsView.size(model.assistantCatalogModel?.sizeBytes ?? 0))")
+            case .notDownloaded(_, false): return String(localized: "Does not fit in this iPhone's memory")
+            }
+        case .apple:
+            return switch model.appleStatus {
+            case .available: String(localized: "Built in, nothing to download")
+            case .needsNewerSystem: String(localized: "Needs iOS 26 or later")
+            case .deviceNotEligible: String(localized: "Not supported on this iPhone")
+            case .notEnabled: String(localized: "Apple Intelligence is off in Settings")
+            case .notReady: String(localized: "Apple Intelligence is downloading its model")
+            case .unsupportedLanguage(let code): String(localized: "Does not support \(Locale.current.localizedString(forLanguageCode: code) ?? code) yet")
             }
         }
     }

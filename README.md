@@ -56,7 +56,10 @@ database.
   vulnerabilities can be looked up in the NVD by its model and by the versions
   of the programs it names, with the ones used in real attacks marked. A
   sleeping computer can be woken with a Wake-on-LAN packet; an iPhone may send it only
-  to the computer's last address, so there it hardly works for one switched off.
+  to the computer's last address, so there it hardly works for one switched off. A
+  sensor on the same Wi-Fi fills in the MAC addresses the phone may not see and
+  sends the packet to the whole network. A Samsung TV on standby ignores that packet and is
+  turned on by its power key instead, once its owner has allowed that on the TV's screen.
 - **Internet.** The way out as a picture that shows where it is cut. A
   connection check, a link checker for phishing and look-alike names, a speed
   test and traceroute on a map. The connection check also asks who answers the
@@ -93,7 +96,7 @@ Bluetooth LE. Android can also scan with the phone's own radio.
 
 ```
 android/    Android app (Kotlin, Jetpack Compose) and the llama.cpp engine module
-ios/        Xcode project for the iPhone app and its packet-tunnel extension
+ios/        iPhone app in two editions and its extensions (XcodeGen project)
 firmware/   PlatformIO project for the sensor (Cardputer, ESP32-C5, WROOM-32)
 docs/       BLE protocol between the apps and the sensor
 data/       Catalogs shared by both apps (MAC vendors, Bluetooth IDs, RDAP) and their build scripts
@@ -126,7 +129,7 @@ An APK with any other signature was not built by this project.
 | Part | Needs | Build |
 |------|-------|-------|
 | Android | Android Studio, JDK 17+, Android SDK 36, NDK 29 | `android/scripts/fetch-llama.sh`, then `cd android && ./gradlew :app:assembleDebug` |
-| iOS | Xcode 26, iOS 18 device or simulator | `ios/Tools/build-llama.sh` once (~15 min), copy `ios/Config/Signing.local.xcconfig.example` to `Signing.local.xcconfig`, open `ios/Spectra.xcodeproj` |
+| iOS | Xcode 26, [XcodeGen](https://github.com/yonaskolb/XcodeGen), iOS 18 device or simulator | `ios/Tools/build-llama.sh` once (~15 min), copy `ios/Config/Signing.local.xcconfig.example` to `Signing.local.xcconfig`, `cd ios && xcodegen generate`, open `Spectra.xcodeproj` |
 | Sensor | [PlatformIO](https://platformio.org) | `cd firmware && pio run -t upload` |
 
 `android/local.properties` (with `sdk.dir=...`) and
@@ -190,7 +193,10 @@ only while it is already up.
 Firmware 0.6.0 and newer can also be installed from the Sensor tab: **Update
 firmware**, then pick `firmware.bin` from `pio run` — the same app image
 Launcher takes, not a merged one. The phone sends it over Bluetooth; the
-Cardputer checks the image and reboots into it. A blank chip, or older
+sensor checks the image and reboots into it. An image the app offers by itself
+is chosen by the chip and the fixed name the sensor reports: the Cardputer and a
+bare ESP32-S3 share a chip but not a firmware, so a sensor that does not tell
+which one it is gets no offer. A blank chip, or older
 firmware, has to be flashed once before that works. On Android, **Flash over
 USB** on the Sensor tab writes the bootloader, partition table and app from
 the phone: a blank ESP32-S3 is already in the ROM bootloader, and a chip that
@@ -214,17 +220,54 @@ antenna means the LoRa radio answered.
 ## iOS app
 
 Copy `ios/Config/Signing.local.xcconfig.example` to
-`ios/Config/Signing.local.xcconfig`, set your team, open
-`ios/Spectra.xcodeproj` and run. Requires iOS 18.
+`ios/Config/Signing.local.xcconfig`, set your team, run `xcodegen generate` in
+`ios/`, open `Spectra.xcodeproj` and run the `Spectra` scheme. Requires iOS 18.
+The project file is not in git: its source is `ios/project.yml`, so run
+`xcodegen generate` again after adding or removing files.
+
+The app is split into a shared part and editions. `ios/Spectra` is shared and
+never asks which edition it is in; it uses the types `Edition`,
+`SavedNetworkList` and `RecordedTraffic`, and each folder of `ios/Editions` has
+its own. `Editions/Full` is the app described here: the traffic recorder, saved
+networks and joining them, places on the map, the hashcat export and the Cap
+LoRa-1262.
+
+`Editions/Store` is the App Store edition, an update of the published Probe Lab:
+its bundle identifier, purchase and file names stay as they were (`Edition.storage`),
+so history, labels, summaries and Pro carry over. It has none of the parts above, and
+its Wi‑Fi tab appears with the first sensor (`Edition.showsWiFiWithoutSensor`): until
+then the way in is **Wi‑Fi sensor…** in the menu of the LAN tab. It carries no firmware
+images, and **Check for new firmware** asks veilixlab.com for the newest one;
+instead it has Spectra Pro (one purchase: the assistant, the map, export, all of the
+history and more; copies bought while the app was paid have it already) and an About
+screen. The `SpectraStore` scheme runs it, with a local StoreKit configuration. Both
+editions have a Share extension that checks a link from Safari, Mail or Messages on
+the phone.
+
+The shared code must build with both, so run both schemes' tests after changing it:
+
+| Folder | Runs in |
+|--------|---------|
+| `SpectraTests` | both editions |
+| `FullTests` | `Spectra`: the recorder, saved networks, the hashcat export |
+| `StoreTests` | `SpectraStore`: Pro, names of stored data, and the data of Probe Lab 1.2 in `Fixtures/v1.2`, which every later version has to read |
+
+One string catalog serves both; a build step of the Store app
+(`Tools/strip_strings.py`) leaves out the texts that only Full uses.
+`Tools/check_store_binary.py <app>` searches a built Store app for anything of the
+Full edition and fails if it finds some; CI runs it on a release build.
 
 The iPhone app has the Android app's version and the same tabs: Wi‑Fi, LAN,
 Internet, Bluetooth and Assistant with its summary cards. What iOS does
 not allow is left out: the phone's own Wi-Fi scan, flashing the sensor over
 USB, and a broadcast miIO hello (the iPhone asks each address in turn). The
 assistant and the whole app can be locked with Face ID. If the matching
-`firmware/.pio/build/` directory is present, the build embeds each board's
+`firmware/.pio/build/` directory is present, the Full build embeds each board's
 `firmware.bin` for updating the sensor over Bluetooth; a git worktree takes
-them from the main checkout.
+them from the main checkout. For a board without an image inside, the app asks
+veilixlab.com, and only when you tap the button (`SensorFirmware`): the file is the
+one the web flasher writes, and its size, checksum and chip are checked before
+anything goes to the sensor.
 
 iOS does not report local network access directly, so a LAN scan first
 publishes and browses for a throwaway Bonjour service, `_spectra._tcp`, and
@@ -234,9 +277,12 @@ Settings. Addresses that stayed quiet in the first TCP pass are asked once
 more, because a cold ARP cache does not finish within the 1.5 s timeout.
 
 On the Sensor screen (the sensor capsule on the Wi‑Fi tab), **Find sensor**
-lists Cardputers in range; the app reconnects to the last one by itself. The **Demo sensor** switch feeds made-up
-networks through the same protocol, so the app can be worked on without the
-hardware; in the simulator, which has no Bluetooth, it turns on by itself.
+lists the sensors in range; the app reconnects to the last one by itself. Bluetooth is
+not touched for a sensor before that button is pressed for the first time, and
+**Remove sensor** goes back to that state; saved scans stay in History. In the
+simulator, which has no Bluetooth, **Find sensor** connects a demo sensor that feeds
+made-up networks through the same protocol, so the app can be worked on without the
+hardware.
 
 The Bluetooth tab listens from the iPhone itself, with CoreBluetooth. It
 lists nearby Bluetooth Low Energy devices — name, signal, company, services
@@ -317,8 +363,8 @@ runs, which a scan cannot see; a program is matched by its version. Entries on
 CISA's list of vulnerabilities used in real attacks are marked. The answers are
 kept on the phone.
 
-Spectra and Probe Lab, its App Store sibling, share one icon design: Spectra's
-has an amber beam and red pixels, Probe Lab's is all cyan.
+The App Store edition was published as Probe Lab, with an icon of the same design:
+Spectra's has an amber beam and red pixels, Probe Lab's is all cyan.
 
 ## Recording traffic
 

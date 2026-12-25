@@ -43,7 +43,10 @@ data class LoraDevice(
 }
 
 object SensorProtocol {
-    const val VERSION = 10
+    const val VERSION = 12
+
+    /** The first version that finds hardware addresses and wakes computers. 11 is not released. */
+    const val LAN_HELP_VERSION = 12
 
     val SERVICE: UUID = UUID.fromString("53500001-8f2d-4b6a-9c1e-737065637472")
     val INFO: UUID = UUID.fromString("53500002-8f2d-4b6a-9c1e-737065637472")
@@ -83,6 +86,11 @@ object SensorProtocol {
         /** Addresses the sensor flags in its own Wi-Fi and Bluetooth scans (v9).
          *  Replaces the list; the sensor keeps the first 32. */
         data class SetWatch(val addresses: List<MacAddress>) : Command()
+        /** Which hardware addresses answer at these IPs (v12); the answer is `0x27`. [ssid] is the network to join
+         *  when the sensor is on none, "" for "do not join". */
+        data class FindAddresses(val id: Int, val ssid: String, val ips: List<String>) : Command()
+        /** Send the Wake-on-LAN packet (v12); the answer is `0x28`. */
+        data class Wake(val id: Int, val ssid: String, val address: MacAddress, val last: String) : Command()
 
         val data: ByteArray
             get() = when (this) {
@@ -107,11 +115,26 @@ object SensorProtocol {
                 is SetWatch -> addresses.take(32).let { kept ->
                     byteArrayOf(0x0D, kept.size.toByte()) + kept.fold(ByteArray(0)) { acc, mac -> acc + mac.bytes }
                 }
+                is FindAddresses -> ips.mapNotNull(::octets).take(LanHelp.AT_ONCE).let { asked ->
+                    lanHelp(0x10, id, ssid) + asked.size.toByte() + asked.fold(ByteArray(0)) { acc, ip -> acc + ip }
+                }
+                is Wake -> lanHelp(0x11, id, ssid) + address.bytes + (octets(last) ?: ByteArray(4))
                 is SetPeer -> byteArrayOf(0x07) + name.encodeToByteArray().let { bytes ->
                     val end = utf8Cut(bytes, 31)
                     bytes.copyOf(end)
                 }
             }
+
+        private fun lanHelp(command: Int, id: Int, ssid: String): ByteArray {
+            // A name that does not fit is no name: half of it is another network.
+            val name = ssid.encodeToByteArray().takeIf { it.size <= 32 } ?: ByteArray(0)
+            return byteArrayOf(command.toByte(), id.toByte(), name.size.toByte()) + name
+        }
+
+        private fun octets(ip: String): ByteArray? {
+            val parts = ip.split(".").map { it.toIntOrNull()?.takeIf { value -> value in 0..255 } ?: return null }
+            return if (parts.size == 4) ByteArray(4) { parts[it].toByte() } else null
+        }
 
         private fun wifiCreds(command: Int, ssid: String, password: String?): ByteArray {
             val name = ssid.encodeToByteArray().let { it.copyOf(utf8Cut(it, 32)) }
@@ -189,6 +212,8 @@ object SensorProtocol {
             val trailing: String,
         ) : Message()
         data class RawFrame(val fragment: RawFrameFragment) : Message()
+        data class Addresses(val part: LanHelp.Addresses) : Message()
+        data class WakeAnswer(val answer: LanHelp.Answer) : Message()
     }
 
     /**
@@ -239,6 +264,8 @@ object SensorProtocol {
         KNOWN_WIFI(0x23),
         RAW_FRAME(0x24),
         CLIENT_TRAFFIC(0x25),
+        ADDRESSES(0x27),
+        WAKE_ANSWER(0x28),
         ;
 
         companion object {
@@ -253,6 +280,8 @@ object SensorProtocol {
         if (type == MessageType.SAVED_GPS) return decodeSavedGps(data)
         if (type == MessageType.GPS) return decodeGps(data)
         if (type == MessageType.RAW_FRAME) return decodeRawFrame(data)
+        if (type == MessageType.ADDRESSES) return decodeAddresses(data)
+        if (type == MessageType.WAKE_ANSWER) return decodeLanAnswer(data)?.let { Message.WakeAnswer(it) }
         if (type == MessageType.SAVED_WIFI || type == MessageType.SAVED_BLE ||
             type == MessageType.SAVED_LAN || type == MessageType.SAVED_LORA
         ) {
@@ -292,9 +321,32 @@ object SensorProtocol {
             }
             MessageType.SAVED_WIFI, MessageType.SAVED_BLE, MessageType.SAVED_LAN, MessageType.SAVED_LORA -> decodeSaved(data)
             MessageType.RAW_FRAME -> decodeRawFrame(data)
-            MessageType.SAVED_GPS, MessageType.GPS, MessageType.KNOWN_WIFI -> null
+            MessageType.SAVED_GPS, MessageType.GPS, MessageType.KNOWN_WIFI,
+            MessageType.ADDRESSES, MessageType.WAKE_ANSWER,
+            -> null
         }
     }
+
+    private fun decodeLanAnswer(data: ByteArray): LanHelp.Answer? {
+        if (data.size < 12) return null
+        return LanHelp.Answer(data.u8(1), LanHelp.Status.from(data.u8(2)), LanHelp.Place(dotted(data, 3), data.u8(7), dotted(data, 8)))
+    }
+
+    private fun decodeAddresses(data: ByteArray): Message.Addresses? {
+        val answer = decodeLanAnswer(data) ?: return null
+        if (data.size < 15) return null
+        val part = data.u8(12)
+        val parts = data.u8(13)
+        val count = data.u8(14)
+        if (part >= parts || data.size < 15 + count * 10) return null
+        val found = (0 until count).associate { row ->
+            val at = 15 + row * 10
+            dotted(data, at) to MacAddress(data.copyOfRange(at + 4, at + 10))
+        }
+        return Message.Addresses(LanHelp.Addresses(answer, part, parts, found))
+    }
+
+    private fun dotted(data: ByteArray, index: Int): String = (index until index + 4).joinToString(".") { data.u8(it).toString() }
 
     private fun decodeRawFrame(data: ByteArray): Message.RawFrame? {
         if (data.size < 5) return null
@@ -588,7 +640,7 @@ object SensorProtocol {
                 out.u8(secret.size)
                 secret.forEach { out.u8(it.toInt() and 0xFF) }
             }
-            is Message.Saved -> Unit
+            is Message.Saved, is Message.Addresses, is Message.WakeAnswer -> Unit
             is Message.RawFrame -> {
                 val f = message.fragment
                 out.u8(MessageType.RAW_FRAME.raw)

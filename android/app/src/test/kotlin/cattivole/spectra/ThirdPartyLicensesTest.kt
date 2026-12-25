@@ -35,7 +35,7 @@ class ThirdPartyLicensesTest {
         val names = android.map { it.name }
         assertEquals("Spectra", android.first().name)
         assertEquals(Group.APP, android.first().group)
-        for (expected in listOf("llama.cpp / ggml", "OkHttp", "osmdroid", "sqlcipher-android", "jsoup", "Brotli decoder", "Google code scanner", "Arduino core for ESP32", "OpenStreetMap")) {
+        for (expected in listOf("llama.cpp / ggml", "OkHttp", "osmdroid", "sqlcipher-android", "jsoup", "Brotli decoder", "Google code scanner", "Arduino core for ESP32", "OpenStreetMap", "Ministral 3 3B Instruct", "EmbeddingGemma 300M")) {
             assertTrue(expected, expected in names)
         }
         for (iosOnly in listOf("GRDB.swift", "SwiftNIO", "SwiftSoup")) assertFalse(iosOnly, iosOnly in names)

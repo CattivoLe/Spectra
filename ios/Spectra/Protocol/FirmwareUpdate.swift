@@ -131,7 +131,7 @@ nonisolated enum FirmwareUpdate {
             case .notConnected:
                 String(localized: "The sensor is not connected.")
             case .timedOut:
-                String(localized: "The update timed out. Keep the Cardputer close and try again.")
+                String(localized: "The update timed out. Keep the sensor close and try again.")
             case .cancelled:
                 String(localized: "Update cancelled.")
             case .linkLost:

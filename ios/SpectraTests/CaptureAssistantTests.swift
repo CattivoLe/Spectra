@@ -58,7 +58,7 @@ struct CaptureAssistantTests {
         let shelf = CaptureShelf()
         let sources = AssistantSources(
             store: store, lan: LANScanner(), ble: BLEScanner(), history: history,
-            link: SensorLink(store: store, history: history), probe: LinkProbe(), joiner: WiFiJoiner(), speed: SpeedTester(),
+            link: SensorLink(store: store, history: history), probe: LinkProbe(), wifi: CurrentWiFi(), speed: SpeedTester(),
             captures: shelf
         )
         #expect(sources.snapshot().capture == nil)

@@ -11,6 +11,7 @@ struct SpeedTestView: View {
     @AppStorage("autosaveHistory") private var autosave = true
     @Environment(HistoryStore.self) private var history
     @Environment(LANScanner.self) private var lanScanner
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var server: SpeedServerChoice { SpeedServerChoice(raw: serverRaw) }
 
@@ -24,7 +25,7 @@ struct SpeedTestView: View {
                 } label: {
                     LabeledContent("Server") {
                         Text(serverLabel)
-                            .lineLimit(1)
+                            .lineLimit(textSize.isAccessibilitySize ? nil : 1)
                     }
                 }
                 .disabled(tester.running)
@@ -32,7 +33,8 @@ struct SpeedTestView: View {
             Section {
                 // One row, so no separators cut through the card.
                 if isFresh {
-                    HStack(spacing: 12) {
+                    let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+                    row {
                         Text("Not measured yet")
                             .font(.headline)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -46,6 +48,7 @@ struct SpeedTestView: View {
                         headline
                         SpeedChart(points: tester.points)
                             .frame(height: 160)
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         if tester.running {
                             ProgressView(value: tester.progress)
                                 .tint(SpectraStyle.accentText)
@@ -226,7 +229,7 @@ struct SpeedTestView: View {
 
     private func mbps(_ bps: Double) -> String {
         let value = bps / 1_000_000
-        return value >= 100 ? String(format: "%.0f", value) : String(format: "%.1f", value)
+        return value.formatted(.number.precision(.fractionLength(value >= 100 ? 0 : 1)))
     }
 }
 
@@ -292,7 +295,7 @@ struct SpeedChart: View {
             AxisMarks(values: .stride(by: 2)) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let seconds = value.as(Double.self) { Text(verbatim: "\(Int(seconds)) s") }
+                    if let seconds = value.as(Double.self) { Text("\(Int(seconds)) s") }
                 }
             }
         }

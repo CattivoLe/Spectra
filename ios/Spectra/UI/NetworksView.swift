@@ -6,12 +6,13 @@ struct NetworksView: View {
     @Environment(NetworkStore.self) private var store
     @Environment(SensorLink.self) private var link
     @Environment(WatchList.self) private var watchList
-    @Environment(WiFiJoiner.self) private var joiner
+    @Environment(CurrentWiFi.self) private var wifi
     @Environment(LANScanner.self) private var scanner
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
     @State private var showChannels = false
     @State private var showHistory = false
+    @State private var infoPage: Edition.InfoPage?
     @State private var showSaved = false
     @State private var expandedThreats: Set<String> = []
     @State private var pickingPcap = false
@@ -46,7 +47,7 @@ struct NetworksView: View {
     }
 
     private func isCurrent(_ network: TrackedNetwork) -> Bool {
-        joiner.isCurrent(network)
+        wifi.isCurrent(network)
     }
 
     private var watching: [TrackedNetwork] {
@@ -301,6 +302,8 @@ struct NetworksView: View {
                 }
                 .listRowBackground(SpectraStyle.card)
             }
+            // The system tint is too pale for text on a white card.
+            .tint(SpectraStyle.accentText)
             .scrollContentBackground(.hidden)
             .background { SpectraBackground() }
             .overlay {
@@ -308,7 +311,7 @@ struct NetworksView: View {
                     ContentUnavailableView {
                         Label("No sensor", systemImage: "antenna.radiowaves.left.and.right.slash")
                     } description: {
-                        Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a Cardputer.")
+                        Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.")
                     } actions: {
                         Button("Find sensor", action: openSensor)
                             .buttonStyle(.spectraPill)
@@ -326,9 +329,9 @@ struct NetworksView: View {
             }
             .searchable(text: $search, prompt: Text("Name, BSSID or maker"))
             .refreshable { link.scanNow() }
-            .task(id: store.scanCount) { await joiner.refreshCurrent() }
+            .task(id: store.scanCount) { await wifi.refresh() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await joiner.refreshCurrent() } }
+                if phase == .active { Task { await wifi.refresh() } }
             }
             .navigationTitle("Wi‑Fi")
             .navigationDestination(for: BSSID.self) { id in
@@ -344,7 +347,7 @@ struct NetworksView: View {
                 HistoryView(area: .wifi)
             }
             .navigationDestination(isPresented: $showSaved) {
-                SavedNetworksView()
+                Edition.SavedNetworks()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -368,7 +371,9 @@ struct NetworksView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Decode pcap…", systemImage: "doc.text.magnifyingglass") { pickingPcap = true }
-                        Button("Saved networks…", systemImage: "key") { showSaved = true }
+                        if Edition.keepsNetworks {
+                            Button("Saved networks…", systemImage: "key") { showSaved = true }
+                        }
                         Divider()
                         Picker("Sort by", selection: $sort) {
                             ForEach(Sort.allCases) { Text($0.label).tag($0) }
@@ -378,6 +383,7 @@ struct NetworksView: View {
                         Button("Clear list", systemImage: "trash", role: .destructive) {
                             store.clear()
                         }
+                        Edition.InfoButtons(page: $infoPage)
                     } label: {
                         Label("Options", systemImage: "line.3.horizontal.decrease")
                     }
@@ -390,6 +396,7 @@ struct NetworksView: View {
             ) { result in
                 if case .success(let urls) = result, let url = urls.first { pcapURL = url }
             }
+            .infoSheet($infoPage)
             .navigationDestination(item: $pcapURL) { url in
                 PcapView(fileURL: url)
             }
@@ -458,13 +465,20 @@ struct SensorBar: View {
     private var title: String {
         switch link.state {
         case .connected(let name), .connecting(let name): name
-        case .demo: String(localized: "Demo sensor")
+        case .demo: demoTitle
         case .searching: String(localized: "Searching")
         case .bluetoothUnavailable(.poweredOff): String(localized: "Bluetooth is off")
         case .bluetoothUnavailable(.unauthorized): String(localized: "Bluetooth permission")
         case .bluetoothUnavailable(.unsupported): String(localized: "No Bluetooth")
         case .idle, .bluetoothUnavailable(.starting): String(localized: "No sensor")
         }
+    }
+
+    private var demoTitle: String {
+        #if DEBUG && targetEnvironment(simulator)
+        if ScreenshotDemo.isOn { return ScreenshotDemo.sensorName }
+        #endif
+        return String(localized: "Demo sensor")
     }
 
     private var battery: String? {
@@ -478,7 +492,7 @@ struct SensorBar: View {
         guard link.isConnected else {
             switch link.state {
             case .connecting: return String(localized: "Connecting…")
-            case .searching: return String(localized: "Looking for a Cardputer")
+            case .searching: return String(localized: "Looking for a sensor")
             default: return String(localized: "Tap to connect")
             }
         }
@@ -705,6 +719,8 @@ struct NetworkRow: View {
             .font(.caption)
             // Red only for a network anyone can listen in on.
             .foregroundStyle(reading.auth.strength <= .weak ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+            // Without it VoiceOver reads the symbol as the verb "Lock".
+            .accessibilityLabel(Text(verbatim: reading.auth.name))
     }
 }
 

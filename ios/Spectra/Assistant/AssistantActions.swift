@@ -175,7 +175,7 @@ struct AssistantActions {
 
         case .checkSite:
             guard let target = webLink(argsJSON) else { return "Missing or invalid \"text\": give the link to check." }
-            let report = await SiteProbe.probe(host: target.asciiHost ?? target.host, domain: LinkShelf.registryName(target))
+            let report = await SiteProbe.probe(host: target.asciiHost ?? target.host, domain: LinkInspector.registryName(target))
             sources.links.keep(site: report, for: target.link)
             return InternetCards.siteText(report)
 
@@ -188,16 +188,7 @@ struct AssistantActions {
             return InternetCards.redirectText(trace)
 
         case .repeatRequest:
-            guard let ref = decodeArg(argsJSON, keys: ["text"]).flatMap(TrafficRef.init), let index = ref.index,
-                  let (session, flow) = sources.captures.library.find(ref), flow.exchanges.indices.contains(index) else {
-                return "The recorded request is no longer there."
-            }
-            let exchange = flow.exchanges[index]
-            guard ["GET", "HEAD"].contains(exchange.method.uppercased()) else {
-                return "Only a request that changes nothing on the server (GET, HEAD) is sent again by itself."
-            }
-            let body = exchange.requestBodyStored ? sources.captures.library.body(session, flow.id, index, true) : nil
-            return TrafficCards.compare(exchange, await RequestRepeater.send(RepeatRequest.from(flow, exchange, body: body)))
+            return await sources.traffic.repeatRequest(decodeArg(argsJSON, keys: ["text"]).flatMap(TrafficRef.init))
 
         case .openRepeat, .openMapLocal, .openTLSHosts:
             return "This step opens a screen."

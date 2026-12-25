@@ -9,6 +9,7 @@
 #include "Board.h"
 #include "Bytes.h"
 #include "Crc32.h"
+#include "LanHelp.h"
 #include "LoraCap.h"
 #include "Protocol.h"
 #include "Stream.h"
@@ -26,17 +27,21 @@
 #include <WiFiClientSecure.h>
 #include <time.h>
 #include <esp_mac.h>
+#include <esp_netif.h>
+#include <esp_netif_net_stack.h>
 #include <esp_ota_ops.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
+#include <lwip/etharp.h>
+#include <lwip/sockets.h>
 #include <algorithm>
 #include <cstring>
 #include <vector>
 
 // The phone app finds this tag in a firmware.bin to show which version it
 // carries. The version below points into it, so the linker keeps the tag.
-static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.11.1";
+static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.13.0";
 static constexpr const char* kFirmwareVersion = kFirmwareTag + 11;
 
 // Wire protocol constants (UUIDs, command/message/update bytes) live in
@@ -378,6 +383,13 @@ static volatile bool rawFilter = false;   // keep only frames touching rawBssid
 static uint8_t rawBssid[6];
 static uint16_t rawSeq = 0;
 static uint32_t rawDropped = 0;
+
+// What the phone asked about the network (0x10, 0x11). Filled by the NimBLE
+// callback, worked off by serviceLanHelp() on the loop task.
+static portMUX_TYPE lanMux = portMUX_INITIALIZER_UNLOCKED;
+static constexpr uint8_t kLanQueueMax = 4;
+static LanRequest lanQueue[kLanQueueMax];
+static uint8_t lanQueued = 0;
 
 static bool isConnected() { return server != nullptr && server->getConnectedCount() > 0; }
 
@@ -1112,6 +1124,19 @@ class ControlCallbacks : public NimBLECharacteristicCallbacks {
         watchCount = count;
         watchChanged = true;
         taskEXIT_CRITICAL(&watchMux);
+        break;
+      }
+      case kCmdFindMacs:
+      case kCmdWake: {
+        LanRequest request;
+        if (!parseLanRequest(value.data(), value.size(), request)) {
+          break;
+        }
+        taskENTER_CRITICAL(&lanMux);
+        if (lanQueued < kLanQueueMax) {
+          lanQueue[lanQueued++] = request;
+        }
+        taskEXIT_CRITICAL(&lanMux);
         break;
       }
       default:
@@ -3384,6 +3409,305 @@ static void setupBle() {
   updateInfo();
 }
 
+// ---------------------------------------------------------------------------
+// Helping the phone on its network (0x10, 0x11)
+// ---------------------------------------------------------------------------
+//
+// The phone knows the IP addresses of its neighbours but is not allowed to see
+// their hardware addresses, and an iPhone may not send to a whole network. The
+// sensor can do both once it is on that network. If it is on none, it joins the
+// one the phone names, provided it knows the password, and leaves it again
+// shortly after the last question.
+
+static constexpr uint32_t kLanJoinMs = 15000;
+// Kept after an answer: the next part of a long list is usually on its way.
+static constexpr uint32_t kLanHoldMs = 6000;
+static constexpr int kLanAskRounds = 4;
+static constexpr uint32_t kLanAskWaitMs = 200;
+
+static bool lanJoining = false;
+static bool lanJoinedForIt = false;
+static uint32_t lanUntil = 0;  // the join gives up, or the network is left
+static char lanSsid[33] = "";
+// Left on purpose just now: the screen does not call that a lost network.
+static bool lanLeft = false;
+
+static bool lanHoldsRadio() { return lanJoining || lanJoinedForIt; }
+
+static LanPlace lanPlace() {
+  LanPlace place{};
+  if (WiFi.status() != WL_CONNECTED) {
+    return place;
+  }
+  const IPAddress ip = WiFi.localIP();
+  const IPAddress mask = WiFi.subnetMask();
+  const IPAddress gateway = WiFi.gatewayIP();
+  uint8_t maskBytes[4];
+  for (int i = 0; i < 4; ++i) {
+    place.ip[i] = ip[i];
+    maskBytes[i] = mask[i];
+    place.gateway[i] = gateway[i];
+  }
+  place.prefix = prefixOf(maskBytes);
+  return place;
+}
+
+static void lanLeave() {
+  if (lanJoining || lanJoinedForIt) {
+    lanLeft = WiFi.status() == WL_CONNECTED;
+    // Waits until it is off: the next join must not take the old network for its own.
+    WiFi.disconnect(false, false, 500);
+    uiDirty = true;
+  }
+  lanJoining = false;
+  lanJoinedForIt = false;
+  lanSsid[0] = '\0';
+}
+
+static void sendMacs(uint8_t id, uint8_t status, const LanFound *found, size_t count) {
+  const LanPlace place = lanPlace();
+  const size_t perPart = macsPerPart(attMtu > 3 ? attMtu - 3 : 0);
+  const uint8_t parts = macsParts(count, perPart);
+  uint8_t msg[kMacsHead + kFindMacsMax * kMacsRow];
+  for (uint8_t part = 0; part < parts; ++part) {
+    const size_t length = putMacsPart(msg, id, status, place, found, count, part, perPart);
+    sendLive(msg, length);
+  }
+}
+
+static void answerLan(const LanRequest &request, uint8_t status) {
+  if (request.command == kCmdFindMacs) {
+    sendMacs(request.id, status, nullptr, 0);
+    return;
+  }
+  uint8_t msg[kLanAnswerHead];
+  putLanAnswer(msg, kMsgWake, request.id, status, lanPlace());
+  sendLive(msg, sizeof(msg));
+}
+
+// One look at the ARP table, and one question for each address not in it.
+struct ArpRound {
+  esp_netif_t *netif;
+  const uint8_t (*ips)[4];
+  size_t count;
+  bool ask;
+  bool have[kLanAskAtOnce];
+  uint8_t macs[kLanAskAtOnce][6];
+};
+
+// lwIP's ARP functions are not thread-safe: this runs in its own task.
+static esp_err_t arpRound(void *context) {
+  ArpRound &round = *static_cast<ArpRound *>(context);
+  auto *netif = static_cast<struct netif *>(esp_netif_get_netif_impl(round.netif));
+  if (netif == nullptr) {
+    return ESP_FAIL;
+  }
+  for (size_t i = 0; i < round.count; ++i) {
+    if (round.have[i]) {
+      continue;
+    }
+    ip4_addr_t ip;
+    memcpy(&ip.addr, round.ips[i], 4);
+    struct eth_addr *mac = nullptr;
+    const ip4_addr_t *entry = nullptr;
+    if (etharp_find_addr(netif, &ip, &mac, &entry) >= 0 && mac != nullptr) {
+      memcpy(round.macs[i], mac->addr, 6);
+      round.have[i] = true;
+    } else if (round.ask) {
+      etharp_request(netif, &ip);
+    }
+  }
+  return ESP_OK;
+}
+
+static void runFindMacs(const LanRequest &request) {
+  const LanPlace place = lanPlace();
+  uint8_t wanted[kFindMacsMax][4];
+  size_t wantedCount = 0;
+  LanFound found[kFindMacsMax];
+  size_t foundCount = 0;
+  for (uint8_t i = 0; i < request.count; ++i) {
+    const uint8_t *ip = request.ips[i];
+    if (memcmp(ip, place.ip, 4) == 0) {
+      // Nobody answers for the sensor's own address but the sensor.
+      memcpy(found[foundCount].ip, ip, 4);
+      esp_read_mac(found[foundCount].mac, ESP_MAC_WIFI_STA);
+      ++foundCount;
+    } else if (inSubnet(ip, place)) {
+      memcpy(wanted[wantedCount++], ip, 4);
+    }
+  }
+  if (wantedCount == 0 && foundCount == 0) {
+    answerLan(request, kLanOtherNetwork);
+    return;
+  }
+  for (size_t first = 0; first < wantedCount; first += kLanAskAtOnce) {
+    ArpRound round{};
+    round.netif = WiFi.STA.netif();
+    round.ips = wanted + first;
+    round.count = std::min(kLanAskAtOnce, wantedCount - first);
+    // The last round only reads what the one before it asked for.
+    for (int turn = 0; turn <= kLanAskRounds; ++turn) {
+      round.ask = turn < kLanAskRounds;
+      if (round.netif == nullptr || esp_netif_tcpip_exec(arpRound, &round) != ESP_OK) {
+        answerLan(request, kLanFailed);
+        return;
+      }
+      if (!round.ask || std::all_of(round.have, round.have + round.count, [](bool have) { return have; })) {
+        break;
+      }
+      delay(kLanAskWaitMs);
+      esp_task_wdt_reset();
+    }
+    for (size_t i = 0; i < round.count; ++i) {
+      if (round.have[i] && isOneCard(round.macs[i])) {
+        memcpy(found[foundCount].ip, round.ips[i], 4);
+        memcpy(found[foundCount].mac, round.macs[i], 6);
+        ++foundCount;
+      }
+    }
+  }
+  sendMacs(request.id, kLanOk, found, foundCount);
+}
+
+static void runWake(const LanRequest &request) {
+  const LanPlace place = lanPlace();
+  const bool knowsLast = !isZeroIp(request.last);
+  if (knowsLast && !inSubnet(request.last, place)) {
+    answerLan(request, kLanOtherNetwork);
+    return;
+  }
+  const int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (sock < 0) {
+    answerLan(request, kLanFailed);
+    return;
+  }
+  int on = 1;
+  setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
+  uint8_t packet[kWakePacketSize];
+  wakePacket(request.mac, packet);
+  auto send = [&](const uint8_t *ip) {
+    struct sockaddr_in to = {};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(kWakePort);
+    memcpy(&to.sin_addr.s_addr, ip, 4);
+    return sendto(sock, packet, sizeof(packet), 0, reinterpret_cast<struct sockaddr *>(&to), sizeof(to)) ==
+           static_cast<ssize_t>(sizeof(packet));
+  };
+  static const uint8_t kEveryone[4] = {255, 255, 255, 255};
+  uint8_t subnet[4];
+  broadcastOf(place, subnet);
+  bool sent = false;
+  for (int round = 0; round < 3; ++round) {
+    if (round > 0) {
+      delay(150);
+    }
+    // Only a packet to everyone counts: the phone can send to one host itself.
+    sent = send(kEveryone) || sent;
+    sent = send(subnet) || sent;
+    if (knowsLast) {
+      send(request.last);
+    }
+  }
+  close(sock);
+  answerLan(request, sent ? kLanOk : kLanFailed);
+}
+
+// Works the phone's questions off, one a pass. Runs on the loop task.
+static void serviceLanHelp() {
+  static LanRequest request;
+  bool have = false;
+  taskENTER_CRITICAL(&lanMux);
+  if (lanQueued > 0) {
+    request = lanQueue[0];
+    have = true;
+  }
+  taskEXIT_CRITICAL(&lanMux);
+  if (!have && !lanHoldsRadio()) {
+    return;
+  }
+  auto finish = [] {
+    taskENTER_CRITICAL(&lanMux);
+    if (lanQueued > 0) {
+      --lanQueued;
+      memmove(lanQueue, lanQueue + 1, lanQueued * sizeof(LanRequest));
+    }
+    taskEXIT_CRITICAL(&lanMux);
+  };
+
+  const bool linked = WiFi.status() == WL_CONNECTED;
+  if (wifiUi != WifiUi::None && lanHoldsRadio()) {
+    // Someone is choosing a network on the keyboard: from here it is theirs.
+    lanJoining = false;
+    lanJoinedForIt = false;
+  }
+  const bool picking = wifiUi != WifiUi::None && !linked;
+  if (otaActive || otaJobBusy || rawActive || rawStartPending || picking) {
+    lanLeave();
+    if (have) {
+      answerLan(request, kLanBusy);
+      finish();
+    }
+    return;
+  }
+
+  if (lanJoining) {
+    if (linked) {
+      lanJoining = false;
+      lanJoinedForIt = true;
+      lanUntil = millis() + kLanHoldMs;
+      uiDirty = true;
+    } else if (static_cast<int32_t>(millis() - lanUntil) >= 0) {
+      lanLeave();
+      if (have) {
+        answerLan(request, kLanJoinFailed);
+        finish();
+      }
+      return;
+    } else {
+      return;
+    }
+  }
+  if (!have) {
+    if (!linked || static_cast<int32_t>(millis() - lanUntil) >= 0) {
+      lanLeave();
+    }
+    return;
+  }
+
+  // A network joined for another question gives way; one chosen on the keyboard
+  // stays, and the answer says where the sensor is.
+  const bool wrongOne = lanJoinedForIt && request.ssid[0] != '\0' && std::strcmp(request.ssid, lanSsid) != 0;
+  if (!linked || wrongOne) {
+    lanLeave();
+    const char *pass = request.ssid[0] == '\0' ? nullptr : knownPassword(request.ssid);
+    if (pass == nullptr) {
+      answerLan(request, request.ssid[0] == '\0' ? kLanNotJoined : kLanNoPassword);
+      finish();
+      return;
+    }
+    snprintf(lanSsid, sizeof(lanSsid), "%s", request.ssid);
+    WiFi.mode(WIFI_STA);
+    if (pass[0] != '\0') {
+      WiFi.begin(lanSsid, pass);
+    } else {
+      WiFi.begin(lanSsid);
+    }
+    lanJoining = true;
+    lanUntil = millis() + kLanJoinMs;
+    uiDirty = true;
+    return;
+  }
+
+  if (request.command == kCmdFindMacs) {
+    runFindMacs(request);
+  } else {
+    runWake(request);
+  }
+  finish();
+  lanUntil = millis() + kLanHoldMs;
+}
+
 // The ESP32-C5 has one core, so a pin to core 1 would fail to start the task.
 static BaseType_t startTask(TaskFunction_t fn, const char *name, uint32_t stack, UBaseType_t priority,
                             TaskHandle_t *handle, BaseType_t core) {
@@ -3418,6 +3742,10 @@ static void moveList(int direction) {
 
 // Scans for networks and opens the picker. Blocks for the scan (~2 s).
 static void startWifiPick() {
+  // A network being joined for the phone would keep the scan from starting.
+  if (lanJoining) {
+    lanLeave();
+  }
   drawStatus("Scanning Wi-Fi...");
   wifiList.clear();
   const int16_t n = WiFi.scanNetworks(false, true);
@@ -3838,7 +4166,13 @@ static void serviceWifiUi() {
     if (joinSel != kJoinConnect) {
       joinSel = kJoinConnect;
     }
-    showBanner("Wi-Fi lost");
+    // A network joined only to answer the phone is left on purpose.
+    if (!lanLeft) {
+      showBanner("Wi-Fi lost");
+    }
+  }
+  if (!linked) {
+    lanLeft = false;
   }
   wasLinked = linked;
 
@@ -4252,6 +4586,10 @@ void loop() {
       }
       knownQueued = false;
       inFlightEpoch = 0;
+      // Nobody is left to hear the answers.
+      taskENTER_CRITICAL(&lanMux);
+      lanQueued = 0;
+      taskEXIT_CRITICAL(&lanMux);
     }
   }
   if (captureFlushPending && resultsSubscribed && isConnected()) {
@@ -4287,6 +4625,9 @@ void loop() {
     uiDirty = true;
   }
 
+  // Before the capture and the scans: it gives the radio back when they need it.
+  serviceLanHelp();
+
   // Raw frame capture: start/stop on the loop task (radio work off the host
   // task), then drain the ring to the phone. It owns the radio while running,
   // so periodic scans wait, like a firmware update.
@@ -4320,8 +4661,9 @@ void loop() {
   }
   const bool joinBusy =
       wifiUi == WifiUi::Connecting || (menuIndex == kTabLink && wifiUi != WifiUi::None);
+  // A scan hops channels and would lose the network the phone's question needs.
   if ((scanRequested || due) && !otaActive && !otaJobBusy && !joinBusy && !rawActive &&
-      !rawStartPending) {
+      !rawStartPending && !lanHoldsRadio()) {
     scanRequested = false;
     kind = requestedKind;
     scanInProgress = true;

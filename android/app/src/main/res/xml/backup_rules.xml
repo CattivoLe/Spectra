@@ -6,6 +6,7 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="spectra-known-wifi.xml" />
+    <exclude domain="sharedpref" path="spectra-tv-tokens.xml" />
     <exclude domain="file" path="traffic/" />
     <exclude domain="file" path="assistant/models/" />
     <exclude domain="file" path="assistant/secrets/" />

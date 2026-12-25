@@ -23,10 +23,12 @@ struct QRTests {
         filter.message = Data("https://login-example.com.evil.test/verify".utf8)
         filter.correctionLevel = "M"
         let output = try #require(filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)))
-        let context = CIContext()
+        // Drawn without the GPU: a build server has none worth the name.
+        let context = CIContext(options: [.useSoftwareRenderer: true])
         let image = try #require(context.createCGImage(output, from: output.extent))
         let payloads = try QRDecoder.payloads(in: image)
-        #expect(payloads == ["https://login-example.com.evil.test/verify"])
+        #expect(payloads == ["https://login-example.com.evil.test/verify"],
+                "Vision: \(Result { try QRDecoder.visionPayloads(in: image) }), Core Image: \(QRDecoder.coreImagePayloads(in: image))")
     }
 
     @Test func aPlainPictureHasNoCode() throws {

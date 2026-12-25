@@ -16,8 +16,8 @@ nonisolated enum LocalNetworkAccess: Sendable, Equatable {
     /// No answer within the time allowed. The scan goes ahead anyway.
     case undetermined
 
-    /// Listed in `NSBonjourServices` (Config/Spectra-Info.plist); not scanned for.
-    static let serviceType = "_spectra._tcp"
+    /// Listed in `NSBonjourServices` of the edition's Info.plist; not scanned for.
+    static let serviceType = Edition.storage.localNetworkProbe
 
     /// `kDNSServiceErr_PolicyDenied` from <dns_sd.h>: the person said no to local network access.
     static let policyDenied = DNSServiceErrorType(-65570)

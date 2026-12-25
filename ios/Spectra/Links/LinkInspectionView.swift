@@ -11,8 +11,8 @@ struct LinkInspectionView: View {
     @State private var tracing = false
     @State private var site: SiteReport?
     @State private var probing = false
-    /// Shared with the link's summary card: what either side checked shows on both.
-    @Environment(LinkShelf.self) private var shelf
+    /// In the app: shared with the link's summary card, so what either side checked shows on both.
+    @Environment(\.linkScreen) private var hooks
 
     /// The address findings plus whatever the site check added.
     private var combinedVerdict: LinkInspection.Verdict {
@@ -23,6 +23,19 @@ struct LinkInspectionView: View {
     }
 
     var body: some View {
+        if let hooks {
+            hooks.decorate(AnyView(screen), inspection.link)
+                .onAppear {
+                    let kept = hooks.kept(inspection.link)
+                    if site == nil { site = kept.site }
+                    if trace == nil, followsRedirects { trace = kept.redirects }
+                }
+        } else {
+            screen
+        }
+    }
+
+    private var screen: some View {
         SpectraList {
             Section {
                 VerdictHeader(verdict: combinedVerdict)
@@ -79,19 +92,13 @@ struct LinkInspectionView: View {
             }
         }
         .navigationTitle("Link")
-        .summaryButton(subject: { .link(inspection.link) })
-        .onAppear {
-            let kept = shelf.entry(inspection.link)
-            if site == nil { site = kept.site }
-            if trace == nil, followsRedirects { trace = kept.redirects }
-        }
         .navigationBarTitleDisplayMode(.inline)
     }
 
     /// The registered name the registry should be asked about: none for an
     /// address or for an account on a shared platform, whose age is the
     /// platform's and says nothing about the account.
-    private var registryDomain: String? { LinkShelf.registryName(inspection) }
+    private var registryDomain: String? { LinkInspector.registryName(inspection) }
 
     @ViewBuilder
     private var siteSection: some View {
@@ -140,7 +147,7 @@ struct LinkInspectionView: View {
         Task {
             let report = await SiteProbe.probe(host: host, domain: domain)
             site = report
-            shelf.keep(site: report, for: inspection.link)
+            hooks?.keepSite(report, inspection.link)
             probing = false
         }
     }
@@ -219,7 +226,7 @@ struct LinkInspectionView: View {
                     Task {
                         let found = await RedirectTracer.trace(url)
                         trace = found
-                        shelf.keep(redirects: found, for: inspection.link)
+                        hooks?.keepRedirects(found, inspection.link)
                         tracing = false
                     }
                 }

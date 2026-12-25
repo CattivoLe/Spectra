@@ -5,6 +5,7 @@ struct BLEView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
     @State private var showHistory = false
+    @State private var infoPage: Edition.InfoPage?
     @AppStorage("bleSort") private var sort: Sort = .signal
     @AppStorage("bleNamedOnly") private var namedOnly = false
     @AppStorage("bleConnectableOnly") private var connectableOnly = false
@@ -57,9 +58,10 @@ struct BLEView: View {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    BLEOptionsMenu(sort: $sort, showOutOfRange: $showOutOfRange)
+                    BLEOptionsMenu(sort: $sort, showOutOfRange: $showOutOfRange, infoPage: $infoPage)
                 }
             }
+            .infoSheet($infoPage)
         }
         .onAppear { scanner.resumeUnlessPaused() }
         .onDisappear { scanner.leave() }
@@ -339,6 +341,7 @@ private struct BLEOptionsMenu: View {
     @Environment(BLEScanner.self) private var scanner
     @Binding var sort: BLEView.Sort
     @Binding var showOutOfRange: Bool
+    @Binding var infoPage: Edition.InfoPage?
 
     var body: some View {
         Menu {
@@ -359,6 +362,7 @@ private struct BLEOptionsMenu: View {
                     scanner.clear()
                 }
             }
+            Edition.InfoButtons(page: $infoPage)
         } label: {
             Label("Options", systemImage: "line.3.horizontal.decrease")
         }
@@ -447,9 +451,50 @@ struct BLEDeviceRow: View {
     var device: BLEDevice
     var now: Date
     @Environment(WatchList.self) private var watchList
+    @Environment(\.dynamicTypeSize) private var textSize
 
+    /// At the accessibility sizes the level and the badges go under the name, which then wraps between words.
+    private var large: Bool { textSize.isAccessibilitySize }
     private var nearby: Bool { device.isNearby(at: now) }
     private var isWatched: Bool { watchList.isWatched(device.id.uuidString) }
+
+    @ViewBuilder private var badges: some View {
+        if device.isConnectable == true {
+            Image(systemName: "link")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Connectable")
+                .fixedSize()
+        }
+        if !device.services.isEmpty {
+            Image(systemName: "list.bullet.rectangle.portrait")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Services listed")
+                .fixedSize()
+        }
+        if device.isSpectraSensor {
+            capsuleBadge("Sensor")
+        }
+        if isWatched {
+            Image(systemName: "star.fill")
+                .font(.caption2)
+                .foregroundStyle(SpectraStyle.accentText)
+                .fixedSize()
+        }
+    }
+
+    @ViewBuilder private var signal: some View {
+        Text("\(device.rssi)")
+            .font(.callout.monospacedDigit().weight(.semibold))
+            .foregroundStyle(nearby ? .primary : .tertiary)
+            .accessibilityLabel("\(device.rssi) dBm")
+        if nearby {
+            Sparkline(values: device.samples.suffix(24).map(\.rssi), color: .secondary)
+                .frame(width: 40, height: 14)
+                .accessibilityHidden(true)
+        }
+    }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -459,31 +504,9 @@ struct BLEDeviceRow: View {
                 HStack(spacing: 6) {
                     Text(device.displayName)
                         .font(.body.weight(.medium))
-                        .lineLimit(1)
+                        .lineLimit(large ? nil : 1)
                         .layoutPriority(1)
-                    if device.isConnectable == true {
-                        Image(systemName: "link")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Connectable")
-                            .fixedSize()
-                    }
-                    if !device.services.isEmpty {
-                        Image(systemName: "list.bullet.rectangle.portrait")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Services listed")
-                            .fixedSize()
-                    }
-                    if device.isSpectraSensor {
-                        capsuleBadge("Sensor")
-                    }
-                    if isWatched {
-                        Image(systemName: "star.fill")
-                            .font(.caption2)
-                            .foregroundStyle(SpectraStyle.accentText)
-                            .fixedSize()
-                    }
+                    if !large { badges }
                 }
                 Group {
                     if nearby {
@@ -495,21 +518,19 @@ struct BLEDeviceRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
-                .lineLimit(2)
+                .lineLimit(large ? nil : 2)
+                if large {
+                    HStack(spacing: 10) {
+                        signal
+                        badges
+                    }
+                }
             }
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("\(device.rssi)")
-                    .font(.callout.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(nearby ? .primary : .tertiary)
-                    .accessibilityLabel("\(device.rssi) dBm")
-                if nearby {
-                    Sparkline(values: device.samples.suffix(24).map(\.rssi), color: .secondary)
-                        .frame(width: 40, height: 14)
-                        .accessibilityHidden(true)
-                }
+            if !large {
+                VStack(alignment: .trailing, spacing: 4) { signal }
             }
         }
         .opacity(nearby ? 1 : 0.6)
@@ -533,6 +554,9 @@ struct BLEDeviceRow: View {
 struct TrackerRow: View {
     var device: BLEDevice
     var assessment: TrackerAssessment
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var large: Bool { textSize.isAccessibilitySize }
 
     private var color: Color {
         switch assessment.level {
@@ -549,7 +573,7 @@ struct TrackerRow: View {
                 HStack(spacing: 6) {
                     Text(device.displayName == assessment.kind.label ? device.displayName : "\(assessment.kind.label)")
                         .font(.body.weight(.medium))
-                        .lineLimit(1)
+                        .lineLimit(large ? nil : 1)
                     if device.displayName != assessment.kind.label, device.hasOwnName {
                         Text(device.displayName)
                             .font(.caption)
@@ -560,13 +584,18 @@ struct TrackerRow: View {
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(assessment.level == .alert ? color : .secondary)
-                    .lineLimit(2)
+                    .lineLimit(large ? nil : 2)
+                if large { level }
             }
             Spacer(minLength: 8)
-            Text("\(device.rssi)")
-                .font(.callout.monospacedDigit().weight(.semibold))
-                .accessibilityLabel("\(device.rssi) dBm")
+            if !large { level }
         }
+    }
+
+    private var level: some View {
+        Text("\(device.rssi)")
+            .font(.callout.monospacedDigit().weight(.semibold))
+            .accessibilityLabel("\(device.rssi) dBm")
     }
 
     private var detail: String {

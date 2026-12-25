@@ -87,6 +87,63 @@ struct HistoryStoreTests {
         store.clear()
     }
 
+    private func host(_ ip: String) -> LANDevice {
+        LANDevice(ipAddress: ip, firstSeen: .now, lastSeen: .now)
+    }
+
+    @Test func eachNetworkKeepsItsOwnSession() {
+        let store = HistoryStore()
+        store.clear()
+        store.upsertLAN([host("192.168.1.2")], networkKey: "lan:home", networkLabel: "Home", source: "This iPhone")
+        store.upsertLAN([host("192.168.1.3")], networkKey: "lan:home", networkLabel: "Home", source: "This iPhone")
+        store.upsertLAN([host("10.0.0.2")], networkKey: "lan:office", networkLabel: "Office", source: "This iPhone")
+        #expect(store.entries.count == 2)
+        #expect(store.entries.first { $0.placeKey == "lan:home" }?.lan.count == 2)
+        store.clear()
+    }
+
+    @Test func eachTabClearsOnlyItsOwnRecords() throws {
+        let store = HistoryStore()
+        store.clear()
+        store.upsertLAN([host("192.168.1.2")], networkKey: "lan:home", networkLabel: "Home", source: "This iPhone")
+        var snapshot = LinkSnapshot()
+        snapshot.status = .online
+        store.upsertConnection(SavedConnection(viaVpn: false, viaCellular: true, snapshot: snapshot),
+                               networkKey: "lan:home", networkLabel: "Home", source: "This iPhone")
+        store.upsertBluetooth([BLEDevice(id: UUID(), rssi: -50, seen: .now)], source: "This iPhone")
+        #expect(store.entries.count == 2)
+        let session = try #require(store.entries.first { $0.kind == .lan })
+        #expect(session.connections.first?.viaCellular == true)
+
+        store.clear(imported: false, area: .lan)
+        #expect(store.entries.forArea(.lan).isEmpty)
+        #expect(store.entries.forArea(.internet).count == 1)
+        #expect(store.entries.forArea(.bluetooth).count == 1)
+
+        store.delete(session.id, area: .internet)
+        #expect(!store.entries.contains { $0.id == session.id })
+        #expect(store.entries.count == 1)
+        store.clear()
+    }
+
+    @Test func importedSessionDoesNotAbsorbNewScans() throws {
+        let store = HistoryStore()
+        store.clear()
+        store.clear(imported: true)
+        let shared = HistoryEntry(
+            kind: .bluetooth, savedAt: .now, source: "Other phone", placeKey: "",
+            bluetooth: [SavedBLE(BLEDevice(id: UUID(), rssi: -60, seen: .now))]
+        )
+        let file = HistoryDocument.file([shared], from: "Other phone")
+        #expect(store.importDocument(Data(file.contents.utf8)) == 1)
+        #expect(store.importDocument(Data(file.contents.utf8)) == 0, "the same session is not imported twice")
+        store.upsertBluetooth([BLEDevice(id: UUID(), rssi: -50, seen: .now)], source: "This iPhone")
+        #expect(store.entries.count == 2)
+        store.clear()
+        #expect(store.entries.count == 1, "clearing this phone's sessions leaves the imported shelf")
+        store.clear(imported: true)
+    }
+
     @Test func sensorCaptureDoesNotMergeIntoPhoneSession() {
         let store = HistoryStore()
         store.clear()
@@ -98,6 +155,10 @@ struct HistoryStoreTests {
         _ = store.ingest(record, source: "Cardputer")
         // The phone session and the sensor capture stay distinct entries.
         #expect(store.entries.count == 2)
+        // The board sends a record again until it is acknowledged: that must not double it.
+        _ = store.ingest(record, source: "Cardputer")
+        #expect(store.entries.count == 2)
+        #expect(store.entries.first { $0.captureID == 42 }?.lines.count == 1)
         store.clear()
     }
 

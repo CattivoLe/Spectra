@@ -43,19 +43,6 @@
    ]
   },
   {
-   "name": "SQLCipher",
-   "group": "code",
-   "version": "4.20.0",
-   "url": "https://github.com/sqlcipher/SQLCipher.swift",
-   "license": "BSD-3-Clause",
-   "text": "BSD-3-Clause-Zetetic",
-   "copyright": "Copyright (c) 2025, ZETETIC LLC",
-   "notice": "SQLCipher is built on SQLite, which is in the public domain: https://sqlite.org/copyright.html",
-   "platforms": [
-    "ios"
-   ]
-  },
-  {
    "name": "SwiftSoup",
    "group": "code",
    "version": "2.14.3",
@@ -400,6 +387,34 @@
    "notice": "Map data © OpenStreetMap contributors, available under the Open Database License. Tiles from the OpenStreetMap Foundation's standard layer.",
    "platforms": [
     "android"
+   ]
+  },
+  {
+   "name": "Ministral 3 3B Instruct",
+   "group": "model",
+   "version": "2512, Q4_K_M",
+   "url": "https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512-GGUF",
+   "license": "Apache-2.0",
+   "text": "Apache-2.0",
+   "copyright": "Copyright Mistral AI",
+   "notice": "The assistant's language model. It is not part of the app: it is downloaded from Hugging Face only when you tap Download, and its license is shown before that.",
+   "platforms": [
+    "android",
+    "ios"
+   ]
+  },
+  {
+   "name": "EmbeddingGemma 300M",
+   "group": "model",
+   "version": "QAT, Q8_0",
+   "url": "https://huggingface.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF",
+   "license": "Gemma Terms of Use",
+   "text": null,
+   "copyright": "Copyright Google LLC",
+   "notice": "Helps the web search find the right parts of pages. It is not part of the app: it is downloaded from Hugging Face only when you tap Download. Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.",
+   "platforms": [
+    "android",
+    "ios"
    ]
   }
  ],

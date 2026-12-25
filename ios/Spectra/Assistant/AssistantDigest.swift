@@ -332,7 +332,7 @@ nonisolated enum AssistantDigest {
     /// shows it, with its address, rather than cutting it off below the strongest.
     private static func wifiSection(_ s: AssistantSnapshot, focus: String = "") -> [String] {
         let present = s.wifi.filter(\.inRange)
-        guard !present.isEmpty else { return ["Wi-Fi networks: none heard yet (needs the Cardputer sensor)."] }
+        guard !present.isEmpty else { return ["Wi-Fi networks: none heard yet (needs a sensor board)."] }
         func named(_ ap: AssistantSnapshot.Wifi) -> Bool { !focus.isEmpty && focus.contains(ap.bssid.lowercased()) }
         let ranked = present.sorted {
             if named($0) != named($1) { return named($0) }

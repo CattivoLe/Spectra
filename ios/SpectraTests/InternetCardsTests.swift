@@ -250,8 +250,8 @@ struct InternetCardsTests {
     }
 
     @Test func theRegistryIsAskedAboutTheRightName() throws {
-        #expect(LinkShelf.registryName(try #require(LinkInspector.inspect("https://appleid.apple.com.verify-login.xyz/"))) == "verify-login.xyz")
-        #expect(LinkShelf.registryName(try #require(LinkInspector.inspect("http://192.168.1.1/admin"))) == nil)
+        #expect(LinkInspector.registryName(try #require(LinkInspector.inspect("https://appleid.apple.com.verify-login.xyz/"))) == "verify-login.xyz")
+        #expect(LinkInspector.registryName(try #require(LinkInspector.inspect("http://192.168.1.1/admin"))) == nil)
         #expect(LinkShelf.start(try #require(LinkInspector.inspect("http://paypa1.com/login")))?.absoluteString == "http://paypa1.com/login")
     }
 

@@ -17,7 +17,7 @@ struct ChecksView: View {
     @AppStorage("probeViaVpn") private var viaVpn = false
     @State private var showConnection = false
     @State private var showHistory = false
-    @State private var linkText = ""
+    @State private var typedLink = ""
     @State private var inspection: LinkInspection?
     @State private var noLink = false
     @State private var scanning = false
@@ -70,6 +70,8 @@ struct ChecksView: View {
                 .listRowBackground(SpectraStyle.card)
             }
             .scrollDismissesKeyboard(.interactively)
+            // The system tint is too pale for text on a white card.
+            .tint(SpectraStyle.accentText)
             .scrollContentBackground(.hidden)
             .background { SpectraBackground() }
             .toolbar {
@@ -130,7 +132,7 @@ struct ChecksView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ProgressView(value: probe.fraction)
                         .tint(SpectraStyle.accentText)
-                    Text(Spectra.linkText(probe.phase.isEmpty ? "Checking…" : probe.phase))
+                    Text(linkText(probe.phase.isEmpty ? "Checking…" : probe.phase))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -210,7 +212,7 @@ struct ChecksView: View {
             // Breaks between the two, not inside the time.
             return ip + " · " + time.replacingOccurrences(of: " ", with: "\u{A0}")
         }
-        if let detail = report.detail { return Spectra.linkText(detail) }
+        if let detail = report.detail { return linkText(detail) }
         return checked(report.checkedAt)
     }
 
@@ -234,22 +236,22 @@ struct ChecksView: View {
 
     private var linkSection: some View {
         Section {
-            let empty = linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let empty = typedLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             HStack(alignment: .top, spacing: 8) {
                 // Multi-line, so Return adds a line instead of closing the
                 // keyboard: Done in the navigation bar and scrolling close it.
                 HStack(spacing: 6) {
-                    TextField("A link or a message", text: $linkText, axis: .vertical)
+                    TextField("A link or a message", text: $typedLink, axis: .vertical)
                         .lineLimit(1...5)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                         .focused($editingLink)
-                        .onChange(of: linkText) { _, _ in noLink = false }
-                    if linkText.isEmpty {
+                        .onChange(of: typedLink) { _, _ in noLink = false }
+                    if typedLink.isEmpty {
                         PasteButton(payloadType: String.self) { strings in
                             Task { @MainActor in
-                                linkText = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                                typedLink = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                             }
                         }
                         .labelStyle(.iconOnly)
@@ -258,7 +260,7 @@ struct ChecksView: View {
                         .tint(.gray)
                     } else {
                         Button("Clear", systemImage: "xmark.circle.fill") {
-                            linkText = ""
+                            typedLink = ""
                             noLink = false
                         }
                         .labelStyle(.iconOnly)
@@ -320,9 +322,7 @@ struct ChecksView: View {
             NavigationLink { TraceRouteView() } label: {
                 ToolRow(title: "Traceroute", detail: "The path to a site, hop by hop, on a map", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
             }
-            NavigationLink { SnifferView() } label: {
-                ToolRow(title: "Traffic", detail: "Where this phone connects", systemImage: "waveform.path.ecg")
-            }
+            Edition.InternetTools()
         }
     }
 
@@ -331,12 +331,12 @@ struct ChecksView: View {
     private func handleScanned(_ payload: String) {
         switch QRPayload.classify(payload) {
         case .link(let text):
-            linkText = text
+            typedLink = text
             checkLink()
         case .wifi(let ssid, let security, let hidden):
             wifiCode = (ssid, security, hidden)
         case .text(let text):
-            linkText = text
+            typedLink = text
             noLink = true
         }
     }
@@ -358,8 +358,8 @@ struct ChecksView: View {
 
     private func checkLink() {
         editingLink = false
-        guard let found = LinkInspector.inspect(linkText) else {
-            noLink = !linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard let found = LinkInspector.inspect(typedLink) else {
+            noLink = !typedLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             return
         }
         noLink = false
@@ -394,7 +394,7 @@ private struct SpeedNumber: View {
     }
 }
 
-private struct ToolRow: View {
+struct ToolRow: View {
     var title: LocalizedStringKey
     var detail: LocalizedStringKey
     var systemImage: String

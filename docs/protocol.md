@@ -28,7 +28,7 @@ keyboard or battery reading, so `bat` is omitted. Older firmware advertised
 UTF-8 JSON, for example:
 
 ```json
-{"proto":10,"fw":"0.11.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
+{"proto":12,"fw":"0.13.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
 ```
 
 `interval` is the current automatic scan interval in seconds, 0 when off.
@@ -66,6 +66,12 @@ count is past the fields they read. An app that gets a `0x12` without the
 count is talking to an older sensor and judges access points by `0x17`, as
 before. Either way round, the app only says the versions differ.
 
+Version 12 (firmware 0.13.0) adds help on the phone's network: controls `0x10`
+and `0x11`, answers `0x27` and `0x28`. Older apps ignore the answers; older
+firmware ignores the commands and never answers, so an app asks only a sensor
+that says `proto` 12 or more. Version 11, controls `0x0E` and `0x0F` and
+message `0x26` belong to the movement watch, which is not released.
+
 ## Control (write)
 
 First byte is the command.
@@ -85,6 +91,8 @@ First byte is the command.
 | `0x0B` | Stop raw capture | — |
 | `0x0C` | Set alerts (v9) | `u8` flags: bit0 = sound, bit1 = LED. 0 is silent |
 | `0x0D` | Set watch list (v9) | `u8` count (0–32), then count × `6` address bytes, first octet first |
+| `0x10` | Find hardware addresses (v12) | `u8` request id, `u8` SSID length (0–32), SSID bytes, `u8` count (1–32), count × `4` IPv4 bytes |
+| `0x11` | Wake a computer (v12) | `u8` request id, `u8` SSID length (0–32), SSID bytes, `6` hardware address, `4` IPv4 where it was last seen (zeros when unknown) |
 
 `0x05` adds one network to the list the sensor shows. Passwords are included
 so a known network can be joined from the picker. `0x09` clears that list;
@@ -131,6 +139,32 @@ device addresses, written in the order they are printed (`AA:BB:…` sends
 `0xAA` first). The sensor keeps it across reboot and matches it against
 its own Wi-Fi and Bluetooth scans. Phones that only know a Bluetooth device
 by an opaque identifier cannot put it on this list.
+
+`0x10` asks which hardware addresses answer at the given IPs, and `0x11` sends
+the Wake-on-LAN packet. A phone can rarely do either: iOS and Android hide
+hardware addresses from apps, and iOS lets an app send to a whole network only
+with an entitlement. Both need the sensor on the phone's network:
+
+- On a network already, the sensor uses that one, whatever the SSID in the
+  command says. The answer carries its address and router, and the phone uses
+  the answer only when they match its own.
+- On none, it joins the network named in the command with the password it knows
+  for it (from `0x05`, or one typed on the sensor). An empty SSID means "do not
+  join"; the App Store edition always sends it empty.
+- A network joined this way is left about six seconds after the last answer.
+  Scans wait meanwhile. A firmware update, a raw capture or someone at the
+  sensor's keyboard goes first, and the question is answered with status 4.
+
+For `0x10` the sensor sends ARP requests, eight addresses at a time, up to four
+times each. For `0x11` it sends the packet three times to `255.255.255.255`, to
+the subnet's broadcast address and to the last known IP, UDP port 9. The phone
+sends one command and waits for its answer before the next; the sensor keeps
+four at most, and finishes a running scan first, so an answer can take tens of
+seconds.
+
+Like every control command, these two work for anyone in Bluetooth range: the
+link is not paired. The most `0x11` can do is wake a computer that is set up
+to be woken.
 
 After boot the automatic interval waits for a first Wi-Fi scan request,
 from the keyboard (Enter on the Wi-Fi tab) or from `0x01` / `0x02`; from
@@ -545,6 +579,44 @@ was sent:
 - Distance: a client that the access point hears well may be too weak here.
 
 So a missing record does not prove that a device is silent.
+
+### `0x27` Hardware addresses (v12)
+
+The answer to `0x10`, in as many parts as the MTU needs.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | type = `0x27` |
+| 1 | 1 | request id |
+| 2 | 1 | status, see below |
+| 3 | 4 | the sensor's IPv4 address, zeros when it is on no network |
+| 7 | 1 | prefix length of its subnet |
+| 8 | 4 | its router's IPv4 address |
+| 12 | 1 | part index |
+| 13 | 1 | parts (≥ 1) |
+| 14 | 1 | pairs in this part |
+| 15 | 10 × pairs | IPv4 address (4), hardware address (6, first octet first) |
+
+An address that did not answer has no pair. A pair says who answers at the
+address, which is not always the device itself: a router may answer for others
+(proxy ARP), and an Apple TV or a HomePod answers for a sleeping Mac. The apps
+drop an address that several IPs share.
+
+| Status | Meaning |
+|---|---|
+| 0 | done |
+| 1 | on no network, and the command named none |
+| 2 | on no network, and no password is known for the one named |
+| 3 | could not join it within 15 seconds |
+| 4 | the radio is busy with an update, a capture or the keyboard |
+| 5 | the address is not in the sensor's subnet |
+| 6 | failed |
+
+### `0x28` Wake-up packet (v12)
+
+The answer to `0x11`: the first 12 bytes of `0x27`, with type `0x28`. Status 0
+means the packet was sent to the whole subnet. Nothing ever answers such a
+packet, so it does not mean that the computer is awake.
 
 ### `0x20` Saved LoRa device (v7)
 

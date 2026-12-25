@@ -1,6 +1,297 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "About": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О приложении"
+          }
+        }
+      }
+    },
+    "About Spectra": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О Spectra"
+          }
+        }
+      }
+    },
+    "All 65535 TCP ports of a device, not only the common ones.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все 65535 TCP-портов устройства, а не только частые."
+          }
+        }
+      }
+    },
+    "All of History": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вся история"
+          }
+        }
+      }
+    },
+    "Any number of sites": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайтов сколько угодно"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is downloading its model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence скачивает свою модель"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is off in Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence выключен в Настройках"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is off: turn it on in Settings → Apple Intelligence & Siri.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence выключен: включите его в Настройках → Apple Intelligence и Siri."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is still downloading its model: summaries will use it once it is ready.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence ещё скачивает свою модель: сводки начнут ею пользоваться, когда она будет готова."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is still downloading its model: summaries will use it once it is ready. Or download the assistant's own model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence ещё скачивает свою модель: сводки начнут ею пользоваться, когда она будет готова. Или скачайте собственную модель ассистента."
+          }
+        }
+      }
+    },
+    "Apple Intelligence needs iOS 26 or later on an iPhone that supports it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence нужна iOS 26 или новее на iPhone, который его поддерживает."
+          }
+        }
+      }
+    },
+    "Apple's model could not read part of the data: it is in a language the model does not support.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple не смогла прочитать часть данных: они на языке, который она не поддерживает."
+          }
+        }
+      }
+    },
+    "Apple's model declined to write about this. The findings above are complete.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple отказалась писать об этом. Выводы выше полные."
+          }
+        }
+      }
+    },
+    "Apple's model did not answer: Apple Intelligence may still be preparing it. Try again later, or download Ministral under Assistant tab → ⋯ → Engine and model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple не ответила: возможно, Apple Intelligence ещё её готовит. Попробуйте позже или скачайте Ministral: вкладка «Ассистент» → ⋯ → Движок и модель."
+          }
+        }
+      }
+    },
+    "Apple's on-device model does not support %@ yet. To use it, switch Spectra to English: Settings → Apps → Spectra → Language.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple на устройстве пока не поддерживает язык: %@. Чтобы пользоваться ею, переключите Spectra на английский: Настройки → Приложения → Spectra → Язык."
+          }
+        }
+      }
+    },
+    "Apple's safety filter stopped this text. The findings above are complete; try More detail, or switch to Ministral in Engine and model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр безопасности Apple остановил этот текст. Выводы выше полные; попробуйте «Подробнее» или переключитесь на Ministral в разделе «Движок и модель»."
+          }
+        }
+      }
+    },
+    "As the App Store says": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как скажет App Store"
+          }
+        }
+      }
+    },
+    "Autosave is off. Use the save button on a scan or a check to keep it here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автосохранение выключено. Чтобы запись попала сюда, нажмите кнопку сохранения на экране скана или проверки."
+          }
+        }
+      }
+    },
+    "Both run on this iPhone: the findings and data never leave it. Apple's model needs no download but reads less data at once and does not support every language.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оба движка работают на этом iPhone: выводы и данные его не покидают. Модель Apple не нужно скачивать, но за раз она читает меньше данных и поддерживает не все языки."
+          }
+        }
+      }
+    },
+    "Bought Probe Lab before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Купили Probe Lab до версии 1.2? Pro уже ваш навсегда. Если он не включился, нажмите «Восстановить покупки»."
+          }
+        }
+      }
+    },
+    "Bought the paid app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Купил платное приложение"
+          }
+        }
+      }
+    },
+    "Built in, nothing to download": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроена, скачивать ничего не нужно"
+          }
+        }
+      }
+    },
+    "Built into the app and read on the phone. Nothing is downloaded from these sources.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроены в приложение и читаются на телефоне. Из этих источников ничего не загружается."
+          }
+        }
+      }
+    },
+    "Check for new firmware": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить новую прошивку"
+          }
+        }
+      }
+    },
+    "Connect the board to a computer over USB and open %@ in Chrome or Edge: the page puts the firmware on it. Then come back and press Find sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключите плату к компьютеру по USB и откройте %@ в Chrome или Edge: страница запишет на неё прошивку. Потом вернитесь сюда и нажмите «Найти сенсор»."
+          }
+        }
+      }
+    },
+    "Connection check, speed test and a second opinion on your DNS": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка связи, тест скорости и сверка вашего DNS"
+          }
+        }
+      }
+    },
+    "Contacted directly from the iPhone, only when you run the check that needs them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение обращается к ним напрямую с iPhone и только когда вы запускаете проверку, которой они нужны."
+          }
+        }
+      }
+    },
+    "Could not open the saved summaries: %@. New summaries will not be saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть сохранённые сводки: %@. Новые сводки не сохранятся."
+          }
+        }
+      }
+    },
+    "Could not reach veilixlab.com. Check the connection and try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось связаться с veilixlab.com. Проверьте соединение и повторите."
+          }
+        }
+      }
+    },
     "device.wake": {
       "extractionState": "manual",
       "localizations": {
@@ -18,13 +309,965 @@
         }
       }
     },
-    "Wake the computer": {
+    "Devices on your network and their open ports, Bluetooth tags around you, links checked for phishing, and what really happens to your connection: whether the internet is open, filtered or allow-list only, and the route on a map. With Pro, an assistant on this iPhone explains it all in plain words.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства в вашей сети и их открытые порты, Bluetooth-метки вокруг, проверка ссылок на фишинг и то, что на самом деле происходит с соединением: открыт ли интернет, фильтруется или работает только по белому списку, и маршрут на карте. С Pro ассистент на этом iPhone объяснит всё простыми словами."
+          }
+        }
+      }
+    },
+    "Does not fit in this iPhone's memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не помещается в память этого iPhone"
+          }
+        }
+      }
+    },
+    "Does not support %@ yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока не поддерживает %@"
+          }
+        }
+      }
+    },
+    "Domain age for a checked link": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возраст домена проверяемой ссылки"
+          }
+        }
+      }
+    },
+    "Download below, %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать ниже, %@"
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачана"
+          }
+        }
+      }
+    },
+    "Downloaded once from Hugging Face (%@), then it works on this phone without the internet. The file is checked against its SHA-256 checksum.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивается один раз с Hugging Face (%@), потом работает на телефоне без интернета. Файл сверяется по контрольной сумме SHA-256."
+          }
+        }
+      }
+    },
+    "Downloading…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивается…"
+          }
+        }
+      }
+    },
+    "Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок"
+          }
+        }
+      }
+    },
+    "Engine and model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок и модель"
+          }
+        }
+      }
+    },
+    "Engine and model…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок и модель…"
+          }
+        }
+      }
+    },
+    "Every port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все порты"
+          }
+        }
+      }
+    },
+    "Everything else stays free: device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё остальное бесплатно: устройства сети и риски портов, оповещения о новых устройствах, Bluetooth и предупреждения о трекерах, проверка ссылок и QR, проверка соединения со светофором доступа и тест скорости."
+          }
+        }
+      }
+    },
+    "Export to JSON and CSV": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт в JSON и CSV"
+          }
+        }
+      }
+    },
+    "Face ID lock": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Блокировка Face ID"
+          }
+        }
+      }
+    },
+    "Firmware for a Wi‑Fi sensor, only when you check for it": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разбудить компьютер"
+            "value": "Прошивка сенсора Wi‑Fi, только когда вы её проверяете"
+          }
+        }
+      }
+    },
+    "First time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый запуск"
+          }
+        }
+      }
+    },
+    "iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложения на iPhone не могут получить список сетей Wi-Fi вокруг, поэтому Spectra использует плату-сенсор как радиомодуль. Cardputer, ESP32-S3 и WROOM-32 слышат 2,4 ГГц. ESP32-C5 слышит ещё и 5 ГГц. Платой без экрана управляет телефон."
+          }
+        }
+      }
+    },
+    "iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone сам не показывает список сетей Wi‑Fi вокруг. Spectra слышит их через плату-сенсор."
+          }
+        }
+      }
+    },
+    "Known vulnerabilities, only when you ask: a device's model and the programs it names": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известные уязвимости, только по вашей просьбе: модель устройства и программы, которые оно называет"
+          }
+        }
+      }
+    },
+    "Language models": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковые модели"
+          }
+        }
+      }
+    },
+    "Large foreign sites, often blocked services, Russian allow-list sites and the sites you add: a secure connection is opened to each, no page is loaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Крупные зарубежные сайты, часто блокируемые сервисы, сайты из российского белого списка и сайты, добавленные вами: с каждым открывается защищённое соединение, страницы не загружаются"
+          }
+        }
+      }
+    },
+    "Looking for a sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск сенсора"
+          }
+        }
+      }
+    },
+    "Looking for sensors nearby…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищу сенсоры рядом…"
+          }
+        }
+      }
+    },
+    "M%lld": {
+      "shouldTranslate": false
+    },
+    "Ministral when it is downloaded, else Apple Intelligence": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ministral, если скачана, иначе Apple Intelligence"
+          }
+        }
+      }
+    },
+    "Needs iOS 26 or later": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужна iOS 26 или новее"
+          }
+        }
+      }
+    },
+    "New free install": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая бесплатная установка"
+          }
+        }
+      }
+    },
+    "No link found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылка не найдена"
+          }
+        }
+      }
+    },
+    "No Spectra Pro purchase was found for this Apple Account.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого Apple Account покупка Spectra Pro не найдена."
+          }
+        }
+      }
+    },
+    "Not part of the app: downloaded from Hugging Face only when you ask for it in the assistant.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не входит в приложение: скачивается с Hugging Face, только когда вы попросите в ассистенте."
+          }
+        }
+      }
+    },
+    "Not supported on this iPhone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не поддерживается на этом iPhone"
+          }
+        }
+      }
+    },
+    "Older sessions stay on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Более старые сессии остаются на этом iPhone."
+          }
+        }
+      }
+    },
+    "Older sessions: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Более старые сессии: %lld"
+          }
+        }
+      }
+    },
+    "On this iPhone the assistant writes with Apple Intelligence: nothing to download.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом iPhone ассистент пишет с помощью Apple Intelligence: скачивать ничего не нужно."
+          }
+        }
+      }
+    },
+    "On-device assistant": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ассистент на телефоне"
+          }
+        }
+      }
+    },
+    "One purchase, yours for good, shared with your family.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна покупка навсегда, доступна и семье."
+          }
+        }
+      }
+    },
+    "Only when picked as the speed-test server; publishes results with the IP address": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только если выбран сервером теста скорости; публикует результаты вместе с IP-адресом"
+          }
+        }
+      }
+    },
+    "Only with web search on in the assistant: a device's maker and model or a link's site, shown to you before it goes. The pages found are opened as a browser would.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только если в ассистенте включён веб-поиск: производитель и модель устройства или сайт ссылки, вы видите запрос до отправки. Найденные страницы открываются, как в браузере."
+          }
+        }
+      }
+    },
+    "Part of Spectra Pro": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входит в Spectra Pro"
+          }
+        }
+      }
+    },
+    "Pings, traceroutes and port checks from other countries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пинг, трассировка и проверка портов из других стран"
+          }
+        }
+      }
+    },
+    "Privacy Policy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Политика конфиденциальности"
+          }
+        }
+      }
+    },
+    "Pro is on for testing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro включён для проверки."
+          }
+        }
+      }
+    },
+    "Pro is shared with you through Family Sharing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro доступен вам через Семейный доступ."
+          }
+        }
+      }
+    },
+    "Pro on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro включён"
+          }
+        }
+      }
+    },
+    "Pro status": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статус Pro"
+          }
+        }
+      }
+    },
+    "Provider and city of your public address, and where the hops of a traceroute are": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдер и город вашего публичного адреса, а также где находятся узлы трассировки"
+          }
+        }
+      }
+    },
+    "Remove sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать сенсор"
+          }
+        }
+      }
+    },
+    "Remove this sensor?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать этот сенсор?"
+          }
+        }
+      }
+    },
+    "Report a problem": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщить о проблеме"
+          }
+        }
+      }
+    },
+    "Resources holds %lld sites without Pro.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без Pro в «Ресурсах» помещается сайтов: %lld."
+          }
+        }
+      }
+    },
+    "Restore purchases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить покупки"
+          }
+        }
+      }
+    },
+    "Send the flasher page to a computer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить страницу прошивки на компьютер"
+          }
+        }
+      }
+    },
+    "Sensor scan saved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скан с сенсора сохранён"
+          }
+        }
+      }
+    },
+    "Services that see your IP address": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервисы, которые видят ваш IP-адрес"
+          }
+        }
+      }
+    },
+    "Share a link, or a message that contains one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделитесь ссылкой или сообщением, в котором она есть."
+          }
+        }
+      }
+    },
+    "Share the full data with another phone or open the summary in a spreadsheet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передайте все данные на другой телефон или откройте сводку в таблице."
+          }
+        }
+      }
+    },
+    "Show the path on a map": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать путь на карте"
+          }
+        }
+      }
+    },
+    "Sites in the access check and Resources": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайты из проверки доступа и «Ресурсов»"
+          }
+        }
+      }
+    },
+    "Spectra has no servers, accounts, analytics or ads. Scans, history and device names stay on this iPhone until you export them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У Spectra нет серверов, учётных записей, аналитики и рекламы. Сканы, история и имена устройств хранятся на этом iPhone, пока вы сами их не экспортируете."
+          }
+        }
+      }
+    },
+    "Spectra opens only with your face or the passcode.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra открывается только по лицу или код-паролю."
+          }
+        }
+      }
+    },
+    "Spectra Pro": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra Pro"
+          }
+        }
+      }
+    },
+    "Summaries are kept with iOS Data Protection: while the phone is locked, they cannot be read even by Spectra.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводки хранятся под защитой данных iOS: пока телефон заблокирован, их не может прочитать даже Spectra."
+          }
+        }
+      }
+    },
+    "Summaries are written by %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводки пишет %@."
+          }
+        }
+      }
+    },
+    "Summaries will use the model as soon as the download finishes. Meanwhile they show the app's findings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводки начнут пользоваться моделью, как только загрузка закончится. Пока они показывают выводы приложения."
+          }
+        }
+      }
+    },
+    "Support": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поддержка"
+          }
+        }
+      }
+    },
+    "Tap ✨ on the network list, a device, a Bluetooth device, an internet check or a link: the findings show at once, and a language model on this iPhone explains them in plain words. Nothing you check leaves the phone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите ✨ в списке сети, на устройстве, Bluetooth-устройстве, проверке интернета или ссылке: выводы появятся сразу, а языковая модель на этом iPhone объяснит их простыми словами. Ничего из проверенного не покидает телефон."
+          }
+        }
+      }
+    },
+    "The App Store could not confirm the purchase: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store не подтвердил покупку: %@"
+          }
+        }
+      }
+    },
+    "The App Store is not reachable right now.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store сейчас недоступен."
+          }
+        }
+      }
+    },
+    "The assistant's engine changed while waiting: try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока текст ждал очереди, движок ассистента сменился: попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "The assistant's model is not downloaded yet: Assistant tab → ⋯ → Engine and model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель ассистента ещё не скачана: вкладка «Ассистент» → ⋯ → Движок и модель."
+          }
+        }
+      }
+    },
+    "The assistant's model, only when you tap Download": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель ассистента, только когда вы нажмёте «Скачать»"
+          }
+        }
+      }
+    },
+    "The firmware from veilixlab.com did not pass its check. Nothing was sent to the sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошивка с veilixlab.com не прошла проверку. На сенсор ничего не отправлено."
+          }
+        }
+      }
+    },
+    "The model cannot run here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель здесь не запустится"
+          }
+        }
+      }
+    },
+    "The model is %@. Over mobile data that much may cost money or use up your plan.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель весит %@. По мобильной сети это может стоить денег или съесть пакет трафика."
+          }
+        }
+      }
+    },
+    "The model is still downloading": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель ещё скачивается"
+          }
+        }
+      }
+    },
+    "The model needs an iPhone with 6 GB of memory or more (such as iPhone 12 Pro, 13 Pro, 14 or later). This iPhone has %@: summaries still show their findings, but not the model's words.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели нужен iPhone с 6 ГБ памяти и больше (например, iPhone 12 Pro, 13 Pro, 14 и новее). У этого iPhone %@: сводки покажут выводы, но без пересказа моделью."
+          }
+        }
+      }
+    },
+    "The search service you pick": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поисковый сервис, который вы выбрали"
+          }
+        }
+      }
+    },
+    "The sensor does not say which board it is, so no firmware is offered: a wrong one would not start. Pick its own firmware.bin from Files, or flash it over USB from %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор не сообщает, что это за плата, поэтому прошивка не предлагается: неподходящая не запустится. Выберите его собственный firmware.bin в «Файлах» или прошейте по USB со страницы %@."
+          }
+        }
+      }
+    },
+    "The sensor rebooted, but the app could not reconnect. It is looking for it again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор перезагрузился, но приложение не смогло подключиться. Поиск продолжается."
+          }
+        }
+      }
+    },
+    "The sensor reboots when the transfer finishes. Keep it powered and nearby.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После передачи сенсор перезагрузится. Не отключайте питание и держите его рядом."
+          }
+        }
+      }
+    },
+    "The sensor runs the newest firmware.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На сенсоре самая новая прошивка."
+          }
+        }
+      }
+    },
+    "The sensor's scans are saved here automatically. A scan saved with the button on the board arrives when the phone connects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканы сенсора сохраняются сюда сами. Скан, сохранённый кнопкой на плате, придёт при подключении телефона."
+          }
+        }
+      }
+    },
+    "The system is busy and asked to wait. Try again in a moment, with Spectra on screen.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Система занята и просит подождать. Попробуйте чуть позже, не уходя из Spectra."
+          }
+        }
+      }
+    },
+    "The update timed out. Keep the sensor close and try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время обновления вышло. Держите сенсор рядом и повторите."
+          }
+        }
+      }
+    },
+    "The web results were left out: Apple's model does not read their language.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Результаты из интернета пропущены: модель Apple не читает их язык."
+          }
+        }
+      }
+    },
+    "The Wi‑Fi tab goes away. Saved scans stay in History and come back with a sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкладка «Wi‑Fi» исчезнет. Сохранённые сканы останутся в истории и вернутся вместе с сенсором."
+          }
+        }
+      }
+    },
+    "There is too much data for Apple's model even after shortening it. Ministral reads more: Assistant tab → ⋯ → Engine and model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данных слишком много для модели Apple даже после сокращения. Ministral читает больше: вкладка «Ассистент» → ⋯ → Движок и модель."
+          }
+        }
+      }
+    },
+    "This firmware cannot take updates from the app. Flash the sensor once over USB from %@; after that, updates install from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эту прошивку нельзя обновить из приложения. Прошейте сенсор один раз по USB со страницы %@; дальше обновления ставятся отсюда."
+          }
+        }
+      }
+    },
+    "This iPhone does not support Apple Intelligence.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот iPhone не поддерживает Apple Intelligence."
+          }
+        }
+      }
+    },
+    "Traceroute on a map": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Трассировка на карте"
+          }
+        }
+      }
+    },
+    "Turn on Apple Intelligence in Settings → Apple Intelligence & Siri: the assistant then works without a download. Or download the assistant's own model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включите Apple Intelligence в Настройках → Apple Intelligence и Siri: тогда ассистент заработает без загрузки. Или скачайте собственную модель ассистента."
+          }
+        }
+      }
+    },
+    "Unlock Pro for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть Pro за %@"
+          }
+        }
+      }
+    },
+    "Version %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия %@"
+          }
+        }
+      }
+    },
+    "Waiting for approval. Pro turns on as soon as the purchase is approved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём одобрения. Pro включится, как только покупку одобрят."
+          }
+        }
+      }
+    },
+    "Wake the device": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разбудить устройство"
           }
         }
       }
@@ -73,24 +1316,226 @@
         }
       }
     },
-    "The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.": {
+    "The wake-up packet is sent. There is never a reply to it, and the device wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пакет пробуждения отправлен. Ответа на него не бывает, и компьютер проснётся, только если в его настройках включён Wake‑on‑LAN. Через минуту просканируйте сеть и проверьте, отвечает ли он."
+            "value": "Пакет пробуждения отправлен. Ответа на него не бывает, и устройство проснётся, только если в его настройках включён Wake‑on‑LAN. Через минуту просканируйте сеть и проверьте, отвечает ли оно."
           }
         }
       }
     },
-    "The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.": {
+    "The wake-up packet went only to the device's last address: this phone may not send it to the whole network. It can wake a sleeping device, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the device's settings.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пакет пробуждения ушёл только на последний адрес компьютера: отправить его всей сети этому телефону нельзя. Спящий компьютер он может разбудить, выключенный — вряд ли. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках компьютера."
+            "value": "Пакет пробуждения ушёл только на последний адрес устройства: отправить его всей сети этому телефону нельзя. Спящее устройство он может разбудить, выключенное — вряд ли. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках устройства."
+          }
+        }
+      }
+    },
+    "The wake-up packet went only to the device's last address. The sensor can send it to the whole network, but it is not on this Wi-Fi. There is never a reply, and Wake-on-LAN has to be turned on in the device's settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакет пробуждения ушёл только на последний адрес устройства. Сенсор может отправить его всей сети, но он не подключён к этому Wi‑Fi. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках устройства."
+          }
+        }
+      }
+    },
+    "The TV is asking on its screen whether Spectra may control it. Choose Allow there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телевизор спрашивает на экране, может ли Spectra им управлять. Выберите там «Разрешить»."
+          }
+        }
+      }
+    },
+    "Done. From now on this button turns the TV on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово. Теперь эта кнопка будет включать телевизор."
+          }
+        }
+      }
+    },
+    "The TV did not give permission. Try again and choose Allow on its screen. If it does not ask, allow Spectra in the TV's list of connected devices.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телевизор не дал разрешения. Попробуйте ещё раз и выберите «Разрешить» на его экране. Если он не спрашивает, разрешите Spectra в его списке подключённых устройств."
+          }
+        }
+      }
+    },
+    "The TV is already on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телевизор уже включён."
+          }
+        }
+      }
+    },
+    "The TV turned on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телевизор включился."
+          }
+        }
+      }
+    },
+    "The TV took the command but stayed off.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телевизор принял команду, но не включился."
+          }
+        }
+      }
+    },
+    "The TV is on standby and does not know Spectra yet. Turn it on with its remote, press this button again and choose Allow on the TV's screen. This is needed once.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телевизор в дежурном режиме и ещё не знает Spectra. Включите его пультом, нажмите эту кнопку ещё раз и выберите «Разрешить» на экране телевизора. Это нужно один раз."
+          }
+        }
+      }
+    },
+    "The sensor is finding it…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор узнаёт его…"
+          }
+        }
+      }
+    },
+    "The sensor asked, but got no address it could trust.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор спросил, но надёжного адреса не получил."
+          }
+        }
+      }
+    },
+    "The sensor could find it, but its firmware is too old. Install the new one on the Sensor screen.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор мог бы его узнать, но прошивка на нём старая. Установите новую на экране «Сенсор»."
+          }
+        }
+      }
+    },
+    "The sensor could find it, but it is not on “%@” and does not have the password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор мог бы его узнать, но он не в сети «%@», а её пароля у него нет."
+          }
+        }
+      }
+    },
+    "The sensor could find it, but it is not on this Wi-Fi, and the app does not know the network's name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор мог бы его узнать, но он не в этой сети Wi‑Fi, а её имя приложению неизвестно."
+          }
+        }
+      }
+    },
+    "The sensor could not join “%@”. Check its password. A board without 5 GHz needs a 2.4 GHz network.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор не смог войти в сеть «%@». Проверьте её пароль. Плате без 5 ГГц нужна сеть 2,4 ГГц."
+          }
+        }
+      }
+    },
+    "The sensor could find it, but it is not on this Wi-Fi. A Cardputer can be joined to it from its own keyboard.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор мог бы его узнать, но он не в этой сети Wi‑Fi. Cardputer можно подключить к ней с его клавиатуры."
+          }
+        }
+      }
+    },
+    "The sensor could find it, but it is on another network.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор мог бы его узнать, но он в другой сети."
+          }
+        }
+      }
+    },
+    "The sensor did not answer. Ask it again in a minute.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор не ответил. Спросите ещё раз через минуту."
+          }
+        }
+      }
+    },
+    "Ask the sensor again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить сенсор ещё раз"
+          }
+        }
+      }
+    },
+    "Give the sensor the password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дать сенсору пароль"
+          }
+        }
+      }
+    },
+    "The sensor sent the wake-up packet to the whole network. There is never a reply to it, and the device wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор отправил пакет пробуждения всей сети. Ответа на него не бывает, а устройство проснётся, только если в его настройках включён Wake‑on‑LAN. Просканируйте сеть через минуту, чтобы увидеть, отвечает ли оно."
           }
         }
       }
@@ -113,6 +1558,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова."
+          }
+        }
+      }
+    },
+    "What a search found is kept for 24 hours: a query worded almost the same is answered from it, and nothing is sent again. The pages are kept on the phone, protected like the summaries.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найденное хранится 24 часа: на почти такой же запрос ответ берётся из него, и в сеть ничего не уходит. Страницы лежат на телефоне под той же защитой, что и сводки."
+          }
+        }
+      }
+    },
+    "What Pro adds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что добавляет Pro"
+          }
+        }
+      }
+    },
+    "Where each hop of the route to a site stands, on a map.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где на карте находится каждый узел маршрута до сайта."
           }
         }
       }
@@ -623,6 +2098,16 @@
         }
       }
     },
+    "%lld s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld с"
+          }
+        }
+      }
+    },
     "%lld nearby": {
       "localizations": {
         "ru": {
@@ -666,6 +2151,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Новых устройств в вашей сети: %lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld из %2$lld"
           }
         }
       }
@@ -2265,16 +3760,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Снимаю трафик…"
-          }
-        }
-      }
-    },
-    "Cardputer scan saved": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скан с Cardputer сохранён"
           }
         }
       }
@@ -5449,18 +6934,6 @@
         }
       }
     },
-    "Install included firmware": {
-      "comment": "A button that installs the firmware included in the app.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Установить встроенную прошивку"
-          }
-        }
-      }
-    },
     "Install this firmware?": {
       "localizations": {
         "ru": {
@@ -5646,17 +7119,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оценка по тому, какие порты отвечают. Сканирование не подбирает пароли и не использует уязвимости, поэтому сервис может быть безопаснее или хуже, чем выглядит здесь."
-          }
-        }
-      }
-    },
-    "Keychain returned error %d.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Связка ключей вернула ошибку %d."
           }
         }
       }
@@ -6098,28 +7560,6 @@
         }
       }
     },
-    "Looking for Cardputers running Spectra…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ищу Cardputer с прошивкой Spectra…"
-          }
-        }
-      }
-    },
-    "Looking for a Cardputer": {
-      "comment": "A description of the state when the Cardputer is not connected.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ищем Cardputer"
-          }
-        }
-      }
-    },
     "Looking up the address": {
       "localizations": {
         "ru": {
@@ -6261,17 +7701,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Мультиварка"
-          }
-        }
-      }
-    },
-    "Made-up networks with drifting signal, for trying the app without a Cardputer.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вымышленные сети с плавающим сигналом, чтобы попробовать приложение без Cardputer."
           }
         }
       }
@@ -9921,18 +11350,6 @@
         }
       }
     },
-    "Scans are saved here automatically. The Cardputer's side button saves its own scan, and it arrives here when the phone connects.": {
-      "comment": "A description of the function of the history view.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сканирования сохраняются здесь автоматически. Боковая кнопка Cardputer сохраняет его собственное сканирование — оно появится здесь, когда телефон подключится."
-          }
-        }
-      }
-    },
     "Scans this session": {
       "localizations": {
         "ru": {
@@ -11088,16 +12505,6 @@
         }
       }
     },
-    "The Cardputer reboots when the transfer finishes. Keep it powered and nearby.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cardputer перезагрузится в конце передачи. Не выключайте его и держите рядом."
-          }
-        }
-      }
-    },
     "The Cardputer's Cap LoRa-1262 listens on EU868 and RU864 channels. A side-button save keeps the list and the GPS fix for when the phone reconnects.": {
       "localizations": {
         "ru": {
@@ -11182,16 +12589,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "В адресе необычный порт: %@."
-          }
-        }
-      }
-    },
-    "The app carries the firmware.bin from its last build. Rebuild the iOS app after pio run and the new version shows up here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Приложение содержит firmware.bin из своей последней сборки. Пересоберите iOS-приложение после pio run — и здесь появится новая версия."
           }
         }
       }
@@ -11394,17 +12791,6 @@
         }
       }
     },
-    "The encryption key in the keychain is damaged.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ключ шифрования в связке ключей повреждён."
-          }
-        }
-      }
-    },
     "The file parsed, but it holds no packets.": {
       "comment": "A message displayed when a pcap file is empty.",
       "isCommentAutoGenerated": true,
@@ -11413,16 +12799,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файл прочитан, но пакетов в нём нет."
-          }
-        }
-      }
-    },
-    "The firmware inside the app is for %@, and this sensor is %@. Pick its own firmware.bin from Files, or flash it over USB.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Прошивка внутри приложения — для %@, а этот сенсор — %@. Выберите его собственный firmware.bin в «Файлах» или прошейте по USB."
           }
         }
       }
@@ -11858,16 +13234,6 @@
         }
       }
     },
-    "The sensor rebooted, but the app could not reconnect. It is looking for the Cardputer again.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сенсор перезагрузился, но приложение не смогло подключиться снова. Оно снова ищет Cardputer."
-          }
-        }
-      }
-    },
     "The sensor rejected the image header.": {
       "localizations": {
         "ru": {
@@ -11972,16 +13338,6 @@
         }
       }
     },
-    "The update timed out. Keep the Cardputer close and try again.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Время обновления вышло. Держите Cardputer рядом и повторите."
-          }
-        }
-      }
-    },
     "There is no mobile network to check.": {
       "extractionState": "manual",
       "localizations": {
@@ -12031,16 +13387,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Адрес в локальной сети: такие страницы не открываются."
-          }
-        }
-      }
-    },
-    "This build of the app has no firmware inside. Run pio run before building the app, or pick firmware.bin from Files.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В этой сборке приложения нет прошивки. Выполните pio run перед сборкой приложения или выберите firmware.bin в «Файлах»."
           }
         }
       }
@@ -12105,16 +13451,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файл слишком короткий для захвата."
-          }
-        }
-      }
-    },
-    "This firmware cannot take updates from the app. Flash 0.6.0 or newer once over USB or the launcher; after that, updates install from here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Эта прошивка не принимает обновления из приложения. Один раз поставьте 0.6.0 или новее по USB или через лаунчер — дальше их можно ставить отсюда."
           }
         }
       }
@@ -13104,6 +14440,16 @@
         }
       }
     },
+    "Without Pro, History shows the last %lld days. Older sessions are kept and come back with Pro.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без Pro история показывает последние %lld дней. Старые сессии сохраняются и вернутся с Pro."
+          }
+        }
+      }
+    },
     "Wi‑Fi scan": {
       "extractionState": "manual",
       "localizations": {
@@ -13111,6 +14457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "сканирование Wi‑Fi"
+          }
+        }
+      }
+    },
+    "Wi‑Fi sensor…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор Wi‑Fi…"
           }
         }
       }
@@ -13497,6 +14853,26 @@
         }
       }
     },
+    "You bought Probe Lab when it was a paid app: Pro is yours for good.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы купили Probe Lab, когда приложение было платным: Pro ваш навсегда."
+          }
+        }
+      }
+    },
+    "You bought Spectra Pro. Thank you!": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы купили Spectra Pro. Спасибо!"
+          }
+        }
+      }
+    },
     "You declined the Wi-Fi join prompt.": {
       "localizations": {
         "ru": {
@@ -13762,26 +15138,6 @@
         }
       }
     },
-    "iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Приложения на iPhone не могут получить список сетей Wi-Fi вокруг, поэтому Spectra использует плату-сенсор как радиомодуль. Cardputer и WROOM-32 слышат 2,4 ГГц. ESP32-C5 слышит ещё и 5 ГГц. Платой без экрана управляет телефон."
-          }
-        }
-      }
-    },
-    "iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a Cardputer.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone сам не может показать сети Wi-Fi вокруг. Spectra слышит их через Cardputer."
-          }
-        }
-      }
-    },
     "just appeared": {
       "extractionState": "manual",
       "localizations": {
@@ -13996,6 +15352,16 @@
         }
       }
     },
+    "Your data": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши данные"
+          }
+        }
+      }
+    },
     "Русский": {
       "comment": "A Russian language option in the web search settings.",
       "isCommentAutoGenerated": true,
@@ -14100,16 +15466,6 @@
         }
       }
     },
-    "Model…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель…"
-          }
-        }
-      }
-    },
     "Search by meaning (optional)": {
       "localizations": {
         "ru": {
@@ -14136,16 +15492,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ассистент их больше не использует. Удалите, чтобы освободить место."
-          }
-        }
-      }
-    },
-    "Downloaded once from Hugging Face, then it works on this phone without the internet. The file is checked against its checksum.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скачивается один раз с Hugging Face, дальше работает на телефоне без интернета. Файл сверяется с контрольной суммой."
           }
         }
       }
@@ -15855,17 +17201,6 @@
         }
       }
     },
-    "The assistant's model is not downloaded yet: Assistant tab → ⋯ → Model.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель ассистента ещё не скачана: вкладка «Ассистент» → ⋯ → Модель."
-          }
-        }
-      }
-    },
     "The capture is empty: nothing was heard.": {
       "extractionState": "manual",
       "localizations": {
@@ -16664,17 +17999,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открывает сводку ассистента на телефоне о том, что на этом экране"
-          }
-        }
-      }
-    },
-    "Summaries are encrypted (AES-256). The key is in this phone's keychain and is never copied anywhere.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сводки зашифрованы (AES-256). Ключ хранится в связке ключей этого телефона и никуда не копируется."
           }
         }
       }
@@ -18034,26 +19358,6 @@
         }
       }
     },
-    "Could not open the saved summaries: %@. New ones will not be saved.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось открыть сохранённые сводки: %@. Новые сводки не сохранятся."
-          }
-        }
-      }
-    },
-    "Could not move the summaries into the encrypted database: the record counts differ. The previous database was left untouched.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось перенести сводки в зашифрованную базу: числа записей не совпали. Прежняя база осталась нетронутой."
-          }
-        }
-      }
-    },
     "%lld of %lld nearby": {
       "localizations": {
         "ru": {
@@ -18300,16 +19604,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поиск в интернете разрешён: наружу уходит текст запроса, его видно в истории поиска («Ассистент» → ⋯ → «Интернет»). Если включено чтение страниц, телефон ещё и открывает найденные страницы, как браузер. Кроме этого интернет нужен только для скачивания моделей."
-          }
-        }
-      }
-    },
-    "What a search found is kept for 24 hours: a query worded almost the same is answered from it, and nothing is sent again. The pages are kept on the phone, encrypted with the summaries.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Найденное хранится 24 часа: на почти такой же запрос ответ берётся из него, и в сеть ничего не уходит. Страницы лежат на телефоне в зашифрованном виде вместе со сводками."
           }
         }
       }
@@ -20773,13 +22067,12 @@
         }
       }
     },
-    "The app has no firmware for a bare ESP32-S3 board. Pick its own firmware.bin from Files, or flash it over USB.": {
-      "extractionState": "manual",
+    "✨ on a screen explains what the app found in plain words, with More detail and Deep analysis. The model runs on this iPhone.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin в Файлах или прошейте по USB."
+            "value": "✨ на экране объясняет найденное простыми словами, с «Подробнее» и «Глубоким анализом». Модель работает на этом iPhone."
           }
         }
       }

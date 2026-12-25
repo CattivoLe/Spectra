@@ -29,8 +29,7 @@ release binary.
 
 | Component | Version | How it arrives | License | What it asks for |
 |-----------|---------|----------------|---------|------------------|
-| [GRDB.swift](https://github.com/groue/GRDB.swift) | 7.12.0 | In repo: `ios/Packages/GRDBSQLCipher` (unmodified sources, own `Package.swift`) | MIT | Keep `ios/Packages/GRDBSQLCipher/LICENSE`; notice in binaries |
-| [SQLCipher.swift](https://github.com/sqlcipher/SQLCipher.swift) (SQLCipher Community Edition + SQLite) | 4.20.0 | SwiftPM | BSD-3-Clause style (Zetetic LLC); SQLite is public domain | Copyright and disclaimer in binary distributions; no use of the Zetetic name for endorsement |
+| [GRDB.swift](https://github.com/groue/GRDB.swift) | 7.12.0 | SwiftPM | MIT | Notice in binaries |
 | [SwiftSoup](https://github.com/scinfu/SwiftSoup) | 2.14.3 | SwiftPM | MIT | Notice in binaries |
 | [swift-jinja](https://github.com/huggingface/swift-jinja) | 3.2.0 | SwiftPM | Apache-2.0 | License text; NOTICE if present |
 | [SwiftNIO](https://github.com/apple/swift-nio) | 2.104.0 | SwiftPM | Apache-2.0 | License text and its `NOTICE.txt` |
@@ -92,6 +91,4 @@ Each model has its own license, which the user accepts by downloading it:
 ## Artwork
 
 App icons are original (`ios/Tools/make_icon.swift`). In-app icons come from
-Material Symbols / SF Symbols through the platform toolkits. GRDB's
-documentation images in `ios/Packages/GRDBSQLCipher/GRDB/Documentation.docc`
-are part of GRDB (MIT).
+Material Symbols / SF Symbols through the platform toolkits.

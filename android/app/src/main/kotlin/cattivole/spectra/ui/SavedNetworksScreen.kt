@@ -257,7 +257,7 @@ private fun SavedNetworkRow(
 }
 
 @Composable
-private fun NetworkEditor(initial: Pair<String, String>?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+internal fun NetworkEditor(initial: Pair<String, String>?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var ssid by remember { mutableStateOf(initial?.first.orEmpty()) }
     var password by remember { mutableStateOf(initial?.second.orEmpty()) }
     var visible by remember { mutableStateOf(false) }

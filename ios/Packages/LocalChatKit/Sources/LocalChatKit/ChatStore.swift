@@ -3,107 +3,64 @@ import GRDB
 import LocalChatEngine
 
 public enum ChatStoreError: LocalizedError {
-    case encryptionMismatch
     /// The chat was deleted (say, while the model was still writing into it): there is nothing to add to.
     case chatMissing
 
     public var errorDescription: String? {
         switch self {
-        case .encryptionMismatch:
-            String(localized: "Could not move the summaries into the encrypted database: the record counts differ. The previous database was left untouched.")
         case .chatMissing:
             "The chat no longer exists."
         }
     }
 }
 
-/// Хранилище диалогов на SQLite. Всё лежит на устройстве, в облако ничего не уходит.
+/// Хранилище сводок на SQLite. Всё лежит на устройстве, в облако ничего не уходит.
+///
+/// The app keeps the file in plain SQLite under iOS Data Protection `complete`: the system encrypts it with a
+/// key that exists only while the phone is unlocked. The app ships no encryption of its own
+/// (earlier versions had SQLCipher), so `ITSAppUsesNonExemptEncryption` stays `NO`.
 public final class ChatStore: Sendable {
     /// Internal rather than private so `ChatRecall` can query across chats from its own file.
     let database: DatabaseQueue
 
-    /// `url == nil` — база в памяти (для тестов). Если задан `keyProvider`, файл базы шифруется (SQLCipher, AES-256);
-    /// старая незашифрованная база при этом переносится в зашифрованную автоматически.
-    public init(url: URL? = nil, keyProvider: (any DatabaseKeyProvider)? = nil) throws {
-        let hexKey = try keyProvider?.key().map { String(format: "%02x", $0) }.joined()
-
-        var configuration = Configuration()
-        if let hexKey {
-            // Сырой ключ без растяжения: он и так случаен.
-            configuration.prepareDatabase { db in try db.execute(sql: "PRAGMA key = \"x'\(hexKey)'\"") }
-        }
-
+    /// `url == nil` — база в памяти (для тестов).
+    public init(url: URL? = nil) throws {
         if let url {
             let directory = url.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            if let hexKey, Self.isPlaintextDatabase(at: url) {
-                try Self.encryptInPlace(url, hexKey: hexKey)
-            }
-            database = try DatabaseQueue(path: url.path, configuration: configuration)
+            // New files in the folder (the journal SQLite writes beside the base) take its protection class.
+            Self.protect(directory)
+            database = try DatabaseQueue(path: url.path)
         } else {
-            database = try DatabaseQueue(configuration: configuration)
+            database = try DatabaseQueue()
         }
         try Self.migrator.migrate(database)
         if let url { Self.protectFiles(at: url) }
     }
 
-    // MARK: - Шифрование файла
+    // MARK: - Защита файла
 
-    /// Обычная база SQLite начинается с видимой строки «SQLite format 3»; зашифрованная выглядит как случайные байты.
-    public static func isPlaintextDatabase(at url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url), let head = try? handle.read(upToCount: 16) else { return false }
-        try? handle.close()
-        return head == Data("SQLite format 3\0".utf8)
+    private static func protect(_ path: URL) {
+        #if os(iOS)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: path.path)
+        #endif
     }
 
-    /// Переносит данные из открытой базы в зашифрованную копию, сверяет число записей и только потом подменяет файл.
-    /// Если что-то пошло не так, исходный файл остаётся нетронутым.
-    private static func encryptInPlace(_ url: URL, hexKey: String) throws {
-        let temporary = url.deletingLastPathComponent().appending(path: url.lastPathComponent + ".encrypting")
-        for suffix in ["", "-wal", "-shm", "-journal"] {
-            try? FileManager.default.removeItem(atPath: temporary.path + suffix)
-        }
-
-        let plain = try DatabaseQueue(path: url.path)
-        let counts: (chats: Int, messages: Int) = try plain.writeWithoutTransaction { db in
-            try db.execute(sql: "ATTACH DATABASE ? AS encrypted KEY \"x'\(hexKey)'\"", arguments: [temporary.path])
-            try db.execute(sql: "SELECT sqlcipher_export('encrypted')")
-            let chats = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM chat") ?? 0
-            let messages = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM message") ?? 0
-            let exportedChats = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM encrypted.chat") ?? -1
-            let exportedMessages = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM encrypted.message") ?? -1
-            try db.execute(sql: "DETACH DATABASE encrypted")
-            guard (chats, messages) == (exportedChats, exportedMessages) else {
-                throw ChatStoreError.encryptionMismatch
-            }
-            return (chats, messages)
-        }
-        _ = counts
-
-        // Новая база должна открываться ключом, прежде чем заменит старую.
-        var check = Configuration()
-        check.prepareDatabase { db in try db.execute(sql: "PRAGMA key = \"x'\(hexKey)'\"") }
-        let verified = try DatabaseQueue(path: temporary.path, configuration: check)
-        _ = try verified.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM message") }
-
-        _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
-        for suffix in ["-wal", "-shm", "-journal"] {
-            try? FileManager.default.removeItem(atPath: url.path + suffix)
-        }
-    }
-
-    /// Диалоги не нужны в резервной копии iCloud: ключ всё равно остаётся на этом устройстве, и в копии они были бы бесполезны.
+    /// Сводки не нужны в резервной копии iCloud, а читать файл можно только на разблокированном телефоне.
     private static func protectFiles(at url: URL) {
-        for suffix in ["", "-wal", "-shm"] {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
             var file = URL(fileURLWithPath: url.path + suffix)
             guard FileManager.default.fileExists(atPath: file.path) else { continue }
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? file.setResourceValues(values)
-            #if os(iOS)
-            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: file.path)
-            #endif
+            protect(file)
         }
+    }
+
+    /// The protection class the base file has, for tests and the privacy screen.
+    public static func protection(at url: URL) -> FileProtectionType? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.protectionKey] as? FileProtectionType
     }
 
     /// Удаляет все диалоги и сжимает файл, чтобы удалённое не лежало в свободных страницах базы.

@@ -124,6 +124,14 @@ final class RouteTracer {
 
     @MainActor
     private func perform(_ host: String) async {
+        #if DEBUG && targetEnvironment(simulator)
+        if ScreenshotDemo.isOn {
+            address = ScreenshotDemo.trace.target
+            trace = ScreenshotDemo.trace
+            places = ScreenshotDemo.places
+            return
+        }
+        #endif
         let viaVpn = UserDefaults.standard.bool(forKey: ProbeRoute.vpnKey)
         let interface: NWInterface.InterfaceType?
         switch await LinkHTTP.probeInterface(viaVpn: viaVpn) {

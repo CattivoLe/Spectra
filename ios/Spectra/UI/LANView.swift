@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct LANView: View {
+    /// Opens the Sensor screen: the way in for someone who has no Wi‑Fi tab. Nil when the tab is there.
+    var openSensor: (() -> Void)?
     @Environment(LANScanner.self) private var scanner
     @Environment(WiFiInfo.self) private var wifi
     @Environment(SensorLink.self) private var link
@@ -13,6 +15,7 @@ struct LANView: View {
     @State private var search = ""
     @State private var confirmForget = false
     @State private var showHistory = false
+    @State private var infoPage: Edition.InfoPage?
     @State private var showWebLinks = false
     /// The host tapped in the scene.
     @State private var opened: OpenedHost?
@@ -59,7 +62,7 @@ struct LANView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
                             ProgressView(value: progress)
-                                .tint(.teal)
+                                .tint(SpectraStyle.accentText)
                             Text(phase)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -78,7 +81,7 @@ struct LANView: View {
                             summaryRow(
                                 "Open Wi-Fi",
                                 detail: "This network has no password. Anyone nearby can join it and read traffic that is not encrypted.",
-                                systemImage: "wifi.exclamationmark", color: .red
+                                systemImage: "wifi.exclamationmark", color: SpectraStyle.alertText
                             )
                         }
                         if wifi.needsLocationAccess, let settings = URL(string: UIApplication.openSettingsURLString) {
@@ -94,7 +97,7 @@ struct LANView: View {
                             summaryRow(
                                 "No risky services found",
                                 detail: "Open ports were checked against known weak services.",
-                                systemImage: "checkmark.shield.fill", color: .green
+                                systemImage: "checkmark.shield.fill", color: SpectraStyle.accentText
                             )
                         }
                     }
@@ -174,6 +177,8 @@ struct LANView: View {
                     ContentUnavailableView.search(text: search)
                 }
             }
+            // The system tint is too pale for text on a white card.
+            .tint(SpectraStyle.accentText)
             .scrollContentBackground(.hidden)
             .background { SpectraBackground() }
             .sensoryFeedback(trigger: scanner.scanCount) { old, new in new > old ? .success : nil }
@@ -232,11 +237,17 @@ struct LANView: View {
                                 scanner.clear()
                             }
                         }
+                        if let openSensor {
+                            Divider()
+                            Button("Wi‑Fi sensor…", systemImage: "antenna.radiowaves.left.and.right", action: openSensor)
+                        }
+                        Edition.InfoButtons(page: $infoPage)
                     } label: {
                         Label("Options", systemImage: "line.3.horizontal.decrease")
                     }
                 }
             }
+            .infoSheet($infoPage)
             .summaryButton(isShown: !scanner.devices.isEmpty, placement: .topBarLeading, subject: { .lan })
             .confirmationDialog("Forget known devices?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget", role: .destructive) { scanner.forgetKnownHosts() }

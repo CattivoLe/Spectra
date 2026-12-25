@@ -136,7 +136,7 @@ nonisolated enum AccessCheck {
 /// are not, since they go stale in minutes.
 @Observable
 final class ResourceWatch {
-    static let defaults = ["youtube.com", "telegram.org", "whatsapp.com", "instagram.com", "chatgpt.com", "github.com"]
+    static let defaults = Edition.standardSites
 
     private(set) var hosts: [String]
     private(set) var results: [String: ResourceReach] = [:]
@@ -151,7 +151,7 @@ final class ResourceWatch {
         hosts = store.stringArray(forKey: storageKey) ?? Self.defaults
         // Long-pressing a chip used to remove a different one, so standard
         // sites may have gone without the person meaning it: bring them back once.
-        if !store.bool(forKey: restoredKey) {
+        if Edition.bringsBackStandardSites, !store.bool(forKey: restoredKey) {
             store.set(true, forKey: restoredKey)
             restoreDefaults()
         }

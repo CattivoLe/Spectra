@@ -5,19 +5,19 @@ import Testing
 struct PcapTests {
     // MARK: Byte builders
 
-    private func le16(_ value: UInt16) -> [UInt8] { [UInt8(value & 0xFF), UInt8(value >> 8)] }
-    private func le32(_ value: UInt32) -> [UInt8] {
+    func le16(_ value: UInt16) -> [UInt8] { [UInt8(value & 0xFF), UInt8(value >> 8)] }
+    func le32(_ value: UInt32) -> [UInt8] {
         [UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF), UInt8((value >> 16) & 0xFF), UInt8((value >> 24) & 0xFF)]
     }
-    private func be16(_ value: UInt16) -> [UInt8] { [UInt8(value >> 8), UInt8(value & 0xFF)] }
+    func be16(_ value: UInt16) -> [UInt8] { [UInt8(value >> 8), UInt8(value & 0xFF)] }
 
-    private func ethernet(etherType: UInt16, payload: [UInt8]) -> [UInt8] {
+    func ethernet(etherType: UInt16, payload: [UInt8]) -> [UInt8] {
         let dst: [UInt8] = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
         let src: [UInt8] = [0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]
         return dst + src + be16(etherType) + payload
     }
 
-    private func ipv4(proto: UInt8, src: [UInt8], dst: [UInt8], payload: [UInt8]) -> [UInt8] {
+    func ipv4(proto: UInt8, src: [UInt8], dst: [UInt8], payload: [UInt8]) -> [UInt8] {
         var header: [UInt8] = [0x45, 0x00]
         header += be16(UInt16(20 + payload.count)) // total length
         header += [0x00, 0x00, 0x00, 0x00]         // id, flags
@@ -26,15 +26,15 @@ struct PcapTests {
         return header + payload
     }
 
-    private func udp(srcPort: UInt16, dstPort: UInt16) -> [UInt8] {
+    func udp(srcPort: UInt16, dstPort: UInt16) -> [UInt8] {
         be16(srcPort) + be16(dstPort) + be16(8) + be16(0)
     }
 
-    private func tcpMinimal(srcPort: UInt16, dstPort: UInt16) -> [UInt8] {
+    func tcpMinimal(srcPort: UInt16, dstPort: UInt16) -> [UInt8] {
         be16(srcPort) + be16(dstPort) + [UInt8](repeating: 0, count: 16)
     }
 
-    private func arpRequest() -> [UInt8] {
+    func arpRequest() -> [UInt8] {
         var out: [UInt8] = []
         out += be16(1)       // htype = Ethernet
         out += be16(0x0800)  // ptype = IPv4
@@ -48,7 +48,7 @@ struct PcapTests {
     }
 
     /// Little-endian classic pcap; Ethernet link type by default, or `network` (105 = 802.11).
-    private func pcapFile(_ packets: [[UInt8]], network: UInt32 = 1) -> Data {
+    func pcapFile(_ packets: [[UInt8]], network: UInt32 = 1) -> Data {
         var out: [UInt8] = []
         out += [0xD4, 0xC3, 0xB2, 0xA1]   // magic (LE, microsecond)
         out += le16(2) + le16(4)          // version
@@ -65,13 +65,13 @@ struct PcapTests {
         return Data(out)
     }
 
-    private func pcapngBlock(type: UInt32, body: [UInt8]) -> [UInt8] {
+    func pcapngBlock(type: UInt32, body: [UInt8]) -> [UInt8] {
         let padding = (4 - body.count % 4) % 4
         let total = UInt32(12 + body.count + padding)
         return le32(type) + le32(total) + body + [UInt8](repeating: 0, count: padding) + le32(total)
     }
 
-    private func pcapngFile(_ packets: [[UInt8]]) -> Data {
+    func pcapngFile(_ packets: [[UInt8]]) -> Data {
         var out: [UInt8] = []
         out += pcapngBlock(type: 0x0A0D_0D0A, body: le32(0x1A2B_3C4D) + le16(1) + le16(0) + le32(0xFFFF_FFFF) + le32(0xFFFF_FFFF))
         out += pcapngBlock(type: 0x0000_0001, body: le16(1) + le16(0) + le32(65535)) // IDB: Ethernet
@@ -84,7 +84,7 @@ struct PcapTests {
 
     /// An 802.1X EAPOL-Key body with the given 16-bit Key Information field. The
     /// dissector reads only as far as that field, so the rest is left off.
-    private func eapolKey(keyInfo: UInt16) -> [UInt8] {
+    func eapolKey(keyInfo: UInt16) -> [UInt8] {
         var out: [UInt8] = [0x02, 0x03]  // version 2, packet type = Key
         out += be16(0x005F)              // body length (nominal)
         out += [0x02]                    // descriptor type = RSN
@@ -93,7 +93,7 @@ struct PcapTests {
     }
 
     /// An 802.11 data frame (24-byte MAC header) carrying EAPOL under LLC/SNAP.
-    private func dot11EapolData(keyInfo: UInt16) -> [UInt8] {
+    func dot11EapolData(keyInfo: UInt16) -> [UInt8] {
         var frame: [UInt8] = [0x08, 0x00, 0x00, 0x00]      // FC (data), duration
         frame += [UInt8](repeating: 0x01, count: 6)        // addr1 (receiver)
         frame += [UInt8](repeating: 0x02, count: 6)        // addr2 (transmitter)
@@ -105,15 +105,15 @@ struct PcapTests {
     }
 
     // Key Information fields that identify each 4-way handshake message.
-    private let keyInfoM1: UInt16 = 0x0088 // pairwise + ACK
-    private let keyInfoM2: UInt16 = 0x0108 // pairwise + MIC
-    private let keyInfoM3: UInt16 = 0x03C8 // pairwise + ACK + MIC + install + secure
-    private let keyInfoM4: UInt16 = 0x0308 // pairwise + MIC + secure
+    let keyInfoM1: UInt16 = 0x0088 // pairwise + ACK
+    let keyInfoM2: UInt16 = 0x0108 // pairwise + MIC
+    let keyInfoM3: UInt16 = 0x03C8 // pairwise + ACK + MIC + install + secure
+    let keyInfoM4: UInt16 = 0x0308 // pairwise + MIC + secure
 
-    private func be64(_ value: UInt64) -> [UInt8] { (0..<8).reversed().map { UInt8((value >> ($0 * 8)) & 0xFF) } }
+    func be64(_ value: UInt64) -> [UInt8] { (0..<8).reversed().map { UInt8((value >> ($0 * 8)) & 0xFF) } }
 
     /// An 802.11 beacon naming a network.
-    private func beaconFrame(bssid: [UInt8], ssid: [UInt8]) -> [UInt8] {
+    func beaconFrame(bssid: [UInt8], ssid: [UInt8]) -> [UInt8] {
         var f: [UInt8] = [0x80, 0x00, 0x00, 0x00]          // FC beacon, duration
         f += [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]          // addr1 broadcast
         f += bssid + bssid                                 // addr2, addr3
@@ -126,7 +126,7 @@ struct PcapTests {
     }
 
     /// A full EAPOL-Key data frame, with the fields hashcat needs.
-    private func eapolKeyFrame(ap: [UInt8], sta: [UInt8], fromAP: Bool, keyInfo: UInt16,
+    func eapolKeyFrame(ap: [UInt8], sta: [UInt8], fromAP: Bool, keyInfo: UInt16,
                                replay: UInt64, nonce: [UInt8], mic: [UInt8], keyData: [UInt8] = []) -> [UInt8] {
         let addr1 = fromAP ? sta : ap   // receiver
         let addr2 = fromAP ? ap : sta   // transmitter
@@ -148,13 +148,13 @@ struct PcapTests {
         return f
     }
 
-    private var sampleDNS: [UInt8] {
+    var sampleDNS: [UInt8] {
         ethernet(etherType: 0x0800, payload: ipv4(proto: 17, src: [192, 168, 1, 10], dst: [192, 168, 1, 1], payload: udp(srcPort: 50000, dstPort: 53)))
     }
-    private var sampleHTTPS: [UInt8] {
+    var sampleHTTPS: [UInt8] {
         ethernet(etherType: 0x0800, payload: ipv4(proto: 6, src: [192, 168, 1, 10], dst: [93, 184, 216, 34], payload: tcpMinimal(srcPort: 50001, dstPort: 443)))
     }
-    private var sampleARP: [UInt8] {
+    var sampleARP: [UInt8] {
         ethernet(etherType: 0x0806, payload: arpRequest())
     }
 
@@ -251,43 +251,10 @@ struct PcapTests {
         #expect(Set(analysis.summary.eapolMessages.keys) == [1, 2, 3, 4])
         #expect(analysis.summary.eapolMessages.values.allSatisfy { $0 == 1 })
     }
-
-    @Test func exportsHc22000HandshakeAndPmkid() throws {
-        let ap: [UInt8] = [0xA0, 0xB1, 0xC2, 0xD3, 0xE4, 0xF5]
-        let sta: [UInt8] = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
-        let anonce = [UInt8](repeating: 0xAA, count: 32)
-        let snonce = [UInt8](repeating: 0x55, count: 32)
-        let mic = [UInt8](repeating: 0xCD, count: 16)
-        let pmkid = [UInt8](repeating: 0x9A, count: 16)
-        let pmkidKDE: [UInt8] = [0xDD, 0x14, 0x00, 0x0F, 0xAC, 0x04] + pmkid
-
-        let beacon = beaconFrame(bssid: ap, ssid: Array("spectra".utf8))
-        let m1 = eapolKeyFrame(ap: ap, sta: sta, fromAP: true, keyInfo: keyInfoM1, replay: 7, nonce: anonce, mic: [UInt8](repeating: 0, count: 16), keyData: pmkidKDE)
-        let m2 = eapolKeyFrame(ap: ap, sta: sta, fromAP: false, keyInfo: keyInfoM2, replay: 7, nonce: snonce, mic: mic)
-
-        let analysis = try PcapAnalyzer.analyze(pcapFile([beacon, m1, m2], network: 105))
-        #expect(analysis.hc22000.count == 2)
-
-        let pmkidLine = try #require(analysis.hc22000.first { $0.hasPrefix("WPA*01") })
-        #expect(pmkidLine == "WPA*01*9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a*a0b1c2d3e4f5*112233445566*73706563747261***")
-
-        let eapol = try #require(analysis.hc22000.first { $0.hasPrefix("WPA*02") })
-        let fields = eapol.components(separatedBy: "*")
-        #expect(fields.count == 9)
-        #expect(fields[2] == "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd")                                   // MIC
-        #expect(fields[3] == "a0b1c2d3e4f5")                                                       // AP
-        #expect(fields[4] == "112233445566")                                                       // STA
-        #expect(fields[5] == "73706563747261")                                                     // ESSID "spectra"
-        #expect(fields[6] == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")   // ANonce (M1)
-        #expect(fields[8] == "00")                                                                 // M1+M2, replay matched
-        // The EAPOL blob carries the SNonce and has its own MIC field zeroed.
-        #expect(fields[7].contains("5555555555555555555555555555555555555555555555555555555555555555"))
-        #expect(!fields[7].contains("cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"))
-    }
 }
 
 struct PacketFilterTests {
-    private func row(_ index: Int, _ transport: String, _ src: String, _ dst: String, app: String? = nil, info: String = "") -> PacketRow {
+    func row(_ index: Int, _ transport: String, _ src: String, _ dst: String, app: String? = nil, info: String = "") -> PacketRow {
         PacketRow(id: index, timestamp: nil, length: 100, transport: transport, source: src, destination: dst, info: info,
                   app: app, netSource: String(src.split(separator: ":").first ?? ""), netDestination: String(dst.split(separator: ":").first ?? ""))
     }

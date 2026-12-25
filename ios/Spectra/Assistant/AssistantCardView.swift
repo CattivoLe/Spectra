@@ -9,10 +9,10 @@ struct AssistantCardView: View {
     let id: UUID
 
     @Environment(AssistantModel.self) private var assistant
-    @Environment(TrafficSniffer.self) private var sniffer
-    @Environment(CaptureShelf.self) private var captures
+    @Environment(Edition.self) private var edition
     @Environment(\.dismiss) private var dismiss
-    @State private var screen: StepScreen?
+    /// A screen of the edition a step opens, filled in; what happens there is the user's doing.
+    @State private var screen: Edition.StepScreen?
     @State private var card: AssistantCard?
     @State private var folderName: String?
     @State private var fresh: UUID?
@@ -39,13 +39,7 @@ struct AssistantCardView: View {
             folderName = await assistant.folderName(of: id)
         }
         .navigationDestination(item: $fresh) { AssistantCardView(id: $0) }
-        .navigationDestination(item: $screen) { screen in
-            switch screen {
-            case .repeatRequest(let draft): RepeatView(draft: draft)
-            case .mapLocal(let rule): MapRuleView(rule: rule, isNew: true)
-            case .tlsHosts: TLSHostsView()
-            }
-        }
+        .navigationDestination(item: $screen) { $0.destination }
         .sheet(item: Binding(get: { assistant.pendingSearch }, set: { value in
             // Closing the sheet without choosing sends nothing.
             if value == nil {
@@ -153,30 +147,9 @@ struct AssistantCardView: View {
         }
     }
 
-    /// A sniffer screen a step opens, filled in with the recorded request; what happens there is the user's doing.
-    private enum StepScreen: Hashable {
-        case repeatRequest(RepeatRequest)
-        case mapLocal(MapRule)
-        case tlsHosts
-    }
-
     private func open(_ name: AssistantActions.Name, _ step: CardStep) {
-        if name == .openTLSHosts {
-            screen = .tlsHosts
-            return
-        }
-        guard let ref = step.text.flatMap(TrafficRef.init), let index = ref.index, let (session, flow) = captures.library.find(ref),
-              flow.exchanges.indices.contains(index) else {
-            nothingToSummarize = true
-            return
-        }
-        if name == .openMapLocal {
-            screen = .mapLocal(sniffer.localRule(flow, index, sessionID: session))
-        } else {
-            let exchange = flow.exchanges[index]
-            let body = exchange.requestBodyStored ? sniffer.body(sessionID: session, flowID: flow.id, index: index, request: true) : nil
-            screen = .repeatRequest(RepeatRequest.from(flow, exchange, body: body))
-        }
+        screen = edition.screen(for: name, step)
+        if screen == nil { nothingToSummarize = true }
     }
 
     private func webHint(_ card: AssistantCard) -> String? {
@@ -270,8 +243,8 @@ private struct EntryText: View {
             if let images = entry.web?.images, !images.isEmpty { ImageStrip(images: images) }
             if entry.state == .failed {
                 Text(entry.text).font(.subheadline).foregroundStyle(SpectraStyle.alertText)
-                if assistant.assistantModelFile == nil {
-                    Button("Model…", systemImage: "cpu") { showModels = true }.buttonStyle(.bordered)
+                if assistant.engine == nil || assistant.selection.engine == .apple {
+                    Button("Engine and model…", systemImage: "cpu") { showModels = true }.buttonStyle(.bordered)
                 }
             } else if entry.webBusy {
                 EmptyView()
@@ -290,7 +263,7 @@ private struct EntryText: View {
     }
 
     private var waiting: String {
-        switch assistant.controller.state {
+        switch assistant.engineState {
         case .loading, .empty: String(localized: "Loading the model…")
         default: entry.state == .waiting ? String(localized: "Waiting for the model…") : String(localized: "Reading the findings…")
         }

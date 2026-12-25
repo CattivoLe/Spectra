@@ -9,11 +9,14 @@ struct ThirdPartyLicensesTests {
         #expect(components.first?.name == "Spectra")
         #expect(components.first?.group == .app)
         let names = Set(components.map(\.name))
-        for expected in ["llama.cpp / ggml", "GRDB.swift", "SQLCipher", "SwiftNIO", "Arduino core for ESP32", "MAC vendor list"] {
+        for expected in ["llama.cpp / ggml", "GRDB.swift", "swift-collections", "Ministral 3 3B Instruct", "MAC vendor list"] {
             #expect(names.contains(expected), "\(expected) is missing")
         }
-        // Android's own libraries are not shipped here.
-        for androidOnly in ["OkHttp", "osmdroid", "OpenStreetMap", "Google code scanner"] {
+        // Named only where the app carries the images these parts are built into.
+        #expect(names.contains("Arduino core for ESP32") == !Edition.absentLicenseGroups.contains(.firmware))
+        #expect(names.contains("SwiftNIO") == !Edition.absentComponents.contains("SwiftNIO"))
+        // Android's own libraries are not shipped here, SQLCipher among them.
+        for androidOnly in ["sqlcipher-android", "SQLCipher", "OkHttp", "osmdroid", "OpenStreetMap", "Google code scanner"] {
             #expect(!names.contains(androidOnly), "\(androidOnly) is listed on iOS")
         }
     }
@@ -30,8 +33,10 @@ struct ThirdPartyLicensesTests {
         }
         let spectra = try #require(ThirdPartyLicenses.bundled.first { $0.name == "Spectra" })
         #expect(spectra.copyright == "Copyright (c) 2026 Alexander Omelchuk")
-        let nio = try #require(ThirdPartyLicenses.bundled.first { $0.name == "SwiftNIO" })
-        #expect(nio.notice.contains("The SwiftNIO Project"))
+        if !Edition.absentComponents.contains("SwiftNIO") {
+            let nio = try #require(ThirdPartyLicenses.bundled.first { $0.name == "SwiftNIO" })
+            #expect(nio.notice.contains("The SwiftNIO Project"))
+        }
     }
 
     @Test func licenseTextIsReflowedForANarrowScreen() {

@@ -107,7 +107,7 @@ nonisolated struct CaptureAnalysis: Sendable {
     /// True when there were more packets than the row cap, so the list is partial.
     var rowsTruncated: Bool
     /// hashcat 22000 lines for any WPA handshake or PMKID found, ready to export.
-    var hc22000: [String] = []
+    var handshakeExport: [String] = []
 
     /// How many rows the list shows at most, filtered or not.
     static let shownRows = 2000
@@ -212,7 +212,7 @@ nonisolated enum PcapAnalyzer {
             summary: summary,
             rows: rows,
             rowsTruncated: file.packets.count > maxRows,
-            hc22000: Hc22000.lines(from: file)
+            handshakeExport: Edition.handshakeLines(from: file)
         )
     }
 }

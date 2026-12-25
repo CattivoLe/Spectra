@@ -6,7 +6,9 @@
 
 #include <stdint.h>
 
-inline constexpr uint8_t kProtocolVersion = 10;
+// 11 is taken by the movement watch on its own branch (feature/csi-motion),
+// together with controls 0x0E and 0x0F and message 0x26.
+inline constexpr uint8_t kProtocolVersion = 12;
 
 // All UUIDs share one base; only the first group differs.
 inline constexpr char kServiceUuid[] = "53500001-8F2D-4B6A-9C1E-737065637472";
@@ -50,6 +52,21 @@ inline constexpr uint8_t kCmdSetAlerts = 0x0C;
 // first, as the address is written. Replaces the previous list.
 inline constexpr uint8_t kCmdSetWatch = 0x0D;
 
+// Which hardware addresses answer at these IPs (v12). Layout in LanHelp.h.
+inline constexpr uint8_t kCmdFindMacs = 0x10;
+// Send the Wake-on-LAN packet for one hardware address (v12).
+inline constexpr uint8_t kCmdWake = 0x11;
+inline constexpr uint8_t kFindMacsMax = 32;
+
+// How a 0x27 or 0x28 answer went.
+inline constexpr uint8_t kLanOk = 0;
+inline constexpr uint8_t kLanNotJoined = 1;     // on no network, and none was named
+inline constexpr uint8_t kLanNoPassword = 2;    // the named network is not on the sensor's lists
+inline constexpr uint8_t kLanJoinFailed = 3;
+inline constexpr uint8_t kLanBusy = 4;          // an update, a capture, or someone at the keyboard
+inline constexpr uint8_t kLanOtherNetwork = 5;  // the address is not in the sensor's subnet
+inline constexpr uint8_t kLanFailed = 6;
+
 inline constexpr uint8_t kAlertSound = 0x01;
 inline constexpr uint8_t kAlertLed = 0x02;
 inline constexpr uint8_t kWatchMax = 32;
@@ -80,6 +97,9 @@ inline constexpr uint8_t kMsgRawFrame = 0x24;
 // What one client sent and received while the sensor was on its channel, and
 // for how long it listened (v10). See Stream.h.
 inline constexpr uint8_t kMsgClientTraffic = 0x25;
+// The answers to kCmdFindMacs and kCmdWake (v12).
+inline constexpr uint8_t kMsgMacs = 0x27;
+inline constexpr uint8_t kMsgWake = 0x28;
 inline constexpr uint8_t kMsgSavedLora = 0x20;
 inline constexpr uint8_t kMsgGps = 0x21;
 inline constexpr uint8_t kMsgUpdate = 0x30;
