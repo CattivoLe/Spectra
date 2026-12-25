@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 from creative_assets import CYAN, ROOT, VIOLET, add, glow
 
-ICON = ROOT / "Spectra" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
+ICON = ROOT / "Editions" / "Store" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
 OUT = ROOT / "fastlane" / "iap" / "promo-1024.png"
 FONT = "/System/Library/Fonts/SFNSRounded.ttf"
 
