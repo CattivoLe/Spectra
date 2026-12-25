@@ -52,6 +52,8 @@ Fixed, on iPhone and Android:
 
 - Port 5000 was always called UPnP. It is now told by what answers on it: a web
   page (a Synology NAS), UPnP, or AirPlay on a Mac.
+- The connection check showed no upload speed on a fast line. It now sends a
+  second, larger piece when the first one went through too quickly to measure.
 
 Sensor:
 

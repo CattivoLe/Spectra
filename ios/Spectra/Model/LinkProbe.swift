@@ -460,23 +460,32 @@ final class LinkProbe {
                     interfaceType: interface
                 )
                 guard result.status == 200 else { return nil }
-                return rate(bytes: result.bytes, seconds: result.seconds)
+                return QuickSpeed.rate(bytes: result.bytes, seconds: result.seconds)
             }
-            let result = try await LinkHTTP.send(
-                host: "speed.cloudflare.com",
-                path: "/__up",
-                method: "POST",
-                body: Data(count: 750_000),
-                timeout: 12,
-                maxBytes: 8_000,
-                keepBody: false,
-                interfaceType: interface
-            )
-            guard result.status == 200 else { return nil }
-            return rate(bytes: 750_000, seconds: result.seconds)
+            guard let first = try await upload(QuickSpeed.firstUpload, interface: interface) else { return nil }
+            if let size = QuickSpeed.nextUpload(after: QuickSpeed.firstUpload, seconds: first),
+               let second = try? await upload(size, interface: interface) {
+                return QuickSpeed.rate(bytes: size, seconds: second)
+            }
+            return QuickSpeed.rate(bytes: QuickSpeed.firstUpload, seconds: first)
         } catch {
             return nil
         }
+    }
+
+    /// Seconds from the first byte sent to the server's answer, or nil when it refused.
+    private func upload(_ bytes: Int, interface: NWInterface.InterfaceType?) async throws -> TimeInterval? {
+        let result = try await LinkHTTP.send(
+            host: "speed.cloudflare.com",
+            path: "/__up",
+            method: "POST",
+            body: Data(count: bytes),
+            timeout: 12,
+            maxBytes: 8_000,
+            keepBody: false,
+            interfaceType: interface
+        )
+        return result.status == 200 ? result.seconds : nil
     }
 
     private func remoteStart(_ url: String?, _ interface: NWInterface.InterfaceType?) async -> CheckStart? {
@@ -559,11 +568,6 @@ final class LinkProbe {
             if parsed.complete { return parsed.value }
         }
         return last
-    }
-
-    private func rate(bytes: Int, seconds: TimeInterval) -> Double? {
-        guard bytes >= 80_000, seconds >= 0.25 else { return nil }
-        return Double(bytes) * 8 / seconds
     }
 
     private func median(_ values: [Int]) -> Int? {

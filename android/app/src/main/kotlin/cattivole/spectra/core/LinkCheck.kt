@@ -174,6 +174,28 @@ data class ExternalAddress(
     val warp: Boolean = false,
 )
 
+/** The quick speed measurement inside a connection check. Mirrors the iOS `QuickSpeed`. */
+object QuickSpeed {
+    const val FIRST_UPLOAD = 750_000
+
+    /** As much as the download takes. */
+    const val LARGEST_UPLOAD = 8_000_000
+
+    /**
+     * The size of a second upload, or null when the first one took long enough to be believed. Only a fast
+     * line sends more: it gets about a second and a half of data at the speed just seen.
+     */
+    fun nextUpload(bytes: Int, seconds: Double): Int? {
+        if (seconds >= 0.5 || bytes >= LARGEST_UPLOAD) return null
+        val wanted = bytes / maxOf(seconds, 0.001) * 1.5
+        return minOf(LARGEST_UPLOAD.toDouble(), maxOf(bytes * 2.0, wanted)).toInt()
+    }
+
+    /** Bits per second, or null for a transfer too short to tell. Many megabytes tell enough however fast they went. */
+    fun rate(bytes: Long, seconds: Double): Double? =
+        if (seconds > 0 && (bytes >= 4_000_000 || (bytes >= 80_000 && seconds >= 0.25))) bytes * 8.0 / seconds else null
+}
+
 data class SpeedSample(val latencyMs: Int?, val downBps: Double?, val upBps: Double?)
 
 data class RegionReach(val code: String, val host: String, val ok: Boolean, val millis: Int?)
