@@ -28,6 +28,11 @@ A device's screen on iPhone, a new look:
   under touch and hold.
 - In Security only what needs attention is red; the rest is grey.
 
+Fixed, on iPhone and Android:
+
+- Port 5000 was always called UPnP. It is now told by what answers on it: a web
+  page (a Synology NAS), UPnP, or AirPlay on a Mac.
+
 Sensor:
 
 - The Cardputer's screen came up turned a quarter in a build made after

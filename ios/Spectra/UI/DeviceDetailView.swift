@@ -296,16 +296,16 @@ struct DeviceDetailView: View {
         if let url = device.webAddress(port.number) {
             let network = scanner.webLinkNetwork
             PortTile(
-                port: port, kind: .web,
+                port: port, service: device.serviceName(of: port), kind: .web,
                 kept: snapshot == nil && webLinks.link(for: device, port: port.number, network: network) != nil,
                 open: { openURL(url) },
                 toggleKept: snapshot == nil ? { webLinks.toggle(device, port: port.number, network: network) } : nil,
                 copy: { UIPasteboard.general.string = url.absoluteString }
             )
         } else if let stream = device.streamAddress(port.number) {
-            PortTile(port: port, kind: .stream, open: { editableStreamURL = stream }, copy: { UIPasteboard.general.string = stream })
+            PortTile(port: port, service: device.serviceName(of: port), kind: .stream, open: { editableStreamURL = stream }, copy: { UIPasteboard.general.string = stream })
         } else {
-            PortTile(port: port)
+            PortTile(port: port, service: device.serviceName(of: port))
         }
     }
 

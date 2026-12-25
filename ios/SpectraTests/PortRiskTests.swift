@@ -36,6 +36,46 @@ struct PortRiskTests {
         #expect(device.needsAttention)
     }
 
+    private func on5000(_ server: String?, also ports: [Int] = []) -> LANDevice {
+        host([5000] + ports, profile: LANProfile(banners: [HTTPBanner(port: 5000, secure: false, status: 200, server: server)]))
+    }
+
+    private func name5000(_ device: LANDevice) -> String? {
+        device.openPorts.first { $0.number == 5000 }.map(device.serviceName(of:))
+    }
+
+    /// Synology's DSM lives on 5000: it is a web page, not UPnP.
+    @Test func port5000OfANASIsAWebPage() {
+        for device in [on5000("nginx"), on5000(nil), host([5000])] {
+            #expect(name5000(device) == "HTTP")
+            #expect(device.riskFindings.map(\.title) == [String(localized: "Web page without encryption")])
+            #expect(device.riskFindings.first?.ports == [5000])
+        }
+        let folded = on5000("nginx", also: [80, 1900]).riskFindings
+        #expect(folded.first { $0.ports.contains(80) }?.ports == [80, 5000])
+        #expect(folded.first { $0.ports.contains(1900) }?.ports == [1900])
+    }
+
+    @Test func port5000IsUPnPWhenTheServerSaysSo() {
+        let device = on5000("Linux/5.4 UPnP/1.0 MiniUPnPd/2.1", also: [80])
+        #expect(name5000(device) == "UPnP")
+        #expect(device.riskFindings.first { $0.title == String(localized: "UPnP") }?.ports == [5000])
+        #expect(device.riskFindings.first { $0.ports.contains(80) }?.ports == [80])
+    }
+
+    @Test func port5000OfAMacIsAirPlay() {
+        for device in [on5000("AirTunes/775.3.1"), host([5000, 7000])] {
+            #expect(name5000(device) == "AirPlay")
+            #expect(device.riskFindings.isEmpty)
+        }
+    }
+
+    @Test func aScanSavedWithTheOldNameIsReadAnew() {
+        let device = on5000("nginx")
+        device.openPorts = [DiscoveredPort(number: 5000, service: "UPnP"), DiscoveredPort(number: 1900, service: "UPnP")]
+        #expect(device.openPorts.map(device.serviceName(of:)) == ["HTTP", "UPnP"])
+    }
+
     @Test func sshAloneIsOnlyANote() {
         let device = host([22])
         #expect(device.riskLevel == .info)

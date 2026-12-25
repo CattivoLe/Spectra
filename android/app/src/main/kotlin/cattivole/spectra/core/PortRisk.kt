@@ -70,11 +70,11 @@ object PortRisk {
             "A server administration panel. Keep it updated and behind a strong password."),
         Rule(setOf(111, 135), RiskLevel.LOW, "RPC services",
             "Legacy remote-procedure ports. Rarely needed on a home network and often a hint that other old services are on."),
-        Rule(setOf(1900, 5000, 49152), RiskLevel.LOW, "UPnP",
+        Rule(setOf(1900, 49152), RiskLevel.LOW, "UPnP",
             "UPnP lets any device on the Wi-Fi reconfigure this one without a login. On a router it can open ports to the internet."),
         Rule(setOf(25, 110, 143), RiskLevel.LOW, "Unencrypted mail",
             "Mail protocols without TLS. Passwords may cross the network in the clear."),
-        Rule(setOf(80, 81, 8000, 8001, 8008, 8080, 8081, 8888, 9000, 9090), RiskLevel.LOW, "Web page without encryption",
+        Rule(setOf(80, 81, 5000, 8000, 8001, 8008, 8080, 8081, 8888, 9000, 9090), RiskLevel.LOW, "Web page without encryption",
             "Anything typed into this page, like a password, crosses the Wi-Fi unencrypted."),
         Rule(setOf(3000), RiskLevel.LOW, "Development server",
             "A developer tool is listening on the network. Such servers are not built to be reachable by others."),
@@ -146,7 +146,12 @@ object PortRisk {
         }
 
         for (rule in rules) {
-            val hit = rule.ports.intersect(open).sorted()
+            var hit = rule.ports.intersect(open).sorted()
+            if (5000 in open) {
+                // The number alone does not say what this one is.
+                if (80 in rule.ports && device.port5000 != Port5000.WEB) hit = hit - 5000
+                if (1900 in rule.ports && device.port5000 == Port5000.UPNP) hit = (hit + 5000).sorted()
+            }
             if (hit.isEmpty()) continue
             // The shares finding above already covers SMB on that host.
             if (445 in rule.ports && findings.any { it.title == GUEST_SHARES }) continue
@@ -170,6 +175,29 @@ object PortRisk {
 
     /** The worst level among the host's findings; null when there is none. */
     fun level(device: LanDevice): RiskLevel? = findings(device).maxOfOrNull { it.level }
+}
+
+/** Port 5000 has three common owners: a NAS or another server with a web page, UPnP, and a Mac that receives AirPlay. */
+enum class Port5000 { WEB, UPNP, AIRPLAY }
+
+/** Told by the server's own answer. Without one it counts as a web page, which it most often is. */
+val LanDevice.port5000: Port5000
+    get() {
+        val server = profile.banners.firstOrNull { it.port == 5000 }?.server?.lowercase()
+        return when {
+            server == null -> if (openPorts.any { it.number == 7000 }) Port5000.AIRPLAY else Port5000.WEB
+            "airtunes" in server -> Port5000.AIRPLAY
+            "upnp" in server -> Port5000.UPNP
+            else -> Port5000.WEB
+        }
+    }
+
+/** The service on a port. Scans saved by older versions have "UPnP" for every 5000. */
+fun LanDevice.serviceName(port: DiscoveredPort): String = when {
+    port.number != 5000 -> port.service
+    port5000 == Port5000.UPNP -> "UPnP"
+    port5000 == Port5000.AIRPLAY -> "AirPlay"
+    else -> "HTTP"
 }
 
 val LanDevice.riskFindings: List<RiskFinding> get() = PortRisk.findings(this)

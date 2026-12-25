@@ -8,7 +8,7 @@ data class DiscoveredPort(val number: Int, val service: String) {
             139 to "NetBIOS", 143 to "IMAP", 443 to "HTTPS", 445 to "SMB", 515 to "LPD",
             548 to "AFP", 554 to "RTSP", 631 to "IPP", 993 to "IMAPS", 1400 to "Sonos",
             8554 to "RTSP", 1935 to "RTMP", 1883 to "MQTT", 2049 to "NFS", 3000 to "Dev", 3283 to "Apple Remote",
-            3306 to "MySQL", 3389 to "RDP", 3689 to "DAAP", 5000 to "UPnP", 5001 to "HTTPS",
+            3306 to "MySQL", 3389 to "RDP", 3689 to "DAAP", 5000 to "HTTP", 5001 to "HTTPS",
             5357 to "WSD", 5432 to "PostgreSQL", 5555 to "ADB", 5900 to "VNC",
             6379 to "Redis", 6466 to "Android TV", 6668 to "Tuya", 7000 to "AirPlay",
             7547 to "TR-069", 8000 to "HTTP", 8001 to "HTTP", 8008 to "Chromecast",

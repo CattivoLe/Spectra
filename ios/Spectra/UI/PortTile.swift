@@ -5,6 +5,7 @@ struct PortTile: View {
     enum Kind: Equatable { case plain, web, stream }
 
     var port: DiscoveredPort
+    var service: String
     var kind: Kind = .plain
     /// The page is kept in the web interfaces.
     var kept = false
@@ -20,7 +21,7 @@ struct PortTile: View {
         if kind == .plain {
             face
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: "\(port.number), \(port.service)"))
+                .accessibilityLabel(Text(verbatim: "\(port.number), \(service)"))
                 .accessibilityValue(Text(isRisky ? risk?.label ?? "" : ""))
         } else {
             // A menu of its own per tile, not .contextMenu: inside one List row a long press went to the wrong item.
@@ -40,7 +41,7 @@ struct PortTile: View {
             .tint(.primary)
             // Borderless: in a List row any other style makes every tile fire at once.
             .buttonStyle(.borderless)
-            .accessibilityLabel(Text(verbatim: "\(port.number), \(port.service)"))
+            .accessibilityLabel(Text(verbatim: "\(port.number), \(service)"))
             .accessibilityValue(Text(isRisky ? risk?.label ?? "" : ""))
             .sensoryFeedback(.selection, trigger: kept)
         }
@@ -53,7 +54,7 @@ struct PortTile: View {
                 .foregroundStyle(.primary)
                 // Room for the marks, so that a five-digit port shrinks and does not run under them.
                 .padding(.trailing, kind == .plain && !isRisky ? 0 : 12)
-            Text(port.service)
+            Text(service)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

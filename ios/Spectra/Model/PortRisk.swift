@@ -89,13 +89,13 @@ nonisolated enum PortRisk {
         Rule(ports: [111, 135], level: .low,
              title: String(localized: "RPC services"),
              detail: String(localized: "Legacy remote-procedure ports. Rarely needed on a home network and often a hint that other old services are on.")),
-        Rule(ports: [1900, 5000, 49152], level: .low,
+        Rule(ports: [1900, 49152], level: .low,
              title: String(localized: "UPnP"),
              detail: String(localized: "UPnP lets any device on the Wi-Fi reconfigure this one without a login. On a router it can open ports to the internet.")),
         Rule(ports: [25, 110, 143], level: .low,
              title: String(localized: "Unencrypted mail"),
              detail: String(localized: "Mail protocols without TLS. Passwords may cross the network in the clear.")),
-        Rule(ports: [80, 81, 8000, 8001, 8008, 8080, 8081, 8888, 9000, 9090], level: .low,
+        Rule(ports: [80, 81, 5000, 8000, 8001, 8008, 8080, 8081, 8888, 9000, 9090], level: .low,
              title: String(localized: "Web page without encryption"),
              detail: String(localized: "Anything typed into this page, like a password, crosses the Wi-Fi unencrypted.")),
         Rule(ports: [3000], level: .low,
@@ -159,7 +159,12 @@ nonisolated enum PortRisk {
         }
 
         for rule in rules {
-            let hit = rule.ports.intersection(open).sorted()
+            var hit = rule.ports.intersection(open).sorted()
+            if open.contains(5000) {
+                // The number alone does not say what this one is.
+                if rule.ports.contains(80), device.port5000 != .web { hit.removeAll { $0 == 5000 } }
+                if rule.ports.contains(1900), device.port5000 == .upnp { hit = (hit + [5000]).sorted() }
+            }
             guard !hit.isEmpty else { continue }
             // The shares finding above already covers SMB on that host.
             if rule.ports.contains(445), findings.contains(where: { $0.title == String(localized: "Shares open to guests") }) { continue }
@@ -186,7 +191,31 @@ nonisolated enum PortRisk {
     }
 }
 
+/// Port 5000 has three common owners: a NAS or another server with a web page, UPnP, and a Mac that receives AirPlay.
+nonisolated enum Port5000 {
+    case web, upnp, airPlay
+}
+
 extension LANDevice {
+    /// Told by the server's own answer. Without one it counts as a web page, which it most often is.
+    var port5000: Port5000 {
+        if let server = profile.banners.first(where: { $0.port == 5000 })?.server?.lowercased() {
+            if server.contains("airtunes") { return .airPlay }
+            return server.contains("upnp") ? .upnp : .web
+        }
+        return openPorts.contains { $0.number == 7000 } ? .airPlay : .web
+    }
+
+    /// The service on a port. Scans saved by older versions have "UPnP" for every 5000.
+    func serviceName(of port: DiscoveredPort) -> String {
+        guard port.number == 5000 else { return port.service }
+        switch port5000 {
+        case .web: return "HTTP"
+        case .upnp: return "UPnP"
+        case .airPlay: return "AirPlay"
+        }
+    }
+
     var riskFindings: [RiskFinding] { PortRisk.findings(for: self) }
     var riskLevel: RiskLevel? { PortRisk.level(for: self) }
     /// Medium or worse: the host gets a mark in the list and counts in the summary.

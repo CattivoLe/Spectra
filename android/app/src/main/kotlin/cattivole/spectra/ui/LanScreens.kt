@@ -44,6 +44,7 @@ import cattivole.spectra.core.RiskLevel
 import cattivole.spectra.core.needsAttention
 import cattivole.spectra.core.riskFindings
 import cattivole.spectra.core.riskLevel
+import cattivole.spectra.core.serviceName
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.MoreVert
@@ -979,7 +980,7 @@ private fun PortRow(
             modifier = Modifier.widthIn(min = 48.dp),
         )
         Column(Modifier.weight(1f)) {
-            Text(tr(port.service), style = MaterialTheme.typography.bodyLarge)
+            Text(tr(device.serviceName(port)), style = MaterialTheme.typography.bodyLarge)
             if (!detail.isNullOrEmpty()) {
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
