@@ -110,6 +110,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // The system QR scanner sheet: no camera permission, the camera never reaches the app.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // The scanner brings fragment 1.0.0. Registering for an activity result (OwnerCheck) needs 1.3.0 or newer, and
+    // the release build's lint refuses anything older.
+    constraints { implementation("androidx.fragment:fragment:1.8.9") }
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     // HistoryCodec uses org.json, which is only a stub in local unit tests.
