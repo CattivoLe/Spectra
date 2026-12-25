@@ -27,6 +27,9 @@ class InternetPath(report: LinkReport?, running: Boolean, val route: ProbeRoute)
     /** From the router, or from the phone when there is none, to the internet. */
     val far: Stretch
 
+    /** The traffic light. Null while there is nothing to judge by: no lamp is lit. */
+    val light: InternetAccess?
+
     val hasProblem: Boolean get() = near.isProblem || far.isProblem
 
     init {
@@ -47,5 +50,7 @@ class InternetPath(report: LinkReport?, running: Boolean, val route: ProbeRoute)
         }
         far = if (!hasRouter && first == Stretch.BROKEN) Stretch.BROKEN else second
         near = if (hasRouter) first else far
+        // Without a network, or behind a sign-in page, the sites are never asked: that is red too.
+        light = report?.access?.verdict ?: InternetAccess.NONE.takeIf { near == Stretch.BROKEN || far == Stretch.BROKEN }
     }
 }

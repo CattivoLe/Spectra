@@ -29,9 +29,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -52,13 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +64,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.core.AccessReport
 import cattivole.spectra.core.InternetAccess
@@ -88,17 +86,43 @@ private fun InternetAccess.detail(): String = when (this) {
     InternetAccess.NONE -> tr("Neither foreign sites nor allow-listed ones answer.")
 }
 
-@Composable
-internal fun InternetAccess.color(): Color = when (this) {
-    InternetAccess.FULL -> Spectra.colors.success
-    InternetAccess.FILTERED, InternetAccess.WHITELIST_ONLY -> Spectra.colors.warning
-    InternetAccess.NONE -> Spectra.colors.danger
+// A real signal's colours, the same in light and dark themes: the lamps sit in a dark housing either way.
+private val LampRed = Color(0xFFFF3B30)
+private val LampYellow = Color(0xFFFFC400)
+private val LampGreen = Color(0xFF30D158)
+private val LampHousing = Color(0xFF26282C)
+
+private fun InternetAccess.lamp(): Color = when (this) {
+    InternetAccess.FULL -> LampGreen
+    // Blocked services and an allow-list share the yellow lamp; the title tells them apart.
+    InternetAccess.FILTERED, InternetAccess.WHITELIST_ONLY -> LampYellow
+    InternetAccess.NONE -> LampRed
 }
 
-private fun InternetAccess.icon(): ImageVector = when (this) {
-    InternetAccess.FULL -> Icons.Rounded.Check
-    InternetAccess.FILTERED, InternetAccess.WHITELIST_ONLY -> Icons.Rounded.PriorityHigh
-    InternetAccess.NONE -> Icons.Rounded.Close
+/**
+ * Three lamps in a dark housing, one lit: green for the open internet, yellow for blocked services or an
+ * allow-list, red for nothing. An unlit lamp keeps a dim tint of its own colour, so all three read as lamps.
+ */
+@Composable
+fun TrafficLight(access: InternetAccess?, modifier: Modifier = Modifier, lamp: Dp = 12.dp) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(lamp * 0.7f))
+            .background(LampHousing)
+            .padding(lamp * 0.4f),
+        verticalArrangement = Arrangement.spacedBy(lamp * 0.3f),
+    ) {
+        for (color in listOf(LampRed, LampYellow, LampGreen)) {
+            val lit = access?.lamp() == color
+            Box(
+                Modifier
+                    .size(lamp)
+                    .then(if (lit) Modifier.shadow(lamp * 0.5f, CircleShape, ambientColor = color, spotColor = color) else Modifier)
+                    .clip(CircleShape)
+                    .background(if (lit) color else color.copy(alpha = 0.22f)),
+            )
+        }
+    }
 }
 
 /** Wi-Fi, the mobile network, or whatever the system uses. */
@@ -138,7 +162,7 @@ internal fun routeText(route: ProbeRoute): String = when (route) {
     ProbeRoute.WIFI -> tr("The VPN is bypassed: the check measures the Wi-Fi or Ethernet connection itself.")
 }
 
-/** The verdict with its sign, and the sites behind it. */
+/** The verdict with its lamp, and the sites behind it. */
 internal fun LazyListScope.accessCard(report: AccessReport) {
     freeCard(
         "access",
@@ -148,7 +172,7 @@ internal fun LazyListScope.accessCard(report: AccessReport) {
         var expanded by rememberSaveable { mutableStateOf(false) }
         val verdict = report.verdict
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            RingMark(verdict.icon(), verdict.color())
+            TrafficLight(verdict, lamp = 14.dp)
             Column(Modifier.weight(1f)) {
                 Text(verdict.title(), style = MaterialTheme.typography.titleLarge)
                 Text(verdict.detail(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

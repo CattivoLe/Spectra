@@ -1,9 +1,7 @@
 package cattivole.spectra.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.NetworkCheck
@@ -21,6 +18,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.AbroadView
 import cattivole.spectra.core.ExternalAddress
+import cattivole.spectra.core.InternetAccess
 import cattivole.spectra.core.InternetPath
 import cattivole.spectra.core.LinkParse
 import cattivole.spectra.core.LinkReport
@@ -59,7 +57,7 @@ fun LazyListScope.connectionEntry(model: SpectraModel, nav: Navigator) {
         footer = tr("The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address."),
         key = "connection",
         rows = buildList {
-            add { VerdictRow(link, path.hasProblem, onOpen = { nav.connection() }) }
+            add { VerdictRow(link, path.light, onOpen = { nav.connection() }) }
             val down = model.speed.result?.downBps ?: link.report?.speed?.downBps
             val up = model.speed.result?.upBps ?: link.report?.speed?.upBps
             if (link.running) {
@@ -81,12 +79,11 @@ private fun routerName(model: SpectraModel): String? {
 
 /** What the last check found, which opens the whole report, and the button that checks. */
 @Composable
-private fun VerdictRow(link: LinkProbe, problem: Boolean, onOpen: () -> Unit) {
+private fun VerdictRow(link: LinkProbe, light: InternetAccess?, onOpen: () -> Unit) {
     val report = link.report
     val words = @Composable { modifier: Modifier ->
         Column(modifier.then(if (report != null) Modifier.clickable(onClick = onOpen) else Modifier).padding(vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (problem) Box(Modifier.size(7.dp).clip(CircleShape).background(Spectra.colors.danger))
                 Text(
                     if (report == null) tr("Not checked yet") else report.access?.verdict?.title() ?: statusLabel(report.status),
                     style = MaterialTheme.typography.titleMedium,
@@ -102,26 +99,29 @@ private fun VerdictRow(link: LinkProbe, problem: Boolean, onOpen: () -> Unit) {
         }
     }
     val button = @Composable {
-        FilledTonalButton(onClick = { if (link.running) link.stop() else link.check() }) {
-            Text(
-                when {
-                    link.running -> tr("Stop")
-                    report == null -> tr("Check")
-                    else -> tr("Check again")
-                },
-                maxLines = 1,
-                softWrap = false,
-            )
+        if (link.running || report == null) {
+            FilledTonalButton(onClick = { if (link.running) link.stop() else link.check() }) {
+                Text(if (link.running) tr("Stop") else tr("Check"), maxLines = 1, softWrap = false)
+            }
+        } else {
+            // An arrow leaves the verdict its room: "Check again" is long in Russian.
+            FilledTonalIconButton(onClick = { link.check() }) {
+                Icon(Icons.Rounded.Refresh, contentDescription = tr("Check again"))
+            }
         }
     }
     val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
     if (LocalDensity.current.fontScale > 1.3f) {
         Column(outer, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            words(Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TrafficLight(light)
+                words(Modifier.weight(1f))
+            }
             button()
         }
     } else {
         Row(outer, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TrafficLight(light)
             words(Modifier.weight(1f))
             button()
         }

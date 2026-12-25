@@ -5,6 +5,12 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+- The traffic light is back on the Internet tab and in the connection report, on iPhone
+  and Android: green when everything opens, yellow when some services are blocked or only
+  an allow-list works, red when there is no internet.
+
 ## 2.0.0 (2026-12-25)
 
 A new look for the Android and iPhone apps, Wake-on-LAN, and sensor firmware 0.11.1,
