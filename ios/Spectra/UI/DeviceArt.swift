@@ -3,6 +3,8 @@ import SwiftUI
 /// What a host is drawn as. The drawings stand in for the system symbols on the LAN tab: one per kind of device.
 nonisolated enum DeviceArt: String, CaseIterable, Sendable {
     case router, phone, tablet, watch, laptop, desktop, tv, box, camera, speaker, storage, printer, console, board, plug, hub, unknown
+    /// The internet, on the Internet tab only.
+    case globe
 }
 
 extension LANDevice {
@@ -171,6 +173,10 @@ extension DeviceArt {
             pen.oval(32, 45.5, 20, 6.5, .flat(0xD3D7DF), rim: true)
             pen.oval(32, 45.5, 6, 2, .flat(0x9DA4B1))
             pen.dot(32, 54, 0.9, .flat(0x3E95AE))
+        case .globe:
+            pen.oval(32, 32, 26, 26, .globe, rim: true)
+            for width in [9.0, 19] { pen.ring(32, 32, width, 26) }
+            for (y, half) in [(20.0, 23.0), (32, 26), (44, 23)] { pen.arc(32, y, half, sag: 4) }
         case .unknown:
             pen.shape([(32, 20), (54, 28.5), (32, 37), (10, 28.5)], .flat(0x7A8090))
             pen.shape([(10, 28.5), (32, 37), (32, 58), (10, 49.5)], .flat(0x434854))
@@ -183,7 +189,7 @@ extension DeviceArt {
 
 /// The few materials every drawing is made of.
 private enum ArtMaterial {
-    case graphite, aluminium, pale, fabric, lens, light
+    case graphite, aluminium, pale, fabric, lens, globe, light
     case flat(UInt32)
 
     func shading(in r: CGRect) -> GraphicsContext.Shading {
@@ -196,6 +202,11 @@ private enum ArtMaterial {
             .radialGradient(
                 Self.gradient([(0, 0x5B6FA8), (0.35, 0x1B2136), (1, 0x05060A)]),
                 center: CGPoint(x: r.minX + r.width * 0.4, y: r.minY + r.height * 0.35), startRadius: 0, endRadius: r.width * 0.7
+            )
+        case .globe:
+            .radialGradient(
+                Self.gradient([(0, 0x8A94A8), (0.4, 0x3A4152), (1, 0x12141B)]),
+                center: CGPoint(x: r.minX + r.width * 0.36, y: r.minY + r.height * 0.26), startRadius: 0, endRadius: r.width * 0.85
             )
         case .light: .color(Color(hex: 0xBFEFFA))
         case .flat(let hex): .color(Color(hex: hex))
@@ -241,6 +252,20 @@ private struct ArtPen {
         path.addLine(to: CGPoint(x: to.0, y: to.1))
         context.stroke(path, with: material.shading(in: path.boundingRect), style: StrokeStyle(lineWidth: width, lineCap: .round))
     }
+
+    /// The lines of a globe: a meridian and a parallel.
+    func ring(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat) {
+        context.stroke(Path(ellipseIn: CGRect(x: x - rx, y: y - ry, width: rx * 2, height: ry * 2)), with: .color(Self.grid), lineWidth: 0.7)
+    }
+
+    func arc(_ x: CGFloat, _ y: CGFloat, _ half: CGFloat, sag: CGFloat) {
+        var path = Path()
+        path.move(to: CGPoint(x: x - half, y: y))
+        path.addQuadCurve(to: CGPoint(x: x + half, y: y), control: CGPoint(x: x, y: y + sag))
+        context.stroke(path, with: .color(Self.grid), lineWidth: 0.7)
+    }
+
+    private static let grid = Color(hex: 0xB4C6DA).opacity(0.42)
 
     /// Dark glass, switched off, with one slanted reflection.
     func screen(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ radius: CGFloat) {

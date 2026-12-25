@@ -37,6 +37,17 @@ Wi-Fi on iPhone, a new look:
 - A network's row has its hump instead of the Wi-Fi symbol. Red is for threats
   and for networks without a password or with broken encryption.
 
+Internet on iPhone, a new look:
+
+- The tab opens with the way out: the phone, the router and the internet, joined
+  by a line. Where the way is cut, the line is red with a cross; where some
+  services are blocked, it is dashed. The mobile network has no router on the way.
+- The connection check runs on the tab itself and shows its speed there. A tap on
+  the verdict opens the whole report.
+- The sites are chips with a dot; the plus after them adds one.
+- Fixed: with the network's name unknown, the switch went back to Cellular each
+  time it was scrolled into view.
+
 Fixed, on iPhone and Android:
 
 - Port 5000 was always called UPnP. It is now told by what answers on it: a web

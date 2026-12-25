@@ -4,6 +4,8 @@ import SwiftUI
 /// a line saying what that changes in the results.
 struct VpnToggle: View {
     @Binding var viaVpn: Bool
+    /// Off where the line stands in the section's footer.
+    var showsText = true
 
     @Environment(WiFiJoiner.self) private var joiner
     @AppStorage(ProbeRoute.cellularKey) private var cellular = false
@@ -26,7 +28,10 @@ struct VpnToggle: View {
         )
     }
 
-    @State private var autoSwitchedToCellular = false
+    // Shared by every screen with this switch, and once per launch: a row appears again on each scroll,
+    // and must not undo what the person chose.
+    private static var autoSwitchedToCellular = false
+    private static var synced = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -36,12 +41,18 @@ struct VpnToggle: View {
                 Text("VPN").tag(ProbeRoute.vpn)
             }
             .pickerStyle(.segmented)
-            Text(Self.text(viaVpn: viaVpn, cellular: cellular))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if showsText {
+                Text(Self.text(viaVpn: viaVpn, cellular: cellular))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 2)
-        .onAppear { syncWithWifi() }
+        .onAppear {
+            guard !Self.synced else { return }
+            Self.synced = true
+            syncWithWifi()
+        }
         .onChange(of: joiner.currentSSID) { syncWithWifi() }
     }
 
@@ -49,10 +60,10 @@ struct VpnToggle: View {
         let hasWifi = joiner.currentSSID != nil
         if !hasWifi && !viaVpn && !cellular {
             cellular = true
-            autoSwitchedToCellular = true
-        } else if hasWifi && autoSwitchedToCellular && cellular {
+            Self.autoSwitchedToCellular = true
+        } else if hasWifi && Self.autoSwitchedToCellular && cellular {
             cellular = false
-            autoSwitchedToCellular = false
+            Self.autoSwitchedToCellular = false
         }
     }
 }
@@ -870,6 +881,6 @@ func rate(_ bps: Double) -> String {
     return String(format: linkText("%.0f bit/s"), locale: .current, bps)
 }
 
-private func checked(_ date: Date) -> String {
+func checked(_ date: Date) -> String {
     String(format: linkText("Checked %@"), date.formatted(.relative(presentation: .named)))
 }

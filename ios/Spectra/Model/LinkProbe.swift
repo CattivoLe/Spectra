@@ -16,6 +16,8 @@ final class LinkProbe {
     private(set) var phase = ""
     private(set) var fraction = 0.0
     private(set) var report: LinkSnapshot?
+    /// What the check on screen went out through: the choice may have changed since.
+    private(set) var route: ProbeRoute?
 
     private var task: Task<Void, Never>?
     private var token = 0
@@ -30,6 +32,7 @@ final class LinkProbe {
         phase = "Reading the network"
         fraction = 0.04
         report = LinkSnapshot()
+        route = ProbeRoute.current()
         task = Task { @MainActor in
             await self.perform(mine)
             if self.token == mine {
@@ -63,6 +66,7 @@ final class LinkProbe {
             var fresh = LinkSnapshot()
             fresh.status = .online
             report = fresh
+            route = ProbeRoute.current()
         }
         report?.speed = speed
         report?.speedFailed = false

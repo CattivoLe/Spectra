@@ -119,69 +119,84 @@ struct ResourcesSection: View {
     @Environment(ResourceWatch.self) private var watch
     @State private var newSite = ""
     @State private var rejected = false
+    @State private var adding = false
     @FocusState private var editing: Bool
 
     var body: some View {
         Section {
-            if !watch.hosts.isEmpty {
-                FlowLayout(spacing: 8, lineSpacing: 8) {
-                    ForEach(watch.hosts, id: \.self) { host in
-                        ResourceChip(
-                            host: host, reach: watch.results[host], checking: watch.checking.contains(host),
-                            check: { watch.check(host) }, remove: { watch.remove(host) }
-                        )
+            FlowLayout(spacing: 8, lineSpacing: 8) {
+                ForEach(watch.hosts, id: \.self) { host in
+                    ResourceChip(
+                        host: host, reach: watch.results[host], checking: watch.checking.contains(host),
+                        check: { watch.check(host) }, remove: { watch.remove(host) }
+                    )
+                }
+                Button {
+                    adding.toggle()
+                    editing = adding
+                } label: {
+                    Image(systemName: adding ? "minus" : "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(SpectraStyle.accentText)
+                        .frame(width: 40, height: 40)
+                        .overlay { Circle().strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(adding ? Text("Cancel") : Text("Add a site"))
+            }
+            .bareRow()
+            if adding {
+                HStack(spacing: 8) {
+                    TextField("Add a site, like youtube.com", text: $newSite)
+                        .font(.subheadline)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .submitLabel(.done)
+                        .focused($editing)
+                        .onSubmit(add)
+                        .onChange(of: newSite) { _, _ in rejected = false }
+                    if !newSite.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Button("Add", action: add)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SpectraStyle.accentText)
+                            .buttonStyle(.borderless)
                     }
                 }
-                .padding(.vertical, 4)
-                Button {
-                    watch.checkAll()
-                } label: {
-                    Label("Check all", systemImage: "checklist")
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(SpectraStyle.card, in: .rect(cornerRadius: 14))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14).strokeBorder(rejected ? SpectraStyle.alert : Color.primary.opacity(0.1))
                 }
-                .disabled(watch.isChecking)
+                .bareRow()
             }
-            if !watch.missingDefaults.isEmpty {
-                Button {
-                    watch.restoreDefaults()
-                } label: {
-                    Label("Restore standard sites", systemImage: "arrow.uturn.backward")
-                }
-            }
-            // A slim one-line field, the height of a chip: the section is about the sites, not the input.
-            HStack(spacing: 8) {
-                Image(systemName: "plus")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                TextField("Add a site, like youtube.com", text: $newSite)
-                    .font(.subheadline)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.done)
-                    .focused($editing)
-                    .onSubmit(add)
-                    .onChange(of: newSite) { _, _ in rejected = false }
-                if !newSite.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Button("Add", action: add)
-                        .font(.subheadline.weight(.semibold))
-                        .buttonStyle(.borderless)
-                }
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 10)
-            .frame(height: 36)
-            .background(.fill.tertiary, in: .rect(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12).stroke(rejected ? Color.red : .clear, lineWidth: 1)
-            }
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
             if rejected {
                 Text("That is not a site name, or it is already in the list.")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(SpectraStyle.alertText)
+                    .padding(.leading, 14)
+                    .bareRow()
+            }
+            if !watch.missingDefaults.isEmpty {
+                Button("Restore standard sites", systemImage: "arrow.uturn.backward") { watch.restoreDefaults() }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(SpectraStyle.accentText)
+                    .buttonStyle(.borderless)
+                    .bareRow()
             }
         } header: {
-            Text("Resources")
+            HStack {
+                Text("Resources")
+                Spacer()
+                if !watch.hosts.isEmpty {
+                    Button("Check all") { watch.checkAll() }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(watch.isChecking ? AnyShapeStyle(.tertiary) : AnyShapeStyle(SpectraStyle.accentText))
+                        .disabled(watch.isChecking)
+                }
+            }
         } footer: {
             Text("Tap a site to check it, hold to remove. Asked over HTTPS without loading the page.")
         }
@@ -192,10 +207,20 @@ struct ResourcesSection: View {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         if watch.add(text) {
             newSite = ""
+            adding = false
             if let host = AccessCheck.normalize(text) { watch.check(host) }
         } else {
             rejected = true
         }
+    }
+}
+
+private extension View {
+    /// A row that lies on the page itself, without a card.
+    func bareRow() -> some View {
+        listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 }
 
@@ -208,7 +233,7 @@ private struct ResourceChip: View {
 
     private var color: Color {
         guard let reach else { return .secondary }
-        return reach.ok ? .green : .red
+        return reach.ok ? Color(light: 0x2E9E6B, dark: 0x6CC79B) : SpectraStyle.alert
     }
 
     var body: some View {
@@ -225,7 +250,7 @@ private struct ResourceChip: View {
                 } else {
                     Circle()
                         .fill(reach == nil ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(color))
-                        .frame(width: 8, height: 8)
+                        .frame(width: 7, height: 7)
                 }
                 Text(host)
                     .font(.subheadline.weight(.medium))
@@ -237,9 +262,13 @@ private struct ResourceChip: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .foregroundStyle(.primary)
-            .background(reach == nil || checking ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(color.opacity(0.16)), in: .capsule)
+            .frame(minHeight: 40)
+            .foregroundStyle(Color.primary)
+            .background(SpectraStyle.card, in: .capsule)
+            .overlay {
+                Capsule().strokeBorder(reach?.ok == false && !checking ? SpectraStyle.alert.opacity(0.5) : Color.primary.opacity(0.1))
+            }
+            .contentShape(.capsule)
         } primaryAction: {
             check()
         }
