@@ -119,6 +119,8 @@ nonisolated struct WindowsHost: Equatable, Codable, Sendable {
     /// itself but refused a session.
     var shares: [String] = []
     var guestSession: Bool = false
+    /// The network card's own address, from the NetBIOS answer.
+    var hardwareAddress: [UInt8]?
 
     func filled(from previous: WindowsHost?) -> WindowsHost {
         guard let previous else { return self }
@@ -126,7 +128,8 @@ nonisolated struct WindowsHost: Equatable, Codable, Sendable {
             computerName: computerName.keptName(or: previous.computerName),
             domain: domain.kept(or: previous.domain),
             shares: shares.isEmpty ? previous.shares : shares,
-            guestSession: guestSession || previous.guestSession
+            guestSession: guestSession || previous.guestSession,
+            hardwareAddress: hardwareAddress ?? previous.hardwareAddress
         )
     }
 }
@@ -389,15 +392,7 @@ nonisolated enum LANIdentity {
     /// Names from a NetBIOS node-status answer. Group names are workgroups.
     static func parseNetBIOS(_ data: Data) -> [(name: String, suffix: UInt8, group: Bool)] {
         let bytes = [UInt8](data)
-        guard let marker = find([0x00, 0x21, 0x00, 0x01], in: bytes) else { return [] }
-        // The marker is the question's type and class. The answer follows,
-        // usually as a compressed name, then its own type, class, TTL and length.
-        var index = marker + 4
-        if index + 2 <= bytes.count, bytes[index] == 0xC0 { index += 2 }
-        guard index + 10 <= bytes.count else { return [] }
-        index += 8
-        index += 2
-        guard index < bytes.count else { return [] }
+        guard var index = netbiosTable(in: bytes) else { return [] }
         let count = Int(bytes[index])
         index += 1
         var names: [(String, UInt8, Bool)] = []
@@ -414,6 +409,35 @@ nonisolated enum LANIdentity {
             index += 18
         }
         return names
+    }
+
+    /// The hardware address a node-status answer ends with, after its names. Windows gives the card's own;
+    /// Samba sends zeros, which are nobody's.
+    static func netbiosAddress(_ data: Data) -> [UInt8]? {
+        let bytes = [UInt8](data)
+        guard let table = netbiosTable(in: bytes) else { return nil }
+        let start = table + 1 + Int(bytes[table]) * 18
+        guard start + 6 <= bytes.count else { return nil }
+        let address = Array(bytes[start..<(start + 6)])
+        return WakeOnLAN.isOneCard(address) ? address : nil
+    }
+
+    /// Where the table of names starts: at its count.
+    private static func netbiosTable(in bytes: [UInt8]) -> Int? {
+        guard let marker = find([0x00, 0x21, 0x00, 0x01], in: bytes) else { return nil }
+        // The marker is the question's type and class. The answer follows,
+        // usually as a compressed name, then its own type, class, TTL and length.
+        var index = marker + 4
+        if index + 2 <= bytes.count, bytes[index] == 0xC0 { index += 2 }
+        index += 10
+        return index < bytes.count ? index : nil
+    }
+
+    /// Linux machines with Avahi may announce themselves as "picam [b8:27:eb:00:00:01]": a name and the card's address.
+    static func workstation(_ instance: String) -> (name: String, address: [UInt8])? {
+        guard let match = instance.wholeMatch(of: /(.*\S)\s*\[([0-9A-Fa-f:]{17})\]/),
+              let address = WakeOnLAN.parse(String(match.2)) else { return nil }
+        return (String(match.1), address)
     }
 
     static func ntlmType1() -> Data {

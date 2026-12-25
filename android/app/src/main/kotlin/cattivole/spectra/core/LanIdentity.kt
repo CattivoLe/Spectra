@@ -53,6 +53,8 @@ data class WindowsHost(
     val domain: String? = null,
     val shares: List<String> = emptyList(),
     val guestSession: Boolean = false,
+    /** The network card's own address, from the NetBIOS answer. */
+    val hardwareAddress: MacAddress? = null,
 ) {
     fun filled(previous: WindowsHost?): WindowsHost {
         previous ?: return this
@@ -61,6 +63,7 @@ data class WindowsHost(
             domain = domain.kept(previous.domain),
             shares = shares.ifEmpty { previous.shares },
             guestSession = guestSession || previous.guestSession,
+            hardwareAddress = hardwareAddress ?: previous.hardwareAddress,
         )
     }
 }
@@ -492,13 +495,7 @@ object LanIdentity {
     }
 
     fun parseNetBios(data: ByteArray): List<NetBiosName> {
-        val marker = findBytes(byteArrayOf(0, 0x21, 0, 1), data) ?: return emptyList()
-        var index = marker + 4
-        if (index + 2 <= data.size && data.u8(index) == 0xC0) index += 2
-        if (index + 10 > data.size) return emptyList()
-        index += 8
-        index += 2
-        if (index >= data.size) return emptyList()
+        var index = netbiosTable(data) ?: return emptyList()
         val count = data.u8(index)
         index += 1
         val names = mutableListOf<NetBiosName>()
@@ -512,6 +509,34 @@ object LanIdentity {
         }
         return names
     }
+
+    /**
+     * The hardware address a node-status answer ends with, after its names. Windows gives the card's own;
+     * Samba sends zeros, which are nobody's.
+     */
+    fun netbiosAddress(data: ByteArray): MacAddress? {
+        val table = netbiosTable(data) ?: return null
+        val start = table + 1 + data.u8(table) * 18
+        if (start + 6 > data.size) return null
+        return MacAddress(data.copyOfRange(start, start + 6)).takeIf(WakeOnLan::isOneCard)
+    }
+
+    /** Where the table of names starts: at its count. */
+    private fun netbiosTable(data: ByteArray): Int? {
+        val marker = findBytes(byteArrayOf(0, 0x21, 0, 1), data) ?: return null
+        var index = marker + 4
+        if (index + 2 <= data.size && data.u8(index) == 0xC0) index += 2
+        index += 10
+        return index.takeIf { it < data.size }
+    }
+
+    /** Linux machines with Avahi may announce themselves as "picam [b8:27:eb:00:00:01]": a name and the card's address. */
+    fun workstation(instance: String): Pair<String, MacAddress>? {
+        val match = WORKSTATION.matchEntire(tidyInstanceName(instance)) ?: return null
+        return WakeOnLan.parse(match.groupValues[2])?.let { match.groupValues[1] to it }
+    }
+
+    private val WORKSTATION = Regex("(.*\\S)\\s*\\[([0-9A-Fa-f:]{17})]")
 
     fun ntlmType1(): ByteArray {
         val out = ByteWriter()

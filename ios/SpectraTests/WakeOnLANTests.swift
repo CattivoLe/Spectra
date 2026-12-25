@@ -54,20 +54,50 @@ struct WakeOnLANTests {
         #expect(SubnetInfo(localIP: "10.0.1.7", netmask: "255.255.252.0").contains("10.0.3.9"))
     }
 
-    @Test func onlyComputersAndStorageAreOffered() {
+    @Test func computersStorageAndUnknownHostsAreOffered() {
         let typed = MACAddress(bytes: address)
         #expect(host("MacBook-Air.local").canWake(typed: nil))
         #expect(host("DiskStation.local").canWake(typed: nil))
         let windows = host(nil)
         windows.profile = LANProfile(windows: WindowsHost(computerName: "OFFICE-PC", domain: nil, shares: [], guestSession: false))
         #expect(windows.canWake(typed: nil))
-        #expect(!host("smart-plug").canWake(typed: nil))
+        #expect(!host("Canon-Printer.local").canWake(typed: nil))
         #expect(!host("Living-Room-TV.local").canWake(typed: nil))
-        #expect(!host(nil).canWake(typed: nil))
+        // A computer behind a firewall says nothing about itself.
+        #expect(host(nil).canWake(typed: nil))
+        #expect(host("smart-plug").canWake(typed: nil))
         // The owner knows better, but the router and this phone are awake as it is.
-        #expect(host(nil).canWake(typed: typed))
+        #expect(host("Living-Room-TV.local").canWake(typed: typed))
         #expect(!LANDevice(ipAddress: "192.168.1.1", isGateway: true).canWake(typed: typed))
         #expect(!LANDevice(ipAddress: "192.168.1.23", isLocalDevice: true).canWake(typed: typed))
+    }
+
+    /// A node-status answer: the question, a compressed name, then the table of names and the card's address.
+    private func nodeStatus(ending address: [UInt8]) -> Data {
+        var data = LANIdentity.netbiosNodeStatusRequest()
+        data.append(contentsOf: [0xC0, 0x0C, 0x00, 0x21, 0x00, 0x01, 0, 0, 0, 0, 0, 65, 2])
+        for (name, suffix, flags) in [("OFFICE-PC", UInt8(0), UInt8(0x04)), ("WORKGROUP", 0, 0x84)] {
+            data.append(contentsOf: Array(name.padding(toLength: 15, withPad: " ", startingAt: 0).utf8) + [suffix, flags, 0])
+        }
+        return data + Data(address)
+    }
+
+    @Test func windowsTellsItsAddress() {
+        let answer = nodeStatus(ending: address)
+        #expect(LANIdentity.parseNetBIOS(answer).map(\.name) == ["OFFICE-PC", "WORKGROUP"])
+        #expect(LANIdentity.netbiosAddress(answer) == address)
+        // Samba sends zeros, and an answer may be cut short.
+        #expect(LANIdentity.netbiosAddress(nodeStatus(ending: [0, 0, 0, 0, 0, 0])) == nil)
+        #expect(LANIdentity.netbiosAddress(answer.dropLast()) == nil)
+        #expect(LANIdentity.netbiosAddress(Data()) == nil)
+    }
+
+    @Test func linuxAnnouncesItsAddress() {
+        let found = LANIdentity.workstation("picam [aa:bb:cc:00:00:01]")
+        #expect(found?.name == "picam")
+        #expect(found?.address == address)
+        #expect(LANIdentity.workstation("picam") == nil)
+        #expect(LANIdentity.workstation("picam [00:00:00:00:00:00]") == nil)
     }
 
     /// Stays on this machine: loopback stands in for the computer's last address.

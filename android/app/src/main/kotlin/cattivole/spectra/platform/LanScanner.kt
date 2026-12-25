@@ -60,7 +60,7 @@ data class LanRoute(
 
 /**
  * Walks the Wi-Fi (or Ethernet) subnet the phone is on. Android still fills
- * `/proc/net/arp` with neighbour hardware addresses, which iOS usually hides.
+ * `/proc/net/arp` with neighbour hardware addresses, though only up to Android 9: later ones keep it from apps.
  * ICMP is not available without root. A host counts as present the same way
  * it does on iOS: a TCP connect that opens or is refused (the host answered),
  * an ARP entry left by that probe, or a service advertisement.
@@ -357,7 +357,7 @@ class LanScanner(
                                 Triple(ip, ports, profile)
                             }
                         }.awaitAll()
-                        Assembled(arp, mdns.names, mdns.services, announced, profiles)
+                        Assembled(arp, mdns.names, mdns.services, mdns.addresses, announced, profiles)
                     }
                 }
                 // A VPN that came up halfway leaves nothing but silence behind: keep the list as it was.
@@ -444,6 +444,7 @@ class LanScanner(
                     device.services = device.services + ServiceAdvertisement(Miio.SERVICE_TYPE, "Mi Home")
                 }
                 device.profile = profile.filled(device.profile)
+                profile.windows?.hardwareAddress?.let { device.macAddress = it }
             } finally {
                 device.portScanFraction = null
                 publish()
@@ -508,7 +509,7 @@ class LanScanner(
         val next = linkedMapOf<String, LanDevice>()
         for ((ip, ports, profile) in found.profiles) {
             val previous = known[ip]
-            val mac = found.arp[ip]?.let { MacAddress.parse(it) }
+            val mac = found.arp[ip]?.let { MacAddress.parse(it) } ?: profile.windows?.hardwareAddress ?: found.addresses[ip]
             val names = found.mdns[ip].orEmpty()
             val announcedServices = found.services[ip].orEmpty().ifEmpty { previous?.services.orEmpty() }
             val services = if (ports.any { it.number == Miio.PORT } && announcedServices.none { it.type.contains("miio") }) {
@@ -905,7 +906,9 @@ class LanScanner(
         var computer: String? = null
         var domain: String? = null
         val replies = exchangeUdp(ip, 137, LanIdentity.netbiosNodeStatusRequest(), 800)
+        var address: MacAddress? = null
         for (reply in replies) {
+            address = address ?: LanIdentity.netbiosAddress(reply)
             for (entry in LanIdentity.parseNetBios(reply)) {
                 if (entry.suffix == 0x00 && !entry.group && computer == null) computer = entry.name
                 else if (entry.group && (entry.suffix == 0x00 || entry.suffix == 0x1E) && domain == null) domain = entry.name
@@ -922,8 +925,8 @@ class LanScanner(
                 guest = session.guest
             }
         }
-        if (computer == null && domain == null && shares.isEmpty() && !guest) return null
-        return WindowsHost(computer, domain, shares, guest)
+        if (computer == null && domain == null && shares.isEmpty() && !guest && address == null) return null
+        return WindowsHost(computer, domain, shares, guest, address)
     }
 
     private data class SmbResult(val computer: String?, val domain: String?, val shares: List<String>, val guest: Boolean)
@@ -1010,10 +1013,12 @@ class LanScanner(
         val manager = app.getSystemService(NsdManager::class.java) ?: return@withContext MdnsFound()
         val names = linkedMapOf<String, MutableList<String>>()
         val services = linkedMapOf<String, MutableList<ServiceAdvertisement>>()
+        val addresses = linkedMapOf<String, MacAddress>()
         val types = listOf(
             "_googlecast._tcp", "_device-info._tcp", "_companion-link._tcp", "_apple-mobdev2._tcp",
             "_airplay._tcp", "_raop._tcp", "_hap._tcp", "_spotify-connect._tcp", "_ipp._tcp",
             "_printer._tcp", "_smb._tcp", "_ssh._tcp", "_http._tcp", Miio.SERVICE_TYPE,
+            WORKSTATION_TYPE,
         )
         var resolved = 0
         for (type in types) {
@@ -1022,10 +1027,20 @@ class LanScanner(
                 if (resolved >= 24) break
                 val found = resolveOne(manager, info) ?: continue
                 resolved += 1
-                rememberResolved(found, names, services)
+                val machine = if (type == WORKSTATION_TYPE) LanIdentity.workstation(info.serviceName) else null
+                val host = found.host?.hostAddress
+                when {
+                    type != WORKSTATION_TYPE -> rememberResolved(found, names, services)
+                    // Says nothing but the name and the hardware address, so it is no service to list.
+                    machine != null && host != null -> {
+                        addresses[host] = machine.second
+                        val list = names.getOrPut(host) { mutableListOf() }
+                        if (list.none { it.equals(machine.first, ignoreCase = true) }) list.add(machine.first)
+                    }
+                }
             }
         }
-        MdnsFound(names, services)
+        MdnsFound(names, services, addresses)
     }
 
     private suspend fun discoverType(manager: NsdManager, type: String): List<NsdServiceInfo> =
@@ -1290,12 +1305,14 @@ class LanScanner(
     private data class MdnsFound(
         val names: Map<String, List<String>> = emptyMap(),
         val services: Map<String, List<ServiceAdvertisement>> = emptyMap(),
+        val addresses: Map<String, MacAddress> = emptyMap(),
     )
 
     private data class Assembled(
         val arp: Map<String, String>,
         val mdns: Map<String, List<String>>,
         val services: Map<String, List<ServiceAdvertisement>>,
+        val addresses: Map<String, MacAddress>,
         val ssdp: Map<String, LanIdentity.Ssdp>,
         val profiles: List<Triple<String, List<DiscoveredPort>, LanProfile>>,
     )
@@ -1348,6 +1365,7 @@ class LanScanner(
 
     companion object {
         private const val MIIO_WAIT_MS = 1500L
+        private const val WORKSTATION_TYPE = "_workstation._tcp"
 
         /** How long a full port scan of a host outlives a rescan of the network. */
         private const val FULL_SCAN_KEEP_MS = 30 * 60 * 1000L

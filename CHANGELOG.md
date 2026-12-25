@@ -5,7 +5,10 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
-## Unreleased
+## 2.0.0 (2026-12-25)
+
+A new look for the Android and iPhone apps, Wake-on-LAN, and sensor firmware 0.11.1,
+which puts the Cardputer's screen the right way round.
 
 LAN on iPhone, a new look:
 
@@ -92,9 +95,12 @@ The other screens on iPhone:
 Wake-on-LAN, on iPhone and Android:
 
 - The screen of a computer or a network storage has a Wake button, also in History,
-  where a sleeping one stays after it has dropped out of the scan. It asks for the MAC
-  address once, since phones rarely see it. The address can also be set under a
-  device's name and trust, which gives the button to any device.
+  where a sleeping one stays after it has dropped out of the scan. A device Spectra
+  could not recognise has it too: often that is a computer behind a firewall.
+- The MAC address is filled in by itself when the computer tells it: many with Windows
+  do, and some with Linux. Otherwise the app asks for it once, since phones may not
+  look it up. The address can also be set under a device's name and trust, which gives
+  the button to any device.
 - The app says only that the packet was sent: Wake-on-LAN has no reply, and the
   computer wakes only if that is turned on in its settings.
 - iOS lets an app send to the whole network only with a permission from Apple, which
@@ -122,10 +128,11 @@ Fixed, on iPhone and Android:
 
 Sensor:
 
-- The Cardputer's screen came up turned a quarter in a build made after
-  5 November 2026: M5GFX and M5Unified 0.3.0 changed what the same rotation
-  means for this board. Both are now held at the versions the firmware was
-  built with before.
+- Firmware 0.11.1: the Cardputer's screen is no longer turned a quarter. The image
+  in Spectra 1.3.0 was built with M5Unified 0.3.0, where the same rotation means
+  something else for this board, so update a Cardputer that was flashed from it.
+  M5GFX and M5Unified are now held at the versions used before. For the other
+  boards nothing changed but the number.
 - A build for a bare ESP32-S3 board with 8 MB of flash (`esp32-s3-n8`), in
   the release as `spectra-flash-esp32s3-n8-…zip`. The apps do not offer it the
   Cardputer's firmware.
