@@ -32,6 +32,9 @@ Android has the same new look:
   tall as they are loud; tap one to open it. A red lock marks a network anyone
   can listen in on. Channels are a button at the top, the order of the list is in
   the menu.
+- Internet: the way out as a picture, from the phone through the router, red with a
+  cross where it is cut and dashed where some services are blocked. The check runs
+  on the tab itself, and the sites are chips with a dot under it.
 
 A device's screen on iPhone, a new look:
 

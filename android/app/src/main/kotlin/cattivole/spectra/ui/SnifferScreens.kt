@@ -4,7 +4,6 @@ import android.app.Activity
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,9 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -82,7 +79,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -131,21 +127,17 @@ fun rememberTrafficConsent(sniffer: TrafficSniffer, onStarted: () -> Unit = {}):
     }
 }
 
-fun LazyListScope.trafficEntry(model: SpectraModel, nav: Navigator) {
+@Composable
+internal fun TrafficRow(model: SpectraModel, nav: Navigator) {
     val traffic = model.traffic
-    card(header = tr("Traffic"), key = "traffic", rows = listOf {
-        ListRow(
-            title = if (traffic.running) tr("Recording…") else tr("This phone"),
-            subtitle = trafficSummary(traffic),
-            leading = {
-                IconTile(
-                    Icons.Rounded.WifiTethering,
-                    if (traffic.running) Spectra.colors.danger else MaterialTheme.colorScheme.primary,
-                )
-            },
-            onClick = { nav.traffic() },
-        )
-    })
+    // Quiet until it has something of its own to say.
+    val idle = !traffic.running && traffic.error == null && traffic.flows.isEmpty()
+    ToolRow(
+        if (traffic.running) tr("Recording…") else tr("Traffic"),
+        if (idle) tr("Where this phone connects") else trafficSummary(traffic),
+        Icons.Rounded.WifiTethering,
+        alert = traffic.running,
+    ) { nav.traffic() }
 }
 
 @Composable

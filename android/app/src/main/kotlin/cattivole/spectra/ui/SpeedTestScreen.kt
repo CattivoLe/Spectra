@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
@@ -51,22 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import java.util.Locale
-
-/** The Internet tab's way in to the full speed test. */
-fun LazyListScope.speedTestRow(model: SpectraModel, nav: Navigator): @Composable () -> Unit = {
-    val tester = model.speed
-    val result = tester.result
-    ListRow(
-        title = tr("Speed test"),
-        subtitle = when {
-            tester.running -> tr("Measuring…")
-            result != null -> listOfNotNull(result.downBps?.let { "↓ " + speedRate(it) }, result.upBps?.let { "↑ " + speedRate(it) }).joinToString("  ")
-            else -> tr("Eight seconds down and eight up, to Cloudflare or a Measurement Lab server you pick, with latency under load.")
-        },
-        leading = { IconTile(Icons.Rounded.Speed, MaterialTheme.colorScheme.primary) },
-        onClick = { nav.speedTest() },
-    )
-}
 
 internal fun speedRate(bps: Double): String = when {
     bps >= 1_000_000 -> tr("%.1f Mbit/s", bps / 1_000_000.0)

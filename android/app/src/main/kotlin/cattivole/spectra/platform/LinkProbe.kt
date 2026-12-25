@@ -90,6 +90,10 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
             publish()
         }
 
+    /** What the last check went through, which [route] may have left since. */
+    var reportRoute: ProbeRoute = ProbeRoute.WIFI
+        private set
+
     /** The mobile network instead of Wi-Fi. Ignored while [viaVpn] is on. */
     var viaCellular: Boolean
         get() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(VIA_CELLULAR, false)
@@ -284,6 +288,7 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         job?.cancel()
         cancelRechecks()
         report = LinkReport()
+        reportRoute = route
         running = true
         phase = "Reading the network"
         fraction = 0.04f

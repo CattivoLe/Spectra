@@ -1012,7 +1012,6 @@ Sites asked	Опрошенные сайты
 Hide sites	Скрыть сайты
 allow-list	белый список
 Resources	Ресурсы
-Your own list of sites: see which of them open.	Свой список сайтов: проверьте, какие из них открываются.
 Check all	Проверить все
 Restore standard sites	Вернуть стандартные сайты
 Add a site, like youtube.com	Добавить сайт, например youtube.com
@@ -1060,7 +1059,6 @@ Placing the hops on the map	Узлы наносятся на карту
 Hops are placed by ipwho.is from their addresses, which it sees. A router's registered place can be far from where it stands, so the map is a rough picture.	Узлы размещает ipwho.is по их адресам, которые он видит. Зарегистрированное место роутера может быть далеко от того, где он стоит, так что карта приблизительная.
 One probe per hop; a hop that does not answer shows as an asterisk.	По одному пакету на узел; не ответивший узел показан звёздочкой.
 Private network	Частная сеть
-The path from this phone to any site or address, hop by hop, on a map.	Путь от телефона до любого сайта или адреса, узел за узлом, на карте.
 Could not find an IPv4 address for this target.	Не удалось найти IPv4-адрес этой цели.
 Path to %s	Путь до %s
 %s is %s. One probe per hop; a hop that does not answer shows as an asterisk.	%s — это %s. По одному пакету на узел; не ответивший узел показан звёздочкой.
@@ -1134,7 +1132,6 @@ Apps keep refusing Spectra's certificate, and none has accepted it yet: it is pr
 The apps used so far refuse every certificate installed by the user, and no setting changes that. They go through unread. Open a site in Chrome to check that decryption works.	Приложения, которыми вы пользовались, не принимают сертификаты, установленные пользователем, и настройкой это не изменить. Они идут без расшифровки. Чтобы проверить расшифровку, откройте сайт в Chrome.
 The apps used so far refuse the certificate. Open a site in Chrome to check that decryption works.	Приложения, которыми вы пользовались, отвергают сертификат. Чтобы проверить расшифровку, откройте сайт в Chrome.
 No saved sessions	Нет сохранённых сессий
-Eight seconds down and eight up, to Cloudflare or a Measurement Lab server you pick, with latency under load.	Восемь секунд на приём и восемь на отдачу, к Cloudflare или выбранному серверу Measurement Lab, с задержкой под нагрузкой.
 Cloudflare, nearest	Cloudflare, ближайший
 M-Lab, nearest	M-Lab, ближайший
 Throughput is the steady part of each transfer, after the first second of ramp-up.	Скорость — установившаяся часть каждой передачи, после первой секунды разгона.
@@ -1965,3 +1962,15 @@ Loudest: %s, channel %d.	Громче всех: %s, канал %d.
 Quietest channel: %d.	Самый тихий канал: %d.
 quietest: channel %d	тише всего канал %d
 Selected	Выбрано
+The way to the internet	Путь в интернет
+Cut before the router	Обрыв до роутера
+Cut after the router	Обрыв после роутера
+Works	Работает
+Not checked yet	Ещё не проверялось
+Tablet	Планшет
+The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address.	Проверка обращается к Cloudflare, ipwho.is и check-host.net. Они видят ваш внешний IP-адрес.
+Add a site	Добавить сайт
+Where this phone connects	Куда обращается этот телефон
+With latency under load	С задержкой под нагрузкой
+The path to a site, hop by hop, on a map	Путь до сайта, узел за узлом, на карте
+Does not open	Не открывается
