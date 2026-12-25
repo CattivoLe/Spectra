@@ -5,5 +5,6 @@ Probe Lab is now called Spectra. It is the same app: your history, device names,
 • Known vulnerabilities: ask the NVD database about a device's model and the programs it names. You see the exact words before they are sent.
 • Web interfaces: the pages of your router, camera or storage in one list.
 • The connection check compares your DNS answers with an independent server.
-• Wake-on-LAN: a button that sends a sleeping computer the packet to wake it.
+• Waking devices: a button sends a sleeping computer the Wake-on-LAN packet, and turns a compatible Samsung TV on from standby. The TV asks for your permission once.
+• A Cardputer with firmware 0.13.0 that is on the same Wi‑Fi network finds the MAC addresses iOS does not show, and wakes computers more reliably than the iPhone alone.
 • The assistant links its words to the devices they are about.
