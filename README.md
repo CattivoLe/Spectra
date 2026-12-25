@@ -8,6 +8,11 @@
 </p>
 
 <p align="center">
+  <a href="https://veilixlab.com/en/spectra/"><b>Website</b></a> ·
+  <a href="https://veilixlab.com/flash/"><b>Flash a sensor</b></a>
+</p>
+
+<p align="center">
   <a href="../../releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/CattivoLe/Spectra?label=APK&color=4c1"></a>
   <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/CattivoLe/Spectra/ci.yml?branch=main&label=tests"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84">
