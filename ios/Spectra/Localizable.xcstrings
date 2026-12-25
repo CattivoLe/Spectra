@@ -6445,16 +6445,6 @@
         }
       }
     },
-    "Open a device on the LAN tab and tap the bookmark next to a port that has a web page.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Откройте устройство на вкладке LAN и нажмите на закладку рядом с портом, у которого есть веб-страница."
-          }
-        }
-      }
-    },
     "parameter “%@”": {
       "localizations": {
         "ru": {
@@ -8063,17 +8053,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "На этом iPhone: %lld"
-          }
-        }
-      }
-    },
-    "On this network": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В этой сети"
           }
         }
       }
@@ -10643,16 +10622,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Т-Банк"
-          }
-        }
-      }
-    },
-    "The bookmark keeps a web page in Web interfaces on the LAN tab.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Закладка сохраняет веб-страницу в «Веб-интерфейсы» на вкладке LAN."
           }
         }
       }
@@ -20425,6 +20394,89 @@
           "stringUnit": {
             "state": "translated",
             "value": "Описания взяты из базы как есть, на английском. Касание открывает запись на nvd.nist.gov."
+          }
+        }
+      }
+    },
+    "Video": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видео"
+          }
+        }
+      }
+    },
+    "%lld open": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыто: %lld"
+          }
+        }
+      }
+    },
+    "All ports": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все порты"
+          }
+        }
+      }
+    },
+    "Open in browser": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в браузере"
+          }
+        }
+      }
+    },
+    "Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удерживайте порт с веб-страницей, чтобы сохранить её в «Веб-интерфейсы» на вкладке LAN."
+          }
+        }
+      }
+    },
+    "Open a device on the LAN tab, then touch and hold a port that has a web page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте устройство на вкладке LAN и удерживайте порт, у которого есть веб-страница."
+          }
+        }
+      }
+    },
+    "device.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть"
           }
         }
       }

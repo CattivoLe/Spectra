@@ -19,6 +19,15 @@ LAN on iPhone, a new look:
   reason. It replaces the filter. MAC addresses and ports are on the device's
   screen; search still finds a device by its MAC.
 
+A device's screen on iPhone, a new look:
+
+- The device stands at the top, lit red when it needs attention, with buttons
+  under it: open its web page, watch its stream, scan its ports.
+- Open ports are tiles: a tap opens a web page or a stream, the risky ones have a
+  red outline. The bookmark that keeps a page in Web interfaces is now in the menu
+  under touch and hold.
+- In Security only what needs attention is red; the rest is grey.
+
 Sensor:
 
 - The Cardputer's screen came up turned a quarter in a build made after

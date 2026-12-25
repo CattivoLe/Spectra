@@ -42,7 +42,7 @@ struct WebLinksView: View {
                 ContentUnavailableView(
                     "No web interfaces",
                     systemImage: "bookmark",
-                    description: Text("Open a device on the LAN tab and tap the bookmark next to a port that has a web page.")
+                    description: Text("Open a device on the LAN tab, then touch and hold a port that has a web page.")
                 )
             }
         }

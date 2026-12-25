@@ -101,26 +101,6 @@ struct ServiceBlock: View {
     }
 }
 
-/// Port numbers as small capsules under a finding.
-struct PortChips: View {
-    var ports: [Int]
-
-    var body: some View {
-        FlowLayout(spacing: 6) {
-            Text(ports.count == 1 ? "Port" : "Ports")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            ForEach(ports, id: \.self) { port in
-                Text(verbatim: String(port))
-                    .font(.caption.monospacedDigit().weight(.medium))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(.fill.tertiary, in: .capsule)
-            }
-        }
-    }
-}
-
 /// Lays its children out in rows, wrapping to the next row when one is full.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6

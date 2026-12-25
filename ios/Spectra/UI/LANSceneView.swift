@@ -25,7 +25,7 @@ nonisolated struct LANSceneLayout: Equatable {
 
         init(angle: Double, radius: CGFloat, scale: CGFloat) {
             x = LANSceneLayout.center.x + radius * cos(angle * .pi / 180)
-            y = LANSceneLayout.center.y + radius * LANSceneLayout.tilt * sin(angle * .pi / 180)
+            y = LANSceneLayout.center.y + radius * StageFloor.tilt * sin(angle * .pi / 180)
             self.scale = scale
         }
     }
@@ -33,8 +33,6 @@ nonisolated struct LANSceneLayout: Equatable {
     /// The scene is laid out in this space and scaled to the width it gets.
     static let size = CGSize(width: 390, height: 200)
     static let center = CGPoint(x: 195, y: 96)
-    /// How flat the floor is seen.
-    static let tilt: CGFloat = 0.36
     static let capacity = 7
 
     /// Either side of the router first: that is where a problem is seen best.
@@ -102,7 +100,7 @@ struct LANSceneView: View {
                     TimelineView(.animation) { time in
                         Canvas { context, _ in
                             context.scaleBy(x: scale, y: scale)
-                            sweep(at: time.date.timeIntervalSinceReferenceDate, in: context)
+                            floor.sweep(LANSceneLayout.center, from: 40, to: 190, at: time.date.timeIntervalSinceReferenceDate, in: context)
                         }
                     }
                 }
@@ -139,40 +137,14 @@ struct LANSceneView: View {
 
     // MARK: Drawing
 
-    private var dark: Bool { scheme == .dark }
-    private var ringColor: Color { Color(hex: dark ? 0xB4C6DA : 0x5C7C96) }
-
-    private func ellipse(_ center: CGPoint, _ rx: CGFloat, _ ry: CGFloat) -> Path {
-        Path(ellipseIn: CGRect(x: center.x - rx, y: center.y - ry, width: rx * 2, height: ry * 2))
-    }
-
-    private func ring(_ radius: CGFloat, opacity: Double, in context: GraphicsContext) {
-        context.stroke(ellipse(LANSceneLayout.center, radius, radius * LANSceneLayout.tilt), with: .color(ringColor.opacity(opacity)), lineWidth: 1)
-    }
-
-    /// A ring that runs outwards from the router while the scan is on.
-    private func sweep(at time: TimeInterval, in context: GraphicsContext) {
-        for shift in [0.0, 0.5] {
-            let phase = (time / 2.6 + shift).truncatingRemainder(dividingBy: 1)
-            ring(40 + 150 * phase, opacity: 0.6 * (1 - phase), in: context)
-        }
-    }
-
-    private func glow(_ center: CGPoint, _ rx: CGFloat, _ ry: CGFloat, _ color: Color, in context: GraphicsContext) {
-        var flat = context
-        flat.translateBy(x: center.x, y: center.y)
-        flat.scaleBy(x: 1, y: ry / rx)
-        flat.fill(ellipse(.zero, rx, rx), with: .radialGradient(
-            Gradient(colors: [color, color.opacity(0)]), center: .zero, startRadius: 0, endRadius: rx
-        ))
-    }
+    private var floor: StageFloor { StageFloor(dark: scheme == .dark) }
 
     private func draw(_ places: [LANSceneLayout.Place], routerAtRisk: Bool, in context: GraphicsContext) {
         let center = LANSceneLayout.center
-        glow(center, 190, 72, Color(hex: 0xA9B8D8).opacity(0.13), in: context)
-        for (radius, opacity) in [(62.0, 0.34), (112, 0.22), (166, 0.14)] { ring(radius, opacity: opacity, in: context) }
+        floor.glow(center, 190, 72, StageFloor.white, in: context)
+        for (radius, opacity) in [(62.0, 0.34), (112, 0.22), (166, 0.14)] { floor.ring(center, radius, opacity: opacity, in: context) }
 
-        let red = Color(hex: dark ? 0xFF6A70 : 0xE0303A)
+        let red = Color(hex: scheme == .dark ? 0xFF6A70 : 0xE0303A)
         for place in places where place.needsAttention {
             var line = Path()
             line.move(to: center)
@@ -186,42 +158,13 @@ struct LANSceneView: View {
             context.stroke(line, with: .color(red.opacity(high ? 0.9 : 0.5)), style: StrokeStyle(lineWidth: high ? 1.3 : 1, lineCap: .round))
         }
 
-        let warm = Color(hex: 0xFF4A52).opacity(0.34), blue = Color(hex: 0x7FCDE4).opacity(0.2)
         var figures = places.map { place in
             (art: place.host.art, x: place.slot.x, y: place.slot.y, scale: place.slot.scale,
-             glow: place.needsAttention ? warm : place.host.isLocal ? blue : nil)
+             glow: place.needsAttention ? StageFloor.warm : place.host.isLocal ? StageFloor.cool : nil)
         }
-        figures.append((.router, center.x, center.y + 8, 1.14, routerAtRisk ? warm : blue))
+        figures.append((.router, center.x, center.y + 8, 1.14, routerAtRisk ? StageFloor.warm : StageFloor.cool))
         for figure in figures.sorted(by: { $0.y < $1.y }) {
-            stand(figure.art, at: CGPoint(x: figure.x, y: figure.y), scale: figure.scale, glow: figure.glow, in: context)
+            floor.stand(figure.art, at: CGPoint(x: figure.x, y: figure.y), scale: figure.scale, glow: figure.glow, in: context)
         }
-    }
-
-    /// A device on the floor: light around it, a contact shadow, a fading reflection, then the device.
-    private func stand(_ art: DeviceArt, at point: CGPoint, scale s: CGFloat, glow light: Color?, in context: GraphicsContext) {
-        if let light { glow(point, 46 * s, 17 * s, light, in: context) }
-        var shadow = context
-        shadow.addFilter(.blur(radius: 3))
-        shadow.fill(ellipse(CGPoint(x: point.x, y: point.y + 1), 22 * s, 4 * s), with: .color(.black.opacity(dark ? 0.5 : 0.28)))
-
-        let half = DeviceArt.side / 2 * s, reach = 36 * s
-        context.drawLayer { layer in
-            // Wider than the device on every side: an edge that crosses it would show as a thin line.
-            let area = CGRect(x: point.x - 60, y: point.y - 10, width: 120, height: reach + 60)
-            var mirror = layer
-            mirror.translateBy(x: point.x - half, y: point.y + DeviceArt.floor * s)
-            mirror.scaleBy(x: s, y: -s)
-            art.draw(in: mirror)
-            layer.blendMode = .destinationIn
-            layer.fill(Path(area), with: .linearGradient(
-                Gradient(colors: [.white.opacity(0.24), .white.opacity(0)]),
-                startPoint: point, endPoint: CGPoint(x: point.x, y: point.y + reach)
-            ))
-        }
-
-        var body = context
-        body.translateBy(x: point.x - half, y: point.y - DeviceArt.floor * s)
-        body.scaleBy(x: s, y: s)
-        art.draw(in: body)
     }
 }
