@@ -20,11 +20,24 @@ nonisolated enum WakeOnLAN {
         /// Sent to the computer's last address only. iOS refuses a broadcast to an app without the entitlement
         /// `com.apple.developer.networking.multicast`, which Apple gives on request and Spectra does not have.
         case direct
+        /// Like `direct`, and the connected sensor could not send it to everyone either: it is not on this network.
+        case directSensorElsewhere
+        /// The sensor sent it to every host of the subnet.
+        case sensor
         /// The phone is not on the network the device was seen on.
         case away
         /// The person turned down local network access.
         case denied
         case failed
+
+        /// What came of it once the sensor was asked too.
+        func with(_ sensor: LANHelp.Wake) -> Outcome {
+            switch sensor {
+            case .sent: .sensor
+            case .elsewhere: self == .direct ? .directSensorElsewhere : self
+            case .unavailable: self
+            }
+        }
     }
 
     /// Six bytes of FF, then the hardware address sixteen times: 102 bytes.

@@ -4,7 +4,9 @@ import Foundation
 /// The BLE contract with the Cardputer firmware. docs/protocol.md is the
 /// source of truth; keep the two in step.
 nonisolated enum SensorProtocol {
-    static let version = 10
+    static let version = 12
+    /// The first version that finds hardware addresses and wakes computers. 11 is not released.
+    static let lanHelpVersion = 12
 
     static let service = CBUUID(string: "53500001-8F2D-4B6A-9C1E-737065637472")
     static let info = CBUUID(string: "53500002-8F2D-4B6A-9C1E-737065637472")
@@ -36,6 +38,11 @@ nonisolated enum SensorProtocol {
         /// Addresses the sensor flags in its own Wi-Fi and Bluetooth scans (v9).
         /// Replaces the list; the sensor keeps the first 32.
         case setWatch(addresses: [BSSID])
+        /// Which hardware addresses answer at these IPs (v12); the answer is `0x27`. `ssid` is the network to join
+        /// when the sensor is on none, "" for "do not join".
+        case findAddresses(id: UInt8, ssid: String, ips: [String])
+        /// Send the Wake-on-LAN packet (v12); the answer is `0x28`.
+        case wake(id: UInt8, ssid: String, address: MACAddress, last: String)
 
         var data: Data {
             switch self {
@@ -80,7 +87,28 @@ nonisolated enum SensorProtocol {
                     data.append(contentsOf: address.bytes)
                 }
                 return data
+            case .findAddresses(let id, let ssid, let ips):
+                let asked = ips.compactMap(parseIP).prefix(LANHelp.atOnce)
+                var data = Self.lanHelp(0x10, id: id, ssid: ssid)
+                data.append(UInt8(asked.count))
+                for ip in asked { data.append(contentsOf: Self.octets(ip)) }
+                return data
+            case .wake(let id, let ssid, let address, let last):
+                var data = Self.lanHelp(0x11, id: id, ssid: ssid)
+                data.append(contentsOf: address.bytes)
+                data.append(contentsOf: Self.octets(parseIP(last) ?? 0))
+                return data
             }
+        }
+
+        private static func lanHelp(_ command: UInt8, id: UInt8, ssid: String) -> Data {
+            // A name that does not fit is no name: half of it is another network.
+            let name = ssid.utf8.count <= 32 ? Data(ssid.utf8) : Data()
+            return Data([command, id, UInt8(name.count)]) + name
+        }
+
+        private static func octets(_ ip: UInt32) -> [UInt8] {
+            [UInt8(ip >> 24), UInt8(ip >> 16 & 0xFF), UInt8(ip >> 8 & 0xFF), UInt8(ip & 0xFF)]
         }
 
         /// A watch-list id the sensor can match: `AA:BB:CC:DD:EE:FF`. CoreBluetooth
@@ -145,6 +173,8 @@ nonisolated enum SensorProtocol {
         case knownWifi(index: Int, total: Int, ssid: String, password: String)
         case rawFrame(RawFrameFragment)
         case clientTraffic(scanID: UInt16, traffic: ClientTraffic)
+        case addresses(LANHelp.Addresses)
+        case wakeAnswer(LANHelp.Answer)
     }
 
     /// One `0x24` notification: a whole captured frame, or a slice of one. The
@@ -218,6 +248,8 @@ nonisolated enum SensorProtocol {
         case knownWifi = 0x23
         case rawFrame = 0x24
         case clientTraffic = 0x25
+        case addresses = 0x27
+        case wakeAnswer = 0x28
     }
 
     /// Decodes one Results notification, or returns nil for anything malformed
@@ -239,6 +271,12 @@ nonisolated enum SensorProtocol {
         }
         if first == MessageType.knownWifi.rawValue {
             return decodeKnownWifi(bytes)
+        }
+        if first == MessageType.addresses.rawValue {
+            return decodeAddresses(bytes)
+        }
+        if first == MessageType.wakeAnswer.rawValue {
+            return decodeLANAnswer(bytes).map { .wakeAnswer($0) }
         }
         guard let type = MessageType(rawValue: first), bytes.count >= 3 else {
             return nil
@@ -403,7 +441,7 @@ nonisolated enum SensorProtocol {
         case .savedWifi, .savedBle, .savedLan, .savedLora:
             return decodeSaved(bytes)
 
-        case .savedGps, .gps:
+        case .savedGps, .gps, .addresses, .wakeAnswer:
             return nil
 
         case .knownWifi:
@@ -495,6 +533,31 @@ nonisolated enum SensorProtocol {
             longitude: valid ? e7(bytes, 5) : 0,
             satellites: Int(bytes[9])
         )
+    }
+
+    private static func decodeLANAnswer(_ bytes: [UInt8]) -> LANHelp.Answer? {
+        guard bytes.count >= 12 else { return nil }
+        return LANHelp.Answer(
+            id: bytes[1],
+            status: LANHelp.Status(raw: bytes[2]),
+            place: LANHelp.Place(ip: dotted(bytes, 3), prefix: Int(bytes[7]), gateway: dotted(bytes, 8))
+        )
+    }
+
+    private static func decodeAddresses(_ bytes: [UInt8]) -> Message? {
+        guard let answer = decodeLANAnswer(bytes), bytes.count >= 15 else { return nil }
+        let part = Int(bytes[12]), parts = Int(bytes[13]), count = Int(bytes[14])
+        guard part < parts, bytes.count >= 15 + count * 10 else { return nil }
+        var found: [String: MACAddress] = [:]
+        for row in 0..<count {
+            let at = 15 + row * 10
+            found[dotted(bytes, at)] = MACAddress(bytes: Array(bytes[(at + 4)..<(at + 10)]))
+        }
+        return .addresses(LANHelp.Addresses(answer: answer, part: part, parts: parts, found: found))
+    }
+
+    private static func dotted(_ bytes: [UInt8], _ offset: Int) -> String {
+        bytes[offset..<(offset + 4)].map(String.init).joined(separator: ".")
     }
 
     /// The firmware's encoding, used by the demo sensor and the tests.
@@ -661,8 +724,8 @@ nonisolated enum SensorProtocol {
             bytes.append(UInt8(clamping: satellites))
             bytes.append(valid ? 1 : 0)
 
-        case .saved:
-            // The phone never sends a stored capture. The arm exists so the
+        case .saved, .addresses, .wakeAnswer:
+            // The phone never sends these. The arm exists so the
             // switch stays exhaustive.
             break
 

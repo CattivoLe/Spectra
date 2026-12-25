@@ -524,6 +524,8 @@ private fun WakeAddressDialog(known: MacAddress?, onWake: (MacAddress) -> Unit, 
 private fun WakeResult.words(): String = when (this) {
     WakeResult.SENT -> tr("The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
     WakeResult.DIRECT -> tr("The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+    WakeResult.DIRECT_SENSOR_ELSEWHERE -> tr("The wake-up packet went only to the computer's last address. The sensor can send it to the whole network, but it is not on this Wi-Fi. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+    WakeResult.SENSOR -> tr("The sensor sent the wake-up packet to the whole network. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
     WakeResult.AWAY -> tr("Not sent: this phone is not on the device's network. Join it and try again.")
     WakeResult.HELD_BY_VPN -> tr(LAN_HELD_BY_VPN)
     WakeResult.FAILED -> tr("Not sent. Check the Wi-Fi connection and try again.")

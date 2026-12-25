@@ -56,7 +56,9 @@ database.
   vulnerabilities can be looked up in the NVD by its model and by the versions
   of the programs it names, with the ones used in real attacks marked. A
   sleeping computer can be woken with a Wake-on-LAN packet; an iPhone may send it only
-  to the computer's last address, so there it hardly works for one switched off.
+  to the computer's last address, so there it hardly works for one switched off. A
+  sensor on the same Wi-Fi fills in the MAC addresses the phone may not see and
+  sends the packet to the whole network.
 - **Internet.** The way out as a picture that shows where it is cut. A
   connection check, a link checker for phishing and look-alike names, a speed
   test and traceroute on a map. The connection check also asks who answers the

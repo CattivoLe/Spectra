@@ -25,6 +25,13 @@ final class SavedNetworkList {
         all.first { $0.ssid == ssid && !$0.password.isEmpty }?.password
     }
 
+    /// The network a sensor that is on none may join to help the phone: the phone's own, when the app gave the sensor its
+    /// password. "" otherwise.
+    func joinable(_ ssid: String?) -> String {
+        guard let ssid, password(for: ssid) != nil else { return "" }
+        return ssid
+    }
+
     /// Adds or replaces a network by hand; the sensor gets it too when it has a password.
     func save(ssid: String, password: String) {
         let name = ssid.trimmingCharacters(in: .whitespacesAndNewlines)

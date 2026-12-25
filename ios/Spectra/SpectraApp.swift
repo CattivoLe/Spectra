@@ -40,7 +40,9 @@ struct SpectraApp: App {
         _edition = State(initialValue: Edition(wifi: wifi))
         _store = State(initialValue: store)
         _history = State(initialValue: history)
-        _link = State(initialValue: SensorLink(store: store, history: history))
+        let link = SensorLink(store: store, history: history)
+        lanScanner.helper = link
+        _link = State(initialValue: link)
         UNUserNotificationCenter.current().delegate = NewDeviceNotifier.presenter
     }
 

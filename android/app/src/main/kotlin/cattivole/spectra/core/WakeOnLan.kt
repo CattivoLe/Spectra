@@ -53,6 +53,12 @@ enum class WakeResult {
     /** Sent to the computer's last address only: the system refused the broadcast. */
     DIRECT,
 
+    /** Like [DIRECT], and the connected sensor could not send it to everyone either: it is not on this network. */
+    DIRECT_SENSOR_ELSEWHERE,
+
+    /** The sensor sent it to every host of the subnet. */
+    SENSOR,
+
     /** The phone is not on the network the device was seen on. */
     AWAY,
 

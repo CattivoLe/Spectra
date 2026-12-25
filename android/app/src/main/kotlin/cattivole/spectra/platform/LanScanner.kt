@@ -11,6 +11,9 @@ import cattivole.spectra.core.Miio
 import cattivole.spectra.core.DiscoveredPort
 import cattivole.spectra.core.HttpBanner
 import cattivole.spectra.core.LanDevice
+import cattivole.spectra.core.LanHelp
+import cattivole.spectra.core.LanHelp.with
+import cattivole.spectra.core.LanHelper
 import cattivole.spectra.core.LanIdentity
 import cattivole.spectra.core.LanProfile
 import cattivole.spectra.core.MacAddress
@@ -91,6 +94,13 @@ class LanScanner(
         lastVerdict = null
         publish()
     }
+
+    /** The sensor, which may see the hardware addresses Android hides. */
+    var helper: LanHelper? = null
+
+    /** The name of the Wi-Fi the phone is on, when Android says it. */
+    var wifiName: () -> String? = { null }
+    private var addressJob: Job? = null
 
     /** Set while the router is being asked for its port forwardings. */
     var checkingForwarding: Boolean = false
@@ -363,6 +373,7 @@ class LanScanner(
                 // A VPN that came up halfway leaves nothing but silence behind: keep the list as it was.
                 if (!aim(route)) return@launch
                 apply(info, found)
+                askForAddresses(info)
                 progress = "Asking the router"
                 publish()
                 refreshPortForwarding()
@@ -385,6 +396,7 @@ class LanScanner(
     fun clear() {
         stop()
         portJob?.cancel()
+        addressJob?.cancel()
         known.clear()
         lastVerdict = null
         devices = emptyList()
@@ -453,14 +465,46 @@ class LanScanner(
     }
 
     /**
+     * Has the sensor fill in the hardware addresses the scan could not see. The scan does not wait: the sensor may
+     * have a sweep to finish and the network to join first.
+     */
+    private fun askForAddresses(subnet: SubnetInfo) {
+        addressJob?.cancel()
+        val helper = helper ?: return
+        val asked = known.values.filter { it.macAddress == null && !it.isLocalDevice && !it.isGateway }.map { it.ipAddress }
+        if (asked.isEmpty()) return
+        addressJob = scope.launch {
+            // The router is asked about only to notice it answering for others.
+            val found = helper.hardwareAddresses(listOfNotNull(subnet.gateway) + asked, subnet, wifiName())
+            val seen = known.values.mapNotNull { device -> device.macAddress?.let { device.ipAddress to it } }.toMap()
+            val own = LanHelp.own(found, seen, subnet.gateway)
+            for ((ip, address) in own) {
+                val device = known[ip]?.takeIf { !it.isGateway } ?: continue
+                device.macAddress = address
+                // A name the user gave may have been kept under this address.
+                labels.apply(device)
+            }
+            if (own.isNotEmpty()) publish()
+        }
+    }
+
+    /**
      * Sends the Wake-on-LAN packet for [address] to the whole subnet, and to [ip], where the computer was last
-     * seen: some routers keep broadcasts from Wi-Fi off the wire. Says only what was sent.
+     * seen: some routers keep broadcasts from Wi-Fi off the wire. What Android or a VPN refuses, a sensor on this
+     * network can still do. Says only what was sent.
      */
     suspend fun wake(ip: String, address: MacAddress): WakeResult {
         // Nothing leaves the phone in the screenshot demo.
         if (demoHosts != null) return WakeResult.SENT
         val route = lanRoute() ?: return WakeResult.AWAY
         if (!route.subnet.contains(ip)) return WakeResult.AWAY
+        val own = wakeFromPhone(route, ip, address)
+        val helper = helper
+        if (own == WakeResult.SENT || helper == null) return own
+        return own.with(helper.wake(address, ip, route.subnet, wifiName()))
+    }
+
+    private suspend fun wakeFromPhone(route: LanRoute, ip: String, address: MacAddress): WakeResult {
         if (!aim(route)) {
             publish()
             return WakeResult.HELD_BY_VPN

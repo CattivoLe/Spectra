@@ -162,7 +162,7 @@ final class NetworkStore {
         case .clientTraffic(_, let traffic):
             pendingClientTraffic.append(traffic)
 
-        case .battery, .saved, .lora, .loraScan, .loraProgress, .savedPosition, .gps, .knownWifi, .rawFrame:
+        case .battery, .saved, .lora, .loraScan, .loraProgress, .savedPosition, .gps, .knownWifi, .rawFrame, .addresses, .wakeAnswer:
             break
 
         case .scanFinished(let scanID, _, let duration, _, _, let clientCount):

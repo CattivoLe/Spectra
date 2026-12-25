@@ -14,6 +14,9 @@ import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.os.Build
 import cattivole.spectra.core.HistoryStore
+import cattivole.spectra.core.LanHelp
+import cattivole.spectra.core.LanHelper
+import cattivole.spectra.core.SubnetInfo
 import cattivole.spectra.core.LoraDevice
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.DemoSensor
@@ -23,6 +26,7 @@ import cattivole.spectra.core.FirmwareUpload
 import cattivole.spectra.core.NetworkStore
 import cattivole.spectra.core.SensorInfo
 import cattivole.spectra.core.SensorProtocol
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +34,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /**
@@ -44,7 +50,7 @@ class SensorLink(
     private val store: NetworkStore,
     private val radio: BleRadio,
     private val history: HistoryStore,
-) {
+) : LanHelper {
     sealed class State {
         data object Starting : State()
         data object PoweredOff : State()
@@ -540,6 +546,66 @@ class SensorLink(
         }
     }
 
+    // Help on the phone's network: LanHelper.
+
+    /** A question about the network the sensor has not answered yet; a long answer comes in parts. */
+    private class Question {
+        val answer = CompletableDeferred<LanHelp.Addresses?>()
+        private val found = LinkedHashMap<String, MacAddress>()
+        private val parts = HashSet<Int>()
+
+        fun take(part: LanHelp.Addresses) {
+            found.putAll(part.found)
+            parts.add(part.part)
+            if (parts.size >= part.parts) answer.complete(part.copy(found = found))
+        }
+    }
+
+    private val questions = HashMap<Int, Question>()
+    private var lastQuestion = 0
+
+    /** Sends one question and waits for its whole answer; null when none comes. */
+    private suspend fun ask(command: (Int) -> SensorProtocol.Command): LanHelp.Addresses? = withContext(Dispatchers.Main.immediate) {
+        val proto = info?.proto ?: 0
+        if (state !is State.Connected || control == null || proto < SensorProtocol.LAN_HELP_VERSION) return@withContext null
+        if (firmwareUpdate?.isRunning == true) return@withContext null
+        lastQuestion = (lastQuestion + 1) and 0xFF
+        val id = lastQuestion
+        val question = Question()
+        questions[id] = question
+        try {
+            enqueue(control, command(id).data)
+            withTimeoutOrNull(ANSWER_WAIT_MS) { question.answer.await() }
+        } finally {
+            questions.remove(id)
+        }
+    }
+
+    /** The network a sensor that is on none may join to help: the phone's own, when the app gave it the password. */
+    private fun joinable(ssid: String?): String = ssid?.takeIf { knownPassword(it) != null }.orEmpty()
+
+    override suspend fun hardwareAddresses(ips: List<String>, subnet: SubnetInfo, ssid: String?): Map<String, MacAddress> {
+        val found = LinkedHashMap<String, MacAddress>()
+        val network = joinable(ssid)
+        for (some in ips.chunked(LanHelp.AT_ONCE)) {
+            val reply = ask { SensorProtocol.Command.FindAddresses(it, network, some) } ?: break
+            if (reply.answer.status != LanHelp.Status.OK || !reply.answer.place.isOn(subnet)) break
+            found.putAll(reply.found)
+        }
+        return found
+    }
+
+    override suspend fun wake(address: MacAddress, last: String, subnet: SubnetInfo, ssid: String?): LanHelp.Wake {
+        val network = joinable(ssid)
+        val answer = ask { SensorProtocol.Command.Wake(it, network, address, last) }?.answer ?: return LanHelp.Wake.UNAVAILABLE
+        return when (answer.status) {
+            LanHelp.Status.OK -> if (answer.place.isOn(subnet)) LanHelp.Wake.SENT else LanHelp.Wake.ELSEWHERE
+            LanHelp.Status.NOT_JOINED, LanHelp.Status.NO_PASSWORD, LanHelp.Status.JOIN_FAILED, LanHelp.Status.OTHER_NETWORK,
+            -> LanHelp.Wake.ELSEWHERE
+            LanHelp.Status.BUSY, LanHelp.Status.FAILED -> LanHelp.Wake.UNAVAILABLE
+        }
+    }
+
     fun setLiveInterval(seconds: Int) {
         liveInterval = seconds
         prefs.edit().putInt(KEY_INTERVAL, seconds).apply()
@@ -797,6 +863,14 @@ class SensorLink(
             publish()
             return
         }
+        if (message is SensorProtocol.Message.Addresses) {
+            questions[message.part.answer.id]?.take(message.part)
+            return
+        }
+        if (message is SensorProtocol.Message.WakeAnswer) {
+            questions[message.answer.id]?.take(LanHelp.Addresses(message.answer, 0, 1, emptyMap()))
+            return
+        }
         if (message is SensorProtocol.Message.RawFrame) {
             handleRawFrame(message.fragment)
             publish()
@@ -896,6 +970,8 @@ class SensorLink(
         results = null
         writes.clear()
         writing = false
+        // The link is gone, and the answers with it.
+        questions.values.toList().forEach { it.answer.complete(null) }
         if (current == null) return
         try {
             current.close()
@@ -1096,6 +1172,9 @@ class SensorLink(
     companion object {
         /** Stop a capture on our own at these, so a run cannot grow without bound. */
         const val RAW_FRAME_CAP = 2000
+
+        /** A sweep the sensor has to finish first, joining the network and the question itself. */
+        private const val ANSWER_WAIT_MS = 45_000L
         const val RAW_BYTE_CAP = 1_000_000
         val liveIntervals = listOf(0, 10, 30, 60, 120, 180, 240)
 

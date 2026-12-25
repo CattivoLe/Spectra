@@ -124,6 +124,7 @@ class NetworkStore {
             is SensorProtocol.Message.SavedPosition, is SensorProtocol.Message.Gps,
             is SensorProtocol.Message.KnownWifi,
             is SensorProtocol.Message.RawFrame,
+            is SensorProtocol.Message.Addresses, is SensorProtocol.Message.WakeAnswer,
             -> Unit
             is SensorProtocol.Message.ScanFinished -> finishSensorScan(message, at)
         }

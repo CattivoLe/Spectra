@@ -292,6 +292,8 @@ struct DeviceDetailView: View {
         switch outcome {
         case .sent: String(localized: "The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
         case .direct: String(localized: "The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+        case .directSensorElsewhere: String(localized: "The wake-up packet went only to the computer's last address. The sensor can send it to the whole network, but it is not on this Wi-Fi. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+        case .sensor: String(localized: "The sensor sent the wake-up packet to the whole network. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
         case .away: String(localized: "Not sent: this phone is not on the device's network. Join it and try again.")
         case .denied: String(localized: "Not sent: iOS does not let Spectra reach the local network. Turn on Spectra in Settings → Privacy & Security → Local Network.")
         case .failed: String(localized: "Not sent. Check the Wi-Fi connection and try again.")

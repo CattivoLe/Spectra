@@ -18,6 +18,8 @@ struct SubnetInfo {
     var localIP: String
     var netmask: String
     var gateway: String?
+    /// iOS did not say what the router's address is, so the first one of the subnet stands in.
+    var gatewayIsGuess = false
 
     var cidr: Int { (parseIP(netmask) ?? 0).nonzeroBitCount }
     var hostCount: Int { max(0, Int(broadcastValue - networkValue) - 1) }
@@ -86,8 +88,8 @@ struct SubnetInfo {
                     .assumingMemoryBound(to: sockaddr_in.self).pointee
                 let ip = formatAddr(sin.sin_addr)
                 let nm = formatAddr(mask.sin_addr)
-                let gw = defaultGateway() ?? guessGateway(ip: ip, mask: nm)
-                return SubnetInfo(localIP: ip, netmask: nm, gateway: gw)
+                let told = defaultGateway()
+                return SubnetInfo(localIP: ip, netmask: nm, gateway: told ?? guessGateway(ip: ip, mask: nm), gatewayIsGuess: told == nil)
             }
             current = ifa.pointee.ifa_next
         }
@@ -626,6 +628,9 @@ final class LANScanner {
     let wifi: WiFiInfo
     /// When a host was first met on this network, if it was before.
     @ObservationIgnored var earlier: ((LANDevice, [String]) -> Date?)?
+    /// The sensor, which may see the hardware addresses iOS hides.
+    @ObservationIgnored weak var helper: LANHelper?
+    private var addressTask: Task<Void, Never>?
     /// Set while the router is being asked for its port forwardings.
     private(set) var checkingForwarding = false
 
@@ -751,6 +756,7 @@ final class LANScanner {
     func scan() {
         scanTask?.cancel()
         portScanTask?.cancel()
+        addressTask?.cancel()
         scanTask = Task { @MainActor in await performScan() }
     }
 
@@ -795,8 +801,27 @@ final class LANScanner {
         }
     }
 
+    /// Has the sensor fill in the hardware addresses the scan could not see. Runs beside the scan, which does not wait:
+    /// the sensor may have a sweep to finish and the network to join first.
+    private func askForAddresses(on subnet: SubnetInfo) async {
+        guard let helper else { return }
+        let asked = devices.values.filter { $0.macAddress == nil && !$0.isLocalDevice && !$0.isGateway }.map(\.ipAddress)
+        guard !asked.isEmpty else { return }
+        // The router is asked about only to notice it answering for others.
+        let router = subnet.gateway.map { [$0] } ?? []
+        let found = await helper.hardwareAddresses(of: router + asked.sorted(), on: subnet, ssid: wifi.current?.ssid)
+        guard !Task.isCancelled else { return }
+        let known = devices.compactMapValues(\.macAddress)
+        for (ip, address) in LANHelp.own(found, known: known, gateway: subnet.gateway) {
+            guard let device = devices[ip], !device.isGateway else { continue }
+            device.macAddress = address
+            // A name the user gave may have been kept under this address.
+            labels.apply(to: device)
+        }
+    }
+
     /// Sends the Wake-on-LAN packet for `address` to the whole subnet when iOS lets it, and to `ip`, where the
-    /// computer was last seen. Says only what was sent.
+    /// computer was last seen. What iOS refuses, a sensor on this network can still do. Says only what was sent.
     func wake(_ ip: String, address: MACAddress) async -> WakeOnLAN.Outcome {
         #if targetEnvironment(simulator)
         // The network shown here is made up, so nothing is sent. This is what an iPhone answers.
@@ -804,8 +829,14 @@ final class LANScanner {
         #else
         guard let subnet = SubnetInfo.current(), subnet.contains(ip) else { return .away }
         // From History this may be the first packet to the network: iOS drops it until its prompt is answered.
-        if await LocalNetworkAccess.check(timeout: .seconds(20)) == .denied { return .denied }
-        return await WakeOnLAN.send(address.bytes, everyone: subnet.broadcastAddress, alone: ip)
+        let own: WakeOnLAN.Outcome = if await LocalNetworkAccess.check(timeout: .seconds(20)) == .denied {
+            .denied
+        } else {
+            await WakeOnLAN.send(address.bytes, everyone: subnet.broadcastAddress, alone: ip)
+        }
+        guard own != .sent, let helper else { return own }
+        await wifi.refresh()
+        return own.with(await helper.wake(address, last: ip, on: subnet, ssid: wifi.current?.ssid))
         #endif
     }
 
@@ -816,6 +847,7 @@ final class LANScanner {
 
     func clear() {
         portScanTask?.cancel()
+        addressTask?.cancel()
         devices = [:]
         subnetInfo = nil
         scanCount = 0
@@ -1049,6 +1081,8 @@ final class LANScanner {
         }
 
         devices = newDevices
+
+        addressTask = Task { @MainActor in await askForAddresses(on: info) }
 
         // Phase 5: Open ports on every host found.
         state = .scanning(progress: 0.55, phase: String(localized: "Scanning ports…"))

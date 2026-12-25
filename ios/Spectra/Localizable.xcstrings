@@ -1338,6 +1338,28 @@
         }
       }
     },
+    "The wake-up packet went only to the computer's last address. The sensor can send it to the whole network, but it is not on this Wi-Fi. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакет пробуждения ушёл только на последний адрес компьютера. Сенсор может отправить его всей сети, но он не подключён к этому Wi‑Fi. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках компьютера."
+          }
+        }
+      }
+    },
+    "The sensor sent the wake-up packet to the whole network. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор отправил пакет пробуждения всей сети. Ответа на него не бывает, а компьютер проснётся, только если в его настройках включён Wake‑on‑LAN. Просканируйте сеть через минуту, чтобы увидеть, отвечает ли он."
+          }
+        }
+      }
+    },
     "Not sent: this phone is not on the device's network. Join it and try again.": {
       "extractionState": "manual",
       "localizations": {
