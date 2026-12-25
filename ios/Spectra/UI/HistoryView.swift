@@ -14,6 +14,7 @@ enum HistoryGrouping: String, CaseIterable, Identifiable {
 struct HistoryView: View {
     var area: HistoryArea
     @Environment(HistoryStore.self) private var history
+    @Environment(Edition.self) private var edition
     @AppStorage("historyGrouping") private var grouping: HistoryGrouping = .date
     @AppStorage("autosaveHistory") private var autosave = true
     @State private var confirmClear = false
@@ -24,6 +25,7 @@ struct HistoryView: View {
     /// A session opened from the map.
     @State private var opened: UUID?
     @State private var shareItem: ShareItem?
+    @State private var locked: Feature?
     /// Shows the sessions imported from another phone instead of this iPhone's own.
     @State private var importedShelf = false
     @State private var importing = false
@@ -34,10 +36,19 @@ struct HistoryView: View {
 
     private var hasImported: Bool { all.contains { $0.importedFrom != nil } }
 
-    private var shown: [HistoryEntry] {
+    /// This shelf's sessions, all of them: what Clear removes.
+    private var shelf: [HistoryEntry] {
         let imported = importedShelf && hasImported
         return all.filter { ($0.importedFrom != nil) == imported }
     }
+
+    /// What the list shows. Sessions older than the edition shows stay saved.
+    private var shown: [HistoryEntry] {
+        guard let cutoff = edition.historyCutoff else { return shelf }
+        return shelf.filter { $0.savedAt >= cutoff }
+    }
+
+    private var hiddenCount: Int { shelf.count - shown.count }
 
     /// The sessions in the order they are listed: newest first, or place by place.
     private var ordered: [HistoryEntry] {
@@ -104,6 +115,7 @@ struct HistoryView: View {
                 HistorySettingsView(autosave: $autosave)
             }
             .shareSheet(item: $shareItem)
+            .unlockSheet($locked)
             .toolbar { historyToolbar }
         }
     }
@@ -125,11 +137,11 @@ struct HistoryView: View {
             Menu {
                 Button("Import…", systemImage: "square.and.arrow.down") { importing = true }
                 if !shown.isEmpty {
-                    HistoryExportMenu(entries: shown, shareItem: $shareItem)
+                    HistoryExportMenu(entries: shown, shareItem: $shareItem, locked: $locked)
                 }
                 Divider()
                 Button("Settings…", systemImage: "gearshape") { showSettings = true }
-                if !shown.isEmpty {
+                if !shelf.isEmpty {
                     Divider()
                     Button("Clear history", systemImage: "trash", role: .destructive) {
                         confirmClear = true
@@ -139,10 +151,6 @@ struct HistoryView: View {
                 Label("More", systemImage: "ellipsis.circle")
             }
         }
-    }
-
-    private func exportMenu(entries: [HistoryEntry]) -> some View {
-        HistoryExportMenu(entries: entries, shareItem: $shareItem)
     }
 
     private func importHistory(from url: URL) {
@@ -184,6 +192,7 @@ struct HistoryView: View {
                         placeFirst: grouping == .place,
                         isExpanded: isExpanded,
                         shareItem: $shareItem,
+                        locked: $locked,
                         openPlace: Edition.showsPlaces && entry.hasFix ? { opened = entry.id } : nil,
                         delete: { history.delete(entry.id, area: area) }
                     ) {
@@ -195,6 +204,19 @@ struct HistoryView: View {
                     if isExpanded { Text(entry.savedLine) }
                 }
             }
+            if hiddenCount > 0 {
+                Section {
+                    Button { locked = .fullHistory } label: {
+                        HStack {
+                            Label("Older sessions: \(hiddenCount)", systemImage: "clock.arrow.circlepath")
+                            Spacer()
+                            Edition.LockBadge()
+                        }
+                    }
+                } footer: {
+                    Text("Older sessions stay on this iPhone.")
+                }
+            }
         }
         .onAppear {
             guard !openedNewest else { return }
@@ -202,7 +224,7 @@ struct HistoryView: View {
             if let newest = ordered.first { expanded.insert(newest.id) }
         }
         .overlay {
-            if shown.isEmpty {
+            if shown.isEmpty, hiddenCount == 0 {
                 ContentUnavailableView(
                     "Nothing saved",
                     systemImage: "clock.arrow.circlepath",
@@ -272,6 +294,7 @@ private struct SessionHeader: View {
     var placeFirst: Bool
     var isExpanded: Bool
     @Binding var shareItem: ShareItem?
+    @Binding var locked: Feature?
     /// Shows where the session was saved, when it carries a fix.
     var openPlace: (() -> Void)?
     var delete: () -> Void
@@ -309,7 +332,7 @@ private struct SessionHeader: View {
                 if let openPlace {
                     Button("Show where it was saved", systemImage: "map", action: openPlace)
                 }
-                HistoryExportMenu(entries: [entry], shareItem: $shareItem)
+                HistoryExportMenu(entries: [entry], shareItem: $shareItem, locked: $locked)
                 Divider()
                 Button("Delete", systemImage: "trash", role: .destructive, action: delete)
             } label: {
@@ -325,6 +348,7 @@ private struct SessionHeader: View {
 
 private struct HistorySettingsView: View {
     @Binding var autosave: Bool
+    @State private var infoPage: Edition.InfoPage?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -335,7 +359,9 @@ private struct HistorySettingsView: View {
                 } footer: {
                     Text("When on, Wi‑Fi, LAN and Bluetooth scans are kept in History on their own. Scans of the same kind, on the same day, in the same place are merged into one session instead of piling up.")
                 }
+                Edition.InfoButtons(page: $infoPage)
             }
+            .infoSheet($infoPage)
             .navigationTitle("History settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -354,6 +380,7 @@ struct HistoryDetailView: View {
     @Environment(HistoryStore.self) private var history
     @Environment(\.dismiss) private var dismiss
     @State private var shareItem: ShareItem?
+    @State private var locked: Feature?
 
     /// The session as this tab shows it: another tab's records in it stay out of sight.
     private var entry: HistoryEntry? { history.entries.first { $0.id == id }?.only(area) }
@@ -372,10 +399,11 @@ struct HistoryDetailView: View {
         .navigationTitle(entry?.dayName ?? String(localized: "History"))
         .navigationBarTitleDisplayMode(.inline)
         .shareSheet(item: $shareItem)
+        .unlockSheet($locked)
         .toolbar {
             if let entry {
                 ToolbarItem(placement: .topBarTrailing) {
-                    HistoryExportMenu(entries: [entry], shareItem: $shareItem)
+                    HistoryExportMenu(entries: [entry], shareItem: $shareItem, locked: $locked)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Delete", systemImage: "trash", role: .destructive) {
@@ -474,11 +502,23 @@ private struct HistoryRows: View {
 struct HistoryExportMenu: View {
     var entries: [HistoryEntry]
     @Binding var shareItem: ShareItem?
+    /// Set instead of opening the menu when the edition keeps export for those who bought it.
+    @Binding var locked: Feature?
+    @Environment(Edition.self) private var edition
 
     var body: some View {
+        if edition.allows(.export) {
+            menu
+        } else {
+            Button("Export", systemImage: "square.and.arrow.up") { locked = .export }
+        }
+    }
+
+    private var menu: some View {
         Menu {
             Button("Spectra") { share(HistoryDocument.file(entries, from: origin)) }
-            ForEach(Exporter.Format.allCases) { format in
+            // A map file of sessions without places would be empty.
+            ForEach(Exporter.Format.allCases.filter { Edition.showsPlaces || !$0.needsPlaces }) { format in
                 Button(format.label) { share(Exporter.file(format, from: entries)) }
             }
         } label: {

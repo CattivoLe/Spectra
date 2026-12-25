@@ -12,6 +12,8 @@ enum Exporter {
         case csv, kml, wigle
         var id: String { rawValue }
 
+        /// Holds only what was saved with a place.
+        var needsPlaces: Bool { self != .csv }
         var fileExtension: String { self == .kml ? "kml" : "csv" }
         var label: String {
             switch self {

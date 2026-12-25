@@ -11,7 +11,9 @@ struct SummaryButtonModifier: ViewModifier {
     var prepare: () -> Void
 
     @Environment(AssistantModel.self) private var assistant
+    @Environment(Edition.self) private var edition
     @State private var cardID: UUID?
+    @State private var locked: Feature?
     @State private var opening = false
     @State private var nothing = false
 
@@ -28,9 +30,14 @@ struct SummaryButtonModifier: ViewModifier {
             }
             .navigationDestination(item: $cardID) { AssistantCardView(id: $0) }
             .alert("There is nothing to summarize for it now.", isPresented: $nothing) { Button("OK") {} }
+            .unlockSheet($locked)
     }
 
     private func open() {
+        guard edition.allows(.assistant) else {
+            locked = .assistant
+            return
+        }
         prepare()
         guard let subject = subject(), let cards = assistant.cards else {
             nothing = true

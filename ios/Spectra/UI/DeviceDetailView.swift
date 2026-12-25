@@ -15,6 +15,8 @@ struct DeviceDetailView: View {
     }
 
     @Environment(LANScanner.self) private var scanner
+    @Environment(Edition.self) private var edition
+    @State private var locked: Feature?
     @Environment(WebLinks.self) private var webLinks
     @Environment(VulnerabilityShelf.self) private var vulnerabilities
     @Environment(DeviceLabels.self) private var labels
@@ -70,6 +72,7 @@ struct DeviceDetailView: View {
         }
         .scrollContentBackground(.hidden)
         .background { SpectraBackground() }
+        .unlockSheet($locked)
         .navigationTitle(device.ipAddress)
         .navigationBarTitleDisplayMode(.inline)
         // A host in the live list: a saved one is not in what the summary reads.
@@ -341,7 +344,9 @@ struct DeviceDetailView: View {
                     LazyVGrid(columns: [device.openPorts.isEmpty ? GridItem(.flexible()) : GridItem(.adaptive(minimum: tileWidth), spacing: 8)], spacing: 8) {
                         ForEach(device.openPorts) { port in tile(port, of: device) }
                         if snapshot == nil, let ip = lookup {
-                            allPortsTile { scanner.scanPorts(for: ip, scope: .all) }
+                            allPortsTile {
+                                if edition.allows(.fullPortScan) { scanner.scanPorts(for: ip, scope: .all) } else { locked = .fullPortScan }
+                            }
                                 .disabled(isBusy(device))
                                 .opacity(isBusy(device) ? 0.45 : 1)
                         }
@@ -386,8 +391,11 @@ struct DeviceDetailView: View {
 
     private func allPortsTile(run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            Text("All ports")
-                .font(.caption.weight(.semibold))
+            VStack(spacing: 3) {
+                Text("All ports")
+                    .font(.caption.weight(.semibold))
+                if !edition.allows(.fullPortScan) { Edition.LockBadge() }
+            }
                 .foregroundStyle(SpectraStyle.accentText)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 56)

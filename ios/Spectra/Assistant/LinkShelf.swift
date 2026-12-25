@@ -1,6 +1,6 @@
-import Foundation
 import Network
 import Observation
+import SwiftUI
 
 /// What was checked about recent links: the certificate and registry answer and the redirects, kept while the app
 /// runs. The Check a link screen and the link card's buttons both write here, so either one shows what the other
@@ -55,14 +55,13 @@ final class LinkShelf {
         inspection.url ?? URL(string: inspection.link.contains("://") ? inspection.link : "\(inspection.scheme)://\(inspection.link)")
     }
 
-    /// The name to ask the registry about, or `nil` for a bare address or an account on a free host (its platform's
-    /// registration says nothing about the account). Same as the Check a link screen.
-    nonisolated static func registryName(_ inspection: LinkInspection) -> String? {
-        let ascii = inspection.asciiHost ?? inspection.host
-        guard IPv4Address(ascii) == nil, IPv6Address(ascii) == nil else { return nil }
-        let labels = ascii.lowercased().split(separator: ".").map(String.init)
-        guard labels.count >= 2 else { return nil }
-        let (site, platform) = LinkInspector.siteOf(labels)
-        return platform == nil ? site : nil
+    /// The hooks the link screen uses in the app.
+    var screenHooks: LinkScreenHooks {
+        LinkScreenHooks(
+            kept: { [self] link in let found = entry(link); return (found.site, found.redirects) },
+            keepSite: { [self] report, link in keep(site: report, for: link) },
+            keepRedirects: { [self] trace, link in keep(redirects: trace, for: link) },
+            decorate: { view, link in AnyView(view.summaryButton(subject: { .link(link) })) }
+        )
     }
 }

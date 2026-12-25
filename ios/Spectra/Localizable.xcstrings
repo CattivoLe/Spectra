@@ -1,6 +1,247 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "About": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О приложении"
+          }
+        }
+      }
+    },
+    "About Spectra": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О Spectra"
+          }
+        }
+      }
+    },
+    "All 65535 TCP ports of a device, not only the common ones.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все 65535 TCP-портов устройства, а не только частые."
+          }
+        }
+      }
+    },
+    "All of History": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вся история"
+          }
+        }
+      }
+    },
+    "Any number of sites": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайтов сколько угодно"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is downloading its model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence скачивает свою модель"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is off in Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence выключен в Настройках"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is off: turn it on in Settings → Apple Intelligence & Siri.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence выключен: включите его в Настройках → Apple Intelligence и Siri."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is still downloading its model: summaries will use it once it is ready.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence ещё скачивает свою модель: сводки начнут ею пользоваться, когда она будет готова."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is still downloading its model: summaries will use it once it is ready. Or download the assistant's own model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence ещё скачивает свою модель: сводки начнут ею пользоваться, когда она будет готова. Или скачайте собственную модель ассистента."
+          }
+        }
+      }
+    },
+    "Apple Intelligence needs iOS 26 or later on an iPhone that supports it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence нужна iOS 26 или новее на iPhone, который его поддерживает."
+          }
+        }
+      }
+    },
+    "Apple's model could not read part of the data: it is in a language the model does not support.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple не смогла прочитать часть данных: они на языке, который она не поддерживает."
+          }
+        }
+      }
+    },
+    "Apple's model declined to write about this. The findings above are complete.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple отказалась писать об этом. Выводы выше полные."
+          }
+        }
+      }
+    },
+    "Apple's model did not answer: Apple Intelligence may still be preparing it. Try again later, or download Ministral under Assistant tab → ⋯ → Engine and model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple не ответила: возможно, Apple Intelligence ещё её готовит. Попробуйте позже или скачайте Ministral: вкладка «Ассистент» → ⋯ → Движок и модель."
+          }
+        }
+      }
+    },
+    "Apple's on-device model does not support %@ yet. To use it, switch Spectra to English: Settings → Apps → Spectra → Language.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple на устройстве пока не поддерживает язык: %@. Чтобы пользоваться ею, переключите Spectra на английский: Настройки → Приложения → Spectra → Язык."
+          }
+        }
+      }
+    },
+    "Apple's safety filter stopped this text. The findings above are complete; try More detail, or switch to Ministral in Engine and model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр безопасности Apple остановил этот текст. Выводы выше полные; попробуйте «Подробнее» или переключитесь на Ministral в разделе «Движок и модель»."
+          }
+        }
+      }
+    },
+    "As the App Store says": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как скажет App Store"
+          }
+        }
+      }
+    },
+    "Both run on this iPhone: the findings and data never leave it. Apple's model needs no download but reads less data at once and does not support every language.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оба движка работают на этом iPhone: выводы и данные его не покидают. Модель Apple не нужно скачивать, но за раз она читает меньше данных и поддерживает не все языки."
+          }
+        }
+      }
+    },
+    "Bought Probe Lab before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Купили Probe Lab до версии 1.2? Pro уже ваш навсегда. Если он не включился, нажмите «Восстановить покупки»."
+          }
+        }
+      }
+    },
+    "Bought the paid app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Купил платное приложение"
+          }
+        }
+      }
+    },
+    "Built in, nothing to download": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроена, скачивать ничего не нужно"
+          }
+        }
+      }
+    },
+    "Connection check, speed test and a second opinion on your DNS": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка связи, тест скорости и сверка вашего DNS"
+          }
+        }
+      }
+    },
+    "Contacted directly from the iPhone, only when you run the check that needs them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение обращается к ним напрямую с iPhone и только когда вы запускаете проверку, которой они нужны."
+          }
+        }
+      }
+    },
+    "Could not open the saved summaries: %@. New summaries will not be saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть сохранённые сводки: %@. Новые сводки не сохранятся."
+          }
+        }
+      }
+    },
     "device.wake": {
       "extractionState": "manual",
       "localizations": {
@@ -14,6 +255,741 @@
           "stringUnit": {
             "state": "translated",
             "value": "Разбудить"
+          }
+        }
+      }
+    },
+    "Devices on your network and their open ports, Bluetooth tags around you, links checked for phishing, and what really happens to your connection: whether the internet is open, filtered or allow-list only, and the route on a map. With Pro, an assistant on this iPhone explains it all in plain words.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства в вашей сети и их открытые порты, Bluetooth-метки вокруг, проверка ссылок на фишинг и то, что на самом деле происходит с соединением: открыт ли интернет, фильтруется или работает только по белому списку, и маршрут на карте. С Pro ассистент на этом iPhone объяснит всё простыми словами."
+          }
+        }
+      }
+    },
+    "Does not fit in this iPhone's memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не помещается в память этого iPhone"
+          }
+        }
+      }
+    },
+    "Does not support %@ yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока не поддерживает %@"
+          }
+        }
+      }
+    },
+    "Domain age for a checked link": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возраст домена проверяемой ссылки"
+          }
+        }
+      }
+    },
+    "Download below, %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать ниже, %@"
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачана"
+          }
+        }
+      }
+    },
+    "Downloaded once from Hugging Face (%@), then it works on this phone without the internet. The file is checked against its SHA-256 checksum.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивается один раз с Hugging Face (%@), потом работает на телефоне без интернета. Файл сверяется по контрольной сумме SHA-256."
+          }
+        }
+      }
+    },
+    "Downloading…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивается…"
+          }
+        }
+      }
+    },
+    "Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок"
+          }
+        }
+      }
+    },
+    "Engine and model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок и модель"
+          }
+        }
+      }
+    },
+    "Engine and model…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок и модель…"
+          }
+        }
+      }
+    },
+    "Every port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все порты"
+          }
+        }
+      }
+    },
+    "Everything else stays free: device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё остальное бесплатно: устройства сети и риски портов, оповещения о новых устройствах, Bluetooth и предупреждения о трекерах, проверка ссылок и QR, проверка соединения со светофором доступа и тест скорости."
+          }
+        }
+      }
+    },
+    "Export to JSON and CSV": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт в JSON и CSV"
+          }
+        }
+      }
+    },
+    "Face ID lock": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Блокировка Face ID"
+          }
+        }
+      }
+    },
+    "Known vulnerabilities, only when you ask: a device's model and the programs it names": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известные уязвимости, только по вашей просьбе: модель устройства и программы, которые оно называет"
+          }
+        }
+      }
+    },
+    "Large foreign sites, often blocked services, Russian allow-list sites and the sites you add: a secure connection is opened to each, no page is loaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Крупные зарубежные сайты, часто блокируемые сервисы, сайты из российского белого списка и сайты, добавленные вами: с каждым открывается защищённое соединение, страницы не загружаются"
+          }
+        }
+      }
+    },
+    "Ministral when it is downloaded, else Apple Intelligence": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ministral, если скачана, иначе Apple Intelligence"
+          }
+        }
+      }
+    },
+    "Needs iOS 26 or later": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужна iOS 26 или новее"
+          }
+        }
+      }
+    },
+    "New free install": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая бесплатная установка"
+          }
+        }
+      }
+    },
+    "No link found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылка не найдена"
+          }
+        }
+      }
+    },
+    "No Spectra Pro purchase was found for this Apple Account.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого Apple Account покупка Spectra Pro не найдена."
+          }
+        }
+      }
+    },
+    "Not supported on this iPhone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не поддерживается на этом iPhone"
+          }
+        }
+      }
+    },
+    "Older sessions stay on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Более старые сессии остаются на этом iPhone."
+          }
+        }
+      }
+    },
+    "Older sessions: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Более старые сессии: %lld"
+          }
+        }
+      }
+    },
+    "On this iPhone the assistant writes with Apple Intelligence: nothing to download.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом iPhone ассистент пишет с помощью Apple Intelligence: скачивать ничего не нужно."
+          }
+        }
+      }
+    },
+    "On-device assistant": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ассистент на телефоне"
+          }
+        }
+      }
+    },
+    "One purchase, yours for good, shared with your family.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна покупка навсегда, доступна и семье."
+          }
+        }
+      }
+    },
+    "Only when picked as the speed-test server; publishes results with the IP address": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только если выбран сервером теста скорости; публикует результаты вместе с IP-адресом"
+          }
+        }
+      }
+    },
+    "Only with web search on in the assistant: a device's maker and model or a link's site, shown to you before it goes. The pages found are opened as a browser would.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только если в ассистенте включён веб-поиск: производитель и модель устройства или сайт ссылки, вы видите запрос до отправки. Найденные страницы открываются, как в браузере."
+          }
+        }
+      }
+    },
+    "Part of Spectra Pro": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входит в Spectra Pro"
+          }
+        }
+      }
+    },
+    "Pings, traceroutes and port checks from other countries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пинг, трассировка и проверка портов из других стран"
+          }
+        }
+      }
+    },
+    "Privacy Policy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Политика конфиденциальности"
+          }
+        }
+      }
+    },
+    "Pro is on for testing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro включён для проверки."
+          }
+        }
+      }
+    },
+    "Pro is shared with you through Family Sharing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro доступен вам через Семейный доступ."
+          }
+        }
+      }
+    },
+    "Pro on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro включён"
+          }
+        }
+      }
+    },
+    "Pro status": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статус Pro"
+          }
+        }
+      }
+    },
+    "Provider and city of your public address, and where the hops of a traceroute are": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдер и город вашего публичного адреса, а также где находятся узлы трассировки"
+          }
+        }
+      }
+    },
+    "Report a problem": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщить о проблеме"
+          }
+        }
+      }
+    },
+    "Resources holds %lld sites without Pro.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без Pro в «Ресурсах» помещается сайтов: %lld."
+          }
+        }
+      }
+    },
+    "Restore purchases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить покупки"
+          }
+        }
+      }
+    },
+    "Services that see your IP address": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервисы, которые видят ваш IP-адрес"
+          }
+        }
+      }
+    },
+    "Share a link, or a message that contains one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделитесь ссылкой или сообщением, в котором она есть."
+          }
+        }
+      }
+    },
+    "Share the full data with another phone or open the summary in a spreadsheet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передайте все данные на другой телефон или откройте сводку в таблице."
+          }
+        }
+      }
+    },
+    "Show the path on a map": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать путь на карте"
+          }
+        }
+      }
+    },
+    "Sites in the access check and Resources": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайты из проверки доступа и «Ресурсов»"
+          }
+        }
+      }
+    },
+    "Spectra has no servers, accounts, analytics or ads. Scans, history and device names stay on this iPhone until you export them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У Spectra нет серверов, учётных записей, аналитики и рекламы. Сканы, история и имена устройств хранятся на этом iPhone, пока вы сами их не экспортируете."
+          }
+        }
+      }
+    },
+    "Spectra opens only with your face or the passcode.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra открывается только по лицу или код-паролю."
+          }
+        }
+      }
+    },
+    "Spectra Pro": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra Pro"
+          }
+        }
+      }
+    },
+    "Summaries are kept with iOS Data Protection: while the phone is locked, they cannot be read even by Spectra.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводки хранятся под защитой данных iOS: пока телефон заблокирован, их не может прочитать даже Spectra."
+          }
+        }
+      }
+    },
+    "Summaries are written by %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводки пишет %@."
+          }
+        }
+      }
+    },
+    "Summaries will use the model as soon as the download finishes. Meanwhile they show the app's findings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводки начнут пользоваться моделью, как только загрузка закончится. Пока они показывают выводы приложения."
+          }
+        }
+      }
+    },
+    "Support": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поддержка"
+          }
+        }
+      }
+    },
+    "Tap ✨ on the network list, a device, a Bluetooth device, an internet check or a link: the findings show at once, and a language model on this iPhone explains them in plain words. Nothing you check leaves the phone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите ✨ в списке сети, на устройстве, Bluetooth-устройстве, проверке интернета или ссылке: выводы появятся сразу, а языковая модель на этом iPhone объяснит их простыми словами. Ничего из проверенного не покидает телефон."
+          }
+        }
+      }
+    },
+    "The App Store could not confirm the purchase: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store не подтвердил покупку: %@"
+          }
+        }
+      }
+    },
+    "The App Store is not reachable right now.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store сейчас недоступен."
+          }
+        }
+      }
+    },
+    "The assistant's engine changed while waiting: try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока текст ждал очереди, движок ассистента сменился: попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "The assistant's model is not downloaded yet: Assistant tab → ⋯ → Engine and model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель ассистента ещё не скачана: вкладка «Ассистент» → ⋯ → Движок и модель."
+          }
+        }
+      }
+    },
+    "The assistant's model, only when you tap Download": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель ассистента, только когда вы нажмёте «Скачать»"
+          }
+        }
+      }
+    },
+    "The model cannot run here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель здесь не запустится"
+          }
+        }
+      }
+    },
+    "The model is %@. Over mobile data that much may cost money or use up your plan.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель весит %@. По мобильной сети это может стоить денег или съесть пакет трафика."
+          }
+        }
+      }
+    },
+    "The model is still downloading": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель ещё скачивается"
+          }
+        }
+      }
+    },
+    "The model needs an iPhone with 6 GB of memory or more (such as iPhone 12 Pro, 13 Pro, 14 or later). This iPhone has %@: summaries still show their findings, but not the model's words.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели нужен iPhone с 6 ГБ памяти и больше (например, iPhone 12 Pro, 13 Pro, 14 и новее). У этого iPhone %@: сводки покажут выводы, но без пересказа моделью."
+          }
+        }
+      }
+    },
+    "The search service you pick": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поисковый сервис, который вы выбрали"
+          }
+        }
+      }
+    },
+    "The system is busy and asked to wait. Try again in a moment, with Spectra on screen.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Система занята и просит подождать. Попробуйте чуть позже, не уходя из Spectra."
+          }
+        }
+      }
+    },
+    "The web results were left out: Apple's model does not read their language.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Результаты из интернета пропущены: модель Apple не читает их язык."
+          }
+        }
+      }
+    },
+    "There is too much data for Apple's model even after shortening it. Ministral reads more: Assistant tab → ⋯ → Engine and model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данных слишком много для модели Apple даже после сокращения. Ministral читает больше: вкладка «Ассистент» → ⋯ → Движок и модель."
+          }
+        }
+      }
+    },
+    "This iPhone does not support Apple Intelligence.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот iPhone не поддерживает Apple Intelligence."
+          }
+        }
+      }
+    },
+    "Traceroute on a map": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Трассировка на карте"
+          }
+        }
+      }
+    },
+    "Turn on Apple Intelligence in Settings → Apple Intelligence & Siri: the assistant then works without a download. Or download the assistant's own model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включите Apple Intelligence в Настройках → Apple Intelligence и Siri: тогда ассистент заработает без загрузки. Или скачайте собственную модель ассистента."
+          }
+        }
+      }
+    },
+    "Unlock Pro for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть Pro за %@"
+          }
+        }
+      }
+    },
+    "Version %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия %@"
+          }
+        }
+      }
+    },
+    "Waiting for approval. Pro turns on as soon as the purchase is approved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём одобрения. Pro включится, как только покупку одобрят."
           }
         }
       }
@@ -113,6 +1089,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова."
+          }
+        }
+      }
+    },
+    "What a search found is kept for 24 hours: a query worded almost the same is answered from it, and nothing is sent again. The pages are kept on the phone, protected like the summaries.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найденное хранится 24 часа: на почти такой же запрос ответ берётся из него, и в сеть ничего не уходит. Страницы лежат на телефоне под той же защитой, что и сводки."
+          }
+        }
+      }
+    },
+    "What Pro adds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что добавляет Pro"
+          }
+        }
+      }
+    },
+    "Where each hop of the route to a site stands, on a map.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где на карте находится каждый узел маршрута до сайта."
           }
         }
       }
@@ -666,6 +1672,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Новых устройств в вашей сети: %lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld из %2$lld"
           }
         }
       }
@@ -5646,17 +6662,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оценка по тому, какие порты отвечают. Сканирование не подбирает пароли и не использует уязвимости, поэтому сервис может быть безопаснее или хуже, чем выглядит здесь."
-          }
-        }
-      }
-    },
-    "Keychain returned error %d.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Связка ключей вернула ошибку %d."
           }
         }
       }
@@ -11394,17 +12399,6 @@
         }
       }
     },
-    "The encryption key in the keychain is damaged.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ключ шифрования в связке ключей повреждён."
-          }
-        }
-      }
-    },
     "The file parsed, but it holds no packets.": {
       "comment": "A message displayed when a pcap file is empty.",
       "isCommentAutoGenerated": true,
@@ -13104,6 +14098,16 @@
         }
       }
     },
+    "Without Pro, History shows the last %lld days. Older sessions are kept and come back with Pro.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без Pro история показывает последние %lld дней. Старые сессии сохраняются и вернутся с Pro."
+          }
+        }
+      }
+    },
     "Wi‑Fi scan": {
       "extractionState": "manual",
       "localizations": {
@@ -13493,6 +14497,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вчера"
+          }
+        }
+      }
+    },
+    "You bought Probe Lab when it was a paid app: Pro is yours for good.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы купили Probe Lab, когда приложение было платным: Pro ваш навсегда."
+          }
+        }
+      }
+    },
+    "You bought Spectra Pro. Thank you!": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы купили Spectra Pro. Спасибо!"
           }
         }
       }
@@ -13996,6 +15020,16 @@
         }
       }
     },
+    "Your data": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши данные"
+          }
+        }
+      }
+    },
     "Русский": {
       "comment": "A Russian language option in the web search settings.",
       "isCommentAutoGenerated": true,
@@ -14100,16 +15134,6 @@
         }
       }
     },
-    "Model…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель…"
-          }
-        }
-      }
-    },
     "Search by meaning (optional)": {
       "localizations": {
         "ru": {
@@ -14136,16 +15160,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ассистент их больше не использует. Удалите, чтобы освободить место."
-          }
-        }
-      }
-    },
-    "Downloaded once from Hugging Face, then it works on this phone without the internet. The file is checked against its checksum.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скачивается один раз с Hugging Face, дальше работает на телефоне без интернета. Файл сверяется с контрольной суммой."
           }
         }
       }
@@ -15855,17 +16869,6 @@
         }
       }
     },
-    "The assistant's model is not downloaded yet: Assistant tab → ⋯ → Model.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель ассистента ещё не скачана: вкладка «Ассистент» → ⋯ → Модель."
-          }
-        }
-      }
-    },
     "The capture is empty: nothing was heard.": {
       "extractionState": "manual",
       "localizations": {
@@ -16664,17 +17667,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открывает сводку ассистента на телефоне о том, что на этом экране"
-          }
-        }
-      }
-    },
-    "Summaries are encrypted (AES-256). The key is in this phone's keychain and is never copied anywhere.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сводки зашифрованы (AES-256). Ключ хранится в связке ключей этого телефона и никуда не копируется."
           }
         }
       }
@@ -18034,26 +19026,6 @@
         }
       }
     },
-    "Could not open the saved summaries: %@. New ones will not be saved.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось открыть сохранённые сводки: %@. Новые сводки не сохранятся."
-          }
-        }
-      }
-    },
-    "Could not move the summaries into the encrypted database: the record counts differ. The previous database was left untouched.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось перенести сводки в зашифрованную базу: числа записей не совпали. Прежняя база осталась нетронутой."
-          }
-        }
-      }
-    },
     "%lld of %lld nearby": {
       "localizations": {
         "ru": {
@@ -18300,16 +19272,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поиск в интернете разрешён: наружу уходит текст запроса, его видно в истории поиска («Ассистент» → ⋯ → «Интернет»). Если включено чтение страниц, телефон ещё и открывает найденные страницы, как браузер. Кроме этого интернет нужен только для скачивания моделей."
-          }
-        }
-      }
-    },
-    "What a search found is kept for 24 hours: a query worded almost the same is answered from it, and nothing is sent again. The pages are kept on the phone, encrypted with the summaries.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Найденное хранится 24 часа: на почти такой же запрос ответ берётся из него, и в сеть ничего не уходит. Страницы лежат на телефоне в зашифрованном виде вместе со сводками."
           }
         }
       }
@@ -20780,6 +21742,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin в Файлах или прошейте по USB."
+          }
+        }
+      }
+    },
+    "✨ on a screen explains what the app found in plain words, with More detail and Deep analysis. The model runs on this iPhone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✨ на экране объясняет найденное простыми словами, с «Подробнее» и «Глубоким анализом». Модель работает на этом iPhone."
           }
         }
       }

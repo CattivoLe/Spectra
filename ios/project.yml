@@ -43,7 +43,12 @@ targetTemplates:
     type: application
     platform: iOS
     sources:
-      - Spectra
+      - path: Spectra
+        excludes: [Catalog]
+      # Data shared with Android, a symlink to data/spectra. As a folder: the code looks for the files in Catalog/.
+      - path: Spectra/Catalog
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: LocalChatKit
       - package: LocalChatEngine
@@ -51,14 +56,11 @@ targetTemplates:
       base:
         CODE_SIGN_IDENTITY: Apple Development
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_FILE: Config/Spectra-Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Spectra
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Spectra uses Bluetooth to connect to your Cardputer and to scan for nearby Bluetooth devices.
         INFOPLIST_KEY_NSCameraUsageDescription: Spectra uses the camera to read QR codes and check the links in them. Nothing is recorded.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Face ID locks Spectra and your assistant summaries from other people. The check stays in iOS; the app never receives it.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Spectra scans the local network to find devices, their MAC addresses and open ports.
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Spectra uses your location to read the name of the joined Wi-Fi and to mark saved scans on the map.
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
@@ -72,17 +74,6 @@ targetTemplates:
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
-
-targets:
-  # The Full edition: everything, built from source.
-  Spectra:
-    templates: [SpectraApp]
-    sources:
-      - Editions/Full
-    dependencies:
-      - package: swift-nio-ssl
-        product: NIOSSL
-      - target: SpectraTunnel
     postBuildScripts:
       - name: Embed firmware
         path: Tools/embed-firmware.sh
@@ -95,6 +86,54 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/firmware.bin
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/firmware-esp32-c5.bin
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/firmware-esp32.bin
+
+  # "Spectra" in the share sheet of Mail, Safari and Messages: the link check without leaving them.
+  SpectraShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+      - Spectra/Links
+      - Spectra/UI/SpectraStyle.swift
+      - Spectra/Localizable.xcstrings
+      - Spectra/PrivacyInfo.xcprivacy
+    settings:
+      base:
+        CODE_SIGN_IDENTITY: Apple Development
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Config/Share-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Spectra
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        STRING_CATALOG_GENERATE_SYMBOLS: NO
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_EMIT_LOC_STRINGS: YES
+        SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+
+  # The shared tests, run by both editions; each adds the tests of its own folder.
+  SpectraTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - SpectraTests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_EMIT_LOC_STRINGS: NO
+
+targets:
+  # The Full edition: everything, built from source.
+  Spectra:
+    templates: [SpectraApp]
+    sources:
+      - path: Editions/Full
+        excludes: [Info.plist]
+    dependencies:
+      - package: swift-nio-ssl
+        product: NIOSSL
+      - target: SpectraTunnel
+      - target: SpectraShare
     scheme:
       testTargets:
         - SpectraTests
@@ -102,18 +141,63 @@ targets:
       base:
         # The bundle id comes from Config/Signing.xcconfig.
         PRODUCT_BUNDLE_IDENTIFIER: $(SPECTRA_BUNDLE_ID)
+        INFOPLIST_FILE: Editions/Full/Info.plist
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Spectra uses Bluetooth to connect to your Cardputer and to scan for nearby Bluetooth devices.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Spectra uses your location to read the name of the joined Wi-Fi and to mark saved scans on the map.
         CODE_SIGN_ENTITLEMENTS: Editions/Full/Spectra.entitlements
 
-  # The App Store edition. For now it only proves that the shared code needs nothing of the Full edition.
+  # The App Store edition, published as Probe Lab until 1.2: an update has to keep that app's identifiers, and its data
+  # under the names in Editions/Store/Edition.swift.
   SpectraStore:
     templates: [SpectraApp]
     sources:
-      - Editions/Store
-    scheme: {}
+      - path: Editions/Store
+        excludes: [Info.plist]
+    dependencies:
+      - target: SpectraStoreShare
+    postBuildScripts:
+      - &stripStrings
+        name: Leave out strings of the Full edition
+        script: /usr/bin/python3 -I "$SRCROOT/Tools/strip_strings.py" "$SRCROOT" "$DERIVED_FILE_DIR/strings" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+        basedOnDependencyAnalysis: false
+    scheme:
+      testTargets:
+        - SpectraStoreTests
+      # Spectra Pro in Xcode runs, without App Store Connect.
+      storeKitConfiguration: Config/SpectraStore.storekit
     settings:
       base:
+        # Only ever grows, and never below 4: 1.2 went out as build 3, and ProAccess compares the build a copy was first
+        # installed from. The share extension takes the same number.
+        CURRENT_PROJECT_VERSION: "4"
         # Fixed: the App Store record 6832088075 was made with it.
         PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab
+        # The published app is for iPhone; iPads run it in compatibility mode.
+        TARGETED_DEVICE_FAMILY: "1"
+        # Only the system's own TLS, hashes and Data Protection: exempt encryption.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        CODE_SIGN_ENTITLEMENTS: Editions/Store/Spectra.entitlements
+        INFOPLIST_FILE: Editions/Store/Info.plist
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Spectra uses Bluetooth to show the devices advertising around you, including trackers, and to connect to a Wi-Fi sensor board if you have one.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: iOS ties the Wi-Fi name to location access. Spectra uses it only to tell your networks apart; it does not track where you are.
+
+  SpectraShare:
+    templates: [SpectraShare]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPECTRA_BUNDLE_ID).Share
+
+  SpectraStoreShare:
+    templates: [SpectraShare]
+    postBuildScripts:
+      - *stripStrings
+    settings:
+      base:
+        CURRENT_PROJECT_VERSION: "4"
+        PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab.share
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
 
   # The packet tunnel of the traffic recorder.
   SpectraTunnel:
@@ -161,10 +245,9 @@ targets:
         SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
 
   SpectraTests:
-    type: bundle.unit-test
-    platform: iOS
+    templates: [SpectraTests]
     sources:
-      - SpectraTests
+      - FullTests
     dependencies:
       - target: Spectra
       - package: swift-nio-ssl
@@ -172,6 +255,16 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(SPECTRA_BUNDLE_ID).Tests
-        GENERATE_INFOPLIST_FILE: YES
-        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
-        SWIFT_EMIT_LOC_STRINGS: NO
+
+  SpectraStoreTests:
+    templates: [SpectraTests]
+    sources:
+      - path: StoreTests
+        excludes: [Fixtures]
+    dependencies:
+      - target: SpectraStore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab.tests
+        # The shared tests say `@testable import Spectra`; here that is the Store app's module.
+        OTHER_SWIFT_FLAGS: $(inherited) -module-alias Spectra=SpectraStore

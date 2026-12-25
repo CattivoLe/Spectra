@@ -13,6 +13,7 @@ struct LANView: View {
     @State private var search = ""
     @State private var confirmForget = false
     @State private var showHistory = false
+    @State private var infoPage: Edition.InfoPage?
     @State private var showWebLinks = false
     /// The host tapped in the scene.
     @State private var opened: OpenedHost?
@@ -232,11 +233,13 @@ struct LANView: View {
                                 scanner.clear()
                             }
                         }
+                        Edition.InfoButtons(page: $infoPage)
                     } label: {
                         Label("Options", systemImage: "line.3.horizontal.decrease")
                     }
                 }
             }
+            .infoSheet($infoPage)
             .summaryButton(isShown: !scanner.devices.isEmpty, placement: .topBarLeading, subject: { .lan })
             .confirmationDialog("Forget known devices?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget", role: .destructive) { scanner.forgetKnownHosts() }

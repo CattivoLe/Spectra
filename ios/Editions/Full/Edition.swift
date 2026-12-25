@@ -12,6 +12,23 @@ final class Edition {
     /// Saved scans carry a place, and the history can be grouped by it.
     static let showsPlaces = true
 
+    nonisolated static let storage = StorageNames(
+        history: "spectra-history.json",
+        assistant: "Spectra",
+        webSecrets: "cattivole.Spectra.assistant.web",
+        modelDownloads: "cattivole.Spectra.assistant.models",
+        cardPrefix: "spectra-card:",
+        localNetworkProbe: "_spectra._tcp"
+    )
+
+    /// "My sites" before the person changes them.
+    nonisolated static let standardSites = ["youtube.com", "telegram.org", "whatsapp.com", "instagram.com", "chatgpt.com", "github.com"]
+    /// Standard sites missing from a list saved by an early version come back once.
+    nonisolated static let bringsBackStandardSites = true
+
+    /// Components of licenses.json for iOS that this edition is built without.
+    nonisolated static let absentComponents: Set<String> = []
+
     let traffic = RecordedTraffic()
     @ObservationIgnored private let location = LocationService()
     @ObservationIgnored private let joiner: WiFiJoiner
@@ -41,6 +58,34 @@ final class Edition {
         location.start()
         traffic.held = { [weak sniffer] in sniffer?.assistantRecording }
         traffic.library = sniffer.library
+    }
+
+    // MARK: Access
+
+    /// Nothing is for sale here: every feature is open, and the screens about unlocking are never shown.
+    func allows(_ feature: Feature) -> Bool { true }
+    /// How many sites "My sites" holds, or nil for any number.
+    var siteLimit: Int? { nil }
+    /// History older than this is hidden, not deleted; nil shows all of it.
+    var historyCutoff: Date? { nil }
+
+    struct LockBadge: View { var body: some View { EmptyView() } }
+    struct AssistantIntro: View { var body: some View { EmptyView() } }
+
+    struct UnlockScreen: View {
+        var feature: Feature
+        var body: some View { EmptyView() }
+    }
+
+    /// The edition's pages about the app. None here: the licenses open from the Sensor screen.
+    enum InfoPage: Identifiable {
+        var id: String { "" }
+        var screen: some View { EmptyView() }
+    }
+
+    struct InfoButtons: View {
+        @Binding var page: InfoPage?
+        var body: some View { EmptyView() }
     }
 
     // MARK: Screens

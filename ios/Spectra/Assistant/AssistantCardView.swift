@@ -243,8 +243,8 @@ private struct EntryText: View {
             if let images = entry.web?.images, !images.isEmpty { ImageStrip(images: images) }
             if entry.state == .failed {
                 Text(entry.text).font(.subheadline).foregroundStyle(SpectraStyle.alertText)
-                if assistant.assistantModelFile == nil {
-                    Button("Model…", systemImage: "cpu") { showModels = true }.buttonStyle(.bordered)
+                if assistant.engine == nil || assistant.selection.engine == .apple {
+                    Button("Engine and model…", systemImage: "cpu") { showModels = true }.buttonStyle(.bordered)
                 }
             } else if entry.webBusy {
                 EmptyView()
@@ -263,7 +263,7 @@ private struct EntryText: View {
     }
 
     private var waiting: String {
-        switch assistant.controller.state {
+        switch assistant.engineState {
         case .loading, .empty: String(localized: "Loading the model…")
         default: entry.state == .waiting ? String(localized: "Waiting for the model…") : String(localized: "Reading the findings…")
         }

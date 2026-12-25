@@ -4,6 +4,8 @@ import LocalChatKit
 /// What the assistant keeps on the device, how it is protected, and how to erase it.
 struct AssistantPrivacyView: View {
     @Environment(AssistantModel.self) private var model
+    @Environment(Edition.self) private var edition
+    @State private var locked: Feature?
     @Environment(\.dismiss) private var dismiss
     @State private var chatCount = 0
     @State private var confirmErase = false
@@ -17,9 +19,16 @@ struct AssistantPrivacyView: View {
                 Section {
                     Toggle(isOn: Binding(
                         get: { lock.isEnabled },
-                        set: { wantsOn in Task { _ = wantsOn ? await lock.enable() : await lock.disable() } }
+                        set: { wantsOn in
+                            // Turning it off always works: a lost purchase never locks anyone in.
+                            if wantsOn && !edition.allows(.appLock) { locked = .appLock; return }
+                            Task { _ = wantsOn ? await lock.enable() : await lock.disable() }
+                        }
                     )) {
-                        Label("Lock: \(lock.methodName)", systemImage: "faceid")
+                        HStack {
+                            Label("Lock: \(lock.methodName)", systemImage: "faceid")
+                            if !edition.allows(.appLock) { Edition.LockBadge() }
+                        }
                     }
                     if lock.isEnabled {
                         Picker("Lock", selection: $lock.gracePeriod) {
@@ -38,7 +47,7 @@ struct AssistantPrivacyView: View {
                 Section("How it works") {
                     fact("sparkle.magnifyingglass", "A summary reads what Spectra found (networks, devices, history) on this phone only. Its findings come from the app's own rules; the model on this phone only puts them into words.")
                     fact("bolt.horizontal", "The buttons under a summary run the same scans and checks you can run by hand on the other tabs. Nothing that sends to the air, such as deauthenticating a device or flashing the sensor, is ever among them.")
-                    fact("lock.doc.fill", "Summaries are encrypted (AES-256). The key is in this phone's keychain and is never copied anywhere.")
+                    fact("lock.doc.fill", "Summaries are kept with iOS Data Protection: while the phone is locked, they cannot be read even by Spectra.")
                     fact("icloud.slash", "Summaries are not included in iCloud or computer backups.")
                     if model.web.isEnabled {
                         fact("globe", "Web search is allowed: the query text goes out, and you can see it in the searches under Internet. With page reading on, the phone also opens the pages found, as a browser does. Besides this, the internet is used to download models.")
@@ -59,6 +68,7 @@ struct AssistantPrivacyView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await refresh() }
+            .unlockSheet($locked)
             .confirmationDialog("Delete all summaries?", isPresented: $confirmErase, titleVisibility: .visible) {
                 Button("Delete for good", role: .destructive) {
                     Task {

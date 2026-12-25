@@ -91,13 +91,14 @@ final class AssistantCardRunner {
     private let sources: AssistantSources
     private let actions: AssistantActions
     private var store: ChatStore { assistant.store }
-    private var controller: EngineController { assistant.controller }
 
     @ObservationIgnored private var cards: [UUID: AssistantCard] = [:]
     /// Cards the list asked to continue: their screen picks the text up as soon as it opens.
     @ObservationIgnored private var resumeOnOpen: Set<UUID> = []
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var running: CardEntry?
+    /// The engine writing `running`, to stop the right one.
+    @ObservationIgnored private var runningEngine: (any AssistantEngine)?
 
     static let imageCount = 6
 
@@ -239,7 +240,7 @@ final class AssistantCardRunner {
     func stop() {
         guard let current = job else { return }
         job = nil
-        if running != nil { controller.stop() }
+        if running != nil { runningEngine?.stop() }
         current.cancel()
     }
 
@@ -251,9 +252,14 @@ final class AssistantCardRunner {
     private func generate(_ card: AssistantCard, entry: CardEntry, action: CardAction) async {
         let tapped = ContinuousClock.now
         entry.state = .waiting
-        guard assistant.assistantModelFile != nil else {
+        assistant.refreshEngines()
+        guard assistant.engine != nil else {
             entry.state = .failed
-            entry.text = String(localized: "The assistant's model is not downloaded yet: Assistant tab → ⋯ → Model.")
+            if case .blocked(let blocker) = assistant.selection {
+                entry.text = blocker.message
+            } else {
+                entry.text = String(localized: "The assistant's model is not downloaded yet: Assistant tab → ⋯ → Engine and model.")
+            }
             return
         }
         // "More detail" and "Deep analysis" read the web first, when it is on: what the device is, known problems.
@@ -268,8 +274,10 @@ final class AssistantCardRunner {
         // The model may still be loading, or another card may be finishing its text: wait for the engine.
         Task { await assistant.ensureStarted() }
         while !Task.isCancelled {
-            let state = controller.state
-            if state == .ready || state == .unloadedForMemory || assistant.loadError != nil { break }
+            guard let engine = assistant.engine else { break }
+            let state = engine.state
+            if state == .ready || state == .unloadedForMemory { break }
+            if engine.kind == .ministral, assistant.loadError != nil { break }
             try? await Task.sleep(for: .milliseconds(200))
         }
         if Task.isCancelled {
@@ -277,59 +285,57 @@ final class AssistantCardRunner {
             entry.state = .stopped
             return
         }
-        if let error = assistant.loadError, controller.state != .ready, controller.state != .unloadedForMemory {
+        guard let engine = assistant.engine else {
+            entry.state = .failed
+            entry.text = String(localized: "The assistant's engine changed while waiting: try again.")
+            return
+        }
+        if engine.kind == .ministral, let error = assistant.loadError, engine.state != .ready, engine.state != .unloadedForMemory {
             entry.state = .failed
             entry.text = String(localized: "The model did not load: \(error)")
             return
         }
-        let messages = [
-            ChatMessage(.system, CardPrompts.system(action, kind: card.facts.subject.kind, tool: card.lastCheck?.tool, web: entry.web != nil)),
-            ChatMessage(.user, CardPrompts.user(card.facts, action: action, check: card.lastCheck,
-                                                earlier: earlierSummary(card, current: entry), web: entry.web)),
-        ]
-        cardLog.info("card \(card.facts.subject.kind.rawValue, privacy: .public) \(action.rawValue, privacy: .public): system \(messages[0].content.count) chars, user \(messages[1].content.count) chars")
+        let system = CardPrompts.system(action, kind: card.facts.subject.kind, tool: card.lastCheck?.tool, web: entry.web != nil)
+        let earlier = earlierSummary(card, current: entry)
         entry.state = .running
         running = entry
-        var text = ""
-        var outcome = CardEntry.State.done
-        var cut = false
-        do {
-            for try await event in controller.send(messages: messages, params: GenerationParams(maxTokens: action.maxTokens, temperature: 0.3)) {
-                switch event {
-                case .text(let piece):
-                    text += piece
-                    if entry.firstWordsMs == nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        entry.firstWordsMs = milliseconds(since: tapped)
-                    }
-                    entry.text = AssistantText.polish(text).trimmingCharacters(in: .whitespacesAndNewlines)
-                case .finished(let stats):
-                    cut = stats.stopReason == .maxTokens
-                    if stats.stopReason == .cancelled { outcome = .stopped }
-                    cardLog.info("card \(card.facts.subject.kind.rawValue, privacy: .public) \(action.rawValue, privacy: .public): prompt \(stats.promptTokens) tok (\(stats.reusedPromptTokens) reused), first token \(stats.timeToFirstTokenSeconds, format: .fixed(precision: 1)) s, \(stats.generatedTokens) tok in \(stats.generationSeconds, format: .fixed(precision: 1)) s, \(stats.stopReason.rawValue, privacy: .public)")
+        runningEngine = engine
+        let kind = card.facts.subject.kind.rawValue
+        let outcome = await CardGeneration.run(
+            engine: engine, params: GenerationParams(maxTokens: action.maxTokens, temperature: 0.3),
+            build: { limits in
+                let user = CardPrompts.user(card.facts, action: action, check: card.lastCheck, earlier: earlier,
+                                            web: limits.includesWeb ? entry.web : nil, limits: limits)
+                cardLog.info("card \(kind, privacy: .public) \(action.rawValue, privacy: .public) on \(engine.kind.rawValue, privacy: .public): system \(system.count) chars, user \(user.count) chars")
+                return [ChatMessage(.system, system), ChatMessage(.user, user)]
+            },
+            onText: { text in
+                if entry.firstWordsMs == nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    entry.firstWordsMs = milliseconds(since: tapped)
                 }
+                entry.text = AssistantText.polish(text).trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            if Task.isCancelled { outcome = .stopped }
-        } catch {
-            if Task.isCancelled {
-                outcome = .stopped
-            } else {
-                outcome = .failed
-                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text = error.localizedDescription }
-            }
+        )
+        if let stats = outcome.stats {
+            cardLog.info("card \(kind, privacy: .public) \(action.rawValue, privacy: .public): prompt \(stats.promptTokens) tok (\(stats.reusedPromptTokens) reused), first token \(stats.timeToFirstTokenSeconds, format: .fixed(precision: 1)) s, \(stats.generatedTokens) tok in \(stats.generationSeconds, format: .fixed(precision: 1)) s, \(stats.stopReason.rawValue, privacy: .public), \(outcome.attempts) tries")
+        }
+        if outcome.droppedWeb, outcome.state != .failed {
+            entry.webStatus = String(localized: "The web results were left out: Apple's model does not read their language.")
         }
         running = nil
+        runningEngine = nil
         entry.totalMs = milliseconds(since: tapped)
         // Out of length: say so with an ellipsis rather than end mid-sentence as if that were all.
-        let polished = AssistantText.polish(text).trimmingCharacters(in: .whitespacesAndNewlines)
-        entry.text = cut && !polished.isEmpty ? polished + " …" : polished
-        entry.state = outcome
-        if outcome == .done, !entry.text.isEmpty { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-        cardLog.info("card \(card.facts.subject.kind.rawValue, privacy: .public) \(action.rawValue, privacy: .public): first words \(entry.firstWordsMs ?? -1) ms, done \(entry.totalMs ?? -1) ms")
-        guard !entry.text.isEmpty, outcome != .failed else { return }
-        await save(card, entry: entry, action: action, stopped: outcome == .stopped)
+        let polished = outcome.state == .failed ? outcome.text : AssistantText.polish(outcome.text).trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.text = outcome.cut && !polished.isEmpty ? polished + " …" : polished
+        entry.state = outcome.state
+        if outcome.state == .done, !entry.text.isEmpty { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        cardLog.info("card \(kind, privacy: .public) \(action.rawValue, privacy: .public): first words \(entry.firstWordsMs ?? -1) ms, done \(entry.totalMs ?? -1) ms")
+        guard !entry.text.isEmpty, outcome.state != .failed else { return }
+        await save(card, entry: entry, action: action, stopped: outcome.state == .stopped, modelName: engine.modelName)
     }
 
-    private func save(_ card: AssistantCard, entry: CardEntry, action: CardAction, stopped: Bool) async {
+    private func save(_ card: AssistantCard, entry: CardEntry, action: CardAction, stopped: Bool, modelName: String) async {
         // The card may have been deleted while the model wrote: then there is nothing to save it in.
         guard cards[card.id] != nil else { return }
         let content = "**\(action.heading)**\n\n\(entry.text)"
@@ -337,7 +343,7 @@ final class AssistantCardRunner {
             if let earlier = entry.savedMessage {
                 try await store.update(earlier, content: content, interrupted: stopped)
             } else {
-                let saved = try await store.append(.assistant, content, to: card.id, modelName: assistant.currentModelName)
+                let saved = try await store.append(.assistant, content, to: card.id, modelName: modelName)
                 entry.savedMessage = saved.id
                 if stopped { try await store.update(saved.id, content: saved.content, interrupted: true) }
             }

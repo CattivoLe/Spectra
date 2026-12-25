@@ -5,6 +5,8 @@ import SwiftUI
 /// where the hops' addresses can be placed.
 struct TraceRouteView: View {
     @Environment(RouteTracer.self) private var tracer
+    @Environment(Edition.self) private var edition
+    @State private var locked: Feature?
     @AppStorage("traceTarget") private var target = RouteTrace.defaultTarget
     @FocusState private var editing: Bool
     @State private var camera: MapCameraPosition = .automatic
@@ -57,7 +59,18 @@ struct TraceRouteView: View {
 
             if let trace = tracer.trace, !trace.hops.isEmpty {
                 let path = RouteTrace.path(trace.hops, places: tracer.places)
-                if !path.isEmpty {
+                if !path.isEmpty, !edition.allows(.traceMap) {
+                    // The hops, their delays and places stay below.
+                    Section {
+                        Button { locked = .traceMap } label: {
+                            HStack {
+                                Label("Show the path on a map", systemImage: "map")
+                                Spacer()
+                                Edition.LockBadge()
+                            }
+                        }
+                    }
+                } else if !path.isEmpty {
                     Section {
                         map(path)
                             .frame(height: 300)
@@ -82,6 +95,7 @@ struct TraceRouteView: View {
             }
         }
         .navigationTitle("Traceroute")
+        .unlockSheet($locked)
         .summaryButton(isShown: !tracer.running && tracer.trace != nil, subject: { .internet })
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: tracer.places) { _, _ in camera = .automatic }

@@ -86,7 +86,7 @@ nonisolated enum CardSubject: Equatable, Hashable, Sendable {
 
 /// How a saved card remembers its subject (in the chat's `subject` column), so the journal can refresh it.
 nonisolated enum CardSubjects {
-    static let prefix = "spectra-card:"
+    static let prefix = Edition.storage.cardPrefix
 
     static func encode(_ subject: CardSubject) -> String {
         prefix + {
@@ -789,27 +789,43 @@ nonisolated enum CardPrompts {
 
     /// The one user turn: the check just run (if any) and, after a check, the summary already shown; then the card's
     /// findings and the data behind them.
-    static func user(_ facts: CardFacts, action: CardAction, check: CardCheck? = nil, earlier: String? = nil, web: SearchPayload? = nil) -> String {
+    /// `limits` cut the blocks for a model with a small window (Apple's, 4096 tokens); `.full` leaves the prompt whole.
+    static func user(_ facts: CardFacts, action: CardAction, check: CardCheck? = nil, earlier: String? = nil, web: SearchPayload? = nil,
+                     limits: PromptLimits = .full) -> String {
         if action == .check, let check {
             // Only the check and what was already said: with the findings and data in front of it, a small model
             // retells the card. The question comes last, right after the result.
             var parts = ["Subject: \(facts.title)"]
-            if let earlier, !earlier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                parts.append("Already told the user (do not repeat any of it):\n\(earlier.prefix(600))")
+            if let earlier, !earlier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, limits.earlier > 0 {
+                parts.append("Already told the user (do not repeat any of it):\n\(earlier.prefix(limits.earlier))")
             }
-            parts.append("<check name=\"\(check.title)\">\n\(check.result.prefix(checkBudget))\n</check>")
+            parts.append("<check name=\"\(check.title)\">\n\(check.result.prefix(limits.check))\n</check>")
             parts.append("What did this check show?")
             return parts.joined(separator: "\n\n")
         }
         let findings = facts.findings.map { "- [\($0.risk.name)] \($0.text)" }.joined(separator: "\n")
-        let data = action == .deep ? facts.deepData : facts.data
+        let data = clip(action == .deep ? facts.deepData : facts.data, to: limits.data)
         var parts: [String] = []
-        if let check { parts.append("<check name=\"\(check.title)\">\n\(check.result.prefix(checkBudget))\n</check>") }
+        if let check { parts.append("<check name=\"\(check.title)\">\n\(check.result.prefix(limits.check))\n</check>") }
         parts.append("Subject: \(facts.title)\nFindings of the app:\n\(findings)")
         parts.append("<data>\n\(data)\n</data>")
         // "More detail" gets the best passages only, so its first words do not wait; the deep analysis reads them all.
-        if let web, let block = webBlock(web, budget: action == .deep ? webBudget : webBudgetShort) { parts.append(block) }
+        let webLimit = action == .deep ? limits.web : limits.webShort
+        if let web, webLimit > 0, let block = webBlock(web, budget: webLimit) { parts.append(block) }
         return parts.joined(separator: "\n\n")
+    }
+
+    /// The data cut to `limit` characters at a line end, and a line saying how much was left out, so the model
+    /// does not take the rest for "nothing else found". The data's sections come most important first (threats,
+    /// the subject, then History), so the start is what stays.
+    static func clip(_ text: String, to limit: Int?) -> String {
+        guard let limit, text.count > limit else { return text }
+        var kept = String(text.prefix(limit))
+        if let lastBreak = kept.lastIndex(of: "\n"), kept.distance(from: kept.startIndex, to: lastBreak) >= limit / 2 {
+            kept = String(kept[..<lastBreak])
+        }
+        let left = text.dropFirst(kept.count).split(separator: "\n", omittingEmptySubsequences: true).count
+        return kept + "\n[… \(max(left, 1)) more lines left out to fit the model]"
     }
 
     /// The search results the model reads: the passages picked from each page under its number, or the snippets.

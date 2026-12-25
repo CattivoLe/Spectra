@@ -43,19 +43,6 @@
    ]
   },
   {
-   "name": "SQLCipher",
-   "group": "code",
-   "version": "4.20.0",
-   "url": "https://github.com/sqlcipher/SQLCipher.swift",
-   "license": "BSD-3-Clause",
-   "text": "BSD-3-Clause-Zetetic",
-   "copyright": "Copyright (c) 2025, ZETETIC LLC",
-   "notice": "SQLCipher is built on SQLite, which is in the public domain: https://sqlite.org/copyright.html",
-   "platforms": [
-    "ios"
-   ]
-  },
-  {
    "name": "SwiftSoup",
    "group": "code",
    "version": "2.14.3",

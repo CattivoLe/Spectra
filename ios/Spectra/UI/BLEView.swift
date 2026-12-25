@@ -5,6 +5,7 @@ struct BLEView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
     @State private var showHistory = false
+    @State private var infoPage: Edition.InfoPage?
     @AppStorage("bleSort") private var sort: Sort = .signal
     @AppStorage("bleNamedOnly") private var namedOnly = false
     @AppStorage("bleConnectableOnly") private var connectableOnly = false
@@ -57,9 +58,10 @@ struct BLEView: View {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    BLEOptionsMenu(sort: $sort, showOutOfRange: $showOutOfRange)
+                    BLEOptionsMenu(sort: $sort, showOutOfRange: $showOutOfRange, infoPage: $infoPage)
                 }
             }
+            .infoSheet($infoPage)
         }
         .onAppear { scanner.resumeUnlessPaused() }
         .onDisappear { scanner.leave() }
@@ -339,6 +341,7 @@ private struct BLEOptionsMenu: View {
     @Environment(BLEScanner.self) private var scanner
     @Binding var sort: BLEView.Sort
     @Binding var showOutOfRange: Bool
+    @Binding var infoPage: Edition.InfoPage?
 
     var body: some View {
         Menu {
@@ -359,6 +362,7 @@ private struct BLEOptionsMenu: View {
                     scanner.clear()
                 }
             }
+            Edition.InfoButtons(page: $infoPage)
         } label: {
             Label("Options", systemImage: "line.3.horizontal.decrease")
         }

@@ -154,9 +154,9 @@ struct CardDataTests {
 
     @Test func theRegistryIsAskedAboutTheRightName() throws {
         let plain = try #require(LinkInspector.inspect("https://login.example.com/x"))
-        #expect(LinkShelf.registryName(plain) == "example.com")
+        #expect(LinkInspector.registryName(plain) == "example.com")
         let ip = try #require(LinkInspector.inspect("http://203.0.113.5/login"))
-        #expect(LinkShelf.registryName(ip) == nil)
+        #expect(LinkInspector.registryName(ip) == nil)
         #expect(LinkShelf.isWeb(plain))
     }
 

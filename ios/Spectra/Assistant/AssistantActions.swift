@@ -175,7 +175,7 @@ struct AssistantActions {
 
         case .checkSite:
             guard let target = webLink(argsJSON) else { return "Missing or invalid \"text\": give the link to check." }
-            let report = await SiteProbe.probe(host: target.asciiHost ?? target.host, domain: LinkShelf.registryName(target))
+            let report = await SiteProbe.probe(host: target.asciiHost ?? target.host, domain: LinkInspector.registryName(target))
             sources.links.keep(site: report, for: target.link)
             return InternetCards.siteText(report)
 

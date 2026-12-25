@@ -365,8 +365,8 @@ nonisolated private func resolveHostname(_ ip: String) -> String? {
 
 /// Service types to browse, most telling names first. Phones, Apple TVs and
 /// smart-home gear often drop every probe but still advertise these. Keep in
-/// sync with NSBonjourServices in Config/Spectra-Info.plist.
-nonisolated private let bonjourServiceTypes = [
+/// sync with NSBonjourServices in Editions/*/Info.plist.
+nonisolated let bonjourServiceTypes = [
     "_googlecast._tcp", "_device-info._tcp", "_companion-link._tcp", "_apple-mobdev2._tcp",
     "_airplay._tcp", "_raop._tcp", "_hap._tcp", "_spotify-connect._tcp", "_ipp._tcp",
     "_printer._tcp", "_smb._tcp", "_ssh._tcp", "_http._tcp", Miio.serviceType,

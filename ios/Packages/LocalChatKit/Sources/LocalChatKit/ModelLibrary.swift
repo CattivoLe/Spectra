@@ -85,7 +85,7 @@ public final class ModelLibrary {
     private var userStopped: [String: Stop] = [:]
     private var resumeData: [String: Data] = [:]
 
-    public static func backgroundConfiguration(identifier: String = "cattivole.Spectra.assistant.models") -> URLSessionConfiguration {
+    public static func backgroundConfiguration(identifier: String) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false
@@ -96,7 +96,7 @@ public final class ModelLibrary {
     public init(
         directory: URL,
         catalog: [CatalogModel],
-        configuration: URLSessionConfiguration = ModelLibrary.backgroundConfiguration(),
+        configuration: URLSessionConfiguration,
         freeSpace: @escaping @Sendable (URL) -> Int64 = ModelFiles.availableSpace
     ) {
         self.directory = directory

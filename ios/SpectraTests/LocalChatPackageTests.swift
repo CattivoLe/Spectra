@@ -39,6 +39,24 @@ struct ChatStoreFolderTests {
         #expect(title == String(long.prefix(90)) + "…")
     }
 
+    /// Spectra keeps summaries in plain SQLite under Data Protection `complete`, out of backups, and ships no
+    /// encryption of its own (no SQLCipher): `ITSAppUsesNonExemptEncryption` stays `NO`.
+    @Test func theFileIsProtectedAndNotBackedUp() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "store-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "summaries.sqlite")
+        let store = try ChatStore(url: url)
+        _ = try await store.createChat(subject: "spectra-card:lan")
+        #if !targetEnvironment(simulator)
+        // The simulator keeps no protection classes: this holds on an iPhone only.
+        #expect(ChatStore.protection(at: url) == .complete)
+        #endif
+        #expect(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        // Plain SQLite: the header is readable, nothing encrypts the file inside the app.
+        let head = try FileHandle(forReadingFrom: url).read(upToCount: 16)
+        #expect(head == Data("SQLite format 3\0".utf8))
+    }
+
     @Test func deletingEverythingTakesTheFoldersToo() async throws {
         let store = try ChatStore()
         let folder = try await store.createFolder(name: "A")

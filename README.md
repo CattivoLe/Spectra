@@ -93,7 +93,7 @@ Bluetooth LE. Android can also scan with the phone's own radio.
 
 ```
 android/    Android app (Kotlin, Jetpack Compose) and the llama.cpp engine module
-ios/        iPhone app and its packet-tunnel extension (XcodeGen project)
+ios/        iPhone app in two editions and its extensions (XcodeGen project)
 firmware/   PlatformIO project for the sensor (Cardputer, ESP32-C5, WROOM-32)
 docs/       BLE protocol between the apps and the sensor
 data/       Catalogs shared by both apps (MAC vendors, Bluetooth IDs, RDAP) and their build scripts
@@ -224,9 +224,29 @@ never asks which edition it is in; it uses the types `Edition`,
 `SavedNetworkList` and `RecordedTraffic`, and each folder of `ios/Editions` has
 its own. `Editions/Full` is the app described here: the traffic recorder, saved
 networks and joining them, places on the map, the hashcat export and the Cap
-LoRa-1262. `Editions/Store` is an App Store edition in the making, without
-those parts. The shared code must build with both, so build the `SpectraStore`
-scheme too after changing it.
+LoRa-1262.
+
+`Editions/Store` is the App Store edition, an update of the published Probe Lab:
+its bundle identifier, purchase and file names stay as they were (`Edition.storage`),
+so history, labels, summaries and Pro carry over. It has none of the parts above;
+instead it has Spectra Pro (one purchase: the assistant, the map, export, all of the
+history and more; copies bought while the app was paid have it already) and an About
+screen. The `SpectraStore` scheme runs it, with a local StoreKit configuration. Both
+editions have a Share extension that checks a link from Safari, Mail or Messages on
+the phone.
+
+The shared code must build with both, so run both schemes' tests after changing it:
+
+| Folder | Runs in |
+|--------|---------|
+| `SpectraTests` | both editions |
+| `FullTests` | `Spectra`: the recorder, saved networks, the hashcat export |
+| `StoreTests` | `SpectraStore`: Pro, names of stored data, and the data of Probe Lab 1.2 in `Fixtures/v1.2`, which every later version has to read |
+
+One string catalog serves both; a build step of the Store app
+(`Tools/strip_strings.py`) leaves out the texts that only Full uses.
+`Tools/check_store_binary.py <app>` searches a built Store app for anything of the
+Full edition and fails if it finds some; CI runs it on a release build.
 
 The iPhone app has the Android app's version and the same tabs: Wi‑Fi, LAN,
 Internet, Bluetooth and Assistant with its summary cards. What iOS does

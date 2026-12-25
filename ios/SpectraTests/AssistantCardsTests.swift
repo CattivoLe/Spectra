@@ -253,23 +253,7 @@ struct AssistantCardsTests {
         #expect(AssistantCards.gattFindings([]).map(\.risk) == [.info])
     }
 
-    // MARK: - Traffic and captures
-
-    func flow(_ id: Int64, host: String, tls: Bool, request: String? = nil) -> TrafficFlow {
-        TrafficFlow(id: id, proto: "TCP", source: "10.0.0.2", sourcePort: 40000, destination: "93.184.216.34", destinationPort: tls ? 443 : 80,
-                    host: host, request: request, app: "Browser", tls: tls, sent: 500, received: 5000, startedAt: 0, lastAt: 1000, closed: true)
-    }
-
-    @Test func plainHttpIsAWarning() {
-        let facts = AssistantCards.traffic([flow(1, host: "example.com", tls: false, request: "GET /"), flow(2, host: "api.example.org", tls: true)],
-                                           name: "Current recording", digest: "digest")
-        #expect(facts.findings.first?.risk == .warning)
-        #expect(facts.findings.first?.text.contains("example.com") == true)
-        #expect(!facts.findings.contains { $0.risk == .ok })
-        #expect(facts.steps.isEmpty)
-        #expect(AssistantCards.traffic([flow(2, host: "api.example.org", tls: true)], name: "x", digest: "d").findings.contains { $0.risk == .ok })
-        #expect(AssistantCards.traffic([], name: "x", digest: "d").findings.map(\.risk) == [.info])
-    }
+    // MARK: - Captures
 
     func capture(_ apps: [NamedCount], packets: Int = 500) -> CaptureAnalysis {
         CaptureAnalysis(format: "pcap",

@@ -12,6 +12,7 @@ struct NetworksView: View {
     @State private var search = ""
     @State private var showChannels = false
     @State private var showHistory = false
+    @State private var infoPage: Edition.InfoPage?
     @State private var showSaved = false
     @State private var expandedThreats: Set<String> = []
     @State private var pickingPcap = false
@@ -380,6 +381,7 @@ struct NetworksView: View {
                         Button("Clear list", systemImage: "trash", role: .destructive) {
                             store.clear()
                         }
+                        Edition.InfoButtons(page: $infoPage)
                     } label: {
                         Label("Options", systemImage: "line.3.horizontal.decrease")
                     }
@@ -392,6 +394,7 @@ struct NetworksView: View {
             ) { result in
                 if case .success(let urls) = result, let url = urls.first { pcapURL = url }
             }
+            .infoSheet($infoPage)
             .navigationDestination(item: $pcapURL) { url in
                 PcapView(fileURL: url)
             }

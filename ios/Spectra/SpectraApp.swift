@@ -61,6 +61,7 @@ struct SpectraApp: App {
                 .environment(resourceWatch)
                 .environment(routeTracer)
                 .environment(linkShelf)
+                .environment(\.linkScreen, linkShelf.screenHooks)
                 .environment(vulnerabilities)
                 .environment(bleScanner)
                 .environment(watchList)
