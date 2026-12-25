@@ -5,7 +5,10 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
-## Unreleased
+## 2.1.0 (2026-12-25)
+
+Computers and Samsung TVs can be woken from the app, the traffic light is back, and
+the sensor firmware is 0.13.0. The iPhone app now comes in two editions.
 
 Wake-on-LAN through the sensor, on iPhone and Android (firmware 0.13.0, protocol 12):
 
@@ -30,6 +33,16 @@ Internet, on iPhone and Android:
 - The traffic light is back on the Internet tab and in the connection report, on iPhone
   and Android: green when everything opens, yellow when some services are blocked or only
   an allow-list works, red when there is no internet.
+- "Check again" is a round arrow, so that the verdict has room next to it.
+
+Two editions of the iPhone app, from the same code:
+
+- The full one is as before, built from source. The App Store one, which used to be the
+  separate app Probe Lab, leaves out the traffic recorder, LoRa, joining Wi-Fi networks
+  and locations. It is not in the App Store yet.
+- The sensor's firmware is picked by the board and not only by its chip, on iPhone and
+  Android: a Cardputer and a bare ESP32-S3 need different images. A board that does not
+  say what it is gets no offer.
 
 ## 2.0.0 (2026-12-25)
 

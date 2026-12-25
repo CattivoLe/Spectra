@@ -1,4 +1,4 @@
-Spectra 2.0 is an update of Probe Lab (same record, bundle id and purchase) under a new name. No account is needed. The app is free with one non-consumable purchase, Spectra Pro (probelab.pro, Family Sharing on). Everyone who bought the app while it was paid keeps Pro: the app reads AppTransaction.originalAppVersion and unlocks Pro for builds below 3. Restore purchases: any tab's menu → Spectra Pro.
+Spectra 2.1 is an update of Probe Lab 1.2 (same record, bundle id and purchase) under a new name. No account is needed. The app is free with one non-consumable purchase, Spectra Pro (probelab.pro, Family Sharing on). Everyone who bought the app while it was paid keeps Pro: the app reads AppTransaction.originalAppVersion and unlocks Pro for builds below 3. Restore purchases: any tab's menu → Spectra Pro.
 
 Pro unlocks the on-device assistant, the traceroute map, more than 3 Resources, history older than 7 days, JSON/CSV export, the full port scan and the Face ID lock. All the rest is free.
 
