@@ -5,6 +5,7 @@ import cattivole.spectra.core.DeviceLabels
 import cattivole.spectra.core.DeviceTrust
 import cattivole.spectra.core.DiscoveredPort
 import cattivole.spectra.core.LanDevice
+import cattivole.spectra.core.LanIdentity
 import cattivole.spectra.core.LanProfile
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.MemoryTextStore
@@ -74,20 +75,49 @@ class WakeOnLanTest {
     }
 
     @Test
-    fun onlyComputersAndStorageAreOffered() {
+    fun computersStorageAndUnknownHostsAreOffered() {
         fun host(name: String?, gateway: Boolean = false, local: Boolean = false, profile: LanProfile = LanProfile()) = LanDevice(
             ipAddress = "192.168.1.70", hostnames = listOfNotNull(name), isGateway = gateway, isLocalDevice = local, profile = profile,
         )
         assertTrue(host("MacBook-Air.local").canWake(null))
         assertTrue(host("DiskStation.local").canWake(null))
         assertTrue(host(null, profile = LanProfile(windows = WindowsHost("OFFICE-PC", null, emptyList(), false))).canWake(null))
-        assertFalse(host("smart-plug").canWake(null))
+        assertFalse(host("Canon-Printer.local").canWake(null))
         assertFalse(host("Living-Room-TV.local").canWake(null))
-        assertFalse(host(null).canWake(null))
+        // A computer behind a firewall says nothing about itself.
+        assertTrue(host(null).canWake(null))
+        assertTrue(host("smart-plug").canWake(null))
         // The owner knows better, but the router and this phone are awake as it is.
-        assertTrue(host(null).canWake(address))
+        assertTrue(host("Living-Room-TV.local").canWake(address))
         assertFalse(host("router", gateway = true).canWake(address))
         assertFalse(host("Pixel-8", local = true).canWake(address))
+    }
+
+    /** A node-status answer: the question, a compressed name, then the table of names and the card's address. */
+    private fun nodeStatus(ending: ByteArray): ByteArray {
+        fun entry(name: String, flags: Int) = name.padEnd(15).encodeToByteArray() + byteArrayOf(0, flags.toByte(), 0)
+        return LanIdentity.netbiosNodeStatusRequest() +
+            byteArrayOf(0xC0.toByte(), 0x0C, 0, 0x21, 0, 1, 0, 0, 0, 0, 0, 65, 2) +
+            entry("OFFICE-PC", 0x04) + entry("WORKGROUP", 0x84) + ending
+    }
+
+    @Test
+    fun windowsTellsItsAddress() {
+        val answer = nodeStatus(address.bytes)
+        assertEquals(listOf("OFFICE-PC", "WORKGROUP"), LanIdentity.parseNetBios(answer).map { it.name })
+        assertEquals(address, LanIdentity.netbiosAddress(answer))
+        // Samba sends zeros, and an answer may be cut short.
+        assertNull(LanIdentity.netbiosAddress(nodeStatus(ByteArray(6))))
+        assertNull(LanIdentity.netbiosAddress(answer.dropLast(1).toByteArray()))
+        assertNull(LanIdentity.netbiosAddress(ByteArray(0)))
+    }
+
+    @Test
+    fun linuxAnnouncesItsAddress() {
+        assertEquals("picam" to address, LanIdentity.workstation("picam [aa:bb:cc:00:00:01]"))
+        assertEquals("picam" to address, LanIdentity.workstation("picam\\032[aa:bb:cc:00:00:01]"))
+        assertNull(LanIdentity.workstation("picam"))
+        assertNull(LanIdentity.workstation("picam [00:00:00:00:00:00]"))
     }
 
     @Test

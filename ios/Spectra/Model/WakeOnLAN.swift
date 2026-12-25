@@ -42,9 +42,12 @@ nonisolated enum WakeOnLAN {
         guard isUsual else { return nil }
         let digits = Array(typed.filter(\.isHexDigit))
         let bytes = stride(from: 0, to: 12, by: 2).compactMap { UInt8(String(digits[$0...$0 + 1]), radix: 16) }
-        // The lowest bit of the first byte marks a group of cards; broadcast is one of those.
-        guard bytes.count == 6, bytes[0] & 0x01 == 0, bytes.contains(where: { $0 != 0 }) else { return nil }
-        return bytes
+        return isOneCard(bytes) ? bytes : nil
+    }
+
+    /// The lowest bit of the first byte marks a group of cards; broadcast is one of those.
+    static func isOneCard(_ bytes: [UInt8]) -> Bool {
+        bytes.count == 6 && bytes[0] & 0x01 == 0 && bytes.contains { $0 != 0 }
     }
 
     /// Sends the packet to `everyone`, the subnet's broadcast address, and to `alone`, where the computer was last seen.
@@ -83,8 +86,9 @@ nonisolated enum WakeOnLAN {
 }
 
 extension LANDevice {
-    /// Computers and network storage; anything else only once its owner has given an address to wake it by.
+    /// Computers, network storage and hosts nothing is known about: a computer behind a firewall is often one of
+    /// those. Anything else only once its owner has given an address to wake it by.
     func canWake(typed: MACAddress?) -> Bool {
-        !isGateway && !isLocalDevice && (typed != nil || art == .laptop || art == .desktop || art == .storage)
+        !isGateway && !isLocalDevice && (typed != nil || art == .laptop || art == .desktop || art == .storage || art == .unknown)
     }
 }

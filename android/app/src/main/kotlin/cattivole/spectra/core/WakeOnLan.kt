@@ -34,10 +34,11 @@ object WakeOnLan {
             else -> return null
         }
         val address = MacAddress(ByteArray(6) { digits.substring(it * 2, it * 2 + 2).toInt(16).toByte() })
-        // The lowest bit of the first byte marks a group of cards; broadcast is one of those.
-        val isGroup = address.bytes[0].toInt() and 0x01 != 0
-        return address.takeUnless { it.isZero || isGroup }
+        return address.takeIf(::isOneCard)
     }
+
+    /** The lowest bit of the first byte marks a group of cards; broadcast is one of those. */
+    fun isOneCard(address: MacAddress): Boolean = !address.isZero && address.bytes[0].toInt() and 0x01 == 0
 
     private val PAIRS = Regex("[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(\\1[0-9A-Fa-f]{2}){4}")
     private val FOURS = Regex("[0-9A-Fa-f]{4}\\.[0-9A-Fa-f]{4}\\.[0-9A-Fa-f]{4}")
@@ -61,7 +62,10 @@ enum class WakeResult {
     FAILED,
 }
 
-/** Computers and network storage; anything else only once its owner has given an address to wake it by. */
+/**
+ * Computers, network storage and hosts nothing is known about: a computer behind a firewall is often one of
+ * those. Anything else only once its owner has given an address to wake it by.
+ */
 fun LanDevice.canWake(typed: MacAddress?): Boolean =
     !isGateway && !isLocalDevice &&
-        (typed != null || art == DeviceArt.LAPTOP || art == DeviceArt.DESKTOP || art == DeviceArt.STORAGE)
+        (typed != null || art in setOf(DeviceArt.LAPTOP, DeviceArt.DESKTOP, DeviceArt.STORAGE, DeviceArt.UNKNOWN))

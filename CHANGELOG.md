@@ -92,9 +92,12 @@ The other screens on iPhone:
 Wake-on-LAN, on iPhone and Android:
 
 - The screen of a computer or a network storage has a Wake button, also in History,
-  where a sleeping one stays after it has dropped out of the scan. It asks for the MAC
-  address once, since phones rarely see it. The address can also be set under a
-  device's name and trust, which gives the button to any device.
+  where a sleeping one stays after it has dropped out of the scan. A device Spectra
+  could not recognise has it too: often that is a computer behind a firewall.
+- The MAC address is filled in by itself when the computer tells it: many with Windows
+  do, and some with Linux. Otherwise the app asks for it once, since phones may not
+  look it up. The address can also be set under a device's name and trust, which gives
+  the button to any device.
 - The app says only that the packet was sent: Wake-on-LAN has no reply, and the
   computer wakes only if that is turned on in its settings.
 - iOS lets an app send to the whole network only with a permission from Apple, which
