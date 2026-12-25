@@ -36,6 +36,18 @@ struct SubnetInfo {
     /// lease change, unlike `localIP`.
     var networkLabel: String { "\(formatIP(networkValue))/\(cidr)" }
 
+    /// The address every host of the subnet listens to, e.g. `192.168.1.255`; nil when the subnet has none.
+    var broadcastAddress: String? {
+        guard parseIP(localIP) != nil, parseIP(netmask) != nil, (8...30).contains(cidr) else { return nil }
+        return formatIP(broadcastValue)
+    }
+
+    /// Whether `ip` is an address of this subnet.
+    func contains(_ ip: String) -> Bool {
+        guard let other = parseIP(ip), parseIP(localIP) != nil, cidr > 0 else { return false }
+        return other & netmaskValue == networkValue
+    }
+
     /// Whether Wi-Fi has a global IPv6 address: joined to a network that
     /// simply offers no IPv4.
     static func hasRoutableIPv6(interface: String = "en0") -> Bool {
@@ -770,6 +782,20 @@ final class LANScanner {
             device.portScanFraction = nil
             await enrich([device])
         }
+    }
+
+    /// Sends the Wake-on-LAN packet for `address` to the whole subnet when iOS lets it, and to `ip`, where the
+    /// computer was last seen. Says only what was sent.
+    func wake(_ ip: String, address: MACAddress) async -> WakeOnLAN.Outcome {
+        #if targetEnvironment(simulator)
+        // The network shown here is made up, so nothing is sent. This is what an iPhone answers.
+        return .direct
+        #else
+        guard let subnet = SubnetInfo.current(), subnet.contains(ip) else { return .away }
+        // From History this may be the first packet to the network: iOS drops it until its prompt is answered.
+        if await LocalNetworkAccess.check(timeout: .seconds(20)) == .denied { return .denied }
+        return await WakeOnLAN.send(address.bytes, everyone: subnet.broadcastAddress, alone: ip)
+        #endif
     }
 
     enum PortScope {

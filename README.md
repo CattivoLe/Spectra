@@ -55,7 +55,9 @@ database.
   watched in the background, scanned about once an hour. The web pages of your own devices can
   be kept in a list that opens them with a tap. A device's known
   vulnerabilities can be looked up in the NVD by its model and by the versions
-  of the programs it names, with the ones used in real attacks marked.
+  of the programs it names, with the ones used in real attacks marked. A
+  sleeping computer can be woken with a Wake-on-LAN packet; an iPhone may send it only
+  to the computer's last address, so there it hardly works for one switched off.
 - **Internet.** A connection check, a link checker for phishing and look-alike
   names, a speed test and traceroute on a map. The connection check also asks
   who answers the name lookups and compares the answers for a few well-known

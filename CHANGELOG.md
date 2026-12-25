@@ -89,6 +89,18 @@ The other screens on iPhone:
   look, and the accent for what is fine. The traffic light in the connection
   report is now a sign in a ring.
 
+Wake-on-LAN, on iPhone and Android:
+
+- The screen of a computer or a network storage has a Wake button, also in History,
+  where a sleeping one stays after it has dropped out of the scan. It asks for the MAC
+  address once, since phones rarely see it. The address can also be set under a
+  device's name and trust, which gives the button to any device.
+- The app says only that the packet was sent: Wake-on-LAN has no reply, and the
+  computer wakes only if that is turned on in its settings.
+- iOS lets an app send to the whole network only with a permission from Apple, which
+  Spectra does not have. The iPhone sends the packet to the computer's last address
+  alone, which can wake a sleeping computer but hardly one that is switched off.
+
 Fixed, on Android:
 
 - With large text the names of the tabs shrink to fit instead of being cut.

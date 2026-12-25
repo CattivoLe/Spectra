@@ -8,6 +8,7 @@ struct DeviceLabelEditor: View {
     @State private var name: String
     @State private var trust: DeviceTrust
     @State private var note: String
+    @State private var wakeAddress = ""
 
     init(device: LANDevice) {
         self.device = device
@@ -64,6 +65,16 @@ struct DeviceLabelEditor: View {
                         .lineLimit(2...6)
                 }
 
+                if !device.isGateway, !device.isLocalDevice {
+                    Section {
+                        WakeAddressField(text: $wakeAddress)
+                    } header: {
+                        Text("MAC address to wake it by")
+                    } footer: {
+                        Text("With an address here, the device's screen has a Wake button.")
+                    }
+                }
+
                 Section {
                     LabeledContent("Identified by") {
                         Text(identifiedBy)
@@ -77,6 +88,7 @@ struct DeviceLabelEditor: View {
                     }
                 }
             }
+            .onAppear { wakeAddress = labels.wakeAddress(for: device)?.description ?? "" }
             .navigationTitle("Label")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -85,10 +97,12 @@ struct DeviceLabelEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        labels.set(DeviceLabel(name: name, trust: trust, note: note), for: device)
+                        let address = WakeOnLAN.parse(wakeAddress).map { MACAddress(bytes: $0).description }
+                        labels.set(DeviceLabel(name: name, trust: trust, note: note, wakeAddress: address), for: device)
                         dismiss()
                     }
                     .fontWeight(.semibold)
+                    .disabled(WakeOnLAN.parse(wakeAddress) == nil && !wakeAddress.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
@@ -102,5 +116,18 @@ struct DeviceLabelEditor: View {
         parts.append(contentsOf: names.prefix(2))
         if parts.isEmpty { parts.append(device.ipAddress) }
         return parts.joined(separator: "\n")
+    }
+}
+
+/// Where a hardware address is typed or pasted.
+struct WakeAddressField: View {
+    @Binding var text: String
+
+    var body: some View {
+        TextField(text: $text, prompt: Text(verbatim: "AA:BB:CC:DD:EE:FF")) { Text("MAC address") }
+            .monospaced()
+            .keyboardType(.asciiCapable)
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
     }
 }

@@ -1,6 +1,144 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "device.wake": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wake"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разбудить"
+          }
+        }
+      }
+    },
+    "Wake the computer": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разбудить компьютер"
+          }
+        }
+      }
+    },
+    "Computer's MAC address": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAC‑адрес компьютера"
+          }
+        }
+      }
+    },
+    "MAC address to wake it by": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAC‑адрес для пробуждения"
+          }
+        }
+      }
+    },
+    "Change the MAC address": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить MAC‑адрес"
+          }
+        }
+      }
+    },
+    "Phones are rarely allowed to read it. Look in the computer's network settings, and take the address of the cable connection if it has one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефонам его редко дают узнать. Посмотрите в сетевых настройках компьютера; если он подключён кабелем, берите адрес проводного подключения."
+          }
+        }
+      }
+    },
+    "The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакет пробуждения отправлен. Ответа на него не бывает, и компьютер проснётся, только если в его настройках включён Wake‑on‑LAN. Через минуту просканируйте сеть и проверьте, отвечает ли он."
+          }
+        }
+      }
+    },
+    "The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакет пробуждения ушёл только на последний адрес компьютера: отправить его всей сети этому телефону нельзя. Спящий компьютер он может разбудить, выключенный — вряд ли. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках компьютера."
+          }
+        }
+      }
+    },
+    "Not sent: this phone is not on the device's network. Join it and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отправлено: телефон сейчас не в сети этого устройства. Подключитесь к ней и попробуйте снова."
+          }
+        }
+      }
+    },
+    "Not sent. Check the Wi-Fi connection and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова."
+          }
+        }
+      }
+    },
+    "With an address here, the device's screen has a Wake button.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если указать адрес, на экране устройства появится кнопка «Разбудить»."
+          }
+        }
+      }
+    },
+    "Not sent: iOS does not let Spectra reach the local network. Turn on Spectra in Settings → Privacy & Security → Local Network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отправлено: iOS не пускает Spectra в локальную сеть. Включите Spectra в «Настройки → Конфиденциальность и безопасность → Локальная сеть»."
+          }
+        }
+      }
+    },
     "Need attention": {
       "extractionState": "manual",
       "localizations": {

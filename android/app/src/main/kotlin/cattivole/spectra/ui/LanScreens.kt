@@ -94,6 +94,19 @@ import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.DiscoveredPort
 import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.NotableDevice
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import cattivole.spectra.core.MacAddress
+import cattivole.spectra.core.WakeOnLan
+import cattivole.spectra.core.WakeResult
+import cattivole.spectra.core.canWake
 import cattivole.spectra.core.webAddress
 
 private const val LAN_HELD_BY_VPN = "The VPN that is on takes the local network into its tunnel and does not let apps go around it, so devices here cannot be reached. Turn the VPN off, let it bypass the local network, or leave Spectra out of it in the VPN app."
@@ -433,10 +446,11 @@ private fun StreamAddressDialog(address: String, onChange: (String) -> Unit, onD
 }
 
 @Composable
-private fun LabelDialog(device: LanDevice, onSave: (DeviceLabel) -> Unit, onDismiss: () -> Unit) {
+private fun LabelDialog(device: LanDevice, wakeAddress: MacAddress?, onSave: (DeviceLabel) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(device.customName.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(device.note.orEmpty()) }
     var trust by rememberSaveable { mutableStateOf(device.trust) }
+    var wake by rememberSaveable { mutableStateOf(wakeAddress?.text.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Name and trust")) },
@@ -449,6 +463,9 @@ private fun LabelDialog(device: LanDevice, onSave: (DeviceLabel) -> Unit, onDism
                     }
                 }
                 OutlinedTextField(note, { note = it }, label = { Text(tr("Note")) }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                if (!device.isGateway && !device.isLocalDevice) {
+                    WakeAddressField(wake, { wake = it }, label = tr("MAC address to wake it by"))
+                }
                 Text(
                     tr("Kept on this phone. The device is found again by its hardware address or name."),
                     style = MaterialTheme.typography.bodySmall,
@@ -456,9 +473,60 @@ private fun LabelDialog(device: LanDevice, onSave: (DeviceLabel) -> Unit, onDism
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(DeviceLabel(name, trust, note)) }) { Text(tr("Save")) } },
+        confirmButton = {
+            val address = WakeOnLan.parse(wake)
+            TextButton(onClick = { onSave(DeviceLabel(name, trust, note, address)) }, enabled = address != null || wake.isBlank()) { Text(tr("Save")) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
+}
+
+@Composable
+private fun WakeAddressField(text: String, onChange: (String) -> Unit, label: String) {
+    OutlinedTextField(
+        text,
+        onChange,
+        label = { Text(label) },
+        placeholder = { Text("AA:BB:CC:DD:EE:FF") },
+        singleLine = true,
+        // Not while it is still being typed.
+        isError = text.length >= 17 && WakeOnLan.parse(text) == null,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Ascii,
+        ),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Asks for the address to wake a computer by: the phone is rarely allowed to learn it. */
+@Composable
+private fun WakeAddressDialog(known: MacAddress?, onWake: (MacAddress) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(known?.text.orEmpty()) }
+    val address = WakeOnLan.parse(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Computer's MAC address")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(tr("Phones are rarely allowed to read it. Look in the computer's network settings, and take the address of the cable connection if it has one."))
+                WakeAddressField(text, { text = it }, label = tr("MAC address"))
+            }
+        },
+        confirmButton = { TextButton(onClick = { address?.let(onWake) }, enabled = address != null) { Text(tr("Wake##device")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
+    )
+}
+
+/** Never says that the computer woke up: nothing answers the packet. */
+private fun WakeResult.words(): String = when (this) {
+    WakeResult.SENT -> tr("The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
+    WakeResult.DIRECT -> tr("The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+    WakeResult.AWAY -> tr("Not sent: this phone is not on the device's network. Join it and try again.")
+    WakeResult.HELD_BY_VPN -> tr(LAN_HELD_BY_VPN)
+    WakeResult.FAILED -> tr("Not sent. Check the Wi-Fi connection and try again.")
 }
 
 private const val VULNERABILITIES_SHOWN = 3
@@ -686,9 +754,40 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) }
         Unit
     }
+    /** The one the user typed goes first: it may be the address of the cable, which no scan over Wi-Fi shows. */
+    val typedAddress = lan.labels.label(device)?.wakeAddress
+    val wakeAddress = typedAddress ?: device.macAddress
+    var askingAddress by rememberSaveable { mutableStateOf(false) }
+    var waking by remember { mutableStateOf(false) }
+    var woken by rememberSaveable { mutableStateOf<WakeResult?>(null) }
+    val scope = rememberCoroutineScope()
+    val wake = { address: MacAddress ->
+        waking = true
+        woken = null
+        scope.launch {
+            try {
+                woken = lan.wake(device.ipAddress, address)
+            } finally {
+                waking = false
+            }
+        }
+        Unit
+    }
+    if (askingAddress) {
+        WakeAddressDialog(
+            wakeAddress,
+            onWake = {
+                askingAddress = false
+                if (it != wakeAddress) lan.setWakeAddress(device, it)
+                wake(it)
+            },
+            onDismiss = { askingAddress = false },
+        )
+    }
     if (editing) {
         LabelDialog(
             device,
+            typedAddress,
             onSave = {
                 lan.setLabel(device, it)
                 model.followWebLinks()
@@ -715,6 +814,10 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                 onOpenStream = device.openPorts.firstNotNullOfOrNull { device.streamAddress(it.number) }?.let { { editableStream = it } },
                 onScan = if (snapshot) null else ({ lan.scanHostPorts(ip) }),
                 busy = lan.scanning || device.portScanFraction != null,
+                onWake = if (device.canWake(typedAddress)) ({ if (wakeAddress != null) wake(wakeAddress) else askingAddress = true }) else null,
+                waking = waking,
+                woken = woken,
+                onChangeAddress = { askingAddress = true },
             )
         }
         // Only once the ports were scanned: "nothing found" means little before that.
@@ -949,7 +1052,17 @@ private fun LanDevice.mainPage(): String? {
 
 /** The device in the light, its name, and the things most often wanted from it. */
 @Composable
-private fun DeviceHero(device: LanDevice, onOpenPage: (() -> Unit)?, onOpenStream: (() -> Unit)?, onScan: (() -> Unit)?, busy: Boolean) {
+private fun DeviceHero(
+    device: LanDevice,
+    onOpenPage: (() -> Unit)?,
+    onOpenStream: (() -> Unit)?,
+    onScan: (() -> Unit)?,
+    busy: Boolean,
+    onWake: (() -> Unit)?,
+    waking: Boolean,
+    woken: WakeResult?,
+    onChangeAddress: () -> Unit,
+) {
     StageHeader(
         art = device.art,
         needsAttention = device.needsAttention,
@@ -972,9 +1085,20 @@ private fun DeviceHero(device: LanDevice, onOpenPage: (() -> Unit)?, onOpenStrea
                 onScan?.let {
                     BigButton(tr("Scan"), Icons.Rounded.Search, enabled = !busy, spoken = if (device.portsScanned) tr("Rescan ports") else tr("Scan ports"), onClick = it)
                 },
+                onWake?.let { BigButton(tr("Wake##device"), Icons.Rounded.PowerSettingsNew, enabled = !waking, spoken = tr("Wake the computer"), onClick = it) },
             ),
         )
         device.portScanFraction?.let { ProgressRow(tr("Scanning ports…"), it, "${(it * 100).toInt()}%") }
+        if (onWake != null && woken != null) {
+            Text(
+                woken.words(),
+                Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            TextButton(onClick = onChangeAddress) { Text(tr("Change the MAC address")) }
+        }
     }
 }
 

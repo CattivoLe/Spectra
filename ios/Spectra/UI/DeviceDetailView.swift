@@ -17,6 +17,7 @@ struct DeviceDetailView: View {
     @Environment(LANScanner.self) private var scanner
     @Environment(WebLinks.self) private var webLinks
     @Environment(VulnerabilityShelf.self) private var vulnerabilities
+    @Environment(DeviceLabels.self) private var labels
     @State private var editingLabel = false
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -24,6 +25,11 @@ struct DeviceDetailView: View {
     @State private var unopenedStream: String?
     /// Editable stream URL shown before opening.
     @State private var editableStreamURL: String?
+    /// The address to wake the computer by is being asked for; the text is what is typed so far.
+    @State private var askingAddress = false
+    @State private var typedAddress = ""
+    @State private var waking = false
+    @State private var woken: WakeOnLAN.Outcome?
     /// Four sockets in a row on an iPhone; fewer when the text is large.
     @ScaledMetric(relativeTo: .body) private var tileWidth = 72
 
@@ -106,6 +112,19 @@ struct DeviceDetailView: View {
         } message: {
             Text("Edit the path if the camera needs one (e.g. /cam, /live).")
         }
+        .alert("Computer's MAC address", isPresented: $askingAddress) {
+            WakeAddressField(text: $typedAddress)
+            Button("device.wake") {
+                guard let bytes = WakeOnLAN.parse(typedAddress) else { return }
+                let address = MACAddress(bytes: bytes)
+                if address != wakeAddress(of: device) { labels.setWakeAddress(address, for: device) }
+                wake(device, address)
+            }
+            .disabled(WakeOnLAN.parse(typedAddress) == nil)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Phones are rarely allowed to read it. Look in the computer's network settings, and take the address of the cable connection if it has one.")
+        }
         .sheet(isPresented: $editingLabel) {
             DeviceLabelEditor(device: device)
         }
@@ -185,6 +204,7 @@ struct DeviceDetailView: View {
     @ViewBuilder private func actions(_ device: LANDevice) -> some View {
         let page = mainPage(device)
         let stream = device.openPorts.lazy.compactMap { device.streamAddress($0.number) }.first
+        let canWake = device.canWake(typed: labels.wakeAddress(for: device))
         // Side by side, or one under another when the text is too large for a third of the width.
         let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 10) {
@@ -203,6 +223,14 @@ struct DeviceDetailView: View {
                         .opacity(isBusy(device) ? 0.45 : 1)
                         .accessibilityLabel(Text(device.portsScanned ? "Rescan ports" : "Scan ports"))
                 }
+                if canWake {
+                    action("device.wake", "power") {
+                        if let address = wakeAddress(of: device) { wake(device, address) } else { askAddress(of: device) }
+                    }
+                    .disabled(waking)
+                    .opacity(waking ? 0.45 : 1)
+                    .accessibilityLabel(Text("Wake the computer"))
+                }
             }
             if let fraction = device.portScanFraction {
                 ProgressView(value: fraction) {
@@ -215,6 +243,53 @@ struct DeviceDetailView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
             }
+            if canWake, let woken {
+                Text(words(for: woken))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+                Button("Change the MAC address") { askAddress(of: device) }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(SpectraStyle.accentText)
+                    .buttonStyle(.borderless)
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    // MARK: Waking
+
+    /// The one the user typed goes first: it may be the address of the cable, which no scan over Wi-Fi shows.
+    private func wakeAddress(of device: LANDevice) -> MACAddress? {
+        labels.wakeAddress(for: device) ?? device.macAddress
+    }
+
+    private func askAddress(of device: LANDevice) {
+        typedAddress = wakeAddress(of: device)?.description ?? ""
+        askingAddress = true
+    }
+
+    private func wake(_ device: LANDevice, _ address: MACAddress) {
+        waking = true
+        woken = nil
+        Task {
+            let outcome = await scanner.wake(device.ipAddress, address: address)
+            waking = false
+            woken = outcome
+            AccessibilityNotification.Announcement(words(for: outcome)).post()
+        }
+    }
+
+    /// Never says that the computer woke up: nothing answers the packet.
+    private func words(for outcome: WakeOnLAN.Outcome) -> String {
+        switch outcome {
+        case .sent: String(localized: "The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.")
+        case .direct: String(localized: "The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.")
+        case .away: String(localized: "Not sent: this phone is not on the device's network. Join it and try again.")
+        case .denied: String(localized: "Not sent: iOS does not let Spectra reach the local network. Turn on Spectra in Settings → Privacy & Security → Local Network.")
+        case .failed: String(localized: "Not sent. Check the Wi-Fi connection and try again.")
         }
     }
 

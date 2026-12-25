@@ -1977,3 +1977,13 @@ Does not open	Не открывается
 %d nearby	Рядом: %d
 Bluetooth devices around this phone	Устройства Bluetooth вокруг этого телефона
 Not measured yet	Ещё не измерено
+Wake##device	Разбудить
+Wake the computer	Разбудить компьютер
+Computer's MAC address	MAC‑адрес компьютера
+MAC address to wake it by	MAC‑адрес для пробуждения
+Change the MAC address	Изменить MAC‑адрес
+Phones are rarely allowed to read it. Look in the computer's network settings, and take the address of the cable connection if it has one.	Телефонам его редко дают узнать. Посмотрите в сетевых настройках компьютера; если он подключён кабелем, берите адрес проводного подключения.
+The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.	Пакет пробуждения отправлен. Ответа на него не бывает, и компьютер проснётся, только если в его настройках включён Wake‑on‑LAN. Через минуту просканируйте сеть и проверьте, отвечает ли он.
+The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.	Пакет пробуждения ушёл только на последний адрес компьютера: отправить его всей сети этому телефону нельзя. Спящий компьютер он может разбудить, выключенный — вряд ли. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках компьютера.
+Not sent: this phone is not on the device's network. Join it and try again.	Не отправлено: телефон сейчас не в сети этого устройства. Подключитесь к ней и попробуйте снова.
+Not sent. Check the Wi-Fi connection and try again.	Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова.

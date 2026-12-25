@@ -18,6 +18,8 @@ import cattivole.spectra.core.RtspService
 import cattivole.spectra.core.ServiceAdvertisement
 import cattivole.spectra.core.SubnetInfo
 import cattivole.spectra.core.UPnPIdentity
+import cattivole.spectra.core.WakeOnLan
+import cattivole.spectra.core.WakeResult
 import cattivole.spectra.core.WindowsHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -447,6 +449,55 @@ class LanScanner(
                 publish()
             }
         }
+    }
+
+    /**
+     * Sends the Wake-on-LAN packet for [address] to the whole subnet, and to [ip], where the computer was last
+     * seen: some routers keep broadcasts from Wi-Fi off the wire. Says only what was sent.
+     */
+    suspend fun wake(ip: String, address: MacAddress): WakeResult {
+        // Nothing leaves the phone in the screenshot demo.
+        if (demoHosts != null) return WakeResult.SENT
+        val route = lanRoute() ?: return WakeResult.AWAY
+        if (!route.subnet.contains(ip)) return WakeResult.AWAY
+        if (!aim(route)) {
+            publish()
+            return WakeResult.HELD_BY_VPN
+        }
+        return withContext(Dispatchers.IO) {
+            val everyone = route.subnet.broadcastAddress?.let(::inet4)
+            val alone = inet4(ip)
+            val packet = WakeOnLan.packet(address)
+            var toEveryone = false
+            var toOne = false
+            try {
+                DatagramSocket().use { socket ->
+                    if (!bindToRoute(socket)) return@use
+                    socket.broadcast = true
+                    fun send(target: InetAddress?): Boolean = target != null && runCatching {
+                        socket.send(DatagramPacket(packet, packet.size, target, WakeOnLan.PORT))
+                    }.isSuccess
+                    repeat(WakeOnLan.REPEATS) { round ->
+                        if (round > 0) delay(WakeOnLan.REPEAT_AFTER_MS)
+                        if (send(everyone)) toEveryone = true
+                        if (send(alone)) toOne = true
+                    }
+                }
+            } catch (_: java.io.IOException) {
+                // Said below: nothing was sent.
+            }
+            when {
+                toEveryone -> WakeResult.SENT
+                toOne -> WakeResult.DIRECT
+                else -> WakeResult.FAILED
+            }
+        }
+    }
+
+    /** Keeps the address the user gave to wake [device] by, and redraws. */
+    fun setWakeAddress(device: LanDevice, address: MacAddress) {
+        labels.setWakeAddress(address, device)
+        publish()
     }
 
     private suspend fun publishOnMain() {
@@ -1267,7 +1318,7 @@ class LanScanner(
             } catch (_: Exception) {
             }
             val targets = hosts.mapNotNull(::inet4).toMutableList()
-            info?.let { subnet -> broadcastAddress(subnet)?.let(::inet4)?.let(targets::add) }
+            info?.broadcastAddress?.let(::inet4)?.let(targets::add)
             for (address in targets) {
                 try {
                     it.send(DatagramPacket(Miio.HELLO, Miio.HELLO.size, address, Miio.PORT))
@@ -1293,13 +1344,6 @@ class LanScanner(
             }
         }
         return found
-    }
-
-    private fun broadcastAddress(info: SubnetInfo): String? {
-        val local = ipv4(info.localIp) ?: return null
-        val prefix = info.prefixLength.takeIf { it in 8..30 } ?: return null
-        val mask = (-1L shl (32 - prefix)) and 0xFFFF_FFFFL
-        return formatIp((local and mask) or (mask.inv() and 0xFFFF_FFFFL))
     }
 
     companion object {

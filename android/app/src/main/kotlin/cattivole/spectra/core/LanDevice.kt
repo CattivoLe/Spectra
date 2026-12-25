@@ -113,6 +113,22 @@ data class SubnetInfo(
             return "${formatIpv4(network)}/$prefixLength"
         }
 
+    /** The address every host of the subnet listens to, e.g. `192.168.1.255`; null when the subnet has none. */
+    val broadcastAddress: String?
+        get() {
+            val ip = parseIpv4(localIp) ?: return null
+            if (prefixLength !in 8..30) return null
+            return formatIpv4(ip or (0xFFFF_FFFFL shr prefixLength))
+        }
+
+    /** Whether [ip] is an address of this subnet. */
+    fun contains(ip: String): Boolean {
+        val mine = parseIpv4(localIp) ?: return false
+        val other = parseIpv4(ip) ?: return false
+        if (prefixLength !in 1..32) return false
+        return mine shr (32 - prefixLength) == other shr (32 - prefixLength)
+    }
+
     private companion object {
         fun parseIpv4(text: String): Long? {
             val parts = text.split(".")
