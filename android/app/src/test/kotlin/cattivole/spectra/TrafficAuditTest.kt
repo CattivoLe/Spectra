@@ -26,12 +26,15 @@ import cattivole.spectra.core.TrafficSecrets.Find
 import cattivole.spectra.core.TrafficSecrets.Kind
 import cattivole.spectra.core.TrafficSecrets.Place
 import cattivole.spectra.core.TrafficSession
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 class TrafficSecretsTest {
     @Test fun fieldsAreKnownByTheirNames() {
@@ -117,6 +120,14 @@ class TrackerHostsTest {
 }
 
 class TrafficAuditTest {
+    private val original = Locale.getDefault()
+
+    @Before
+    fun english() = Locale.setDefault(Locale.ENGLISH)
+
+    @After
+    fun restore() = Locale.setDefault(original)
+
     private fun issues(flow: TrafficFlow, bodies: TrafficAudit.Bodies? = null) = TrafficAudit.issues(TrafficAudit.scan(RequestHit.all(listOf(flow)), bodies))
     private fun kinds(flow: TrafficFlow, bodies: TrafficAudit.Bodies? = null) = issues(flow, bodies).associate { it.kind to it.risk }
     private fun sample(vararg exchanges: cattivole.spectra.core.HttpExchange, tls: Boolean = true, closed: Boolean = true) = TrafficSamples.flow(*exchanges, tls = tls, closed = closed)
@@ -228,6 +239,14 @@ class TrafficAuditTest {
 }
 
 class TrafficCardsTest {
+    private val original = Locale.getDefault()
+
+    @Before
+    fun english() = Locale.setDefault(Locale.ENGLISH)
+
+    @After
+    fun restore() = Locale.setDefault(original)
+
     /** Every value a request below carries that must not get out of it. */
     private val values = listOf("hunter22", "s3cr3tvalue", TrafficSamples.JWT, "ivan@example.com", "dXNlcjpwYXNz", "cookie-value", "body-value", "4111111111111111")
 
