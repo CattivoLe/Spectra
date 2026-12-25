@@ -172,7 +172,7 @@ targets:
       base:
         # Only ever grows, and never below 4: 1.2 went out as build 3, and ProAccess compares the build a copy was first
         # installed from. The share extension takes the same number.
-        CURRENT_PROJECT_VERSION: "4"
+        CURRENT_PROJECT_VERSION: "5"
         # Fixed: the App Store record 6832088075 was made with it.
         PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab
         # The published app is for iPhone; iPads run it in compatibility mode.
@@ -196,7 +196,7 @@ targets:
       - *stripStrings
     settings:
       base:
-        CURRENT_PROJECT_VERSION: "4"
+        CURRENT_PROJECT_VERSION: "5"
         PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab.share
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
