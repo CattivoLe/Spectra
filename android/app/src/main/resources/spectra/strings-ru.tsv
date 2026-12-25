@@ -127,7 +127,6 @@ ports %s	порты %s
 Copy IP	Скопировать IP
 Copy MAC	Скопировать MAC
 It is not in this scan. Run the LAN scan again.	Его нет в этом сканировании. Запустите сканирование LAN ещё раз.
-Ports: %d	Портов: %d
 Network	Сеть
 IP address	IP-адрес
 MAC address	MAC-адрес
@@ -798,7 +797,6 @@ Battery low	Батарея низкая
 Battery medium	Батарея средняя
 Database	База данных
 Development server	Сервер разработки
-Edit name and trust	Изменить имя и доверие
 FTP	FTP
 File sharing (SMB)	Общий доступ к файлам (SMB)
 Find My Device network	Сеть Find My Device
@@ -1804,7 +1802,6 @@ No web interfaces	Нет веб-интерфейсов
 Other network	Другая сеть
 Open a device on the LAN tab and tap the bookmark next to a port that has a web page.	Откройте устройство на вкладке LAN и нажмите на закладку рядом с портом, у которого есть веб-страница.
 Opens while the phone is on the same network. When the router gives a device another address, the next LAN scan updates its link.	Открываются, пока телефон в той же сети. Если роутер выдаст устройству другой адрес, следующее сканирование LAN обновит ссылку.
-The bookmark keeps a web page in Web interfaces on the LAN tab.	Закладка сохраняет веб-страницу в «Веб-интерфейсы» на вкладке LAN.
 Add to web interfaces	Добавить в веб-интерфейсы
 Remove from web interfaces	Убрать из веб-интерфейсов
 Added to web interfaces	Добавлено в веб-интерфейсы
@@ -1957,3 +1954,10 @@ Need attention	Требуют внимания
 Other devices	Остальные устройства
 new: %d	новых: %d
 Devices around the router	Устройства вокруг роутера
+Open##device	Открыть
+Video	Видео
+open: %d	открыто: %d
+All ports	Все порты
+No open ports, nothing to assess.	Открытых портов нет, оценивать нечего.
+No known risks on the open ports.	Известных рисков на открытых портах нет.
+Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.	Удерживайте порт с веб-страницей, чтобы сохранить её в «Веб-интерфейсы» на вкладке LAN.

@@ -22,6 +22,9 @@ LAN on iPhone, a new look:
 LAN on Android has the same look: the scene, the drawings and the devices that need
 attention on top with the reason. The background, the cards and the colours are
 new on every Android screen: red for a problem, amber for something worth a look.
+A device's own screen follows the iPhone too: the device on its stage, buttons for its
+page, its stream and a scan, and open ports as tiles. Touch and hold a tile to keep a
+page in Web interfaces or to copy its address.
 
 A device's screen on iPhone, a new look:
 
@@ -72,6 +75,7 @@ The other screens on iPhone:
 
 Fixed, on Android:
 
+- With large text the names of the tabs shrink to fit instead of being cut.
 - The spinner of "pull to refresh" no longer hangs over the list after a refresh.
 
 Fixed, on iPhone and Android:

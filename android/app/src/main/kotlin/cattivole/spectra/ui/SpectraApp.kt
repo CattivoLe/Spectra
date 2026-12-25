@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -481,11 +482,12 @@ fun SpectraApp(model: SpectraModel) {
 
 /**
  * A tab's name on one line. A name too wide for its slot shrinks the shared [scale] a step at a time,
- * down to [MIN_LABEL_SCALE]; past that it ends in an ellipsis. It is drawn only once it fits.
+ * down to [MIN_LABEL_SCALE] of the usual size, however large the system text is; past that it ends in an ellipsis. It is drawn only once it fits.
  */
 @Composable
 private fun TabLabel(text: String, scale: MutableFloatState) {
     val style = LocalTextStyle.current
+    val least = MIN_LABEL_SCALE / LocalDensity.current.fontScale.coerceAtLeast(1f)
     var fits by remember(text) { mutableStateOf(false) }
     Text(
         text,
@@ -496,8 +498,8 @@ private fun TabLabel(text: String, scale: MutableFloatState) {
         modifier = Modifier.drawWithContent { if (fits) drawContent() },
         onTextLayout = { layout ->
             val over = layout.hasVisualOverflow
-            if (over && scale.floatValue > MIN_LABEL_SCALE) {
-                scale.floatValue = (scale.floatValue - 0.05f).coerceAtLeast(MIN_LABEL_SCALE)
+            if (over && scale.floatValue > least) {
+                scale.floatValue = (scale.floatValue - 0.05f).coerceAtLeast(least)
             } else {
                 fits = true
             }

@@ -1,5 +1,21 @@
 package cattivole.spectra.ui
 
+import cattivole.spectra.core.PortRisk
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ArrowOutward
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -16,7 +32,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -25,16 +40,12 @@ import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.graphics.vector.ImageVector
 import cattivole.spectra.core.DeviceLabel
 import cattivole.spectra.core.KnownVulnerability
 import cattivole.spectra.core.VulnAnswer
@@ -86,50 +97,6 @@ import cattivole.spectra.core.NotableDevice
 import cattivole.spectra.core.webAddress
 
 private const val LAN_HELD_BY_VPN = "The VPN that is on takes the local network into its tunnel and does not let apps go around it, so devices here cannot be reached. Turn the VPN off, let it bypass the local network, or leave Spectra out of it in the VPN app."
-
-@Composable
-private fun LanDevice.tint(): Color = when {
-    isLocalDevice -> MaterialTheme.colorScheme.primary
-    isGateway -> Spectra.colors.warning
-    notable == NotableDevice.CAMERA -> Spectra.colors.danger
-    notable == NotableDevice.IOT -> Spectra.colors.weak
-    else -> MaterialTheme.colorScheme.secondary
-}
-
-@Composable
-private fun LanBadges(device: LanDevice, all: Boolean = false) {
-    if (device.isLocalDevice) Pill(tr("This device"), MaterialTheme.colorScheme.primary)
-    if (device.isGateway && (all || !device.isLocalDevice)) Pill(tr("Gateway"), Spectra.colors.warning)
-    val notable = device.notable
-    if (notable != null && (all || (!device.isLocalDevice && !device.isGateway))) {
-        Pill(if (notable == NotableDevice.CAMERA) tr("Camera") else tr("IoT"), if (notable == NotableDevice.CAMERA) Spectra.colors.danger else Spectra.colors.weak)
-    }
-    if (device.isNew) Pill(tr("New"), MaterialTheme.colorScheme.tertiary)
-    when (device.trust) {
-        DeviceTrust.TRUSTED -> Icon(
-            Icons.Rounded.Verified,
-            contentDescription = tr("Trusted"),
-            tint = Spectra.colors.success,
-            modifier = Modifier.size(14.dp),
-        )
-        DeviceTrust.SUSPICIOUS -> Pill(tr("Suspicious"), Spectra.colors.danger)
-        DeviceTrust.UNKNOWN -> Unit
-    }
-}
-
-@Composable
-internal fun RiskLevel.color(): Color = when (this) {
-    RiskLevel.HIGH -> Spectra.colors.danger
-    RiskLevel.MEDIUM -> Spectra.colors.warning
-    RiskLevel.LOW -> Spectra.colors.weak
-    RiskLevel.INFO -> MaterialTheme.colorScheme.outline
-}
-
-internal fun RiskLevel.icon(): ImageVector = when (this) {
-    RiskLevel.HIGH -> Icons.Rounded.GppMaybe
-    RiskLevel.MEDIUM -> Icons.Rounded.Warning
-    RiskLevel.LOW, RiskLevel.INFO -> Icons.Rounded.Info
-}
 
 /** The finding's explanation in the reader's words, with its list filled in. */
 internal fun RiskFinding.shownDetail(): String =
@@ -556,20 +523,33 @@ private fun VulnerabilityRow(item: KnownVulnerability, onOpen: () -> Unit) {
     )
 }
 
+/** Red for what needs attention, grey for what is only worth knowing. */
 @Composable
 private fun FindingRow(finding: RiskFinding) {
+    val bad = finding.level >= RiskLevel.MEDIUM
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = tr(finding.level.label) }.padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(finding.level.icon(), contentDescription = tr(finding.level.label), tint = finding.level.color(), modifier = Modifier.size(20.dp))
-        Column(Modifier.weight(1f)) {
-            val ports = finding.ports.joinToString(", ")
-            Text(
-                if (ports.isEmpty()) tr(finding.title) else "${tr(finding.title)} · $ports",
-                style = MaterialTheme.typography.titleSmall,
+        Box(
+            Modifier.padding(top = 8.dp).size(7.dp).clip(CircleShape)
+                .background(if (bad) Spectra.colors.alert else MaterialTheme.colorScheme.outline),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            SideOrUnder(
+                main = { Text(tr(finding.title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) },
+                aside = finding.ports.joinToString(", ").takeIf { it.isNotEmpty() }?.let { ports ->
+                    {
+                        Text(
+                            ports,
+                            style = MaterialTheme.typography.bodyMedium.merge(Tabular),
+                            fontWeight = FontWeight.Medium,
+                            color = if (bad) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
             )
-            Text(finding.shownDetail(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(finding.shownDetail(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -702,6 +682,10 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
         )
     }
     if (!snapshot) lan.labels.apply(device)
+    val openPage = { address: String ->
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) }
+        Unit
+    }
     if (editing) {
         LabelDialog(
             device,
@@ -714,54 +698,54 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
         )
     }
     SpectraScreen(
-        title = device.displayName,
-        subtitle = if (snapshot) entry?.let { tr("Saved %s", dateTime(it.savedAt)) } else device.ipAddress,
+        title = device.ipAddress,
+        subtitle = if (snapshot) entry?.let { tr("Saved %s", dateTime(it.savedAt)) } else null,
         onBack = nav::back,
         actions = {
             if (!snapshot) {
                 AskAssistantButton(model, nav, subject = { cattivole.spectra.assistant.CardSubject.Host(device.ipAddress) })
+                IconButton(onClick = { editing = true }) { Icon(Icons.Rounded.Edit, contentDescription = tr("Name and trust")) }
             }
         },
     ) {
-        freeCard("hero") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconTile(device.icon(), device.tint(), size = 56.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(device.displayName, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val label = device.identity.label.ifEmpty { device.manufacturer.orEmpty() }
-                    if (label.isNotEmpty()) {
-                        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        LanBadges(device, all = true)
-                        if (device.portsScanned) Pill(tr("Ports: %d", device.openPorts.size), MaterialTheme.colorScheme.secondary)
-                    }
-                }
-            }
+        item(key = "hero") {
+            DeviceHero(
+                device,
+                onOpenPage = device.mainPage()?.let { { openPage(it) } },
+                onOpenStream = device.openPorts.firstNotNullOfOrNull { device.streamAddress(it.number) }?.let { { editableStream = it } },
+                onScan = if (snapshot) null else ({ lan.scanHostPorts(ip) }),
+                busy = lan.scanning || device.portScanFraction != null,
+            )
         }
-        if (!snapshot) {
-            card(
-                key = "label",
-                rows = buildList {
-                    device.note?.let { note -> add { NoteRow(note, warning = false) } }
-                    add {
-                        ActionRow(
-                            if (device.customName == null && device.trust == DeviceTrust.UNKNOWN && device.note == null) tr("Name and trust") else tr("Edit name and trust"),
-                            Icons.Rounded.Edit,
-                            onClick = { editing = true },
+        // Only once the ports were scanned: "nothing found" means little before that.
+        if (device.portsScanned) {
+            val findings = device.riskFindings
+            val level = device.riskLevel?.takeIf { it >= RiskLevel.LOW }
+            cardSection(
+                findings.ifEmpty { listOf(null) },
+                header = tr("Security"),
+                sectionKey = "risk",
+                headerTrailing = level?.let {
+                    {
+                        Text(
+                            tr(it.label),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (it >= RiskLevel.MEDIUM) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
-            )
-        }
-        val findings = device.riskFindings
-        if (findings.isNotEmpty()) {
-            card(
-                header = tr("Security"),
-                key = "risk",
                 footer = tr("Judged from the open ports alone. Nothing was logged in to or tested."),
-                rows = findings.map { finding -> { FindingRow(finding) } },
-            )
+                dividerInset = 35.dp,
+            ) { finding ->
+                if (finding != null) {
+                    FindingRow(finding)
+                } else {
+                    ListRow(
+                        title = if (device.openPorts.isEmpty()) tr("No open ports, nothing to assess.") else tr("No known risks on the open ports."),
+                        leading = { Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Spectra.colors.success, modifier = Modifier.size(22.dp)) },
+                    )
+                }
+            }
         }
         val table = device.profile.portForwarding
         if (device.isGateway && (table != null || !snapshot)) {
@@ -805,6 +789,106 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                 },
             )
         }
+        if (!snapshot || device.portsScanned) {
+            cardSection(
+                listOf(Unit),
+                header = tr("Ports"),
+                headerTrailing = if (device.openPorts.isEmpty()) {
+                    null
+                } else {
+                    { Text(tr("open: %d", device.openPorts.size), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                },
+                footer = if (snapshot) {
+                    null
+                } else {
+                    listOfNotNull(
+                        tr("Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.")
+                            .takeIf { device.openPorts.any { port -> device.webAddress(port.number) != null } },
+                        tr("Checks %d common TCP ports, or every TCP port from 1 to 65535.", DiscoveredPort.commonPorts.size),
+                    ).joinToString("\n")
+                },
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (device.portsScanned && device.openPorts.isEmpty()) {
+                        Text(tr("No open ports found"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+                    }
+                    TileGrid(
+                        minWidth = 80.dp,
+                        tiles = buildList<@Composable () -> Unit> {
+                            for (port in device.openPorts) {
+                                add { PortTile(port, device, snapshot, model, onStream = { editableStream = it }, onPage = openPage) }
+                            }
+                            if (!snapshot) {
+                                val idle = !lan.scanning && device.portScanFraction == null
+                                add { AllPortsTile(enabled = idle) { lan.scanHostPorts(ip, all = true) } }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        val profile = device.profile
+        if (!profile.isEmpty || device.services.isNotEmpty()) {
+            card(
+                header = tr("Services"),
+                key = "services",
+                rows = buildList {
+                    profile.upnp?.let { upnp ->
+                        upnp.friendlyName?.let { add { InfoRow(tr("UPnP name"), it) } }
+                        upnp.model?.let { add { InfoRow(tr("Model"), it) } }
+                        upnp.manufacturer?.let { add { InfoRow(tr("Manufacturer"), it) } }
+                        upnp.deviceType?.let { add { InfoRow(tr("Device type"), it) } }
+                        upnp.server?.let { add { InfoRow(tr("Server"), it) } }
+                    }
+                    device.services.forEach { service ->
+                        add {
+                            val detail = listOfNotNull(service.name, service.model?.takeIf { !service.name.contains(it, true) }).joinToString(" · ")
+                            InfoRow(tr(service.kind), detail)
+                        }
+                    }
+                    profile.windows?.let { windows ->
+                        windows.computerName?.let { add { InfoRow(tr("Network name"), it) } }
+                        windows.domain?.let { add { InfoRow(tr("Domain"), it) } }
+                        if (windows.shares.isEmpty() && windows.guestSession) {
+                            add { NoteRow(tr("Guest connection found no shared folders."), warning = false) }
+                        } else if (windows.shares.isNotEmpty()) {
+                            add { InfoRow(tr("Guest shares"), windows.shares.joinToString(", ")) }
+                        }
+                    }
+                    profile.banners.forEach { banner ->
+                        add { InfoRow(if (banner.secure) "HTTPS ${banner.port}" else "HTTP ${banner.port}", banner.summary) }
+                    }
+                    profile.rtsp.forEach { service -> add { InfoRow("RTSP ${service.port}", service.summary.orEmpty()) } }
+                },
+            )
+        }
+        card(
+            header = tr("Network"),
+            key = "network",
+            rows = buildList {
+                add { InfoRow(tr("IP address"), device.ipAddress, mono = true, copyable = true) }
+                device.macAddress?.let { mac ->
+                    add { InfoRow(tr("MAC address"), mac.text, mono = true, copyable = true) }
+                    add { InfoRow("OUI", mac.oui, mono = true) }
+                    add {
+                        InfoRow(
+                            tr("Address type"),
+                            when {
+                                mac.isLocallyAdministered -> tr("Randomised")
+                                device.manufacturer != null -> tr("Maker-assigned (%s)", device.manufacturer)
+                                else -> tr("Maker-assigned")
+                            },
+                        )
+                    }
+                }
+                device.identity.manufacturer?.let { add { InfoRow(tr("Manufacturer"), it) } }
+                device.identity.operatingSystem?.let { add { InfoRow(tr("System"), it) } }
+                device.identity.model?.let { add { InfoRow(tr("Model"), it) } }
+                device.hostnames.forEach { name -> add { InfoRow(tr("Hostname"), name, copyable = true) } }
+                add { InfoRow(tr("First seen"), dateTime(device.firstSeen)) }
+                add { InfoRow(tr("Last seen"), ago(device.lastSeen, entry?.savedAt ?: System.currentTimeMillis())) }
+            },
+        )
         val questions = cattivole.spectra.assistant.CardWeb.vulnerabilityQueries(device)
         if (questions.isNotEmpty()) {
             val shelf = model.vulnerabilities
@@ -854,222 +938,161 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                 },
             )
         }
-        card(
-            header = tr("Network"),
-            key = "network",
-            rows = buildList {
-                add { InfoRow(tr("IP address"), device.ipAddress, mono = true, copyable = true) }
-                device.macAddress?.let { mac ->
-                    add { InfoRow(tr("MAC address"), mac.text, mono = true, copyable = true) }
-                    add { InfoRow("OUI", mac.oui, mono = true) }
-                    add {
-                        InfoRow(
-                            tr("Address type"),
-                            when {
-                                mac.isLocallyAdministered -> tr("Randomised")
-                                device.manufacturer != null -> tr("Maker-assigned (%s)", device.manufacturer)
-                                else -> tr("Maker-assigned")
-                            },
-                        )
-                    }
-                }
-                device.identity.manufacturer?.let { add { InfoRow(tr("Manufacturer"), it) } }
-                device.identity.operatingSystem?.let { add { InfoRow(tr("System"), it) } }
-                device.identity.model?.let { add { InfoRow(tr("Model"), it) } }
-                device.hostnames.forEach { name -> add { InfoRow(tr("Hostname"), name, copyable = true) } }
-            },
-        )
-        val profile = device.profile
-        if (!profile.isEmpty || device.services.isNotEmpty()) {
-            card(
-                header = tr("Services"),
-                key = "services",
-                rows = buildList {
-                    profile.upnp?.let { upnp ->
-                        upnp.friendlyName?.let { add { InfoRow(tr("UPnP name"), it) } }
-                        upnp.model?.let { add { InfoRow(tr("Model"), it) } }
-                        upnp.manufacturer?.let { add { InfoRow(tr("Manufacturer"), it) } }
-                        upnp.deviceType?.let { add { InfoRow(tr("Device type"), it) } }
-                        upnp.server?.let { add { InfoRow(tr("Server"), it) } }
-                    }
-                    device.services.forEach { service ->
-                        add {
-                            val detail = listOfNotNull(service.name, service.model?.takeIf { !service.name.contains(it, true) }).joinToString(" · ")
-                            InfoRow(tr(service.kind), detail)
-                        }
-                    }
-                    profile.windows?.let { windows ->
-                        windows.computerName?.let { add { InfoRow(tr("Network name"), it) } }
-                        windows.domain?.let { add { InfoRow(tr("Domain"), it) } }
-                        if (windows.shares.isEmpty() && windows.guestSession) {
-                            add { NoteRow(tr("Guest connection found no shared folders."), warning = false) }
-                        } else if (windows.shares.isNotEmpty()) {
-                            add { InfoRow(tr("Guest shares"), windows.shares.joinToString(", ")) }
-                        }
-                    }
-                    profile.banners.forEach { banner ->
-                        add { InfoRow(if (banner.secure) "HTTPS ${banner.port}" else "HTTP ${banner.port}", banner.summary) }
-                    }
-                    profile.rtsp.forEach { service -> add { InfoRow("RTSP ${service.port}", service.summary.orEmpty()) } }
-                },
-            )
-        }
-        if (!snapshot || device.portsScanned) {
-            card(
-                header = tr("Ports"),
-                key = "ports",
-                footer = if (snapshot) {
-                    null
-                } else {
-                    listOfNotNull(
-                        tr("The bookmark keeps a web page in Web interfaces on the LAN tab.")
-                            .takeIf { device.openPorts.any { port -> device.webAddress(port.number) != null } },
-                        tr("Checks %d common TCP ports, or every TCP port from 1 to 65535.", DiscoveredPort.commonPorts.size),
-                    ).joinToString("\n")
-                },
-                rows = buildList {
-                    if (device.portsScanned) {
-                        if (device.openPorts.isEmpty()) {
-                            add {
-                                ListRow(
-                                    title = tr("No open ports found"),
-                                    leading = { IconTile(Icons.Rounded.Shield, Spectra.colors.success, size = 32.dp) },
-                                )
-                            }
-                        } else {
-                            device.openPorts.forEach { port ->
-                                val web = device.webAddress(port.number)
-                                val stream = if (web == null) device.streamAddress(port.number) else null
-                                add {
-                                    val notify = LocalNotify.current
-                                    val copy = rememberCopier()
-                                    PortRow(
-                                        port,
-                                        device,
-                                        stream = stream != null,
-                                        onOpen = if (stream != null) {
-                                            { editableStream = stream }
-                                        } else web?.let { address ->
-                                            {
-                                                try {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
-                                                } catch (_: android.content.ActivityNotFoundException) {
-                                                    // Android has no player for rtsp:// or rtmp:// of its own.
-                                                    copy(tr("Stream address"), address)
-                                                    notify(tr("No app here opens %s links. Install a player such as VLC; the address is copied.", address.substringBefore("://")))
-                                                } catch (_: Exception) {
-                                                }
-                                            }
-                                        },
-                                        kept = if (web == null || snapshot) null else model.webLinks.link(device, port.number, model.webLinkNetwork) != null,
-                                        onKeep = {
-                                            val kept = model.toggleWebLink(device, port.number)
-                                            notify(if (kept) tr("Added to web interfaces") else tr("Removed from web interfaces"))
-                                        },
-                                        onCopy = stream?.let { address -> { copy(tr("Stream address"), address) } },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (!snapshot) {
-                        val fraction = device.portScanFraction
-                        if (fraction != null) {
-                            add { ProgressRow(tr("Scanning ports…"), fraction, "${(fraction * 100).toInt()}%") }
-                        } else {
-                            add {
-                                ActionRow(
-                                    if (device.portsScanned) tr("Rescan ports") else tr("Scan ports"),
-                                    Icons.Rounded.Search,
-                                    onClick = { lan.scanHostPorts(ip) },
-                                    enabled = !lan.scanning,
-                                )
-                            }
-                            add {
-                                ActionRow(
-                                    tr("Scan all ports"),
-                                    Icons.AutoMirrored.Rounded.ManageSearch,
-                                    onClick = { lan.scanHostPorts(ip, all = true) },
-                                    enabled = !lan.scanning,
-                                )
-                            }
-                        }
-                    }
-                },
-            )
-        }
-        card(
-            header = tr("Observed"),
-            key = "observed",
-            rows = listOf(
-                { InfoRow(tr("First seen"), dateTime(device.firstSeen)) },
-                { InfoRow(tr("Last seen"), ago(device.lastSeen, entry?.savedAt ?: System.currentTimeMillis())) },
-            ),
-        )
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** An encrypted page is offered before a plain one. */
+private fun LanDevice.mainPage(): String? {
+    val pages = openPorts.mapNotNull { webAddress(it.number) }
+    return pages.firstOrNull { it.startsWith("https") } ?: pages.firstOrNull()
+}
+
+/** The device in the light, its name, and the things most often wanted from it. */
 @Composable
-private fun PortRow(
+private fun DeviceHero(device: LanDevice, onOpenPage: (() -> Unit)?, onOpenStream: (() -> Unit)?, onScan: (() -> Unit)?, busy: Boolean) {
+    StageHeader(
+        art = device.art,
+        needsAttention = device.needsAttention,
+        scanning = device.portScanFraction != null,
+        title = device.displayName,
+        about = device.identity.label.ifEmpty { device.manufacturer.orEmpty() },
+        marks = listOfNotNull(
+            tr("This device").takeIf { device.isLocalDevice },
+            tr("Gateway").takeIf { device.isGateway },
+            device.notable?.let { tr(it.title) },
+            tr("New").takeIf { device.isNew },
+            tr("Trusted").takeIf { device.trust == DeviceTrust.TRUSTED },
+        ).map { it to false } + listOfNotNull((tr("Suspicious") to true).takeIf { device.trust == DeviceTrust.SUSPICIOUS }),
+        note = device.note,
+    ) {
+        BigButtons(
+            listOfNotNull(
+                onOpenPage?.let { BigButton(tr("Open##device"), Icons.Rounded.OpenInBrowser, onClick = it) },
+                onOpenStream?.let { BigButton(tr("Video"), Icons.Rounded.PlayCircle, onClick = it) },
+                onScan?.let {
+                    BigButton(tr("Scan"), Icons.Rounded.Search, enabled = !busy, spoken = if (device.portsScanned) tr("Rescan ports") else tr("Scan ports"), onClick = it)
+                },
+            ),
+        )
+        device.portScanFraction?.let { ProgressRow(tr("Scanning ports…"), it, "${(it * 100).toInt()}%") }
+    }
+}
+
+/** One open port. A tap opens its page or its stream; touch and hold has the rest. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PortTile(
     port: DiscoveredPort,
     device: LanDevice,
-    stream: Boolean = false,
-    onOpen: (() -> Unit)? = null,
-    onCopy: (() -> Unit)? = null,
-    /** Whether the port's web page is kept; null when there is none to keep. */
-    kept: Boolean? = null,
-    onKeep: () -> Unit = {},
+    snapshot: Boolean,
+    model: SpectraModel,
+    onStream: (String) -> Unit,
+    onPage: (String) -> Unit,
 ) {
-    val detail = device.profile.banners.firstOrNull { it.port == port.number }?.summary
-        ?: device.profile.rtsp.firstOrNull { it.port == port.number }?.summary
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(
-                if (onOpen != null) {
-                    Modifier.combinedClickable(
-                        onClickLabel = if (stream) tr("Open stream in a player") else tr("Open in browser"),
-                        onClick = onOpen,
-                        onLongClick = onCopy,
-                    )
-                } else {
-                    Modifier
+    val notify = LocalNotify.current
+    val copy = rememberCopier()
+    var menu by remember { mutableStateOf(false) }
+    val page = device.webAddress(port.number)
+    val stream = if (page == null) device.streamAddress(port.number) else null
+    val address = page ?: stream
+    val open = { if (page != null) onPage(page) else if (stream != null) onStream(stream) }
+    val kept = page != null && !snapshot && model.webLinks.link(device, port.number, model.webLinkNetwork) != null
+    val risk = PortRisk.level(port.number)
+    val risky = (risk ?: RiskLevel.INFO) >= RiskLevel.MEDIUM
+    val service = tr(device.serviceName(port))
+    val shape = RoundedCornerShape(12.dp)
+    Box {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(if (address == null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(1.dp, if (risky) Spectra.colors.alert.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant, shape)
+                .then(
+                    if (address == null) {
+                        Modifier
+                    } else {
+                        Modifier.combinedClickable(
+                            onClickLabel = if (stream != null) tr("Open stream in a player") else tr("Open in browser"),
+                            onClick = open,
+                            onLongClick = { menu = true },
+                        )
+                    },
+                )
+                .semantics(mergeDescendants = true) { if (risky && risk != null) stateDescription = tr(risk.label) }
+                .heightIn(min = 56.dp)
+                .padding(start = 11.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
+        ) {
+            Column(Modifier.align(Alignment.CenterStart)) {
+                Text("${port.number}", style = MaterialTheme.typography.titleMedium.merge(Tabular), maxLines = 1, softWrap = false)
+                Text(service, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(
+                Modifier.align(Alignment.TopEnd),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                val accent = MaterialTheme.colorScheme.primary
+                if (page != null) Icon(Icons.Rounded.ArrowOutward, null, tint = accent, modifier = Modifier.size(12.dp))
+                if (stream != null) Icon(Icons.Rounded.PlayArrow, null, tint = accent, modifier = Modifier.size(12.dp))
+                if (risky) Box(Modifier.size(6.dp).clip(CircleShape).background(Spectra.colors.alert))
+                if (kept) Icon(Icons.Rounded.Bookmark, tr("Web interfaces"), tint = accent, modifier = Modifier.size(12.dp))
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (stream != null) tr("Open stream in a player") else tr("Open in browser")) },
+                leadingIcon = { Icon(if (stream != null) Icons.Rounded.PlayCircle else Icons.Rounded.OpenInBrowser, null) },
+                onClick = {
+                    menu = false
+                    open()
                 },
             )
-            .padding(horizontal = 16.dp, vertical = if (kept == null) 13.dp else 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            "${port.number}",
-            style = MaterialTheme.typography.titleSmall.merge(Tabular),
-            modifier = Modifier.widthIn(min = 48.dp),
-        )
-        Column(Modifier.weight(1f)) {
-            Text(tr(device.serviceName(port)), style = MaterialTheme.typography.bodyLarge)
-            if (!detail.isNullOrEmpty()) {
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (onOpen != null) {
-            Icon(
-                if (stream) Icons.Rounded.PlayCircle else Icons.Rounded.OpenInBrowser,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        if (kept != null) {
-            IconButton(onClick = onKeep, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    if (kept) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = if (kept) tr("Remove from web interfaces") else tr("Add to web interfaces"),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
+            if (page != null && !snapshot) {
+                DropdownMenuItem(
+                    text = { Text(if (kept) tr("Remove from web interfaces") else tr("Add to web interfaces")) },
+                    leadingIcon = { Icon(if (kept) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, null) },
+                    onClick = {
+                        menu = false
+                        val added = model.toggleWebLink(device, port.number)
+                        notify(if (added) tr("Added to web interfaces") else tr("Removed from web interfaces"))
+                    },
                 )
             }
+            DropdownMenuItem(
+                text = { Text(tr("Copy address")) },
+                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                onClick = {
+                    menu = false
+                    if (address != null) copy(if (stream != null) tr("Stream address") else tr("Address"), address)
+                },
+            )
         }
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Spectra.colors.success))
+    }
+}
+
+@Composable
+private fun AllPortsTile(enabled: Boolean, onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    val spoken = tr("Scan all ports")
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .drawBehind {
+                drawRoundRect(
+                    accent.copy(alpha = 0.5f),
+                    cornerRadius = CornerRadius(12.dp.toPx()),
+                    style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+                )
+            }
+            .semantics { contentDescription = spoken }
+            .heightIn(min = 56.dp)
+            .padding(6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(tr("All ports"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = accent, textAlign = TextAlign.Center)
     }
 }

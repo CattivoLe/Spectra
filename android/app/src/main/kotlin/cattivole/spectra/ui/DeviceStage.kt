@@ -1,5 +1,34 @@
 package cattivole.spectra.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -129,6 +158,135 @@ private fun Sweep(center: Offset, width: Float, from: Float, dark: Boolean) {
             for (shift in listOf(0f, 0.5f)) {
                 val phase = (time + shift) % 1f
                 floorRing(center, from + (190 - from) * phase, 0.6f * (1 - phase), dark)
+            }
+        }
+    }
+}
+
+/** One device in the light, at the top of its own screen, with its name and what is known of it. */
+@Composable
+fun StageHeader(
+    art: DeviceArt,
+    needsAttention: Boolean,
+    scanning: Boolean,
+    title: String,
+    about: String,
+    /** Words in capsules under the name; true marks a red one. */
+    marks: List<Pair<String, Boolean>>,
+    note: String? = null,
+    modifier: Modifier = Modifier,
+    actions: @Composable () -> Unit = {},
+) {
+    val dark = Spectra.colors.isDark
+    val foot = Offset(195f, 118f)
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Stage(390f, 190f, foot, scanning, sweepFrom = 50f, maxWidth = 460.dp, draw = {
+            floorGlow(foot, 180f, 62f, StageLight.white)
+            for ((radius, alpha) in listOf(84f to 0.3f, 132f to 0.18f, 182f to 0.1f)) floorRing(foot, radius, alpha, dark)
+            // Flat devices are shown nearer, so that none looks lost on the stage.
+            standing(art, foot, if (art.lift > 0) 2.5f else 2f, if (needsAttention) StageLight.warm else StageLight.cool, dark)
+        })
+        Column(
+            // Over the last of the reflection, which has all but faded by then.
+            Modifier.offset(y = (-10).dp).padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+            val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+            if (about.isNotEmpty() && about != title) Text(about, style = MaterialTheme.typography.bodyMedium, color = quiet, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
+            if (marks.isNotEmpty()) Capsules(marks, Modifier.padding(top = 10.dp))
+            if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = quiet, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        }
+        actions()
+    }
+}
+
+/** Words in thin capsules; red for the ones marked true. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Capsules(words: List<Pair<String, Boolean>>, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for ((word, bad) in words) {
+            val ink = if (bad) Spectra.colors.danger else MaterialTheme.colorScheme.primary
+            Text(
+                word,
+                Modifier.border(1.dp, ink.copy(alpha = if (bad) 0.5f else 0.35f), CircleShape).padding(horizontal = 9.dp, vertical = 4.dp),
+                color = ink,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+class BigButton(val title: String, val icon: ImageVector, val enabled: Boolean = true, val spoken: String = title, val onClick: () -> Unit)
+
+/** The things most often wanted, side by side, or one under another when the text is too large for a third of the width. */
+@Composable
+fun BigButtons(buttons: List<BigButton>, modifier: Modifier = Modifier) {
+    if (buttons.isEmpty()) return
+    val stacked = rowLines() > 1
+    val frame = modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    if (stacked) {
+        Column(frame, verticalArrangement = Arrangement.spacedBy(8.dp)) { for (button in buttons) BigButtonFace(button, stacked, Modifier.fillMaxWidth()) }
+    } else {
+        Row(frame, horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (button in buttons) BigButtonFace(button, stacked, Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun BigButtonFace(button: BigButton, stacked: Boolean, modifier: Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    val face = modifier
+        .graphicsLayer { alpha = if (button.enabled) 1f else 0.45f }
+        .clip(shape)
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+        .clickable(enabled = button.enabled, role = Role.Button, onClick = button.onClick)
+        .semantics { contentDescription = button.spoken }
+        .heightIn(min = 64.dp)
+        .padding(horizontal = if (stacked) 18.dp else 6.dp, vertical = 9.dp)
+    val icon = @Composable { Icon(button.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) }
+    val title = @Composable {
+        Text(
+            button.title,
+            Modifier.clearAndSetSemantics {},
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = if (stacked) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (stacked) {
+        Row(face, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            icon()
+            title()
+        }
+    } else {
+        Column(face, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+            icon()
+            title()
+        }
+    }
+}
+
+/** Tiles in as many equal columns as fit at [minWidth], which grows with the text. */
+@Composable
+fun TileGrid(minWidth: Dp, tiles: List<@Composable () -> Unit>, modifier: Modifier = Modifier) {
+    val gap = 8.dp
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val least = minWidth * LocalDensity.current.fontScale
+        val columns = ((maxWidth + gap) / (least + gap)).toInt().coerceIn(1, maxOf(1, minOf(8, maxOf(tiles.size, 4))))
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (line in tiles.chunked(columns)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (tile in line) Box(Modifier.weight(1f)) { tile() }
+                    repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
