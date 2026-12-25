@@ -74,7 +74,7 @@ internal fun SceneTarget(x: Float, y: Float, scale: Float, unit: Dp, onClick: ()
     )
 }
 
-private class Figure(val art: DeviceArt, val x: Float, val y: Float, val scale: Float, val light: Color?)
+internal class Figure(val art: DeviceArt, val x: Float, val y: Float, val scale: Float, val light: Color?)
 
 private fun DrawScope.lanScene(places: List<LanSceneLayout.Place>, routerAtRisk: Boolean, dark: Boolean) {
     floorGlow(Center, 190f, 72f, StageLight.white)

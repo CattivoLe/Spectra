@@ -35,6 +35,9 @@ Android has the same new look:
 - Internet: the way out as a picture, from the phone through the router, red with a
   cross where it is cut and dashed where some services are blocked. The check runs
   on the tab itself, and the sites are chips with a dot under it.
+- Bluetooth: the devices stand around the phone, the louder the nearer, each drawn as
+  what it says it is. A red line leads to a tag that keeps following you, and a tap on a
+  device opens it.
 
 A device's screen on iPhone, a new look:
 

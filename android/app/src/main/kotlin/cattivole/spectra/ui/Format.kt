@@ -2,25 +2,16 @@ package cattivole.spectra.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
-import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Laptop
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Sensors
-import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Storage
@@ -36,9 +27,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.core.AppleAdvertisement
 import cattivole.spectra.core.AuthMode
-import cattivole.spectra.core.BleAdvertisement
 import cattivole.spectra.core.BleDevice
-import cattivole.spectra.core.Catalog
 import cattivole.spectra.core.HostKind
 import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.MacAddress
@@ -166,42 +155,6 @@ private val MediaBox: ImageVector by lazy {
 }
 
 // Bluetooth
-
-fun BleDevice.icon(): ImageVector {
-    if (isSpectraSensor) return Icons.Rounded.SettingsInputAntenna
-    if (proximity != null) return Icons.Rounded.Headphones
-    when (heySiriDevice) {
-        "iPhone" -> return Icons.Rounded.PhoneIphone
-        "iPad" -> return Icons.Rounded.TabletAndroid
-        "Watch" -> return Icons.Rounded.Watch
-        "MacBook" -> return Icons.Rounded.Laptop
-        "HomePod" -> return Icons.Rounded.Speaker
-    }
-    if (apple.any { it is AppleAdvertisement.HomeKit }) return Icons.Rounded.Home
-    if (apple.any { it is AppleAdvertisement.AirPlayTarget || it is AppleAdvertisement.AirPlaySource }) return Icons.Rounded.Tv
-    if (advertisesFindMy) return Icons.Rounded.LocationOn
-    if (apple.any { it is AppleAdvertisement.AirPrint }) return Icons.Rounded.Print
-    for (service in services) {
-        when (Catalog.canonicalUuid(service.uuid)) {
-            "180D" -> return Icons.Rounded.Favorite
-            "1812" -> return Icons.Rounded.Keyboard
-            "1814" -> return Icons.AutoMirrored.Rounded.DirectionsRun
-            "1816" -> return Icons.AutoMirrored.Rounded.DirectionsBike
-            "180F" -> return Icons.Rounded.BatteryFull
-            "FE2C", "110B", "111E" -> return Icons.Rounded.Headphones
-        }
-    }
-    when (deviceClass) {
-        "Audio" -> return Icons.Rounded.Headphones
-        "Computer" -> return Icons.Rounded.Laptop
-        "Phone" -> return Icons.Rounded.PhoneAndroid
-        "Peripheral" -> return Icons.Rounded.Keyboard
-        "Imaging" -> return Icons.Rounded.Print
-        "Wearable" -> return Icons.Rounded.Watch
-    }
-    if (companyId == BleAdvertisement.APPLE_COMPANY) return Icons.Rounded.PhoneIphone
-    return Icons.Rounded.Bluetooth
-}
 
 /** Like [BleDevice.displayName], in the reader's language. */
 fun BleDevice.shownName(): String {
