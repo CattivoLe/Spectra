@@ -5,8 +5,8 @@ package cattivole.spectra.core
  * an IP, and send a packet to everyone past a VPN. `SensorLink` does the asking.
  */
 interface LanHelper {
-    /** The addresses that answered. Empty when there is no sensor to ask, or it is not on [subnet]. */
-    suspend fun hardwareAddresses(ips: List<String>, subnet: SubnetInfo, ssid: String?): Map<String, MacAddress>
+    /** The addresses that answered, and what kept the sensor from finding the rest. */
+    suspend fun hardwareAddresses(ips: List<String>, subnet: SubnetInfo, ssid: String?): LanHelp.Found
     suspend fun wake(address: MacAddress, last: String, subnet: SubnetInfo, ssid: String?): LanHelp.Wake
 }
 
@@ -37,6 +37,45 @@ object LanHelp {
 
     /** One `0x27`: a long list comes in several. */
     data class Addresses(val answer: Answer, val part: Int, val parts: Int, val found: Map<String, MacAddress>)
+
+    data class Found(val addresses: Map<String, MacAddress> = emptyMap(), val trouble: Trouble? = null)
+
+    /** Why the sensor could not look. The person can do something about most of these, so the app says which it is. */
+    sealed class Trouble {
+        data object NoSensor : Trouble()
+        data object OldFirmware : Trouble()
+
+        /** It is on no network, and has no password for this one. Null: Android does not tell the app the network's name. */
+        data class NeedsPassword(val ssid: String?) : Trouble()
+        data class JoinFailed(val ssid: String) : Trouble()
+        data object Elsewhere : Trouble()
+
+        /** Busy with something else, or silent. */
+        data object NoAnswer : Trouble()
+    }
+
+    /** How far the question about hardware addresses has come. */
+    sealed class Progress {
+        data object Asking : Progress()
+        data object Answered : Progress()
+        data class Failed(val trouble: Trouble) : Progress()
+    }
+
+    /**
+     * The networks the sensor may join to get to the phone's, best first: that one, and the other band of the same
+     * router, "Home" for "Home-5G". Only those with a password. A guess by name is safe: the sensor's answer counts
+     * only when its router is the phone's.
+     */
+    fun joinable(ssid: String?, saved: List<String>): List<String> {
+        if (ssid.isNullOrEmpty()) return emptyList()
+        val base = withoutBand(ssid)
+        return saved.filter { it == ssid } + saved.filter { it != ssid && withoutBand(it) == base }
+    }
+
+    private val band = Regex("(?:[-_ ](?:2|2\\.4|5)(?:g|ghz)?|(?:2|2\\.4|5)g(?:hz)?)$", RegexOption.IGNORE_CASE)
+
+    /** "Home" of "Home-5G", "Home_2.4GHz" and "Home 5". */
+    private fun withoutBand(ssid: String): String = ssid.replace(band, "").ifEmpty { ssid }
 
     enum class Wake {
         /** The sensor sent the packet to the whole subnet. */

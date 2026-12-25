@@ -4,7 +4,8 @@ final class SavedNetworkList {
     var knownSSIDs: Set<String> { [] }
     func password(for ssid: String) -> String? { nil }
     /// The sensor is never asked to join a network: it helps only on one chosen on its own keyboard.
-    func joinable(_ ssid: String?) -> String { "" }
+    static let letsSensorJoin = false
+    func joinable(_ ssid: String?) -> [String] { [] }
     func receive(ssid: String, password: String, isLast: Bool) {}
     func push() {}
 }

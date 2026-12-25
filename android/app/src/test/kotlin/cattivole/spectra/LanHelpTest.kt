@@ -95,6 +95,17 @@ class LanHelpTest {
     }
 
     @Test
+    fun theOtherBandOfTheRouterWillDo() {
+        val saved = listOf("Cafe", "Attic", "Attic-5", "Home_2.4GHz", "5G")
+        assertEquals(listOf("Attic-5", "Attic"), LanHelp.joinable("Attic-5", saved))
+        assertEquals(listOf("Attic", "Attic-5"), LanHelp.joinable("Attic", saved))
+        assertEquals(listOf("Home_2.4GHz"), LanHelp.joinable("Home_5G", saved))
+        assertEquals(listOf("Home 5"), LanHelp.joinable("Home", listOf("Home2", "Home 5")))
+        assertEquals(listOf("5G"), LanHelp.joinable("5G", listOf("", "5G", "Cafe")))
+        assertTrue(LanHelp.joinable(null, saved).isEmpty())
+    }
+
+    @Test
     fun theSensorOnlyAddsToWhatThePhoneSent() {
         assertEquals(WakeResult.SENSOR, WakeResult.DIRECT.with(LanHelp.Wake.SENT))
         assertEquals(WakeResult.SENSOR, WakeResult.HELD_BY_VPN.with(LanHelp.Wake.SENT))

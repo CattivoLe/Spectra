@@ -1178,25 +1178,64 @@ extension SensorLink: CBPeripheralDelegate {
 }
 
 extension SensorLink: LANHelper {
-    func hardwareAddresses(of ips: [String], on subnet: SubnetInfo, ssid: String?) async -> [String: MACAddress] {
-        var found: [String: MACAddress] = [:]
-        let network = saved.joinable(ssid)
+    func hardwareAddresses(of ips: [String], on subnet: SubnetInfo, ssid: String?) async -> LANHelp.Found {
+        var found = LANHelp.Found()
+        var networks = networksToTry(ssid)
         for start in stride(from: 0, to: ips.count, by: LANHelp.atOnce) {
             let some = Array(ips[start..<min(start + LANHelp.atOnce, ips.count)])
-            let reply = await ask { .findAddresses(id: $0, ssid: network, ips: some) }
-            guard !Task.isCancelled, let reply, reply.answer.status == .ok, reply.answer.place.isOn(subnet) else { break }
-            found.merge(reply.found) { $1 }
+            let (reply, network, trouble) = await askOnLAN(networks, subnet: subnet, ssid: ssid) { .findAddresses(id: $0, ssid: $1, ips: some) }
+            guard !Task.isCancelled, let reply else {
+                found.trouble = trouble
+                break
+            }
+            // The one that worked is enough for the rest of a long list.
+            networks = [network]
+            found.addresses.merge(reply.found) { $1 }
         }
         return found
     }
 
     func wake(_ address: MACAddress, last ip: String, on subnet: SubnetInfo, ssid: String?) async -> LANHelp.Wake {
-        let network = saved.joinable(ssid)
-        guard let answer = await ask({ .wake(id: $0, ssid: network, address: address, last: ip) })?.answer else { return .unavailable }
-        switch answer.status {
-        case .ok: return answer.place.isOn(subnet) ? .sent : .elsewhere
-        case .notJoined, .noPassword, .joinFailed, .otherNetwork: return .elsewhere
-        case .busy, .failed: return .unavailable
+        let (reply, _, trouble) = await askOnLAN(networksToTry(ssid), subnet: subnet, ssid: ssid) {
+            .wake(id: $0, ssid: $1, address: address, last: ip)
         }
+        if reply != nil { return .sent }
+        switch trouble {
+        case .needsPassword, .joinFailed, .notJoined, .elsewhere: return .elsewhere
+        case .noSensor, .oldFirmware, .noAnswer, nil: return .unavailable
+        }
+    }
+
+    private func networksToTry(_ ssid: String?) -> [String] {
+        let known = saved.joinable(ssid)
+        return known.isEmpty ? [""] : known
+    }
+
+    /// Asks with each of `networks` in turn until the sensor gets through to the phone's network. A sensor already on one
+    /// stays there whatever it is told.
+    private func askOnLAN(
+        _ networks: [String], subnet: SubnetInfo, ssid: String?,
+        _ command: (UInt8, String) -> SensorProtocol.Command
+    ) async -> (reply: LANHelp.Addresses?, network: String, trouble: LANHelp.Trouble?) {
+        guard case .connected = state, control != nil else { return (nil, "", .noSensor) }
+        if let info, info.proto < SensorProtocol.lanHelpVersion { return (nil, "", .oldFirmware) }
+        var trouble: LANHelp.Trouble?
+        for network in networks {
+            guard let reply = await ask({ command($0, network) }) else { return (nil, network, trouble ?? .noAnswer) }
+            let new: LANHelp.Trouble
+            switch reply.answer.status {
+            case .ok:
+                if reply.answer.place.isOn(subnet) { return (reply, network, nil) }
+                new = .elsewhere
+            case .notJoined: new = SavedNetworkList.letsSensorJoin ? .needsPassword(ssid) : .notJoined
+            case .noPassword: new = .needsPassword(network)
+            case .joinFailed: new = .joinFailed(network)
+            case .otherNetwork: new = .elsewhere
+            case .busy, .failed: return (nil, network, .noAnswer)
+            }
+            // The phone's own network comes first, and what went wrong there says the most.
+            trouble = trouble ?? new
+        }
+        return (nil, "", trouble)
     }
 }

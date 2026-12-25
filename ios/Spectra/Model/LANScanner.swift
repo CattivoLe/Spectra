@@ -631,6 +631,10 @@ final class LANScanner {
     /// The sensor, which may see the hardware addresses iOS hides.
     @ObservationIgnored weak var helper: LANHelper?
     private var addressTask: Task<Void, Never>?
+    /// A TV has the question on its screen whether the app may control it.
+    private(set) var tvIsAsking = false
+    /// What became of asking the sensor for hardware addresses. Nil before the first scan and without a sensor.
+    private(set) var addressHelp: LANHelp.Progress?
     /// Set while the router is being asked for its port forwardings.
     private(set) var checkingForwarding = false
 
@@ -757,6 +761,7 @@ final class LANScanner {
         scanTask?.cancel()
         portScanTask?.cancel()
         addressTask?.cancel()
+        addressHelp = nil
         scanTask = Task { @MainActor in await performScan() }
     }
 
@@ -807,12 +812,18 @@ final class LANScanner {
         guard let helper else { return }
         let asked = devices.values.filter { $0.macAddress == nil && !$0.isLocalDevice && !$0.isGateway }.map(\.ipAddress)
         guard !asked.isEmpty else { return }
+        addressHelp = .asking
         // The router is asked about only to notice it answering for others.
         let router = subnet.gateway.map { [$0] } ?? []
         let found = await helper.hardwareAddresses(of: router + asked.sorted(), on: subnet, ssid: wifi.current?.ssid)
         guard !Task.isCancelled else { return }
+        addressHelp = switch found.trouble {
+        case nil: .answered
+        case .noSensor: nil
+        case let trouble?: .trouble(trouble)
+        }
         let known = devices.compactMapValues(\.macAddress)
-        for (ip, address) in LANHelp.own(found, known: known, gateway: subnet.gateway) {
+        for (ip, address) in LANHelp.own(found.addresses, known: known, gateway: subnet.gateway) {
             guard let device = devices[ip], !device.isGateway else { continue }
             device.macAddress = address
             // A name the user gave may have been kept under this address.
@@ -820,16 +831,36 @@ final class LANScanner {
         }
     }
 
+    /// Asks the sensor again without another scan: it has the password now, or was busy.
+    func askSensorAgain() {
+        guard !isScanning, addressHelp != .asking else { return }
+        addressTask?.cancel()
+        addressTask = Task { @MainActor in
+            await wifi.refresh()
+            // The list may be of a network the phone has left.
+            guard !Task.isCancelled, let subnet = SubnetInfo.current(), devices[subnet.localIP]?.isLocalDevice == true else { return }
+            await askForAddresses(on: subnet)
+        }
+    }
+
     /// Sends the Wake-on-LAN packet for `address` to the whole subnet when iOS lets it, and to `ip`, where the
     /// computer was last seen. What iOS refuses, a sensor on this network can still do. Says only what was sent.
-    func wake(_ ip: String, address: MACAddress) async -> WakeOnLAN.Outcome {
+    /// A Samsung TV on standby is turned on by its power key instead, which needs no address.
+    func wake(_ device: LANDevice, address: MACAddress?) async -> WakeOnLAN.Outcome {
         #if targetEnvironment(simulator)
         // The network shown here is made up, so nothing is sent. This is what an iPhone answers.
         return .direct
         #else
+        let ip = device.ipAddress
         guard let subnet = SubnetInfo.current(), subnet.contains(ip) else { return .away }
         // From History this may be the first packet to the network: iOS drops it until its prompt is answered.
-        let own: WakeOnLAN.Outcome = if await LocalNetworkAccess.check(timeout: .seconds(20)) == .denied {
+        let denied = await LocalNetworkAccess.check(timeout: .seconds(20)) == .denied
+        if !denied, device.mayBeSamsungTV {
+            defer { tvIsAsking = false }
+            if let outcome = await SamsungTVWaker().wake(ip, asking: { @MainActor [weak self] in self?.tvIsAsking = true }) { return outcome }
+        }
+        guard let address else { return denied ? .denied : .needsAddress }
+        let own: WakeOnLAN.Outcome = if denied {
             .denied
         } else {
             await WakeOnLAN.send(address.bytes, everyone: subnet.broadcastAddress, alone: ip)
@@ -848,6 +879,7 @@ final class LANScanner {
     func clear() {
         portScanTask?.cancel()
         addressTask?.cancel()
+        addressHelp = nil
         devices = [:]
         subnetInfo = nil
         scanCount = 0

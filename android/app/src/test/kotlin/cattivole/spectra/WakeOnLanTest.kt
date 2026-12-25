@@ -87,6 +87,9 @@ class WakeOnLanTest {
         // A computer behind a firewall says nothing about itself.
         assertTrue(host(null).canWake(null))
         assertTrue(host("smart-plug").canWake(null))
+        // TVs and players once their address is known, printers never.
+        assertTrue(LanDevice("192.168.1.70", hostnames = listOf("Living-Room-TV.local")).apply { macAddress = address }.canWake(null))
+        assertFalse(LanDevice("192.168.1.70", hostnames = listOf("Canon-Printer.local")).apply { macAddress = address }.canWake(null))
         // The owner knows better, but the router and this phone are awake as it is.
         assertTrue(host("Living-Room-TV.local").canWake(address))
         assertFalse(host("router", gateway = true).canWake(address))

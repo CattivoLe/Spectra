@@ -3,8 +3,8 @@ import Foundation
 /// What a sensor on the phone's network can do that iOS keeps from an app: see which hardware address answers at an IP,
 /// and send a packet to everyone. `SensorLink` does the asking.
 protocol LANHelper: AnyObject {
-    /// The addresses that answered. Empty when there is no sensor to ask, or it is not on `subnet`.
-    func hardwareAddresses(of ips: [String], on subnet: SubnetInfo, ssid: String?) async -> [String: MACAddress]
+    /// The addresses that answered, and what kept the sensor from finding the rest.
+    func hardwareAddresses(of ips: [String], on subnet: SubnetInfo, ssid: String?) async -> LANHelp.Found
     func wake(_ address: MACAddress, last ip: String, on subnet: SubnetInfo, ssid: String?) async -> LANHelp.Wake
 }
 
@@ -54,6 +54,47 @@ nonisolated enum LANHelp {
         var part: Int
         var parts: Int
         var found: [String: MACAddress]
+    }
+
+    struct Found: Equatable, Sendable {
+        var addresses: [String: MACAddress] = [:]
+        var trouble: Trouble?
+    }
+
+    /// Why the sensor could not look. The person can do something about most of these, so the app says which it is.
+    enum Trouble: Equatable, Sendable {
+        case noSensor
+        case oldFirmware
+        /// It is on no network, and has no password for this one. Nil: iOS does not tell the app the network's name.
+        case needsPassword(String?)
+        case joinFailed(String)
+        /// It is on no network, and this edition does not ask it to join one.
+        case notJoined
+        case elsewhere
+        /// Busy with something else, or silent.
+        case noAnswer
+    }
+
+    /// How far the question about hardware addresses has come.
+    enum Progress: Equatable, Sendable {
+        case asking
+        case answered
+        case trouble(Trouble)
+    }
+
+    /// The networks the sensor may join to get to the phone's, best first: that one, and the other band of the same
+    /// router, "Home" for "Home-5G". Only those with a password. A guess by name is safe: the sensor's answer counts
+    /// only when its router is the phone's.
+    static func joinable(_ ssid: String?, saved: [String]) -> [String] {
+        guard let ssid, !ssid.isEmpty else { return [] }
+        let base = withoutBand(ssid)
+        return saved.filter { $0 == ssid } + saved.filter { $0 != ssid && withoutBand($0) == base }
+    }
+
+    /// "Home" of "Home-5G", "Home_2.4GHz" and "Home 5".
+    private static func withoutBand(_ ssid: String) -> String {
+        let base = ssid.replacing(/(?i)(?:[-_ ](?:2|2\.4|5)(?:g|ghz)?|(?:2|2\.4|5)g(?:hz)?)$/, with: "")
+        return base.isEmpty ? ssid : base
     }
 
     enum Wake: Equatable, Sendable {

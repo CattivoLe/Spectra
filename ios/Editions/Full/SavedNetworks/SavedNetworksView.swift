@@ -262,3 +262,21 @@ private struct NetworkEditor: View {
         .presentationDetents([.medium])
     }
 }
+
+/// Lets the sensor onto the phone's network: iOS does not give apps the password it keeps for it.
+struct SensorPasswordButton: View {
+    var ssid: String
+    var saved: () -> Void
+    @Environment(SensorLink.self) private var link
+    @State private var asking = false
+
+    var body: some View {
+        Button("Give the sensor the password") { asking = true }
+            .sheet(isPresented: $asking) {
+                NetworkEditor(original: SavedWiFiNetwork(ssid: ssid, password: link.saved.password(for: ssid) ?? "")) { name, password in
+                    link.saved.save(ssid: name, password: password)
+                    saved()
+                }
+            }
+    }
+}

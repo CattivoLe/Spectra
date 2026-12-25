@@ -17,6 +17,13 @@ Wake-on-LAN through the sensor, on iPhone and Android (firmware 0.13.0, protocol
   keyboard. Otherwise the app names the network, and a sensor that has its password joins
   it for the question and leaves a few seconds later; for that the app has to know the
   network's name and password. The App Store edition never asks a sensor to join.
+- When the sensor could not find an address, the device's screen says why, and has buttons
+  to give the sensor the network's password and to ask it again. The other band of the same
+  router will do: "Home" for "Home-5G".
+- TVs, set-top boxes and players have the Wake button too once their MAC address is known.
+- A Samsung TV on standby is turned on by the power key, as from its remote control, and
+  the app says whether it came on. This needs no sensor and no MAC address. The TV asks
+  once, while it is on, whether Spectra may control it.
 
 ## 2.0.0 (2026-12-25)
 

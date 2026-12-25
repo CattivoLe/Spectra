@@ -45,7 +45,7 @@ object WakeOnLan {
     private val BARE = Regex("[0-9A-Fa-f]{12}")
 }
 
-/** What became of the packet. None of these says that the computer is awake: there is no reply to tell by. */
+/** What became of the packet. None but the TV's own says that the device is awake: there is no reply to tell by. */
 enum class WakeResult {
     /** Sent to every host of the subnet. */
     SENT,
@@ -66,12 +66,33 @@ enum class WakeResult {
     HELD_BY_VPN,
 
     FAILED,
+
+    /** The phone and the sensor have no hardware address to put in the packet. */
+    NEEDS_ADDRESS,
+
+    // A Samsung TV on standby: it is asked to turn on, and says whether it did.
+    TV_TURNED_ON,
+    TV_STAYS_OFF,
+    TV_IS_ON,
+
+    /** Its owner has just let the app control it. */
+    TV_ALLOWED,
+    TV_REFUSED,
+    TV_NEEDS_PERMISSION,
+    ;
+
+    /** About the packet, so the address it carries may be what is wrong. */
+    val isAboutPacket: Boolean get() = this in setOf(SENT, DIRECT, DIRECT_SENSOR_ELSEWHERE, SENSOR, FAILED)
 }
 
 /**
  * Computers, network storage and hosts nothing is known about: a computer behind a firewall is often one of
- * those. Anything else only once its owner has given an address to wake it by.
+ * those. TVs and players often can be woken too, but their owner may not know the address, so only once it is
+ * known. Anything else when its owner has given an address to wake it by.
  */
 fun LanDevice.canWake(typed: MacAddress?): Boolean =
     !isGateway && !isLocalDevice &&
-        (typed != null || art in setOf(DeviceArt.LAPTOP, DeviceArt.DESKTOP, DeviceArt.STORAGE, DeviceArt.UNKNOWN))
+        (
+            typed != null || mayBeSamsungTv || art in setOf(DeviceArt.LAPTOP, DeviceArt.DESKTOP, DeviceArt.STORAGE, DeviceArt.UNKNOWN) ||
+                (macAddress != null && art in setOf(DeviceArt.TV, DeviceArt.BOX, DeviceArt.SPEAKER))
+            )

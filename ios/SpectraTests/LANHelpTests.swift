@@ -37,6 +37,16 @@ struct LANHelpTests {
         #expect(place.isOn(phone("192.168.1.23", gateway: "192.168.1.254", guess: true)))
     }
 
+    @Test func theOtherBandOfTheRouterWillDo() {
+        let saved = ["Cafe", "Attic", "Attic-5", "Home_2.4GHz", "5G"]
+        #expect(LANHelp.joinable("Attic-5", saved: saved) == ["Attic-5", "Attic"])
+        #expect(LANHelp.joinable("Attic", saved: saved) == ["Attic", "Attic-5"])
+        #expect(LANHelp.joinable("Home_5G", saved: saved) == ["Home_2.4GHz"])
+        #expect(LANHelp.joinable("Home", saved: ["Home2", "Home 5"]) == ["Home 5"])
+        #expect(LANHelp.joinable("5G", saved: ["", "5G", "Cafe"]) == ["5G"])
+        #expect(LANHelp.joinable(nil, saved: saved).isEmpty)
+    }
+
     @Test func theSensorOnlyAddsToWhatThePhoneSent() {
         #expect(WakeOnLAN.Outcome.direct.with(.sent) == .sensor)
         #expect(WakeOnLAN.Outcome.denied.with(.sent) == .sensor)

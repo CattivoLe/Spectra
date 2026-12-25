@@ -1980,15 +1980,33 @@ Does not open	Не открывается
 Bluetooth devices around this phone	Устройства Bluetooth вокруг этого телефона
 Not measured yet	Ещё не измерено
 Wake##device	Разбудить
-Wake the computer	Разбудить компьютер
+Wake the device	Разбудить устройство
 Computer's MAC address	MAC‑адрес компьютера
 MAC address to wake it by	MAC‑адрес для пробуждения
 Change the MAC address	Изменить MAC‑адрес
+The TV is asking on its screen whether Spectra may control it. Choose Allow there.	Телевизор спрашивает на экране, может ли Spectra им управлять. Выберите там «Разрешить».
+Done. From now on this button turns the TV on.	Готово. Теперь эта кнопка будет включать телевизор.
+The TV did not give permission. Try again and choose Allow on its screen. If it does not ask, allow Spectra in the TV's list of connected devices.	Телевизор не дал разрешения. Попробуйте ещё раз и выберите «Разрешить» на его экране. Если он не спрашивает, разрешите Spectra в его списке подключённых устройств.
+The TV is already on.	Телевизор уже включён.
+The TV turned on.	Телевизор включился.
+The TV took the command but stayed off.	Телевизор принял команду, но не включился.
+The TV is on standby and does not know Spectra yet. Turn it on with its remote, press this button again and choose Allow on the TV's screen. This is needed once.	Телевизор в дежурном режиме и ещё не знает Spectra. Включите его пультом, нажмите эту кнопку ещё раз и выберите «Разрешить» на экране телевизора. Это нужно один раз.
 Phones are rarely allowed to read it. Look in the computer's network settings, and take the address of the cable connection if it has one.	Телефонам его редко дают узнать. Посмотрите в сетевых настройках компьютера; если он подключён кабелем, берите адрес проводного подключения.
-The wake-up packet is sent. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.	Пакет пробуждения отправлен. Ответа на него не бывает, и компьютер проснётся, только если в его настройках включён Wake‑on‑LAN. Через минуту просканируйте сеть и проверьте, отвечает ли он.
-The wake-up packet went only to the computer's last address: this phone may not send it to the whole network. It can wake a sleeping computer, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.	Пакет пробуждения ушёл только на последний адрес компьютера: отправить его всей сети этому телефону нельзя. Спящий компьютер он может разбудить, выключенный — вряд ли. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках компьютера.
-The wake-up packet went only to the computer's last address. The sensor can send it to the whole network, but it is not on this Wi-Fi. There is never a reply, and Wake-on-LAN has to be turned on in the computer's settings.	Пакет пробуждения ушёл только на последний адрес компьютера. Сенсор может отправить его всей сети, но он не подключён к этому Wi‑Fi. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках компьютера.
-The sensor sent the wake-up packet to the whole network. There is never a reply to it, and the computer wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.	Сенсор отправил пакет пробуждения всей сети. Ответа на него не бывает, а компьютер проснётся, только если в его настройках включён Wake‑on‑LAN. Просканируйте сеть через минуту, чтобы увидеть, отвечает ли он.
+The wake-up packet is sent. There is never a reply to it, and the device wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.	Пакет пробуждения отправлен. Ответа на него не бывает, и устройство проснётся, только если в его настройках включён Wake‑on‑LAN. Через минуту просканируйте сеть и проверьте, отвечает ли оно.
+The wake-up packet went only to the device's last address: this phone may not send it to the whole network. It can wake a sleeping device, but hardly one that is switched off. There is never a reply, and Wake-on-LAN has to be turned on in the device's settings.	Пакет пробуждения ушёл только на последний адрес устройства: отправить его всей сети этому телефону нельзя. Спящее устройство он может разбудить, выключенное — вряд ли. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках устройства.
+The wake-up packet went only to the device's last address. The sensor can send it to the whole network, but it is not on this Wi-Fi. There is never a reply, and Wake-on-LAN has to be turned on in the device's settings.	Пакет пробуждения ушёл только на последний адрес устройства. Сенсор может отправить его всей сети, но он не подключён к этому Wi‑Fi. Ответа на пакет не бывает, а Wake‑on‑LAN должен быть включён в настройках устройства.
+The sensor sent the wake-up packet to the whole network. There is never a reply to it, and the device wakes only if Wake-on-LAN is turned on in its settings. Scan the network in a minute to see whether it answers.	Сенсор отправил пакет пробуждения всей сети. Ответа на него не бывает, а устройство проснётся, только если в его настройках включён Wake‑on‑LAN. Просканируйте сеть через минуту, чтобы увидеть, отвечает ли оно.
+The sensor is finding it…	Сенсор узнаёт его…
+The sensor asked, but got no address it could trust.	Сенсор спросил, но надёжного адреса не получил.
+The sensor could find it, but its firmware is too old. Install the new one on the Sensor screen.	Сенсор мог бы его узнать, но прошивка на нём старая. Установите новую на экране «Сенсор».
+The sensor could find it, but it is not on “%s” and does not have the password.	Сенсор мог бы его узнать, но он не в сети «%s», а её пароля у него нет.
+The sensor could find it, but it is not on this Wi-Fi, and the app does not know the network's name.	Сенсор мог бы его узнать, но он не в этой сети Wi‑Fi, а её имя приложению неизвестно.
+The sensor could not join “%s”. Check its password. A board without 5 GHz needs a 2.4 GHz network.	Сенсор не смог войти в сеть «%s». Проверьте её пароль. Плате без 5 ГГц нужна сеть 2,4 ГГц.
+The sensor could find it, but it is not on this Wi-Fi. A Cardputer can be joined to it from its own keyboard.	Сенсор мог бы его узнать, но он не в этой сети Wi‑Fi. Cardputer можно подключить к ней с его клавиатуры.
+The sensor could find it, but it is on another network.	Сенсор мог бы его узнать, но он в другой сети.
+The sensor did not answer. Ask it again in a minute.	Сенсор не ответил. Спросите ещё раз через минуту.
+Ask the sensor again	Спросить сенсор ещё раз
+Give the sensor the password	Дать сенсору пароль
 Not sent: this phone is not on the device's network. Join it and try again.	Не отправлено: телефон сейчас не в сети этого устройства. Подключитесь к ней и попробуйте снова.
 Not sent. Check the Wi-Fi connection and try again.	Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова.
 The app has no firmware for a bare ESP32-S3 board. Choose its own firmware.bin, or flash it from a computer.	В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin или прошейте с компьютера.

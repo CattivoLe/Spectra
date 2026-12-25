@@ -18,12 +18,15 @@ import cattivole.spectra.core.LanIdentity
 import cattivole.spectra.core.LanProfile
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.RtspService
+import cattivole.spectra.core.SamsungTv
+import cattivole.spectra.core.SamsungTvWaker
 import cattivole.spectra.core.ServiceAdvertisement
 import cattivole.spectra.core.SubnetInfo
 import cattivole.spectra.core.UPnPIdentity
 import cattivole.spectra.core.WakeOnLan
 import cattivole.spectra.core.WakeResult
 import cattivole.spectra.core.WindowsHost
+import cattivole.spectra.core.mayBeSamsungTv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -101,6 +104,14 @@ class LanScanner(
     /** The name of the Wi-Fi the phone is on, when Android says it. */
     var wifiName: () -> String? = { null }
     private var addressJob: Job? = null
+
+    /** What became of asking the sensor for hardware addresses. Null before the first scan and without a sensor. */
+    var addressHelp: LanHelp.Progress? = null
+        private set
+
+    /** A TV has the question on its screen whether the app may control it. */
+    var tvIsAsking = false
+        private set
 
     /** Set while the router is being asked for its port forwardings. */
     var checkingForwarding: Boolean = false
@@ -397,6 +408,7 @@ class LanScanner(
         stop()
         portJob?.cancel()
         addressJob?.cancel()
+        addressHelp = null
         known.clear()
         lastVerdict = null
         devices = emptyList()
@@ -470,38 +482,85 @@ class LanScanner(
      */
     private fun askForAddresses(subnet: SubnetInfo) {
         addressJob?.cancel()
+        addressHelp = null
         val helper = helper ?: return
         val asked = known.values.filter { it.macAddress == null && !it.isLocalDevice && !it.isGateway }.map { it.ipAddress }
         if (asked.isEmpty()) return
+        addressHelp = LanHelp.Progress.Asking
+        publish()
         addressJob = scope.launch {
             // The router is asked about only to notice it answering for others.
             val found = helper.hardwareAddresses(listOfNotNull(subnet.gateway) + asked, subnet, wifiName())
             val seen = known.values.mapNotNull { device -> device.macAddress?.let { device.ipAddress to it } }.toMap()
-            val own = LanHelp.own(found, seen, subnet.gateway)
+            addressHelp = when (val trouble = found.trouble) {
+                null -> LanHelp.Progress.Answered
+                LanHelp.Trouble.NoSensor -> null
+                else -> LanHelp.Progress.Failed(trouble)
+            }
+            val own = LanHelp.own(found.addresses, seen, subnet.gateway)
             for ((ip, address) in own) {
                 val device = known[ip]?.takeIf { !it.isGateway } ?: continue
                 device.macAddress = address
                 // A name the user gave may have been kept under this address.
                 labels.apply(device)
             }
-            if (own.isNotEmpty()) publish()
+            publish()
         }
+    }
+
+    /** Asks the sensor again without another scan: it has the password now, or was busy. */
+    fun askSensorAgain() {
+        if (scanning || addressHelp == LanHelp.Progress.Asking) return
+        // The list may be of a network the phone has left.
+        val subnet = lanRoute()?.subnet?.takeIf { known[it.localIp]?.isLocalDevice == true } ?: return
+        askForAddresses(subnet)
     }
 
     /**
      * Sends the Wake-on-LAN packet for [address] to the whole subnet, and to [ip], where the computer was last
      * seen: some routers keep broadcasts from Wi-Fi off the wire. What Android or a VPN refuses, a sensor on this
-     * network can still do. Says only what was sent.
+     * network can still do. Says only what was sent. A Samsung TV on standby is turned on by its power key instead,
+     * which needs no address.
      */
-    suspend fun wake(ip: String, address: MacAddress): WakeResult {
+    suspend fun wake(device: LanDevice, address: MacAddress?): WakeResult {
+        val ip = device.ipAddress
         // Nothing leaves the phone in the screenshot demo.
         if (demoHosts != null) return WakeResult.SENT
         val route = lanRoute() ?: return WakeResult.AWAY
         if (!route.subnet.contains(ip)) return WakeResult.AWAY
+        if (device.mayBeSamsungTv && aim(route)) {
+            try {
+                tvWaker.wake(ip) {
+                    tvIsAsking = true
+                    publish()
+                }?.let { return it }
+            } finally {
+                tvIsAsking = false
+                publish()
+            }
+        }
+        if (address == null) return WakeResult.NEEDS_ADDRESS
         val own = wakeFromPhone(route, ip, address)
         val helper = helper
         if (own == WakeResult.SENT || helper == null) return own
         return own.with(helper.wake(address, ip, route.subnet, wifiName()))
+    }
+
+    private val tvWaker by lazy {
+        SamsungTvWaker(
+            tvTokensOf(app),
+            object : SamsungTvWaker.Line {
+                override suspend fun ask(ip: String): SamsungTv.Info? = withContext(Dispatchers.IO) {
+                    exchangeTcp(ip, SamsungTv.INFO_PORT, SamsungTv.INFO_REQUEST.toByteArray(), 2000, limit = 64 * 1024)
+                        ?.let { SamsungTv.info(String(it, Charsets.UTF_8)) }
+                }
+
+                override suspend fun connect(ip: String, token: String?, pressingPower: Boolean, waitMs: Long): SamsungTv.Reply? =
+                    withContext(Dispatchers.IO) { SamsungTvSocket.connect(routeNetwork, ip, token, pressingPower, waitMs) }
+
+                override suspend fun pause(ms: Long) = delay(ms)
+            },
+        )
     }
 
     private suspend fun wakeFromPhone(route: LanRoute, ip: String, address: MacAddress): WakeResult {

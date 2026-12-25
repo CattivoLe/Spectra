@@ -116,6 +116,13 @@ final class Edition {
 
     struct InternetTools: View { var body: some View { EmptyView() } }
     struct SavedNetworks: View { var body: some View { EmptyView() } }
+
+    struct SensorPassword: View {
+        var ssid: String
+        var saved: () -> Void
+        var body: some View { EmptyView() }
+    }
+
     struct SensorModules: View { var body: some View { EmptyView() } }
 
     struct NetworkConnection: View {

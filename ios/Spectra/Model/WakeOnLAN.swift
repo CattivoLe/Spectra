@@ -29,6 +29,25 @@ nonisolated enum WakeOnLAN {
         /// The person turned down local network access.
         case denied
         case failed
+        /// The phone and the sensor have no hardware address to put in the packet.
+        case needsAddress
+
+        // A Samsung TV on standby: it is asked to turn on, and says whether it did.
+        case tvTurnedOn
+        case tvStaysOff
+        case tvIsOn
+        /// Its owner has just let the app control it.
+        case tvAllowed
+        case tvRefused
+        case tvNeedsPermission
+
+        /// About the packet, so the address it carries may be what is wrong.
+        var isAboutPacket: Bool {
+            switch self {
+            case .sent, .direct, .directSensorElsewhere, .sensor, .failed: true
+            default: false
+            }
+        }
 
         /// What came of it once the sensor was asked too.
         func with(_ sensor: LANHelp.Wake) -> Outcome {
@@ -100,8 +119,15 @@ nonisolated enum WakeOnLAN {
 
 extension LANDevice {
     /// Computers, network storage and hosts nothing is known about: a computer behind a firewall is often one of
-    /// those. Anything else only once its owner has given an address to wake it by.
+    /// those. TVs and players often can be woken too, but their owner may not know the address, so only once it is
+    /// known. Anything else when its owner has given an address to wake it by.
     func canWake(typed: MACAddress?) -> Bool {
-        !isGateway && !isLocalDevice && (typed != nil || art == .laptop || art == .desktop || art == .storage || art == .unknown)
+        guard !isGateway, !isLocalDevice else { return false }
+        if typed != nil || mayBeSamsungTV { return true }
+        switch art {
+        case .laptop, .desktop, .storage, .unknown: return true
+        case .tv, .box, .speaker: return macAddress != nil
+        default: return false
+        }
     }
 }
