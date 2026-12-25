@@ -6,8 +6,8 @@ NETWORK
 • Ports your router forwards over UPnP: which devices the internet can reach.
 • Xiaomi Mi Home appliances are found too; a camera's port opens its video stream.
 • Known vulnerabilities from the public NVD database; you see the query before it goes.
-• Web interfaces of the router, cameras and storage in one list; Wake-on-LAN for sleeping computers.
-• A notification when a new device joins; label your own devices and mark them trusted.
+• Web interfaces of the router, cameras and storage in one list; waking computers (Wake-on-LAN) and Samsung TVs.
+• A notification when a new device joins; label your devices and mark them trusted.
 
 WI-FI, WITH A SENSOR BOARD (OPTIONAL)
 • iPhone apps cannot list nearby Wi-Fi networks, so an ESP32 board can be Spectra's radio, over Bluetooth. The board is not included; the rest works without it.
