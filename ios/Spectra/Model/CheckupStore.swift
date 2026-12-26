@@ -6,7 +6,7 @@ import Observation
 /// kind of entry it does not know.
 @Observable
 final class CheckupStore {
-    /// Newest first.
+    /// The last made first, even if the clock was set back since.
     private(set) var checkups: [Checkup] = []
     private(set) var networks: [CheckupKnownNetwork] = []
     private(set) var hidden: [CheckupHidden] = []
@@ -277,7 +277,8 @@ final class CheckupStore {
             document.checkups = []
             document.networks = []
         }
-        checkups = document.checkups.sorted { $0.startedAt > $1.startedAt }
+        // As they were made, not by their time: the clock may have been set back in between.
+        checkups = document.checkups
         networks = document.networks
         hidden = document.hidden
         checklist = document.checklist

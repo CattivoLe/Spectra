@@ -457,6 +457,20 @@ struct CheckupStoreTests {
         #expect(CheckupStore(file: file).checkups.map(CheckupRules.verdict) == [.clear, .act])
     }
 
+    /// The first one was made while the clock was ahead.
+    @Test func aClockSetBackKeepsTheLastCheckupCurrent() async throws {
+        let store = CheckupStore(file: file)
+        let ahead = store.record(telnetFacts(), startedAt: date(900_000), finishedAt: date(900_060))
+        let last = store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        await store.flush()
+        for store in [store, CheckupStore(file: file)] {
+            #expect(store.checkups.map(\.id) == [last.id, ahead.id])
+            #expect(store.latest?.id == last.id)
+            #expect(store.isCurrent(last))
+            #expect(!store.isCurrent(ahead))
+        }
+    }
+
     /// The list opens the newest of those that were kept while the card shows one that was not.
     @Test func newestKeptIsCurrentNextToOneThatWasNotKept() throws {
         let store = CheckupStore(file: file)
@@ -661,6 +675,26 @@ struct CheckupStoreTests {
         // Nothing in the record says otherwise.
         #expect(store.comparison(of: away)?.gone == [])
         #expect(store.comparison(of: away)?.fixed.map(\.rule) == [.telnet])
+    }
+
+    /// All that is known of the device is its address, and somebody was there.
+    @Test func anAddressTakenByAnotherDeviceCountsAsSeen() throws {
+        let store = CheckupStore(file: file)
+        func at31(_ name: String?, risks: [RiskCode: [Int]] = [:]) -> CheckupFacts {
+            var host = Sample.host(31, risks: risks)
+            host.name = name
+            host.prints = [name.map { "name:\($0.lowercased())" }, "ip:192.0.2.31"].compactMap(\.self)
+            return Sample.facts([host])
+        }
+        store.record(at31("Example TV"), startedAt: date(100), finishedAt: date(160))
+        let nameless = store.record(at31(nil, risks: [.telnet: [23]]), startedAt: date(200), finishedAt: date(260))
+        #expect(nameless.actions.flatMap(\.subjects).map(\.prints) == [["ip:192.0.2.31"]])
+        #expect(store.known(Sample.home)?.devices.map(\.prints) == [["name:example tv", "ip:192.0.2.31"]])
+
+        let taken = store.record(at31("Example Lamp"), startedAt: date(300), finishedAt: date(360))
+        #expect(taken.unseen == [])
+        #expect(store.comparison(of: taken)?.fixed.map(\.rule) == [.telnet])
+        #expect(store.comparison(of: taken)?.gone == [])
     }
 
     @Test func anEmptyUnseenIsWrittenAndRead() async throws {
