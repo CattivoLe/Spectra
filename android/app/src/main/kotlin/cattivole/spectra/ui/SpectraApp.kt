@@ -564,8 +564,8 @@ private fun NavBackStackEntry.mac(key: String): MacAddress? = MacAddress.parse(t
 internal fun MacAddress.routeId(): String = text.replace(':', '-')
 
 private fun openTab(nav: NavHostController, tab: Tab) {
-    val already = nav.currentBackStackEntry?.destination?.hierarchy?.any { it.route == tab.graph } == true
-    if (already) {
+    fun isOnTab() = nav.currentBackStackEntry?.destination?.hierarchy?.any { it.route == tab.graph } == true
+    if (isOnTab()) {
         // Tapping the open tab goes back to its first screen. A screen opened from another tab has none under it.
         if (!nav.popBackStack(tab.start, inclusive = false)) {
             nav.navigate(tab.start) { popUpTo(nav.graph.findStartDestination().id) { saveState = true } }
@@ -577,6 +577,8 @@ private fun openTab(nav: NavHostController, tab: Tab) {
         launchSingleTop = true
         restoreState = true
     }
+    // It comes back as it was left, but not on a screen of another tab that was opened from it.
+    while (!isOnTab() && nav.popBackStack()) Unit
 }
 
 private val tabStarts = Tab.entries.map { it.start }.toSet()
