@@ -2026,7 +2026,7 @@ Token header	Заголовок токена
 Token contents	Содержимое токена
 Contents	Содержимое
 no end date	без срока
-Not valid before	Не действует до
+Not valid before	Начало действия
 Issued	Выдан
 The algorithm is “none”: this token has no signature.	Алгоритм «none»: у этого токена нет подписи.
 This token has no signature.	У этого токена нет подписи.

@@ -64,6 +64,8 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import cattivole.spectra.core.TlsHostFilter
 import cattivole.spectra.core.ValueDecoder
 import kotlinx.coroutines.Dispatchers
@@ -926,7 +928,12 @@ fun TrafficBodyScreen(model: SpectraModel, nav: Navigator, flowId: Long, exchang
 }
 
 /** What a stored body holds, read from disk off the main thread. */
-private class LoadedBody(val bytes: ByteArray?, val view: BodyView?, val spots: List<ValueDecoder.Spot>)
+internal class LoadedBody(val bytes: ByteArray?, val view: BodyView?, val spots: List<ValueDecoder.Spot>)
+
+/** The bodies an open screen has read: coming back from a value finds the list where it was. In memory, gone with the screen. */
+internal class LoadedBodies : ViewModel() {
+    val read = mutableMapOf<Triple<Long, Int, Boolean>, LoadedBody>()
+}
 
 /**
  * One side's body: a picture, formatted JSON, text, or the bytes in hex, with a
@@ -949,11 +956,13 @@ private fun BodyContent(
     val title = if (request) tr("Request body") else tr("Response")
     val stored = if (request) http.requestBodyStored else http.responseBodyStored
     val type = http.header("Content-Type", response = !request)
-    val loaded by produceState<LoadedBody?>(null, flow.id, index, request, stored, sessionId) {
+    val bodies = viewModel<LoadedBodies>().read
+    val key = Triple(flow.id, index, request)
+    val loaded by produceState(bodies[key], flow.id, index, request, stored, sessionId) {
         value = withContext(Dispatchers.IO) {
             val bytes = if (stored) traffic.body(sessionId, flow.id, index, request) else null
             LoadedBody(bytes, bytes?.let { BodyPreview.of(it, type) }, bytes?.let { ValueDecoder.inBody(it, type) }.orEmpty())
-        }
+        }.also { bodies[key] = it }
     }
     val cut = if (request) http.requestCut else http.responseCut
     val wire = if (request) http.requestBodyBytes else http.responseBodyBytes

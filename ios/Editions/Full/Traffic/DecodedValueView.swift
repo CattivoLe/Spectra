@@ -18,7 +18,7 @@ struct SpotLabel: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(Color.primary.opacity(0.07), in: .rect(cornerRadius: 6))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.secondary)
     }
 }
 
@@ -255,11 +255,11 @@ private struct TokenRows: View {
         let validity = token.validity(at: Int64(Date.now.timeIntervalSince1970))
         InfoRow(validity == .expired ? "Expired" : "Valid until") {
             Text(token.expires.map(date) ?? String(localized: "no end date"))
-                .foregroundStyle(validity == .expired ? AnyShapeStyle(SpectraStyle.caution) : AnyShapeStyle(.secondary))
+                .foregroundStyle(validity == .expired ? SpectraStyle.caution : Color.secondary)
         }
         if let notBefore = token.notBefore {
             InfoRow("Not valid before") {
-                Text(date(notBefore)).foregroundStyle(validity == .notYet ? AnyShapeStyle(SpectraStyle.caution) : AnyShapeStyle(.secondary))
+                Text(date(notBefore)).foregroundStyle(validity == .notYet ? SpectraStyle.caution : Color.secondary)
             }
         }
         if let issued = token.issued { InfoRow("Issued", value: date(issued)) }
