@@ -1,0 +1,591 @@
+package cattivole.spectra.core
+
+/** Where an action's button leads. */
+enum class CheckupTarget { DEVICE, ROUTER, CONNECTION, TAG, BLUETOOTH, LAN, SETTINGS, NONE }
+
+/**
+ * Every rule, in the order of the table: at equal weight an earlier one goes first. [title] is the English key; what
+ * fills it is the devices, the minutes, the date or the kind of tag. Mirrors the iOS `CheckupRule`.
+ */
+enum class CheckupRule(
+    val code: String,
+    val block: CheckupBlock,
+    val weight: CheckupWeight,
+    val target: CheckupTarget,
+    val title: String,
+) {
+    INTERNET_DANGER("internetDanger", CheckupBlock.FORWARDING, CheckupWeight.NOW, CheckupTarget.DEVICE, "Close internet access to “%s”"),
+    ADB("adb", CheckupBlock.DEVICES, CheckupWeight.NOW, CheckupTarget.DEVICE, "Turn off network debugging on “%s”"),
+    TELNET("telnet", CheckupBlock.DEVICES, CheckupWeight.NOW, CheckupTarget.DEVICE, "Turn off Telnet on “%s”"),
+    GUEST_SHARES("guestShares", CheckupBlock.DEVICES, CheckupWeight.NOW, CheckupTarget.DEVICE, "Put a password on the shared folders of “%s”"),
+    REDIS("redis", CheckupBlock.DEVICES, CheckupWeight.NOW, CheckupTarget.DEVICE, "Close the Redis database on “%s”"),
+    HTTPS_INTERCEPTED(
+        "httpsIntercepted", CheckupBlock.CONNECTION, CheckupWeight.NOW, CheckupTarget.CONNECTION,
+        "Do not enter passwords on this network: secure connections are being opened",
+    ),
+    DNS_SUBSTITUTED("dnsSubstituted", CheckupBlock.DNS, CheckupWeight.NOW, CheckupTarget.CONNECTION, "Change your DNS: site addresses are being replaced"),
+    WIFI_OPEN("wifiOpen", CheckupBlock.WIFI, CheckupWeight.NOW, CheckupTarget.ROUTER, "Set a Wi‑Fi password"),
+    WIFI_WEP("wifiWep", CheckupBlock.WIFI, CheckupWeight.NOW, CheckupTarget.ROUTER, "Change Wi‑Fi security: WEP has long been broken"),
+    SCREEN_LOCK_OFF("screenLockOff", CheckupBlock.PHONE, CheckupWeight.NOW, CheckupTarget.SETTINGS, "Set a passcode on this phone"),
+    TRACKER_FOLLOWS(
+        "trackerFollows", CheckupBlock.TRACKERS, CheckupWeight.NOW, CheckupTarget.TAG,
+        "Check your belongings: a tag has been near you for %d min",
+    ),
+    SUSPICIOUS_DEVICE("suspiciousDevice", CheckupBlock.DEVICES, CheckupWeight.NOW, CheckupTarget.DEVICE, "Disconnect “%s” from the network"),
+    NEW_DEVICE("newDevice", CheckupBlock.DEVICES, CheckupWeight.SOON, CheckupTarget.DEVICE, "Check the new device “%s”"),
+    INTERNET_OPEN(
+        "internetOpen", CheckupBlock.FORWARDING, CheckupWeight.SOON, CheckupTarget.DEVICE,
+        "Check whether “%s” needs to be reachable from the internet",
+    ),
+    PORT_FORWARDS("portForwards", CheckupBlock.FORWARDING, CheckupWeight.SOON, CheckupTarget.ROUTER, "Review port forwards in the router"),
+    REMOTE_ACCESS("remoteAccess", CheckupBlock.DEVICES, CheckupWeight.SOON, CheckupTarget.DEVICE, "Check the remote access password on “%s”"),
+    DATA_SERVICES(
+        "dataServices", CheckupBlock.DEVICES, CheckupWeight.SOON, CheckupTarget.DEVICE,
+        "Make sure “%s” asks for a password before sharing data",
+    ),
+    CAMERA("camera", CheckupBlock.DEVICES, CheckupWeight.SOON, CheckupTarget.DEVICE, "Change the factory password of the camera “%s”"),
+    FTP("ftp", CheckupBlock.DEVICES, CheckupWeight.SOON, CheckupTarget.DEVICE, "Replace FTP on “%s”: its password is sent in the clear"),
+    TR069("tr069", CheckupBlock.DEVICES, CheckupWeight.SOON, CheckupTarget.ROUTER, "Ask your provider why remote router management is open"),
+    DNS_LOCAL("dnsLocal", CheckupBlock.DNS, CheckupWeight.SOON, CheckupTarget.CONNECTION, "Check your DNS: some sites lead to an address on your network"),
+
+    /** Android only: iOS does not tell WPA from WPA2. */
+    WIFI_WPA1("wifiWpa1", CheckupBlock.WIFI, CheckupWeight.SOON, CheckupTarget.ROUTER, "Turn on WPA2 or WPA3 in the router"),
+    TRACKER_LOST("trackerLost", CheckupBlock.TRACKERS, CheckupWeight.SOON, CheckupTarget.BLUETOOTH, "A tag away from its owner is nearby: listen for 10 more minutes"),
+
+    /** Android only. */
+    OLD_PATCH("oldPatch", CheckupBlock.PHONE, CheckupWeight.SOON, CheckupTarget.SETTINGS, "Update Android: last security patch is from %s"),
+    WIFI_OPEN_FOREIGN("wifiOpenForeign", CheckupBlock.WIFI, CheckupWeight.SOON, CheckupTarget.NONE, "Keep sensitive things off this network: it is poorly protected"),
+
+    /** Android only. */
+    USB_DEBUGGING("usbDebugging", CheckupBlock.PHONE, CheckupWeight.TIP, CheckupTarget.SETTINGS, "Turn off USB debugging if you do not use it"),
+    ROUTER_UPNP("routerUpnp", CheckupBlock.FORWARDING, CheckupWeight.TIP, CheckupTarget.ROUTER, "Turn off UPnP in the router unless a console needs it"),
+    ROUTER_HTTP("routerHttp", CheckupBlock.DEVICES, CheckupWeight.TIP, CheckupTarget.ROUTER, "Open the router page over https"),
+    DNS_INVENTS("dnsInvents", CheckupBlock.DNS, CheckupWeight.TIP, CheckupTarget.CONNECTION, "Your provider inserts its own pages; another DNS helps"),
+    TRACKER_NEARBY(
+        "trackerNearby", CheckupBlock.TRACKERS, CheckupWeight.TIP, CheckupTarget.BLUETOOTH,
+        "A %s tag is nearby. If it is not yours, listen for 10 minutes",
+    ),
+    REVIEW_DEVICES("reviewDevices", CheckupBlock.DEVICES, CheckupWeight.TIP, CheckupTarget.LAN, "Look through the devices: are they all yours?"),
+    ;
+
+    /** The version of the table this rule came with. */
+    val since: Int get() = 1
+
+    /** Its text names a device. "Trusted" makes these milder; the router's own settings it does not touch. */
+    val aboutDevice: Boolean get() = target == CheckupTarget.DEVICE
+
+    /** The phone and the tags around it do not depend on the network. */
+    val hiddenEverywhere: Boolean get() = !block.ofNetwork
+
+    companion object {
+        /** Grows when rules are added: a rule the last checkup did not have is not news. */
+        const val VERSION = 1
+
+        fun of(code: String): CheckupRule? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/** How the Wi‑Fi the phone is on is protected. */
+enum class WifiProtection {
+    OPEN, WEP, WPA1, GOOD,
+    ;
+
+    companion object {
+        /**
+         * Null when it is not known: no reading of the access point, or readings that contradict each other. "Open"
+         * is said only when [isOpenWifi] is sure.
+         */
+        fun of(joined: AuthMode?, savedPassword: String?, heard: List<AuthMode>): WifiProtection? = when {
+            joined == null -> null
+            isOpenWifi(joined, savedPassword, heard) -> OPEN
+            joined == AuthMode.OPEN -> null
+            joined.raw == 1 -> WEP
+            joined.raw == 2 -> WPA1
+            joined.raw in 3..15 -> GOOD
+            else -> null
+        }
+    }
+}
+
+/** A host of the network, as the rules see it. */
+data class CheckupHost(
+    val ip: String,
+    /** Null when the host is known by its address alone. */
+    val name: String? = null,
+    val kind: DeviceArt = DeviceArt.UNKNOWN,
+    val prints: List<String> = listOf("ip:$ip"),
+    val trust: DeviceTrust = DeviceTrust.UNKNOWN,
+    val isRouter: Boolean = false,
+    val isPhone: Boolean = false,
+    /** Codes of [PortRisk]. */
+    val risks: List<String> = emptyList(),
+    val openPorts: Set<Int> = emptySet(),
+    val portsScanned: Boolean = false,
+    /** It answered as a video camera. */
+    val hasRtsp: Boolean = false,
+    /** Ports a web page was found on. */
+    val webPorts: Set<Int> = emptySet(),
+    val port5000: Port5000 = Port5000.WEB,
+    /** The router's rules that are on and lead here. */
+    val inbound: List<PortMapping> = emptyList(),
+) {
+    companion object {
+        fun of(device: LanDevice) = CheckupHost(
+            ip = device.ipAddress,
+            name = device.knownName,
+            kind = device.art,
+            prints = device.fingerprints,
+            trust = device.trust,
+            isRouter = device.isGateway,
+            isPhone = device.isLocalDevice,
+            risks = device.riskFindings.map { it.code },
+            openPorts = device.openPorts.map { it.number }.toSet(),
+            portsScanned = device.portsScanned,
+            hasRtsp = device.profile.rtsp.isNotEmpty(),
+            webPorts = device.profile.banners.map { it.port }.toSet(),
+            port5000 = device.port5000,
+            inbound = device.profile.inbound.filter { it.enabled },
+        )
+    }
+}
+
+/** A Bluetooth tag nearby. */
+data class CheckupTag(
+    val kind: TrackerAssessment.Kind,
+    val level: TrackerAssessment.Level,
+    val separated: Boolean?,
+    val minutes: Int,
+) {
+    companion object {
+        fun of(tag: TrackerAssessment) = CheckupTag(tag.kind, tag.level, tag.separated, (tag.presentFor / 60_000).toInt())
+    }
+}
+
+/** The kind of a tag as the file has it, the same on both platforms. */
+val TrackerAssessment.Kind.code: String
+    get() = when (this) {
+        TrackerAssessment.Kind.FIND_MY -> "findMy"
+        TrackerAssessment.Kind.FIND_MY_DEVICE -> "findMyDevice"
+        TrackerAssessment.Kind.TILE -> "tile"
+        TrackerAssessment.Kind.SMART_TAG -> "smartTag"
+        TrackerAssessment.Kind.CHIPOLO -> "chipolo"
+        TrackerAssessment.Kind.PEBBLEBEE -> "pebblebee"
+    }
+
+/** What the phone says about itself. */
+data class PhoneFacts(
+    val screenLock: Boolean = true,
+    /** The security patch, `2026-11-05`; null when the system does not name one. */
+    val patch: String? = null,
+    val patchIsOld: Boolean = false,
+    val usbDebugging: Boolean = false,
+)
+
+/** Everything one run has learned. Only what a finished block found counts. */
+data class CheckupFacts(
+    val place: CheckupPlace = CheckupPlace.OWN,
+    val network: CheckupNetwork? = null,
+    val blocks: Map<CheckupBlock, CheckupBlockState> = emptyMap(),
+    val protection: WifiProtection? = null,
+    val hosts: List<CheckupHost> = emptyList(),
+    /** The router's forwardings that are on, wherever they lead. */
+    val forwardings: List<PortMapping> = emptyList(),
+    val intercepted: Boolean = false,
+    val substituted: List<DnsSubstitution> = emptyList(),
+    val inventsNames: Boolean = false,
+    val tags: List<CheckupTag> = emptyList(),
+    val phone: PhoneFacts = PhoneFacts(),
+) {
+    fun isDone(block: CheckupBlock): Boolean = blocks[block]?.isDone == true
+}
+
+/** One thing that was there and is not, or the other way round. */
+data class CheckupChange(val rule: CheckupRule, val subject: CheckupSubject? = null)
+
+data class CheckupComparison(
+    /** When the network was last compared with; null on its first checkup. */
+    val since: Long? = null,
+    val fixed: List<CheckupChange> = emptyList(),
+    val new: List<CheckupChange> = emptyList(),
+    /** Devices with a problem that are not on the network any more: not fixed, just away. */
+    val gone: List<CheckupChange> = emptyList(),
+)
+
+/**
+ * What the checkup says, from what the checks found: actions, their order, the verdict, what changed. Pure, and in
+ * step with the iOS `CheckupRules`: the same facts give the same codes on both platforms.
+ */
+object CheckupRules {
+    // Actions
+
+    /** What a port finding becomes in the checkup. */
+    sealed interface PortOutcome {
+        data class Action(val rule: CheckupRule) : PortOutcome
+
+        /** Judged by the forwardings themselves. */
+        data object Forwarding : PortOutcome
+
+        /** Stays in the device's card. */
+        data object Nothing : PortOutcome
+    }
+
+    /** Null for a code nobody has decided about, which a test does not allow. */
+    fun outcome(code: String): PortOutcome? = when (code) {
+        "telnet" -> PortOutcome.Action(CheckupRule.TELNET)
+        "adb" -> PortOutcome.Action(CheckupRule.ADB)
+        "redis" -> PortOutcome.Action(CheckupRule.REDIS)
+        PortRisk.GUEST_SHARES -> PortOutcome.Action(CheckupRule.GUEST_SHARES)
+        "rdp", "vnc", "appleRemote", "webmin" -> PortOutcome.Action(CheckupRule.REMOTE_ACCESS)
+        "smb", "nfs", "mqtt", "database" -> PortOutcome.Action(CheckupRule.DATA_SERVICES)
+        "rtsp" -> PortOutcome.Action(CheckupRule.CAMERA)
+        "ftp" -> PortOutcome.Action(CheckupRule.FTP)
+        "tr069" -> PortOutcome.Action(CheckupRule.TR069)
+        PortRisk.ROUTER_WEB_PAGE -> PortOutcome.Action(CheckupRule.ROUTER_HTTP)
+        PortRisk.INBOUND, PortRisk.FORWARDING_ON, PortRisk.UPNP_CONTROL -> PortOutcome.Forwarding
+        "rpc", "upnp", "mail", "webPage", "devServer", "print", "ssh" -> PortOutcome.Nothing
+        else -> null
+    }
+
+    /** Every action, sorted, before anything is hidden. [known] is the network as it was before this run. */
+    fun actions(facts: CheckupFacts, known: CheckupKnownNetwork?): List<CheckupAction> {
+        val plain = LinkedHashMap<CheckupRule, String?>()
+        val hosts = LinkedHashMap<CheckupRule, MutableList<CheckupHost>>()
+        fun add(rule: CheckupRule, value: String? = null) {
+            if (rule !in plain) plain[rule] = value
+        }
+        fun add(rule: CheckupRule, host: CheckupHost) {
+            val list = hosts.getOrPut(rule) { mutableListOf() }
+            if (list.none { it.ip == host.ip }) list.add(host)
+        }
+
+        if (facts.isDone(CheckupBlock.WIFI)) {
+            val foreign = facts.place == CheckupPlace.FOREIGN
+            when (facts.protection) {
+                WifiProtection.OPEN -> add(if (foreign) CheckupRule.WIFI_OPEN_FOREIGN else CheckupRule.WIFI_OPEN)
+                WifiProtection.WEP -> add(if (foreign) CheckupRule.WIFI_OPEN_FOREIGN else CheckupRule.WIFI_WEP)
+                WifiProtection.WPA1 -> if (!foreign) add(CheckupRule.WIFI_WPA1)
+                WifiProtection.GOOD, null -> Unit
+            }
+        }
+
+        if (facts.isDone(CheckupBlock.DEVICES)) {
+            for (host in facts.hosts) {
+                for (code in host.risks) {
+                    val rule = (outcome(code) as? PortOutcome.Action)?.rule ?: continue
+                    if (rule.aboutDevice) add(rule, host) else add(rule)
+                }
+                if (host.isRouter || host.isPhone) continue
+                if (host.trust == DeviceTrust.SUSPICIOUS) add(CheckupRule.SUSPICIOUS_DEVICE, host)
+                if (host.trust == DeviceTrust.UNKNOWN && isNew(host, known)) add(CheckupRule.NEW_DEVICE, host)
+            }
+            if (known?.baselineAt == null) add(CheckupRule.REVIEW_DEVICES)
+        }
+
+        if (facts.isDone(CheckupBlock.FORWARDING)) {
+            add(CheckupRule.ROUTER_UPNP)
+            val reached = facts.hosts.filter { it.inbound.isNotEmpty() }
+            for (host in reached) reach(host)?.let { add(it, host) }
+            if (reached.isEmpty() && facts.forwardings.isNotEmpty()) add(CheckupRule.PORT_FORWARDS)
+        }
+
+        if (facts.isDone(CheckupBlock.CONNECTION) && facts.intercepted) add(CheckupRule.HTTPS_INTERCEPTED)
+        if (facts.isDone(CheckupBlock.DNS)) {
+            if (facts.substituted.any { !it.local }) add(CheckupRule.DNS_SUBSTITUTED)
+            if (facts.substituted.any { it.local }) add(CheckupRule.DNS_LOCAL)
+            if (facts.inventsNames) add(CheckupRule.DNS_INVENTS)
+        }
+        if (facts.isDone(CheckupBlock.PHONE)) {
+            if (!facts.phone.screenLock) add(CheckupRule.SCREEN_LOCK_OFF)
+            if (facts.phone.patchIsOld) add(CheckupRule.OLD_PATCH, facts.phone.patch)
+            if (facts.phone.usbDebugging) add(CheckupRule.USB_DEBUGGING)
+        }
+
+        val found = plain.map { (rule, value) -> CheckupAction(rule.code, rule.weight.code, value = value) } +
+            hosts.mapNotNull { (rule, list) -> grouped(rule, list) } +
+            if (facts.isDone(CheckupBlock.TRACKERS)) tagActions(facts.tags) else emptyList()
+        return found.sortedWith(order)
+    }
+
+    private fun grouped(rule: CheckupRule, hosts: List<CheckupHost>): CheckupAction? {
+        val subjects = hosts.mapNotNull { host ->
+            val weight = if (host.trust == DeviceTrust.TRUSTED) rule.weight.lowered else rule.weight
+            weight?.let { host to it }
+        }.sortedWith(
+            compareBy<Pair<CheckupHost, CheckupWeight>> { it.second }
+                .thenBy { (it.first.name ?: it.first.ip).lowercase() }
+                .thenBy { address(it.first.ip) },
+        )
+        val worst = subjects.firstOrNull()?.second ?: return null
+        return CheckupAction(
+            rule.code, worst.code,
+            subjects.map { (host, weight) ->
+                val kind = host.kind.takeUnless { it == DeviceArt.UNKNOWN }?.name?.lowercase()
+                CheckupSubject(host.name, host.ip, kind, host.prints, weight.code)
+            },
+        )
+    }
+
+    private fun address(ip: String): Long = ip.split('.').fold(0L) { sum, part -> sum * 256 + (part.toLongOrNull() ?: 0) }
+
+    private fun tagActions(tags: List<CheckupTag>): List<CheckupAction> {
+        fun action(rule: CheckupRule, tags: List<CheckupTag>, value: (CheckupTag) -> String): CheckupAction? {
+            val first = tags.firstOrNull() ?: return null
+            val subjects = tags.map { it.kind }.distinct().map {
+                CheckupSubject(it.label, kind = "tag", prints = listOf("kind:${it.code}"), weight = rule.weight.code)
+            }
+            return CheckupAction(rule.code, rule.weight.code, subjects, value = value(first))
+        }
+        val watched = tags.filter { it.level == TrackerAssessment.Level.WATCH }
+        return listOfNotNull(
+            action(CheckupRule.TRACKER_FOLLOWS, tags.filter { it.level == TrackerAssessment.Level.ALERT }.sortedByDescending { it.minutes }) {
+                it.minutes.toString()
+            },
+            action(CheckupRule.TRACKER_LOST, watched.filter { it.separated == true }) { it.kind.code },
+            action(CheckupRule.TRACKER_NEARBY, watched.filter { it.separated == null }) { it.kind.code },
+        )
+    }
+
+    /** More urgent first, then as in the table. */
+    private val order = compareBy<CheckupAction>(
+        { CheckupWeight.of(it.weight)?.ordinal ?: Int.MAX_VALUE },
+        { CheckupRule.of(it.rule)?.ordinal ?: Int.MAX_VALUE },
+    )
+
+    /** Not there when this network was first looked at. Without a baseline nothing is new. */
+    private fun isNew(host: CheckupHost, known: CheckupKnownNetwork?): Boolean {
+        val baseline = known?.baselineAt ?: return false
+        val index = indexOf(host.prints, known.devices.map { it.prints }) ?: return true
+        return known.devices[index].firstSeen > baseline
+    }
+
+    // Forwardings
+
+    /** Ports that must not be reachable from the internet. 5000 counts only when it is a web page. */
+    val dangerousPorts = setOf(
+        22, 23, 3283, 3389, 5555, 5900, 7547, 10000,
+        21, 139, 445, 548, 2049,
+        1883, 3306, 5432, 6379,
+        554, 8554,
+        80, 81, 443, 3000, 5000, 5001, 8000, 8001, 8008, 8080, 8081, 8123, 8443, 8888, 9000, 9090,
+    )
+
+    /** The other ports [PortRisk] knows: open to the internet they are worth a question, not an alarm. */
+    val ordinaryPorts = setOf(25, 110, 143, 111, 135, 1900, 49152, 515, 9100)
+
+    /** Plex is made to be reached from outside. */
+    private const val PLEX = 32400
+
+    /** The worse of what the rules leading to this host mean; null when none does. */
+    fun reach(host: CheckupHost): CheckupRule? {
+        val outcomes = host.inbound.map { judge(it, host) }
+        return if (CheckupRule.INTERNET_DANGER in outcomes) CheckupRule.INTERNET_DANGER else outcomes.firstOrNull()
+    }
+
+    /** The first row of the table that fits. What the port inside is for says more than its number outside. */
+    fun judge(rule: PortMapping, host: CheckupHost): CheckupRule {
+        val inside = rule.internalPort
+        val noAirPlay = { port: Int -> port != 5000 || host.port5000 == Port5000.WEB }
+        fun dangerous(port: Int) = port in dangerousPorts && noAirPlay(port)
+        val usuallyChecked = DiscoveredPort.commonPorts.any { it.first == inside }
+        return when {
+            rule.remoteHost != null && rule.remoteHost !in anyone -> CheckupRule.INTERNET_OPEN
+            host.kind == DeviceArt.CAMERA || host.hasRtsp -> CheckupRule.INTERNET_DANGER
+            !rule.proto.equals("TCP", ignoreCase = true) -> CheckupRule.INTERNET_OPEN
+            inside == PLEX -> CheckupRule.INTERNET_OPEN
+            usuallyChecked && host.portsScanned && inside !in host.openPorts -> CheckupRule.INTERNET_OPEN
+            dangerous(inside) -> CheckupRule.INTERNET_DANGER
+            inside in host.webPorts && noAirPlay(inside) -> CheckupRule.INTERNET_DANGER
+            dangerous(rule.externalPort) -> CheckupRule.INTERNET_DANGER
+            else -> CheckupRule.INTERNET_OPEN
+        }
+    }
+
+    /** How routers write "any address" in a rule. */
+    private val anyone = setOf("", "*", "0.0.0.0")
+
+    // Verdict and list
+
+    private fun isKnown(action: CheckupAction) = CheckupRule.of(action.rule) != null && CheckupWeight.of(action.weight) != null
+
+    /** What is judged and shown: known rules that are not hidden, in order. */
+    fun visible(record: CheckupRecord): List<CheckupAction> =
+        record.actions.filter { !it.hidden && isKnown(it) }.sortedWith(order)
+
+    fun hidden(record: CheckupRecord): List<CheckupAction> =
+        record.actions.filter { it.hidden && isKnown(it) }.sortedWith(order)
+
+    fun verdict(record: CheckupRecord): CheckupVerdict {
+        val weights = visible(record).map { it.weight }
+        val missed = essential.any { block ->
+            !record.isDone(block) && !(block == CheckupBlock.WIFI && record.reason(block) == CheckupReason.WIRED)
+        }
+        return when {
+            CheckupWeight.NOW.code in weights -> CheckupVerdict.ACT
+            CheckupWeight.SOON.code in weights -> CheckupVerdict.IMPROVE
+            missed -> CheckupVerdict.INCOMPLETE
+            else -> CheckupVerdict.CLEAR
+        }
+    }
+
+    /** Unchecked, they keep the verdict from being "clear". */
+    private val essential = listOf(CheckupBlock.WIFI, CheckupBlock.DEVICES, CheckupBlock.CONNECTION, CheckupBlock.DNS)
+
+    private const val LIST_LIMIT = 5
+
+    /** Tips only keep a short list company. */
+    private const val TIP_LIMIT = 3
+
+    data class Pick(val shown: List<CheckupAction>, val more: List<CheckupAction>)
+
+    /** What the list shows at once and what waits under "N more". [actions] are the visible ones, in order. */
+    fun pick(actions: List<CheckupAction>): Pick {
+        val shown = mutableListOf<CheckupAction>()
+        val more = mutableListOf<CheckupAction>()
+        for (action in actions) {
+            val limit = if (action.weight == CheckupWeight.TIP.code) TIP_LIMIT else LIST_LIMIT
+            (if (shown.size < limit) shown else more).add(action)
+        }
+        return Pick(shown, more)
+    }
+
+    // Recognising
+
+    private fun isStrong(print: String) = !print.startsWith("ip:")
+
+    /**
+     * Whether two sets of prints are of one device: any hardware address, name or tag kind in common. The IP address
+     * is enough only when one of the two has nothing else.
+     */
+    fun isSameDevice(a: List<String>, b: List<String>): Boolean {
+        val common = a.filter { it in b }
+        return common.any(::isStrong) || (common.isNotEmpty() && (a.none(::isStrong) || b.none(::isStrong)))
+    }
+
+    /** The one of [all] that is this device; a match by more than the address wins. */
+    fun indexOf(prints: List<String>, all: List<List<String>>): Int? {
+        val strong = prints.filter(::isStrong).toSet()
+        return all.indexOfFirst { known -> known.any { it in strong } }.takeIf { it >= 0 }
+            ?: all.indexOfFirst { isSameDevice(prints, it) }.takeIf { it >= 0 }
+    }
+
+    /** No more devices than this are remembered in one network. */
+    const val DEVICE_LIMIT = 500
+
+    /** The network's devices after a run that saw [hosts]. */
+    fun devices(known: List<CheckupKnownDevice>, hosts: List<CheckupHost>, now: Long): List<CheckupKnownDevice> {
+        val list = known.toMutableList()
+        for (host in hosts) {
+            val index = indexOf(host.prints, list.map { it.prints })
+            if (index == null) {
+                list.add(CheckupKnownDevice(host.prints, now, now))
+            } else {
+                // Names add up; of the addresses only the last one is the device's.
+                val (strong, address) = host.prints.partition(::isStrong)
+                val kept = list[index].prints.filter { isStrong(it) && it !in strong }
+                list[index] = list[index].copy(prints = strong + kept + address, lastSeen = now)
+            }
+        }
+        return if (list.size <= DEVICE_LIMIT) list else list.sortedByDescending { it.lastSeen }.take(DEVICE_LIMIT)
+    }
+
+    // Hiding
+
+    /** Whether what the user hid covers this action: no more urgent than it was, and about no device that was not there. */
+    fun isCovered(action: CheckupAction, network: CheckupNetwork?, hidden: List<CheckupHidden>): Boolean {
+        val rule = CheckupRule.of(action.rule) ?: return false
+        val weight = CheckupWeight.of(action.weight) ?: return false
+        return hidden.any { entry ->
+            val kept = CheckupWeight.of(entry.weight)
+            entry.rule == action.rule && kept != null && weight >= kept && isInScope(entry, rule, network) &&
+                split(entry.prints).let { devices -> action.subjects.all { subject -> devices.any { isSameDevice(subject.prints, it) } } }
+        }
+    }
+
+    fun isInScope(entry: CheckupHidden, rule: CheckupRule, network: CheckupNetwork?): Boolean =
+        rule.hiddenEverywhere || (network != null && entry.network?.isSame(network) == true)
+
+    /** The prints of several devices, one after another, as separate devices: each ends with its address. */
+    private fun split(prints: List<String>): List<List<String>> {
+        val devices = mutableListOf(mutableListOf<String>())
+        for (print in prints) {
+            devices.last().add(print)
+            if (!isStrong(print)) devices.add(mutableListOf())
+        }
+        return devices.filter { it.isNotEmpty() }
+    }
+
+    // Comparison
+
+    /**
+     * What changed since the checkups before [current]. For every block it is the last one of this network where the
+     * block was checked. [isSeen] tells whether a device was on the network during [current].
+     */
+    fun compare(current: CheckupRecord, all: List<CheckupRecord>, isSeen: (List<String>) -> Boolean): CheckupComparison {
+        val earlier = all.filter { it.id != current.id && it.startedAt < current.startedAt }.sortedByDescending { it.startedAt }
+        var result = CheckupComparison()
+        for (block in CheckupBlock.entries) {
+            if (block == CheckupBlock.TRACKERS || !current.isDone(block)) continue
+            val base = earlier.firstOrNull { old ->
+                old.isDone(block) && (
+                    block == CheckupBlock.PHONE ||
+                        (current.network != null && old.network != null && current.network.isSame(old.network))
+                    )
+            } ?: continue
+            if (block != CheckupBlock.PHONE) result = result.copy(since = maxOf(result.since ?: 0, base.finishedAt))
+            result = compare(block, current, base, isSeen, result)
+        }
+        return result
+    }
+
+    private fun compare(
+        block: CheckupBlock,
+        current: CheckupRecord,
+        base: CheckupRecord,
+        isSeen: (List<String>) -> Boolean,
+        result: CheckupComparison,
+    ): CheckupComparison {
+        // Hidden ones still exist: a pair hidden on one side is neither fixed nor new.
+        val now = pairs(block, current)
+        val then = pairs(block, base)
+        val fixed = mutableListOf<CheckupChange>()
+        val new = mutableListOf<CheckupChange>()
+        val gone = mutableListOf<CheckupChange>()
+        fun List<Finding>.hasDanger(pair: Finding) = pair.change.rule == CheckupRule.INTERNET_OPEN &&
+            any { it.change.rule == CheckupRule.INTERNET_DANGER && it.isSameDevice(pair) }
+        for (pair in then) {
+            if (pair.hidden || now.any(pair::isSame)) continue
+            when {
+                pair.change.subject != null && !isSeen(pair.change.subject.prints) -> gone.add(pair.change)
+                // It got worse: that is only new.
+                now.hasDanger(pair) -> Unit
+                else -> fixed.add(pair.change)
+            }
+        }
+        for (pair in now) {
+            if (pair.hidden || pair.change.rule.since > base.rules || then.any(pair::isSame)) continue
+            // A dangerous port gave way to an ordinary one: that is only fixed.
+            if (!then.hasDanger(pair)) new.add(pair.change)
+        }
+        return result.copy(fixed = result.fixed + fixed, new = result.new + new, gone = result.gone + gone)
+    }
+
+    /** A rule and one device it is about. */
+    private class Finding(val change: CheckupChange, val hidden: Boolean) {
+        fun isSameDevice(other: Finding): Boolean {
+            val mine = change.subject
+            val theirs = other.change.subject
+            return if (mine == null || theirs == null) mine == theirs else isSameDevice(mine.prints, theirs.prints)
+        }
+
+        fun isSame(other: Finding): Boolean = change.rule == other.change.rule && isSameDevice(other)
+    }
+
+    private fun pairs(block: CheckupBlock, record: CheckupRecord): List<Finding> = record.actions.flatMap { action ->
+        val rule = CheckupRule.of(action.rule)
+        when {
+            rule == null || rule.block != block || rule == CheckupRule.REVIEW_DEVICES -> emptyList()
+            action.subjects.isEmpty() -> listOf(Finding(CheckupChange(rule), action.hidden))
+            else -> action.subjects.map { Finding(CheckupChange(rule, it), action.hidden) }
+        }
+    }
+}
