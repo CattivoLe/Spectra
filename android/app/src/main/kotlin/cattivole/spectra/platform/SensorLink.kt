@@ -1225,6 +1225,10 @@ class SensorLink(
             return CaptureSupport.Ok
         }
 
+        /** Whether the image in the app is older than what the sensor runs: it would take features away, so it is not offered. */
+        fun isOlderFirmware(bundled: String?, installed: String): Boolean =
+            bundled != null && compareVersions(bundled, installed) < 0
+
         /** Numeric comparison of dotted versions, the way "0.9.2" < "0.10.1". */
         fun compareVersions(a: String, b: String): Int {
             val left = a.split('.', '-').map { part -> part.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }

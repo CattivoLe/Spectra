@@ -1186,6 +1186,7 @@ Trusted by Android	Доверяет Android
 %d days	%d дн.
 The firmware inside the app is for %s, and this sensor is %s. Pick its own firmware.bin, or flash it over USB.	Прошивка в приложении — для %s, а этот сенсор — %s. Выберите его собственный firmware.bin или прошейте по USB.
 The app carries the firmware.bin from its last build. Rebuild the Android app after pio run and the new version shows up here.	Приложение везёт firmware.bin из последней сборки. Пересоберите приложение для Android после pio run — и новая версия появится здесь.
+The sensor's firmware is newer than the one inside the app (%s), so that one is not offered.	На сенсоре прошивка новее, чем в приложении (%s), поэтому старая не предлагается.
 %s · up to date	%s · актуальная
 Saved session updated	Сохранённая сессия обновлена
 Saved recordings (%d)	Сохранённые записи (%d)

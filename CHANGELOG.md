@@ -7,6 +7,9 @@ notes name.
 
 ## Unreleased
 
+Sensor, on iPhone and Android: when the sensor's firmware is newer than the one inside the
+app, the app no longer offers to install the older one.
+
 Traffic on iPhone: while a connection is decrypted, the real server's certificate is now
 checked against the issuers the phone trusts and against the server's name. Before, a
 forged one on somebody else's network went unnoticed. A connection to a server that does

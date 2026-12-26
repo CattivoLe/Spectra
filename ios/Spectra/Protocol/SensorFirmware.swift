@@ -69,6 +69,12 @@ nonisolated struct SensorFirmware: Equatable, Sendable {
         return found
     }
 
+    /// The image in the app to offer to a sensor. One older than what the sensor runs is not: it would take features away.
+    static func offered(for board: Board, installed: String, from images: [Board: SensorFirmware] = bundled) -> SensorFirmware? {
+        guard let image = images[board], !image.isOlder(than: installed) else { return nil }
+        return image
+    }
+
     // MARK: From the flasher's site
 
     enum Failure: Error, Equatable {
@@ -112,6 +118,10 @@ nonisolated struct SensorFirmware: Equatable, Sendable {
     /// Whether this firmware is newer than what the sensor runs.
     func isNewer(than installed: String) -> Bool {
         version.compare(installed, options: .numeric) == .orderedDescending
+    }
+
+    func isOlder(than installed: String) -> Bool {
+        version.compare(installed, options: .numeric) == .orderedAscending
     }
 
     private struct Manifest: Decodable {

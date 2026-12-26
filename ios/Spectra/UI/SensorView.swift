@@ -251,7 +251,7 @@ struct SensorView: View {
 
     @ViewBuilder private func firmwareButtons(_ info: SensorInfo) -> some View {
         // The app may carry an image per board: only the one for this very board is offered.
-        if let board = info.board, let bundled = SensorFirmware.bundled[board] {
+        if let board = info.board, let bundled = SensorFirmware.offered(for: board, installed: info.fw) {
             if bundled.version == info.fw {
                 Button("Reinstall \(bundled.version)", systemImage: "arrow.clockwise") { offer(bundled, for: board) }
             } else {
@@ -286,6 +286,8 @@ struct SensorView: View {
                 Text(message)
             } else if firmwareCheck == .upToDate {
                 Text("The sensor runs the newest firmware.")
+            } else if let bundled = info.board.flatMap({ SensorFirmware.bundled[$0] }), bundled.isOlder(than: info.fw) {
+                Text("The sensor's firmware is newer than the one inside the app (\(bundled.version)), so that one is not offered.")
             }
         }
     }

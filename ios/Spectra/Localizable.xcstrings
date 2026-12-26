@@ -1131,6 +1131,16 @@
         }
       }
     },
+    "The sensor's firmware is newer than the one inside the app (%@), so that one is not offered.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На сенсоре прошивка новее, чем в приложении (%@), поэтому старая не предлагается."
+          }
+        }
+      }
+    },
     "The sensor's scans are saved here automatically. A scan saved with the button on the board arrives when the phone connects.": {
       "localizations": {
         "ru": {
