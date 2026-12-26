@@ -148,7 +148,7 @@ final class CheckupStore {
     func delete(_ id: String) {
         checkups.removeAll { $0.id == id }
         deleted.insert(id)
-        // Whichever checkup it is of: the next one is made anew anyway.
+        // Whichever checkup it is of: its folder does not say.
         report.delete()
         save { $0.delete(id) }
     }

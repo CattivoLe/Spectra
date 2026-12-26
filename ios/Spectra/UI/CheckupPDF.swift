@@ -17,8 +17,11 @@ nonisolated struct CheckupPDF {
         self.report = report
         pages = Self.paginate(report.sections.reduce(into: []) { blocks, section in
             let own = Self.blocks(section)
-            // The last words are never alone on a page.
-            if section.kind == .footer, !blocks.isEmpty { blocks[blocks.count - 1] += own.joined() } else { blocks += own }
+            guard section.kind == .footer, var last = blocks.popLast() else { return blocks += own }
+            // The last words are never alone on a page, not even after a block that is torn.
+            last += own.joined()
+            for index in last.indices.suffix(own.joined().count + 1).dropLast() { last[index].keepsNext = true }
+            blocks.append(last)
         })
     }
 
@@ -92,10 +95,20 @@ nonisolated struct CheckupPDF {
         }
     }
 
+    /// The report is written from the left even where a line begins with a name that is not.
+    private static let leftToRight: CTParagraphStyle = {
+        var direction = CTWritingDirection.leftToRight
+        return withUnsafePointer(to: &direction) { pointer in
+            var setting = CTParagraphStyleSetting(spec: .baseWritingDirection, valueSize: MemoryLayout<CTWritingDirection>.size, value: pointer)
+            return CTParagraphStyleCreate(&setting, 1)
+        }
+    }()
+
     private static func attributed(_ text: String, _ style: Style) -> CFAttributedString {
         NSAttributedString(string: text, attributes: [
             .init(kCTFontAttributeName as String): UIFont.monospacedDigitSystemFont(ofSize: style.size, weight: style.weight),
             .init(kCTForegroundColorAttributeName as String): style.color,
+            .init(kCTParagraphStyleAttributeName as String): leftToRight,
         ])
     }
 
@@ -212,16 +225,25 @@ nonisolated struct CheckupPDF {
     }
 }
 
-/// The file made for the share sheet. Only one at a time: it goes when the next one is made or the checkups are deleted.
+/// The file made for the share sheet. Only one at a time: it goes when the next one is made or a checkup is deleted. Each
+/// has a folder of its own with a new name: an app that was given one without names must not find the next one, with
+/// names, in the same place.
 nonisolated struct CheckupReportFile: Sendable {
     var folder = FileManager.default.temporaryDirectory.appending(path: "checkup-report")
 
     func write(_ data: Data, name: String) throws -> URL {
         delete()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appending(path: name)
-        try data.write(to: url, options: .atomic)
-        return url
+        do {
+            let own = folder.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+            let url = own.appending(path: name)
+            // Whole or not at all: without space for it this fails.
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            delete()
+            throw error
+        }
     }
 
     func delete() { try? FileManager.default.removeItem(at: folder) }

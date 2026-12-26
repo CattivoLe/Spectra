@@ -156,7 +156,7 @@ struct CheckupReportTests {
 
     @Test func oneDeviceKeepsItsNumber() {
         var names = CheckupReportNames(showsNames: false)
-        func name(_ subject: CheckupSubject) -> String { names.shown([subject])[0].name ?? "" }
+        func name(_ subject: CheckupSubject) -> String { names.shown([subject], ofThen: true)[0].name ?? "" }
         let first = Self.device("Example A", 20, kind: .camera), second = Self.device("Example B", 21, kind: .camera)
         #expect([first, second, first].map(name) == [1, 2, 1].map { String(localized: "Camera \($0)") })
         // Another name, address and kind, the same hardware address.
@@ -187,10 +187,78 @@ struct CheckupReportTests {
         }
     }
 
+    /// Both have the maker's name among their prints, and Telnet is open only on the second one: it is not the first.
+    @Test(arguments: [false, true], [false, true])
+    func aDeviceDoesNotTakeTheNameOfAnother(showsNames: Bool, isReversed: Bool) {
+        let cameras = [("Hall camera", 20), ("Yard camera", 21)].map { name, last in
+            var camera = Self.device(name, last, kind: .camera)
+            camera.prints.insert("name:ipcam", at: 1)
+            return camera
+        }
+        let both = isReversed ? cameras.reversed() : cameras
+        let titles = Self.report(Self.checkup([Self.action(.telnet, [cameras[1]]), Self.action(.camera, both)]), names: showsNames)
+            .sections[2].lines.compactMap { if case .action(_, _, let title) = $0 { title } else { nil } }
+        // The one with Telnet comes first in the report, so it is the first.
+        func name(_ camera: CheckupSubject) -> String {
+            showsNames ? camera.name! : String(localized: "Camera \(camera == cameras[1] ? 1 : 2)")
+        }
+        var shown = both.map { CheckupSubject(name: name($0), prints: [], weight: "") }
+        #expect(titles.last == CheckupTexts.title(.camera, shown, value: nil))
+        shown = [CheckupSubject(name: name(cameras[1]), prints: [], weight: "")]
+        #expect(titles.first == CheckupTexts.title(.telnet, shown, value: nil))
+    }
+
+    /// The first one has another address now, and the second is known for certain: the first may not take its place.
+    @Test(arguments: [false, true])
+    func whatIsCertainGoesFirst(isReversed: Bool) {
+        var names = CheckupReportNames(showsNames: false)
+        func camera(_ mac: Int, _ last: Int) -> CheckupSubject {
+            CheckupSubject(ip: "192.0.2.\(last)", kind: "camera", prints: ["mac:AA:BB:CC:00:00:0\(mac)", "name:ipcam", "ip:192.0.2.\(last)"], weight: "soon")
+        }
+        _ = names.shown([camera(1, 20), camera(2, 21)])
+        let then = [camera(2, 90), camera(1, 20)], numbers = [2, 1].map { String(localized: "Camera \($0)") }
+        #expect(names.shown(isReversed ? then.reversed() : then, ofThen: true).map(\.name) == (isReversed ? numbers.reversed() : numbers))
+    }
+
+    /// A camera of the last checkup, when the only thing in common is the name its maker gave it.
+    @Test func aDeviceOfThenIsNotTakenForAnother() {
+        func camera(_ name: String, _ prints: String...) -> CheckupSubject {
+            CheckupSubject(name: name, kind: "camera", prints: prints + ["name:ipcam"], weight: "soon")
+        }
+        func then(_ camera: [CheckupSubject], after now: [CheckupSubject]) -> [String?] {
+            var names = CheckupReportNames(showsNames: true, of: now + camera)
+            _ = names.shown(now)
+            return names.shown(camera, ofThen: true).map(\.name)
+        }
+        let hall = camera("Hall", "mac:AA:BB:CC:00:00:01", "ip:192.0.2.20"), yard = camera("Yard", "mac:AA:BB:CC:00:00:02", "ip:192.0.2.21")
+        // Another address and name, the same hardware one.
+        #expect(then([camera("Old yard", "mac:AA:BB:CC:00:00:02", "ip:192.0.2.90")], after: [hall, yard]) == ["Yard"])
+        // The hardware addresses differ.
+        #expect(then([yard], after: [hall]) == ["Yard"])
+        // Without one: the only one there is, but not one of two, and not when two of then look like it.
+        let old = camera("Old", "ip:192.0.2.90"), older = camera("Older", "ip:192.0.2.91")
+        #expect(then([old], after: [hall]) == ["Hall"])
+        #expect(then([old], after: [hall, yard]) == ["Old"])
+        #expect(then([old, older], after: [hall]) == ["Old", "Older"])
+        #expect(then([old, hall], after: [hall, yard]) == ["Yard", "Hall"])
+    }
+
+    @Test func aNumberThatIsSomeonesNameIsSkipped() {
+        let first = String(localized: "Camera \(1)"), second = String(localized: "Camera \(2)")
+        let subjects = [Self.device(nil, 20, kind: .camera), Self.device(first.uppercased(), 21, kind: .tv)]
+        var names = CheckupReportNames(showsNames: true, of: subjects)
+        #expect(names.shown(subjects).map(\.name) == [second, first.uppercased()])
+        // Not shown, so not in the way.
+        names = CheckupReportNames(showsNames: false, of: subjects)
+        #expect(names.shown(subjects).first?.name == first)
+        let report = Self.report(Self.checkup([Self.action(.ftp, [subjects[0]]), Self.action(.telnet, [subjects[1]])]), names: true)
+        #expect(report.texts.contains(String(localized: "Devices: \("\(second) (192.0.2.20)")")))
+    }
+
     @Test func withNamesADeviceHasOneName() {
         var names = CheckupReportNames(showsNames: true)
         #expect(names.shown([Self.device("Example Now", 20)])[0].name == "Example Now")
-        #expect(names.shown([Self.device("Example Then", 20)])[0].name == "Example Now")
+        #expect(names.shown([Self.device("Example Then", 20)], ofThen: true)[0].name == "Example Now")
         #expect(names.shown([Self.device(" \n", 21)])[0].name == String(localized: "Device \(2)"))
         #expect(names.shown([Self.device("Example\nTwo\tLines", 22)])[0].name == "Example Two Lines")
     }
@@ -234,7 +302,8 @@ struct CheckupReportTests {
     /// Hardware addresses are never there, not even inside a name.
     @Test(arguments: ["AA:BB:CC:00:00:02", "Cam aa-bb-cc-00-00-02", "AABB.CC00.0002", "camera_AABBCC000002", "xAA:BB:CC:00:00:02x",
                       "AA_BB_CC_00_00_02", "Cam AA BB CC 00 00 02", "AA‑BB‑CC‑00‑00‑02", "AA:BB:CC\n00:00:02",
-                      "AA: BB: CC: 00: 00: 02", "Cam AA - BB - CC - 00 - 00 - 02"])
+                      "AA: BB: CC: 00: 00: 02", "Cam AA - BB - CC - 00 - 00 - 02", "AA:BB:CC:0:0:2", "cam a-b-c-0-0-2", "ＡＡ：ＢＢ：ＣＣ：００：００：０２",
+                      "AA:BB:CC:٠٠:٠٠:٠٢", "AAꞏBBꞏCCꞏ0ꞏ0ꞏ2", "AAːBBːCCː00ː00ː02", "AA:BB:\u{200B}CC:00\u{2060}:00:02", "AABB\u{202E}CC000002"])
     func addressInsideANameHidesTheName(name: String) {
         let home = CheckupNetwork(ssid: name, gateway: "AA:BB:CC:00:00:01", subnet: "192.0.2.0/24")
         let action = Self.action(.ftp, [Self.device(name, 2, kind: .camera), Self.device("Example", 3)])
@@ -246,7 +315,16 @@ struct CheckupReportTests {
         #expect(report.texts.contains { $0.contains("Example") })
     }
 
-    @Test(arguments: ["AA:BB:CC", "Example 192.0.2.200", "Camera 2026"])
+    @Test(arguments: [
+        ("Exam\u{202E}ple", "Example"), ("\u{FEFF}Example\u{00A0}\u{2028} Two", "Example Two"), ("\u{200B}", nil), (" \u{2060}\n\u{200D}", nil), ("", nil),
+        // The joiner stays only where it makes one picture of several.
+        ("Home 👨‍👩‍👧 ❤️‍🔥", "Home 👨‍👩‍👧 ❤️‍🔥"), ("Exam\u{200D}ple", "Example"), ("Example™ ½", "Example™ ½"), ("👧\u{200D}", "👧"),
+    ] as [(String, String?)])
+    func whatIsNotSeenIsNotKept(name: String, expected: String?) {
+        #expect(CheckupReportNames.allowed(name).map { Array($0.unicodeScalars) } == expected.map { Array($0.unicodeScalars) })
+    }
+
+    @Test(arguments: ["AA:BB:CC", "Example 192.0.2.200", "Camera 2026", "1.2.3.4.5", "Дача 2026"])
     func otherNamesAreKept(name: String) {
         var names = CheckupReportNames(showsNames: true)
         #expect(names.shown([Self.device(name, 2)])[0].name == name)
@@ -481,6 +559,33 @@ struct CheckupPDFTests {
         for page in pages { #expect(!introductions.contains { page.hasSuffix(plain($0)) }) }
     }
 
+    private static func report(_ lines: [CheckupReport.Line], footer: String = String(repeating: "last ", count: 40)) -> CheckupReport {
+        CheckupReport(sections: [.init(kind: .fixes, lines: lines), .init(kind: .footer, lines: [.text(footer)])], title: "", date: "Example day", fileName: "")
+    }
+
+    /// Wherever the page ends: after a list, and after an action that is longer than a page.
+    @Test(arguments: [false, true])
+    func theLastWordsAreNotAlone(isAction: Bool) throws {
+        for count in isAction ? 80...125 : 30...55 {
+            let steps = (1...count).map { isAction ? CheckupReport.Line.step($0, "step") : .item("step") }
+            let report = Self.report(isAction ? [.action(.now, word: "Now", title: "Title")] + steps : steps)
+            let last = try #require(pages(open(report), report).last)
+            #expect(last.contains("step"), "\(count)")
+            #expect(last.components(separatedBy: "last").count == 41, "\(count)")
+        }
+    }
+
+    /// A name written from the right does not turn the line around.
+    @Test func aLineGoesFromTheLeft() throws {
+        let report = Self.report([.text("בית Example"), .item("דוגמה Sample")], footer: "end")
+        let document = try open(report), page = try #require(document.page(at: 0))
+        for (name, word) in [("בית", "Example"), ("דוגמה", "Sample")] {
+            let left = try #require(document.findString(name, withOptions: []).first).bounds(for: page)
+            let right = try #require(document.findString(word, withOptions: []).first).bounds(for: page)
+            #expect(left.minX < CheckupPDF.margin + 20 && left.maxX <= right.minX + 1, "\(left), \(right)")
+        }
+    }
+
     @Test func anActionLongerThanAPageGoesOn() throws {
         let (report, _) = Self.long(names: true, devices: 90, rules: [.telnet])
         let document = try open(report), text = try pages(document, report).joined()
@@ -508,7 +613,9 @@ struct CheckupPDFTests {
 struct CheckupReportFileTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "report-\(UUID().uuidString)")
     private var file: CheckupReportFile { CheckupReportFile(folder: folder.appending(path: "share")) }
-    private var names: [String] { (try? FileManager.default.contentsOfDirectory(atPath: file.folder.path)) ?? [] }
+    /// Whatever is there, with the folder it is in.
+    private var paths: [String] { (try? FileManager.default.subpathsOfDirectory(atPath: file.folder.path)) ?? [] }
+    private var names: [String] { paths.filter { $0.contains("/") }.map { ($0 as NSString).lastPathComponent } }
 
     private func request(at time: Int = 1_797_793_500_000) -> CheckupReportRequest {
         CheckupReportRequest(checkup: CheckupSample.checkup(CheckupSample.facts(), id: "\(time)", at: time), comparison: nil)
@@ -519,8 +626,18 @@ struct CheckupReportFileTests {
         let first = try await request().make(showsNames: false, file: file, isAllowed: true)
         #expect(PDFDocument(url: first) != nil)
         let second = try await request(at: 1_795_201_500_000).make(showsNames: true, file: file, isAllowed: true)
-        #expect(first != second)
         #expect(names == [second.lastPathComponent])
+        #expect(paths.count == 2)
+    }
+
+    /// An app that was given a report without names must not read the next one in its place.
+    @Test func theSameReportHasAnotherPlaceEveryTime() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let plain = try await request().make(showsNames: false, file: file, isAllowed: true)
+        let named = try await request().make(showsNames: true, file: file, isAllowed: true)
+        #expect(plain != named)
+        #expect(plain.lastPathComponent == named.lastPathComponent)
+        #expect(!FileManager.default.fileExists(atPath: plain.path))
     }
 
     @Test func aLockedReportMakesNoFile() async {
@@ -533,6 +650,11 @@ struct CheckupReportFileTests {
         // A file where the folder should be.
         try Data().write(to: folder)
         await #expect(throws: (any Error).self) { try await request().make(showsNames: false, file: file, isAllowed: true) }
+        // The folder can be made, the file cannot: nothing is left of it.
+        let long = String(repeating: "x", count: 300)
+        try FileManager.default.removeItem(at: folder)
+        #expect(throws: (any Error).self) { try file.write(Data([1]), name: long) }
+        #expect(paths == [])
     }
 
     /// Closing the sheet cancels it.
@@ -551,8 +673,9 @@ struct CheckupReportFileTests {
         let checkup = store.record(CheckupSample.facts(), startedAt: .now, finishedAt: .now)
         _ = try await CheckupReportRequest(checkup: checkup).make(showsNames: true, file: store.report, isAllowed: true)
         #expect(names.count == 1)
-        store.delete(checkup.id)
-        #expect(names == [])
+        // Of any checkup.
+        store.delete("another")
+        #expect(paths == [])
     }
 
     @Test func deletingAllCheckupsDeletesTheReport() async throws {
