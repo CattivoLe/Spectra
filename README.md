@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://apps.apple.com/app/id6832088075"><b>App Store</b></a> ·
   <a href="https://veilixlab.com/en/spectra/"><b>Website</b></a> ·
   <a href="https://veilixlab.com/flash/"><b>Flash a sensor</b></a>
 </p>
@@ -118,6 +119,10 @@ data/       Catalogs shared by both apps (MAC vendors, Bluetooth IDs, RDAP) and 
 > authorised to see is illegal in many countries. See [SECURITY.md](SECURITY.md).
 
 ## Download
+
+**iPhone:** [Spectra in the App Store](https://apps.apple.com/app/id6832088075), iOS 18 or
+later, free with one optional purchase. It leaves out some of what is described here, see
+[the two editions](#ios-app); the full one is built from source.
 
 Get the APK (arm64 phones) and the sensor firmware for all four boards from
 [**Releases**](../../releases/latest), with checksums and build attestations.
@@ -240,7 +245,8 @@ its own. `Editions/Full` is the app described here: the traffic recorder, saved
 networks and joining them, places on the map, the hashcat export and the Cap
 LoRa-1262.
 
-`Editions/Store` is the App Store edition, an update of the published Probe Lab:
+`Editions/Store` is the App Store edition,
+[published](https://apps.apple.com/app/id6832088075) as an update of Probe Lab:
 its bundle identifier, purchase and file names stay as they were (`Edition.storage`),
 so history, labels, summaries and Pro carry over. So does its icon. It has none of the parts above, and
 its Wi‑Fi tab appears with the first sensor (`Edition.showsWiFiWithoutSensor`): until
