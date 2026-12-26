@@ -40,6 +40,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.FilterOutputStream
 import java.io.IOException
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.time.ZoneId
 import java.util.Date
@@ -307,6 +308,74 @@ class CheckupReportTest {
         )
     }
 
+    /** Two cameras the maker gave one name, and the user two. */
+    private val hall = device(20, "Hall camera", "camera", listOf("mac:AA:BB:CC:00:00:14", "name:ipcam", "ip:192.0.2.20"))
+    private val yard = device(21, "Yard camera", "camera", listOf("mac:AA:BB:CC:00:00:15", "name:ipcam", "ip:192.0.2.21"))
+
+    @Test
+    fun aDeviceDoesNotTakeTheNameOfAnother() {
+        fun titles(names: Boolean, vararg actions: CheckupAction) = report(record(*actions), names = names).titles().map { it.substringAfter('“').substringBefore('”') }
+        for (both in listOf(listOf(hall, yard), listOf(yard, hall))) for (one in both) {
+            val other = both.single { it != one }
+            val telnet = action(CheckupRule.TELNET, one)
+            val camera = action(CheckupRule.CAMERA, *both.toTypedArray())
+            assertEquals(listOf(one.name, "${both[0].name} and ${both[1].name}"), titles(true, telnet, camera))
+            val number = if (both[0] == one) "Camera 1 and Camera 2" else "Camera 2 and Camera 1"
+            assertEquals(listOf("Camera 1", number), titles(false, telnet, camera))
+            // Each of them alone.
+            assertEquals(listOf(one.name, other.name), titles(true, telnet, action(CheckupRule.CAMERA, other)))
+            assertEquals(listOf("Camera 1", "Camera 2"), titles(false, telnet, action(CheckupRule.CAMERA, other)))
+        }
+    }
+
+    private fun CheckupReport.changes() = lines.dropWhile { it != "Fixed" && it != "New" && it != "Not on the network then" }
+        .takeWhile { !it.startsWith("# ") }.filter { it.startsWith("* ") }.map { it.substringAfter('“').substringBefore('”') }
+
+    @Test
+    fun aDeviceOfTheLastCheckupDoesNotTakeTheNameOfAnother() {
+        // By now one has another address: it is told only by what the two have in common, and the other one exactly.
+        val moved = hall.copy(name = "Old camera", prints = listOf("name:ipcam", "ip:192.0.2.99"))
+        val record = record(action(CheckupRule.CAMERA, hall, yard))
+        for (last in listOf(listOf(moved, yard), listOf(yard, moved))) {
+            val changes = last.map { CheckupChange(CheckupRule.FTP, it) }
+            for (comparison in listOf(CheckupComparison(1, fixed = changes), CheckupComparison(1, gone = changes))) {
+                assertEquals(last.map { if (it == yard) "Yard camera" else "Hall camera" }, report(record, comparison, names = true).changes())
+                assertEquals(last.map { if (it == yard) "Camera 2" else "Camera 1" }, report(record, comparison).changes())
+            }
+        }
+        // What is new is of this checkup: a name in common is not enough.
+        val new = CheckupComparison(1, new = listOf(CheckupChange(CheckupRule.FTP, yard)))
+        assertEquals(listOf("Yard camera"), report(record(action(CheckupRule.TELNET, hall)), new, names = true).changes())
+    }
+
+    @Test
+    fun twoDevicesOfOneChangeAreTwo() {
+        val one = device(20, "IPCamera", "camera")
+        val two = device(21, "IPCamera", "camera")
+        fun changes(vararg rules: CheckupRule) = rules.flatMap { rule -> listOf(CheckupChange(rule, one), CheckupChange(rule, two)) }
+        for (comparison in listOf(CheckupComparison(1, fixed = changes(CheckupRule.TELNET)), CheckupComparison(1, new = changes(CheckupRule.TELNET)), CheckupComparison(1, gone = changes(CheckupRule.TELNET)))) {
+            assertEquals(listOf("Camera 1", "Camera 2"), report(record(), comparison).changes())
+        }
+        // Another rule and another list are about the same two.
+        val all = CheckupComparison(1, fixed = changes(CheckupRule.TELNET, CheckupRule.FTP), gone = changes(CheckupRule.CAMERA))
+        assertEquals(List(3) { listOf("Camera 1", "Camera 2") }.flatten(), report(record(), all).changes())
+    }
+
+    @Test
+    fun aNumberThatIsSomebodysNameIsPassedOver() {
+        val record = record(action(CheckupRule.TELNET, device(20, kind = "camera"), device(21, " camera\u00A02", "tv")), action(CheckupRule.CAMERA, device(22, kind = "camera")))
+        assertEquals(listOf("Camera 1 and camera 2", "Camera 3"), report(record, names = true).titles().map { it.substringAfter('“').substringBefore('”') })
+        // Nobody's name is shown: there is nothing to be mixed up with.
+        assertEquals(listOf("Camera 1 and TV 1", "Camera 2"), report(record).titles().map { it.substringAfter('“').substringBefore('”') })
+        // The name comes only later in the report.
+        val later = CheckupComparison(1, gone = listOf(CheckupChange(CheckupRule.FTP, device(30, "Device 1"))))
+        val report = report(record(action(CheckupRule.FTP, device(20))), later, names = true)
+        assertTrue(report.titles().single().contains("“Device 2”"))
+        assertEquals(listOf("Device 1"), report.changes())
+        russian()
+        assertTrue(report(record(action(CheckupRule.FTP, device(20), device(21, "Устройство 1"))), names = true).titles().single().contains("«Устройство 2 и Устройство 1»"))
+    }
+
     @Test
     fun theListOfDevicesIsWrittenOnlyWhenTheTitleCutsIt() {
         val devices = listOf(device(20, "A", "camera"), device(30, "B", "storage"), device(40, "C"))
@@ -378,6 +447,9 @@ class CheckupReportTest {
             "AA:BB:CC:00:00:02", "aa-bb-cc-00-00-02", "AABBCC000002", "aabb.cc00.0002", "AA.BB.CC.00.00.02", "aabbcc-000002",
             "AA_BB_CC_00_00_02", "AA BB CC 00 00 02", "aa\u2011bb\u2011cc\u201100\u201100\u201102",
             "AA: BB: CC: 00: 00: 02", "AA:\u200BBB:\u200BCC:\u200B00:\u200B00:\u200B02",
+            // Wide letters and signs, Arabic and Adlam digits, letters like a colon, and zeros left out.
+            "ＡＡ：ＢＢ：ＣＣ：００：００：０２", "AA:BB:CC:٠٠:٠٠:٠٢", "AA:BB:CC:\uD83A\uDD50\uD83A\uDD50:00:02", "AAꞏBBꞏCCꞏ00ꞏ00ꞏ02", "AAːBBːCCː00ː00ː02",
+            "AA:BB:CC:0:0:2", "aa-bb-cc-0-0-2", "AAꞏBBꞏCCꞏ0ꞏ0ꞏ2",
         )
         for (address in written) {
             for (name in listOf(address, "Camera $address", "$address@Hall", "cam_${address}_2", "Hall\n$address")) {
@@ -386,7 +458,7 @@ class CheckupReportTest {
                 val change = CheckupChange(CheckupRule.FTP, device(20, name, "camera"))
                 for (names in listOf(true, false)) {
                     val report = report(record, CheckupComparison(1, listOf(change), listOf(change), listOf(change)), names)
-                    assertFalse(name, "aabbcc0000" in hex(report.everything()))
+                    assertFalse(name, "aabbcc" in hex(Normalizer.normalize(report.everything(), Normalizer.Form.NFKC)))
                     assertEquals("Home network", report.lines[2])
                     assertEquals(listOf("## Now: Turn off Telnet on “Camera 1”"), report.titles())
                 }
@@ -396,8 +468,26 @@ class CheckupReportTest {
         val sixth = device(20, "Hall camera", "camera").copy(ip = "fe80::a8bb:ccff:fe00:2")
         assertTrue("Devices: Hall camera" in report(record(action(CheckupRule.TELNET, sixth)), names = true).lines)
         // Not every long word is one.
-        for (name in listOf("Decade", "Example NAS 2026", "AA:BB:CC:00:00", "192.0.2.20")) {
+        for (name in listOf("Decade", "Example NAS 2026", "AA:BB:CC:00:00", "AA:BB:CC:0:0", "192.0.2.20", "1:2-3:4-5:6")) {
             assertTrue(name, "Devices: $name (192.0.2.20)" in report(record(action(CheckupRule.TELNET, device(20, name))), names = true).lines)
+        }
+    }
+
+    @Test
+    fun signsThatAreNotSeenAreLeftOut() {
+        val names = mapOf(
+            "\u200B" to null, " \u2060\n\u200D" to null, "\uFEFF" to null,
+            // Turns the rest of the line round.
+            "Hall\u202Ecamera" to "Hallcamera", "\u200F\u2067Hall\u2069" to "Hall",
+            "Hall \u200B camera\u2028two\u0007" to "Hall camera two", "Ｈａｌｌ" to "Hall",
+            // One picture made of several stays one; between letters there is nothing to join.
+            "👩\u200D💻" to "👩\u200D💻", "👩🏽\u200D💻 Mac" to "👩🏽\u200D💻 Mac", "❤\uFE0F\u200D🔥" to "❤\uFE0F\u200D🔥", "a\u200Db👩\u200D" to "ab👩",
+            "Камера у двери й" to "Камера у двери й", "كاميرا" to "كاميرا",
+        )
+        for ((name, shown) in names) {
+            val lines = report(record(action(CheckupRule.FTP, device(20, name)), network = CheckupNetwork(name)), names = true).lines
+            assertEquals(name, shown ?: "Home network", lines[2])
+            assertTrue(name, "Devices: ${shown ?: "Device 1"} (192.0.2.20)" in lines)
         }
     }
 

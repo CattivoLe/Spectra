@@ -1,5 +1,6 @@
 package cattivole.spectra.core
 
+import java.text.Normalizer
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -61,7 +62,11 @@ class CheckupReport(
             names: Boolean,
             about: String,
             words: CheckupReportWords,
-        ): CheckupReport = Writer(names, words).write(record, comparison, about)
+        ): CheckupReport {
+            val changes = comparison?.run { fixed + new + gone }.orEmpty()
+            val devices = CheckupRules.visible(record).flatMap { it.subjects } + changes.mapNotNull { it.subject }
+            return Writer(names, CheckupReportCast(names, devices, words), words).write(record, comparison, about)
+        }
 
         const val FILE_START = "spectra-checkup-"
         const val FILE_END = ".pdf"
@@ -73,9 +78,7 @@ class CheckupReport(
         private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm", Locale.ROOT)
     }
 
-    private class Writer(private val names: Boolean, private val words: CheckupReportWords) {
-        private val cast = CheckupReportCast(names, words)
-
+    private class Writer(private val names: Boolean, private val cast: CheckupReportCast, private val words: CheckupReportWords) {
         fun write(record: CheckupRecord, comparison: CheckupComparison?, about: String): CheckupReport {
             val title = words.say("Network and phone checkup")
             // In the order they are read: devices are numbered as they come up.
@@ -155,21 +158,28 @@ class CheckupReport(
             // The first checkup of a network has nothing to be compared with.
             if (same && comparison.since == null) return null
             val lists = listOf(
-                "Fixed" to comparison.fixed,
-                "New##checkup" to comparison.new,
+                "Fixed" to shown(comparison.fixed, earlier = true),
+                "New##checkup" to shown(comparison.new, earlier = false),
                 // The report is read later: it speaks of its own day.
-                "Not on the network then" to comparison.gone,
+                "Not on the network then" to shown(comparison.gone, earlier = true),
             )
             return section(
                 "Since the last checkup",
                 listOf(listOf(Line(Style.TEXT, words.title(comparison)))) + lists.flatMap { (heading, changes) ->
                     changes.mapIndexed { index, change ->
-                        val item = item(words.title(change.copy(subject = change.subject?.let { cast.shown(listOf(it)).single() })))
+                        val item = item(words.title(change))
                         if (index == 0) listOf(label(heading), item) else listOf(item)
                     }
                 },
             )
         }
+
+        /** The changes of one rule are about different devices. They stand together, as the comparison puts them. */
+        private fun shown(changes: List<CheckupChange>, earlier: Boolean): List<CheckupChange> =
+            changes.groupBy { it.rule }.values.flatMap { same ->
+                val subjects = cast.shown(same.mapNotNull { it.subject }, earlier).iterator()
+                same.map { change -> if (change.subject == null) change else change.copy(subject = subjects.next()) }
+            }
     }
 }
 
@@ -177,12 +187,17 @@ private val CheckupSubject.isTag: Boolean get() = prints.any { it.startsWith(TAG
 
 private const val TAG = "kind:"
 
-/** Who is who in one report: the same device is called the same throughout. */
-private class CheckupReportCast(private val names: Boolean, private val words: CheckupReportWords) {
+/**
+ * Who is who in one report: the same device is called the same throughout. [named] are all the devices there may be in
+ * it: a number that is somebody's name already is not given to another.
+ */
+private class CheckupReportCast(private val names: Boolean, named: List<CheckupSubject>, private val words: CheckupReportWords) {
     /** [name] is null when there is none to show. The number is the device's even then, so that both kinds of report agree. */
     private class Device(name: String?, number: String) {
         val title = name ?: number
     }
+
+    private val taken: Set<String> = named.filterNot { it.isTag }.mapNotNullTo(HashSet()) { it.name?.let(::shown)?.lowercase() }
 
     /** Everything the devices so far were recognised by; one may be there more than once. */
     private val met = mutableListOf<Pair<List<String>, Device>>()
@@ -190,18 +205,27 @@ private class CheckupReportCast(private val names: Boolean, private val words: C
     /** How many of each kind have a number. */
     private val numbers = mutableMapOf<String, Int>()
 
-    /** The devices of one action, with nothing left of them but what may be shown. */
-    fun shown(subjects: List<CheckupSubject>): List<CheckupSubject> {
-        // Two devices of one action are two, even when both came with the maker's name.
-        val taken = mutableSetOf<Device>()
-        return subjects.map { subject ->
-            if (subject.isTag) return@map tag(subject)
-            val free = met.filter { it.second !in taken }
-            val same = free.firstOrNull { it.first == subject.prints }
-                ?: CheckupRules.indexOf(subject.prints, free.map { it.first })?.let(free::get)
-            val device = same?.second ?: Device(subject.name?.let(::shown), number(subject.kind))
+    /**
+     * The devices of one action or of one rule in a list, with nothing left of them but what may be shown. Two of them are
+     * two, even when both came with the maker's name.
+     *
+     * Within one checkup a device has the same prints everywhere, and a name in common proves nothing. One of an [earlier]
+     * checkup may have another address by now, so it is also looked for as in a comparison, but only after every device
+     * that is surely known has been found: it must not get the name of the one beside it.
+     */
+    fun shown(subjects: List<CheckupSubject>, earlier: Boolean = false): List<CheckupSubject> {
+        val found = arrayOfNulls<Device>(subjects.size)
+        fun find(index: (List<String>, List<List<String>>) -> Int?) = subjects.forEachIndexed { at, subject ->
+            if (found[at] != null || subject.isTag) return@forEachIndexed
+            val free = met.filter { it.second !in found }
+            found[at] = index(subject.prints, free.map { it.first })?.let { free[it].second }
+        }
+        find { prints, all -> all.indexOf(prints).takeIf { it >= 0 } }
+        if (earlier) find(CheckupRules::indexOf)
+        return subjects.mapIndexed { at, subject ->
+            if (subject.isTag) return@mapIndexed tag(subject)
+            val device = found[at] ?: Device(subject.name?.let(::shown), number(subject.kind))
             met.add(subject.prints to device)
-            taken.add(device)
             nameless(subject).copy(name = device.title)
         }
     }
@@ -227,9 +251,11 @@ private class CheckupReportCast(private val names: Boolean, private val words: C
             "phone", "tablet" -> "Phone or tablet %d"
             else -> "Device %d"
         }
-        val number = (numbers[title] ?: 0) + 1
-        numbers[title] = number
-        return words.say(title, number)
+        while (true) {
+            val number = (numbers[title] ?: 0) + 1
+            numbers[title] = number
+            words.say(title, number).let { if (it.lowercase() !in taken) return it }
+        }
     }
 
     /** "Example NAS (192.0.2.30)", or the name alone when addresses are not shown. */
@@ -240,17 +266,59 @@ private class CheckupReportCast(private val names: Boolean, private val words: C
     }
 
     /** A name on one line; null when it may not be shown. */
-    fun shown(name: String): String? {
-        if (!names) return null
-        val line = name.replace(BREAKS, " ").trim()
-        return line.takeUnless { it.isEmpty() || MAC.containsMatchIn(it) }
-    }
+    fun shown(name: String): String? = if (names) ReportName.of(name) else null
 
     private companion object {
-        val BREAKS = Regex("""[\s\p{Cc}\p{Zl}\p{Zp}]+""")
-
-        /** Twelve hexadecimal digits, together or with any signs between them. */
-        val MAC = Regex("""[0-9A-Fa-f](?:[^\p{L}\p{N}]*[0-9A-Fa-f]){11}""")
         val IPV4 = Regex("""\d{1,3}(?:\.\d{1,3}){3}""")
     }
+}
+
+/** What somebody called a device or a network, made fit for a report. */
+internal object ReportName {
+    private val BREAKS = Regex("""[\s\p{Z}\p{Cc}]+""")
+
+    /** Twelve hexadecimal digits, together or with any signs between them. */
+    private val DIGITS = Regex("""[0-9A-Fa-f](?:[^\p{L}\p{N}]*[0-9A-Fa-f]){11}""")
+
+    /** Six groups of one or two with the same sign between: some systems leave a leading zero out. */
+    private val GROUPS = Regex("""[0-9A-Fa-f]{1,2}([^\p{L}\p{N}])[0-9A-Fa-f]{1,2}(?:\1[0-9A-Fa-f]{1,2}){4}""")
+
+    /** Null when nothing can be seen of it, or a hardware address is in it. */
+    fun of(name: String): String? {
+        val seen = visible(Normalizer.normalize(name, Normalizer.Form.NFKC))
+        // Its edges may be spaces only now.
+        val line = seen.replace(BREAKS, " ").trim()
+        val plain = plain(line)
+        return line.takeUnless { it.isEmpty() || DIGITS.containsMatchIn(plain) || GROUPS.containsMatchIn(plain) }
+    }
+
+    /** Without the signs that are not seen but hide something or turn the line round. An emoji of several is held together by one. */
+    private fun visible(text: String): String {
+        val points = text.codePoints().toArray()
+        return buildString {
+            for ((at, point) in points.withIndex()) {
+                val joins = point == JOINER && isEmoji(points.getOrNull(at + 1)) &&
+                    isEmoji(points.take(at).lastOrNull { it != EMOJI_STYLE && it !in SKIN })
+                if (joins || Character.getType(point) != Character.FORMAT.toInt()) appendCodePoint(point)
+            }
+        }
+    }
+
+    private fun isEmoji(point: Int?) = point != null && Character.getType(point) == Character.OTHER_SYMBOL.toInt()
+
+    /** Digits of any script as ours, and the letters that look like a colon as one. */
+    private fun plain(text: String): String = buildString {
+        for (point in text.codePoints().toArray()) when {
+            Character.getType(point) == Character.DECIMAL_DIGIT_NUMBER.toInt() -> append(Character.digit(point, 10))
+            point in COLONS -> append(':')
+            else -> appendCodePoint(point)
+        }
+    }
+
+    private const val JOINER = 0x200D
+    private const val EMOJI_STYLE = 0xFE0F
+    private val SKIN = 0x1F3FB..0x1F3FF
+
+    /** U+A789 is a sign, but these two are letters. */
+    private val COLONS = setOf(0xA78F, 0x02D0)
 }
