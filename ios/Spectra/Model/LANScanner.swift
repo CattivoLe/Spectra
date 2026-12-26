@@ -765,6 +765,18 @@ final class LANScanner {
         scanTask = Task { @MainActor in await performScan() }
     }
 
+    /// Runs a scan, or waits for the one that is running, and says whether it got to the end. `scan()` would cancel that one.
+    func finishedScan() async -> Bool {
+        let before = scanCount
+        if !isScanning { scan() }
+        while let task = scanTask {
+            await task.value
+            // Pressing Scan again puts another one in its place: that one is waited for.
+            if scanCount > before || scanTask == nil || scanTask == task { break }
+        }
+        return scanCount > before
+    }
+
     func stop() {
         scanTask?.cancel()
         portScanTask?.cancel()

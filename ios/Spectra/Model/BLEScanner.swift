@@ -64,6 +64,10 @@ final class BLEScanner: NSObject {
     /// Set when the user presses Stop, so a later appearance of the list
     /// (opening a device, for instance) does not turn the radio back on.
     private var pausedByUser = false
+    /// The checkup listens as well, whatever tab is open. A wish of its own: leaving the Bluetooth tab does not end it,
+    /// and when it is over the tab gets back what the user had there, a pause included.
+    private var checkupListens = false
+    private var isWanted: Bool { wantsScan || checkupListens }
     private var ticker: Timer?
     /// When the running scan started; a device is only judged gone on time it could have been heard.
     private var scanningSince: Date?
@@ -99,9 +103,30 @@ final class BLEScanner: NSObject {
     }
     #endif
 
+    func listenForCheckup() {
+        checkupListens = true
+        #if DEBUG && targetEnvironment(simulator)
+        if ScreenshotDemo.isOn {
+            hearDemo()
+            return
+        }
+        #endif
+        ensureCentral()
+        beginScanIfPossible()
+        ensureClock()
+    }
+
+    func endCheckupListening() {
+        checkupListens = false
+        guard !wantsScan else { return }
+        central?.stopScan()
+        if isScanning { state = .idle }
+    }
+
     func stop() {
         pausedByUser = true
         wantsScan = false
+        checkupListens = false
         central?.stopScan()
         if isScanning { state = .idle }
     }
@@ -115,8 +140,9 @@ final class BLEScanner: NSObject {
     /// The Bluetooth tab went away. Opening a device does not come through
     /// here, so Stop stays stopped and a running scan keeps running in the detail.
     func leave() {
-        central?.stopScan()
         wantsScan = false
+        guard !checkupListens else { return }
+        central?.stopScan()
         if isScanning { state = .idle }
     }
 
@@ -128,7 +154,7 @@ final class BLEScanner: NSObject {
     }
 
     func resumeIfWanted() {
-        guard wantsScan else { return }
+        guard isWanted else { return }
         beginScanIfPossible()
     }
 
@@ -190,7 +216,7 @@ final class BLEScanner: NSObject {
     }
 
     private func beginScanIfPossible() {
-        guard wantsScan, let central, central.state == .poweredOn else { return }
+        guard isWanted, let central, central.state == .poweredOn else { return }
         if !isScanning { scanningSince = .now }
         if !central.isScanning {
             central.scanForPeripherals(
@@ -275,7 +301,7 @@ final class BLEScanner: NSObject {
     private func noteState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            if wantsScan {
+            if isWanted {
                 beginScanIfPossible()
             } else if case .unavailable = state {
                 state = .idle
