@@ -9,6 +9,8 @@ import os
 /// Android `TrafficProxy.TcpLink`; all work runs on the proxy's serial queue, so
 /// no locking is needed (the `NWConnection` is started on that same queue).
 final class TCPLink {
+    /// Alive for as long as work runs on its loop. Network's callbacks come on another queue and may find it gone:
+    /// they take it weakly and go through `onLoop`.
     private unowned let proxy: TrafficProxy
     private let key: String
     let flow: TrafficProxy.LiveFlow
@@ -64,9 +66,9 @@ final class TCPLink {
         guard let port = NWEndpoint.Port(rawValue: UInt16(target.port)) else { return }
         let conn = NWConnection(host: NWEndpoint.Host(target.host), port: port, using: .tcp)
         connection = conn
-        conn.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
-            self.proxy.loop.execute {
+        conn.stateUpdateHandler = { [weak self, weak proxy = self.proxy] state in
+            guard let self, let proxy else { return }
+            proxy.onLoop {
                 switch state {
                 case .ready:
                     snifferLog.debug("upstream ready \(self.flow.destination, privacy: .public):\(self.dstPort) pending=\(self.outbound.count)")
@@ -117,9 +119,9 @@ final class TCPLink {
     }
 
     private func send(_ conn: NWConnection, _ bytes: [UInt8]) {
-        conn.send(content: Data(bytes), completion: .contentProcessed { [weak self] error in
-            guard let self, error != nil else { return }
-            self.proxy.loop.execute { self.fail() }
+        conn.send(content: Data(bytes), completion: .contentProcessed { [weak self, weak proxy = self.proxy] error in
+            guard let self, let proxy, error != nil else { return }
+            proxy.onLoop { self.fail() }
         })
     }
 
@@ -158,9 +160,9 @@ final class TCPLink {
     }
 
     private func receiveLoop() {
-        connection?.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] content, _, isComplete, error in
-            guard let self else { return }
-            self.proxy.loop.execute {
+        connection?.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self, weak proxy = self.proxy] content, _, isComplete, error in
+            guard let self, let proxy else { return }
+            proxy.onLoop {
                 if let content, !content.isEmpty {
                     let bytes = [UInt8](content)
                     snifferLog.debug("upstream recv \(bytes.count) B from \(self.flow.destination, privacy: .public):\(self.dstPort) mitm=\(self.mitm != nil)")
@@ -315,7 +317,7 @@ final class TCPLink {
                 onOriginFailed: { [weak self] in
                     // The origin's TLS failed before the phone was answered: nothing to read, the phone gets a reset.
                     guard let self else { return }
-                    self.proxy.loop.execute { self.fail() }
+                    self.proxy.onLoop { self.fail() }
                 },
                 checkOrigin: { [proxy, weak self] chain, answer in
                     proxy.checkOrigin(chain: chain, host: host) { problem in
@@ -478,6 +480,7 @@ final class TCPLink {
 
 /// One UDP association: forwards datagrams both ways; learns DNS names.
 final class UDPLink {
+    /// See `TCPLink.proxy`.
     private unowned let proxy: TrafficProxy
     private let key: String
     let flow: TrafficProxy.LiveFlow
@@ -498,9 +501,9 @@ final class UDPLink {
         guard let port = NWEndpoint.Port(rawValue: UInt16(dstPort)) else { return }
         let conn = NWConnection(host: host, port: port, using: .udp)
         connection = conn
-        conn.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
-            self.proxy.loop.execute {
+        conn.stateUpdateHandler = { [weak self, weak proxy = self.proxy] state in
+            guard let self, let proxy else { return }
+            proxy.onLoop {
                 if case .ready = state { self.receiveLoop() }
                 if case .failed = state { self.close() }
             }
@@ -513,16 +516,16 @@ final class UDPLink {
         flow.lastAt = TrafficProxyNow()
         proxy.markDirty()
         if dstPort == 53, let q = TrafficHints.dnsQuestion(payload), flow.host == nil { flow.host = q }
-        connection?.send(content: Data(payload), completion: .contentProcessed { [weak self] error in
-            guard let self, error != nil else { return }
-            self.proxy.loop.execute { self.close() }
+        connection?.send(content: Data(payload), completion: .contentProcessed { [weak self, weak proxy = self.proxy] error in
+            guard let self, let proxy, error != nil else { return }
+            proxy.onLoop { self.close() }
         })
     }
 
     private func receiveLoop() {
-        connection?.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] content, _, _, error in
-            guard let self else { return }
-            self.proxy.loop.execute {
+        connection?.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self, weak proxy = self.proxy] content, _, _, error in
+            guard let self, let proxy else { return }
+            proxy.onLoop {
                 if let content, !content.isEmpty {
                     let payload = [UInt8](content)
                     self.flow.received += Int64(payload.count); self.flow.lastAt = TrafficProxyNow(); self.proxy.markDirty()
