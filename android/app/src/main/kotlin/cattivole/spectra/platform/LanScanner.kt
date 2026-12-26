@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.Miio
 import cattivole.spectra.core.DiscoveredPort
 import cattivole.spectra.core.HttpBanner
@@ -204,6 +205,18 @@ class LanScanner(
         private set
     var lastScanDate: Long? = null
         private set
+
+    /** The network of the scan that ended then. */
+    var lastScanned: CheckupNetwork? = null
+        private set
+
+    /** The network [devices] are of. [subnet] changes as soon as the next scan begins. */
+    var listed: CheckupNetwork? = null
+        private set
+
+    /** The Wi-Fi name of one connection. Set by the model. */
+    var wifiNameOf: (Network) -> String? = { null }
+
     /** The last attempt found no Wi-Fi or Ethernet to walk. */
     var noNetwork: Boolean = false
         private set
@@ -250,6 +263,7 @@ class LanScanner(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private var portJob: Job? = null
+    private var scanNumber = 0
     private val listeners = mutableListOf<() -> Unit>()
     private val known = linkedMapOf<String, LanDevice>()
     /**
@@ -275,6 +289,9 @@ class LanScanner(
         return !heldByVpn
     }
 
+    /** The router's hardware address, where Android still tells it (up to Android 9). Blocking. */
+    fun hardwareAddress(ip: String): MacAddress? = runCatching { readArp()[ip]?.let(MacAddress::parse) }.getOrNull()
+
     fun observe(listener: () -> Unit): () -> Unit {
         listeners.add(listener)
         return { listeners.remove(listener) }
@@ -299,6 +316,8 @@ class LanScanner(
         fraction = 1f
         progress = "${hosts.size} devices"
         lastScanDate = System.currentTimeMillis()
+        listed = CheckupNetwork(subnet = info.networkLabel)
+        lastScanned = listed
         publish()
     }
 
@@ -310,6 +329,7 @@ class LanScanner(
         if (scanning) return
         portJob?.cancel()
         known.values.forEach { it.portScanFraction = null }
+        val mine = ++scanNumber
         job = scope.launch {
             scanning = true
             widePrefix = false
@@ -323,7 +343,7 @@ class LanScanner(
             val info = route?.subnet
             subnet = info
             if (route == null || info == null) {
-                ipv6Only = hasIpv6OnlyLink()
+                ipv6Only = ipv6OnlyNetwork() != null
                 progress = "Join a Wi-Fi network to scan it"
                 noNetwork = true
                 scanning = false
@@ -337,6 +357,7 @@ class LanScanner(
                 publish()
                 return@launch
             }
+            val name = wifiNameOf(route.network)
             val hosts = hostAddresses(info)
             progress = "Looking for ${hosts.size} addresses"
             fraction = 0.05f
@@ -384,15 +405,18 @@ class LanScanner(
                 // A VPN that came up halfway leaves nothing but silence behind: keep the list as it was.
                 if (!aim(route)) return@launch
                 apply(info, found)
+                listed = CheckupNetwork(name ?: wifiNameOf(route.network), subnet = info.networkLabel)
                 askForAddresses(info)
                 progress = "Asking the router"
                 publish()
                 refreshPortForwarding()
                 progress = "${devices.size} devices"
                 lastScanDate = System.currentTimeMillis()
+                lastScanned = listed
             } finally {
                 lock?.release()
-                scanning = false
+                // A scan that was stopped winds down while the next one may be on already.
+                if (scanNumber == mine) scanning = false
                 publish()
             }
         }
@@ -414,6 +438,8 @@ class LanScanner(
         devices = emptyList()
         subnet = null
         lastScanDate = null
+        lastScanned = null
+        listed = null
         progress = ""
         publish()
     }
@@ -675,13 +701,13 @@ class LanScanner(
 
     /** A Wi-Fi or Ethernet link with a global IPv6 address and no IPv4 one. */
     @Suppress("DEPRECATION")
-    private fun hasIpv6OnlyLink(): Boolean {
-        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return false
-        return manager.allNetworks.any { network ->
-            val caps = manager.getNetworkCapabilities(network) ?: return@any false
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@any false
-            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return@any false
-            val addresses = manager.getLinkProperties(network)?.linkAddresses?.map { it.address } ?: return@any false
+    fun ipv6OnlyNetwork(): Network? {
+        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return null
+        return manager.allNetworks.firstOrNull { network ->
+            val caps = manager.getNetworkCapabilities(network) ?: return@firstOrNull false
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@firstOrNull false
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return@firstOrNull false
+            val addresses = manager.getLinkProperties(network)?.linkAddresses?.map { it.address } ?: return@firstOrNull false
             addresses.none { it is Inet4Address } &&
                 addresses.any { it is java.net.Inet6Address && !it.isLinkLocalAddress && !it.isLoopbackAddress }
         }

@@ -1314,6 +1314,282 @@ Fine	В порядке
 Delete all summaries	Удалить все сводки
 Hold a summary in the list and choose Move to folder.	Удержите сводку в списке и выберите «Переместить в папку».
 No summaries yet	Сводок пока нет
+# Checkup
+Something needs fixing now	Есть что исправить сейчас
+A few things are worth fixing	Кое-что стоит исправить
+No problems found, but not everything was checked	Проблем не нашли, но проверили не всё
+Nothing to fix	Исправлять нечего
+Close internet access to “%s”	Закройте доступ к «%s» из интернета
+Turn off network debugging on “%s”	Выключите отладку по сети на «%s»
+Turn off Telnet on “%s”	Выключите Telnet на «%s»
+Put a password on the shared folders of “%s”	Закройте паролем общие папки на «%s»
+Close the Redis database on “%s”	Закройте базу Redis на «%s»
+Do not enter passwords on this network: secure connections are being opened	Не вводите пароли в этой сети: защищённые соединения вскрываются
+Change your DNS: site addresses are being replaced	Смените DNS: адреса сайтов подменяются
+Set a Wi‑Fi password	Поставьте пароль на Wi‑Fi
+Change Wi‑Fi security: WEP has long been broken	Смените защиту Wi‑Fi: WEP давно взламывают
+Set a passcode on this phone	Включите код-пароль на телефоне
+Check your belongings: a tag has been near you for %d min	Проверьте вещи: метка рядом с вами уже %d мин
+Disconnect “%s” from the network	Отключите «%s» от сети
+Check the new device “%s”	Проверьте новое устройство «%s»
+Check whether “%s” needs to be reachable from the internet	Проверьте, нужен ли доступ к «%s» из интернета
+Review port forwards in the router	Проверьте пробросы портов в роутере
+Check the remote access password on “%s”	Проверьте пароль удалённого доступа на «%s»
+Make sure “%s” asks for a password before sharing data	Проверьте, что «%s» не отдаёт данные без пароля
+Change the factory password of the camera “%s”	Смените заводской пароль камеры «%s»
+Replace FTP on “%s”: its password is sent in the clear	Замените FTP на «%s»: пароль идёт открытым текстом
+Ask your provider why remote router management is open	Спросите провайдера, зачем открыто удалённое управление роутером
+Check your DNS: some sites lead to an address on your network	Проверьте DNS: часть сайтов ведёт на адрес в вашей сети
+Turn on WPA2 or WPA3 in the router	Включите WPA2 или WPA3 в роутере
+A tag away from its owner is nearby: listen for 10 more minutes	Рядом метка без хозяина: послушайте ещё 10 минут
+Update Android: last security patch is from %s	Обновите Android: исправлений не было с %s
+Keep sensitive things off this network: it is poorly protected	Не отправляйте важное через эту сеть: она плохо защищена
+Turn off USB debugging if you do not use it	Выключите отладку по USB, если не пользуетесь ей
+Turn off UPnP in the router unless a console needs it	Выключите UPnP в роутере, если он не нужен приставке
+Open the router page over https	Заходите в роутер по https
+Your provider inserts its own pages; another DNS helps	Провайдер подставляет свои страницы; помогает другой DNS
+Nearby: %s. If it is not yours, listen for 10 minutes	Рядом: %s. Если она не ваша, послушайте 10 минут
+Look through the devices: are they all yours?	Посмотрите список устройств: все ли ваши?
+No permission##checkup	Нет доступа
+The system did not share Wi‑Fi details	Система не сообщила данные о Wi‑Fi
+Not connected to Wi‑Fi	Нет подключения к Wi‑Fi
+Only mobile data is on	Включена только мобильная сеть
+Wired connection	Подключение по кабелю
+Other people's networks are not scanned	Чужую сеть не сканируем
+IPv6-only network##checkup	Сеть работает только по IPv6
+A VPN is in the way	Мешает VPN
+No internet. The network may be waiting for a sign-in	Нет интернета. Возможно, сеть ждёт входа на своей странице
+The network wants a sign-in	Сеть просит войти
+Not supported on this phone	Телефон этого не умеет
+The router does not report port forwards	Роутер не сообщает о пробросах
+No usable answer	Не удалось получить ответ
+Ran out of time	Не успели
+The network changed during the checkup	Сеть сменилась во время осмотра
+You stopped the checkup	Вы остановили осмотр
+The app was in the background	Приложение было свёрнуто
+The router has its own password and current firmware	Пароль роутера не заводской, прошивка обновлена
+Play Protect is on	Включена Play Защита
+The phone can be found and locked remotely	Телефон можно найти и заблокировать удалённо
+Theft protection is on	Включена защита от кражи
+Google Account uses 2-Step Verification	У аккаунта Google двухэтапная аутентификация
+Password Checkup done, passkeys on for important sites	Пройдена проверка паролей, для важных сайтов включены ключи доступа
+Looking at the Wi‑Fi	Смотрим на Wi‑Fi
+Checking the connection	Проверяем соединение
+Comparing DNS	Сверяем DNS
+Finding devices	Ищем устройства
+Asking the router##checkup	Спрашиваем роутер
+Listening for Bluetooth	Слушаем Bluetooth
+No checkup yet	Осмотра ещё не было
+Your network, connection, Bluetooth and this phone in one go	Сеть, соединение, Bluetooth и сам телефон за один раз
+Checking…##checkup	Осматриваем…
+Since the last checkup (%s): %d fixed, %d new	С прошлого осмотра (%s): исправлено %d, новых %d
+No changes since %s	Без изменений с %s
+First checkup of this network: nothing to compare yet	Первый осмотр этой сети: сравнивать пока не с чем
+First checkup of this network. Apart from it: %d fixed, %d new	Первый осмотр этой сети. Кроме неё: исправлено %d, новых %d
+Open your router's page or app. The address and password are often on a sticker on the router itself.	Откройте страницу роутера или его приложение. Адрес и пароль часто указаны на наклейке на самом роутере.
+Look for the list of port forwards. It may also be called virtual servers or NAT. Remove the rule that leads to this device if you do not need it.	Найдите список пробросов портов. Он может называться и «виртуальные серверы» или NAT. Удалите правило, которое ведёт на это устройство, если оно вам не нужно.
+If nobody at home recognizes it, change the Wi‑Fi password. Your own devices will need the new one to join again.	Если дома его никто не узнаёт, смените пароль Wi‑Fi. Своим устройствам понадобится новый пароль, чтобы подключиться снова.
+Install updates if the device's page or app offers them.	Установите обновления, если их предлагает страница или приложение устройства.
+If there is no such setting, look for a router update. If the router belongs to your provider, ask them.	Если такой настройки нет, поищите обновление роутера. Если роутер принадлежит провайдеру, спросите у него.
+Until this is sorted out, use mobile data for passwords and card details, not this Wi‑Fi.	Пока не разобрались, вводите пароли и данные карт через мобильную сеть, а не через этот Wi‑Fi.
+At home, open your router's page and look for the DNS server setting. If there is an address you did not set, switch it back to automatic and change the router's password.	Дома откройте страницу роутера и найдите настройку DNS-сервера. Если там адрес, который вы не задавали, верните автоматический и смените пароль роутера.
+Or change DNS on this phone only: look for “Private DNS” in the system settings.	Или смените DNS только на этом телефоне: найдите в настройках системы «Персональный DNS-сервер».
+Look for wireless security. Choose WPA3, or WPA2 if some devices do not support it, and set a password of at least 12 characters.	Найдите настройку защиты Wi‑Fi. Выберите WPA3, а если её поддерживают не все устройства — WPA2, и задайте пароль не короче 12 знаков.
+Open Bluetooth in Spectra and keep the app on screen for 10 minutes. It is best to walk around meanwhile.	Откройте Bluetooth в Spectra и не сворачивайте приложение 10 минут. Лучше в это время пройтись.
+If the tag is still with you, look through your bag, pockets and car. Find on the tag's screen shows when you are getting closer.	Если метка всё ещё с вами, осмотрите сумку, карманы и машину. «Найти» на экране метки показывает, когда вы ближе.
+Set a password of your own that you do not use anywhere else.	Задайте свой пароль, который больше нигде не используете.
+Anyone on the internet can try to open this device, not only people at home. Doors like this one are where passwords get guessed.	К этому устройству может обратиться любой в интернете, а не только те, кто дома. К таким входам часто подбирают пароли.
+To watch the camera from outside, use its maker's app with a password of your own instead of an open port.	Чтобы смотреть камеру не из дома, пользуйтесь приложением производителя со своим паролем, а не открытым портом.
+To reach your files from outside, use the maker's remote access or a VPN to your home, with a strong password.	Чтобы открывать файлы не из дома, пользуйтесь удалённым доступом от производителя или VPN до дома и задайте надёжный пароль.
+If the rule comes back, the device adds it by itself: turn off remote access in its settings.	Если правило появляется снова, его добавляет само устройство: выключите удалённый доступ в его настройках.
+In that device's settings, find the developer options. On a TV box they are usually near the system section.	В настройках этого устройства найдите раздел для разработчиков. На ТВ-приставке он обычно рядом с разделом о системе.
+Turn off debugging over the network. If there is no separate switch, turn off the developer options altogether.	Выключите отладку по сети. Если отдельного переключателя нет, выключите весь раздел для разработчиков.
+If you did not turn it on, look through the installed apps and remove the ones you do not know.	Если вы её не включали, просмотрите установленные приложения и удалите незнакомые.
+Look for management or remote access and turn Telnet off.	Найдите управление или удалённый доступ и выключите Telnet.
+Open the device's page or app and look for Telnet in the network or access settings. Turn it off.	Откройте страницу или приложение устройства и найдите Telnet в настройках сети или доступа. Выключите его.
+If it cannot be turned off, install updates or keep the device on a separate guest network.	Если выключить нельзя, установите обновления или держите устройство в отдельной гостевой сети.
+Folders on this device opened without a password. Anyone on the Wi‑Fi can read them.	Папки на этом устройстве открылись без пароля. Их может прочитать любой в этом Wi‑Fi.
+In the device's settings, open sharing and see which folders are shared.	В настройках устройства откройте общий доступ и посмотрите, какие папки открыты.
+Stop sharing the folders nobody needs.	Закройте доступ к папкам, которые никому не нужны.
+Turn off the guest account and give access only to users with a password.	Выключите гостевую учётную запись и дайте доступ только пользователям с паролем.
+For the rest, turn off guest access and turn on the password for shared folders.	Для остальных выключите гостевой доступ и включите вход по паролю.
+If you did not install Redis, find out which program on this device brought it along.	Если вы не ставили Redis сами, выясните, с какой программой он появился.
+If only this device uses it, let Redis accept connections from the device itself only.	Если базой пользуется только само устройство, разрешите Redis подключения только с него.
+If other devices need it, set a password for it.	Если она нужна другим устройствам, задайте для неё пароль.
+The certificates of well-known sites were replaced: something between this phone and the sites can read what you send. This also happens with a filter on a work or school network.	Сертификаты известных сайтов подменены: кто-то между телефоном и сайтами может читать то, что вы отправляете. Так бывает и при фильтре в рабочей или учебной сети.
+On a work or school network, ask whoever runs it whether this is intended.	В рабочей или учебной сети спросите того, кто за неё отвечает, так ли задумано.
+At home, look for a filter in the router. On this phone, search the system settings for “certificates” and remove the user ones you did not install.	Дома поищите фильтр в роутере. На телефоне найдите в настройках системы «сертификаты» и удалите пользовательские, которые вы не ставили.
+DNS finds a site by its name. Here it sends some sites to someone else's address, so a page may turn out to be a fake.	DNS находит сайт по имени. Здесь он ведёт часть сайтов на чужой адрес, и вместо сайта может открыться подделка.
+Tell whoever runs this network. You cannot fix it from your phone.	Сообщите тому, кто отвечает за эту сеть. С телефона это не исправить.
+Without a password, anyone nearby can join your network and see your devices.	Без пароля к вашей сети может подключиться любой поблизости и увидеть ваши устройства.
+Join your devices again with the new password. For guests, turn on a separate guest network if the router has one.	Подключите свои устройства заново с новым паролем. Для гостей включите отдельную гостевую сеть, если роутер умеет.
+WEP is an old kind of protection. Its password can be worked out in minutes with ordinary tools.	WEP — старая защита. Её пароль подбирают за минуты обычными программами.
+If the router offers nothing but WEP, update it. If that does not help, it is time to replace it.	Если роутер предлагает только WEP, обновите его. Если не помогло, роутер пора заменить.
+Without a screen lock, whoever picks up this phone can open your mail, photos and accounts.	Без блокировки экрана любой, кто возьмёт телефон, откроет вашу почту, фото и учётные записи.
+In the system settings, find the screen lock. It is usually in the security section.	В настройках системы найдите блокировку экрана. Обычно она в разделе безопасности.
+Choose a PIN of at least six digits or a password, then add your fingerprint or face.	Выберите PIN-код не короче шести цифр или пароль, затем добавьте отпечаток или лицо.
+This tag is away from its owner and has stayed near you. It may be here by accident, or someone may have left it.	Эта метка далеко от хозяина и всё это время рядом с вами. Она могла попасть к вам случайно, а могла быть оставлена намеренно.
+Walk to another place and check in Spectra whether the tag is still near. In a crowd it may be in someone else's bag.	Перейдите в другое место и проверьте в Spectra, осталась ли метка рядом. Среди людей она может быть в чужой сумке.
+If you find a tag that is not yours and feel uneasy, stay where there are people and contact the police.	Если нашли чужую метку и вам тревожно, оставайтесь среди людей и обратитесь в полицию.
+You marked this device as suspicious, and it is on your network again.	Вы отметили это устройство как подозрительное, и оно снова в вашей сети.
+If you know it now, change the mark on the device's screen to Trusted.	Если теперь вы его узнали, смените отметку на экране устройства на «Доверенное».
+Some routers can also block one device: look at their list of connected devices.	Некоторые роутеры умеют отключать одно устройство: посмотрите их список подключённых.
+This device was not here at the first checkup, and you have not said yet whether you know it.	При первом осмотре этого устройства не было, и вы ещё не отметили, знакомо ли оно.
+Open the device and look at its name and maker. It may be a new phone, a TV or a guest.	Откройте устройство и посмотрите имя и производителя. Это может быть новый телефон, телевизор или гость.
+If you know it, mark it as Trusted.	Если вы его знаете, отметьте его как «Доверенное».
+The router lets connections from the internet through to this console. Online games often need this.	Роутер пропускает к этой приставке подключения из интернета. Для сетевых игр это часто нужно.
+The router lets connections from the internet through to this device. Games, torrents and home servers often open such a door by themselves.	Роутер пропускает к этому устройству подключения из интернета. Игры, торренты и домашние серверы часто открывают такой вход сами.
+If you use something like that on this device, leave it as it is and hide this action.	Если вы пользуетесь чем-то подобным на этом устройстве, оставьте как есть и скройте это действие.
+Each forward is a door from the internet into your network. These lead to a device that was not found now.	Каждый проброс — дверь из интернета в вашу сеть. Эти ведут на устройство, которое сейчас не нашлось.
+Look for the list of port forwards. It may also be called virtual servers or NAT.	Найдите список пробросов портов. Он может называться и «виртуальные серверы» или NAT.
+Keep only the rules you set up yourself and still need.	Оставьте только те правила, которые вы настроили сами и которые ещё нужны.
+This device can be controlled over the network. That is fine if you set it up and the password is strong.	Этим устройством можно управлять по сети. Это нормально, если вы сами так настроили и пароль надёжный.
+If you do not use remote access, turn it off in the device's settings.	Если вы не пользуетесь удалённым доступом, выключите его в настройках устройства.
+If you do, set a strong password of your own for it.	Если пользуетесь, задайте для него свой надёжный пароль.
+This device gives out files or data over the network. Without a password, anyone on the Wi‑Fi can get them.	Это устройство отдаёт по сети файлы или данные. Без пароля их получит любой в этом Wi‑Fi.
+In the device's settings, see what it shares: folders, a database or smart home messages.	В настройках устройства посмотрите, чем оно делится: папками, базой данных или сообщениями умного дома.
+Turn off what you do not use.	Выключите то, чем не пользуетесь.
+For the rest, turn on sign-in with a password.	Для остального включите вход по паролю.
+Open the camera's app or page and find its account or password settings.	Откройте приложение или страницу камеры и найдите настройки учётной записи или пароля.
+If nobody uses FTP, turn it off in the device's settings. On printers and cameras it is often on from the factory.	Если FTP никто не пользуется, выключите его в настройках устройства. На принтерах и камерах он часто включён с завода.
+If you need it to move files, look for SFTP or shared folders with a password instead.	Если он нужен для передачи файлов, поищите вместо него SFTP или общие папки с паролем.
+Ask your provider whether port 7547 has to be open inside your home network and whether they can close it.	Спросите провайдера, должен ли порт 7547 быть открыт внутри домашней сети и может ли он его закрыть.
+If the router is your own, look for remote management by the provider (TR-069 or CWMP) and turn it off.	Если роутер ваш собственный, найдите удалённое управление провайдером (TR-069 или CWMP) и выключите его.
+For some sites, this network answers with an address inside your own home. Ad filters do this, and so does a wrong setting.	Для части сайтов эта сеть отвечает адресом внутри вашего дома. Так работают фильтры рекламы, но так же выглядит и ошибка в настройках.
+If you run an ad filter such as Pi-hole or AdGuard Home, this is expected: hide this action.	Если у вас стоит фильтр рекламы, например Pi-hole или AdGuard Home, так и должно быть: скройте это действие.
+Run the checkup again to see whether it is gone.	Повторите осмотр и проверьте, исчезло ли это.
+The first version of WPA is outdated and easier to break than WPA2 and WPA3.	Первая версия WPA устарела, взломать её легче, чем WPA2 и WPA3.
+If an old device can no longer join, update it or move it to a guest network.	Если старое устройство больше не подключается, обновите его или перенесите в гостевую сеть.
+The tag says it is away from its owner. Whether it is moving with you becomes clear in about 10 minutes.	Метка сообщает, что она далеко от хозяина. Движется ли она с вами, станет понятно минут через десять.
+Updates close weak spots that are already known. The older the last one, the more of them stay open.	Обновления закрывают уже известные уязвимости. Чем старше последнее, тем больше их остаётся.
+In the system settings, search for “update” and install what it offers. There may be a separate Google Play system update.	В настройках системы найдите поиском «обновление» и установите то, что предложат. Обновление системы Google Play может быть отдельным.
+If there are no updates any more, keep your apps updated and install them only from the store.	Если обновлений больше нет, обновляйте приложения и ставьте их только из магазина.
+When you choose your next phone, look at how long its maker promises updates.	Выбирая следующий телефон, посмотрите, сколько лет производитель обещает его обновлять.
+On a network like this, people nearby can overhear whatever is sent without encryption.	В такой сети люди поблизости могут подслушать всё, что передаётся без шифрования.
+Use mobile data for passwords, payments and work.	Для паролей, платежей и работы включайте мобильную сеть.
+If you have a VPN you trust, turn it on.	Если у вас есть VPN, которому вы доверяете, включите его.
+When you leave, tell the phone to forget this network so that it does not join by itself.	Когда уйдёте, попросите телефон забыть эту сеть, чтобы он не подключался к ней сам.
+With this on, a computer you have allowed can read and change a lot on the phone.	Пока она включена, компьютер, которому вы это разрешили, может многое прочитать и изменить на телефоне.
+In the system settings, open the developer options and turn off USB debugging.	В настройках системы откройте раздел «Для разработчиков» и выключите отладку по USB.
+In the same place you can withdraw access from computers you allowed earlier.	Там же можно отозвать доступ у компьютеров, которым вы разрешали его раньше.
+Look for UPnP and turn it off. It is usually in the network or advanced settings.	Найдите UPnP и выключите. Обычно он в настройках сети или в расширенных.
+If games or calls get worse after that, turn it back on and hide this action.	Если после этого игры или звонки станут работать хуже, включите обратно и скройте это действие.
+Type https:// before the router's address in the browser.	Наберите в браузере https:// перед адресом роутера.
+The browser may warn about the certificate, because routers usually make their own. Go on only if this is your home network and your router's address.	Браузер может предупредить о сертификате: роутеры обычно делают его сами. Продолжайте, только если это ваша домашняя сеть и адрес вашего роутера.
+If the page does not open, look in the router for a setting that turns https on.	Если страница не открылась, поищите в роутере настройку, которая включает https.
+When you mistype an address, you get your provider's page, often with ads, instead of an error.	При опечатке в адресе вместо ошибки открывается страница провайдера, часто с рекламой.
+Choose a DNS service you know and set it in your router: then it works for the whole home.	Выберите известный вам сервис DNS и укажите его в роутере: тогда он заработает для всего дома.
+Tags like this usually hang on someone's keys or bag. Time will tell: a neighbour's tag stays behind when you leave.	Такие метки обычно висят на чьих-то ключах или сумке. Покажет время: чужая метка останется на месте, когда вы уйдёте.
+If the tag is yours, hide this action.	Если метка ваша, скройте это действие.
+This is the first checkup of this network. The devices found now will count as known, so make sure none of them is a stranger's.	Это первый осмотр этой сети. Найденные сейчас устройства будут считаться знакомыми, поэтому проверьте, нет ли среди них чужих.
+Open the list and look at the names and makers.	Откройте список и посмотрите имена и производителей.
+Mark your own as Trusted and strange ones as Suspicious.	Свои отметьте как «Доверенное», чужие — как «Подозрительное».
+Before the checkup	Перед осмотром
+Spectra needs access to a few things. The phone will ask about them. Whatever you do not allow stays unchecked.	Spectra нужен доступ к нескольким вещам. Телефон спросит о них сам. Что не разрешите, останется непроверенным.
+Location	Геопозиция
+Android gives apps the network's name and protection only with precise location. The checkup does not store where you are.	Android сообщает приложениям имя сети и её защиту только с точной геопозицией. Где вы находитесь, осмотр не сохраняет.
+Nearby devices	Устройства поблизости
+To notice tracking tags near you and to see the Wi‑Fi around.	Чтобы заметить метки-трекеры рядом с вами и видеть Wi‑Fi вокруг.
+Not allowed	Не разрешено
+There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked.	Сейчас нет Wi‑Fi, поэтому проверим только Bluetooth и сам телефон.
+Keep Spectra open until the checkup ends: it stops when the app goes to the background.	Не сворачивайте Spectra до конца осмотра: в фоне он прервётся.
+Is this your network?	Это ваша сеть?
+Wi‑Fi “%s”	Wi‑Fi «%s»
+In your own network Spectra looks for devices and open ports. Other people's networks are not scanned.	В своей сети Spectra ищет устройства и открытые порты. Чужие сети не сканируются.
+Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.	Своя — та, за которую отвечаете вы: дома или в своём офисе. В отеле, кафе или у друзей — чужая.
+Yes, it is mine	Да, моя
+No, someone else's	Нет, чужая
+The system did not name this network, so Spectra will ask again next time.	Система не назвала эту сеть, поэтому в следующий раз Spectra спросит снова.
+Your network	Ваша сеть
+Someone else's network	Чужая сеть
+Change	Изменить
+The new answer applies from the next checkup.	Новый ответ подействует со следующего осмотра.
+On someone else's network only your connection, Bluetooth and the phone itself are checked.	В чужой сети проверяем только ваше соединение, Bluetooth и сам телефон.
+Wi‑Fi protection	Защита Wi‑Fi
+Wi‑Fi protection##inline	защита Wi‑Fi
+Devices on the network	Устройства в сети
+devices	устройства
+Ports open to the internet	Порты, открытые из интернета
+ports open to the internet	порты, открытые из интернета
+Internet connection	Соединение с интернетом
+connection	соединение
+Site addresses (DNS)	Адреса сайтов (DNS)
+Tracking tags	Метки-трекеры
+tracking tags	метки-трекеры
+The phone itself	Сам телефон
+the phone itself	сам телефон
+Only the forwards the router reports by itself are visible. Ones added by hand may be missing.	Видны только пробросы, о которых роутер сообщает сам; сделанные вручную могут не попасть.
+Only tags heard during the checkup are visible.	Видны только метки, которые были слышны во время осмотра.
+Checkup	Осмотр
+Start##checkup	Осмотреть
+Checked %d of %d	Проверено %d из %d
+%s · to fix: %d	%s · действий: %d
+%s · checked %d of %d	%s · проверено %d из %d
+%s · %d more	%s · ещё %d
+Not checked: %s	Не проверено: %s
+What to fix	Что исправить
+Since the last checkup	С прошлого осмотра
+Not checked	Не проверено
+What was checked	Что проверено
+Now	Сейчас
+Soon	Скоро
+Tip	Совет
+%d more	Ещё %d
+Show fewer	Свернуть
+Why it matters	Почему это важно
+How to fix	Как исправить
+%s and %s	%s и %s
+%s, %s and %d more	%s, %s и ещё %d
+Fixed	Исправлено
+New##checkup	Появилось
+Not on the network now	Сейчас не видно в сети
+Nothing could be checked except the phone itself, so this checkup was not saved.	Кроме самого телефона, ничего проверить не удалось, поэтому осмотр не сохранён.
+Open the device	Открыть устройство
+Show devices	Показать устройства
+Open the router	Открыть карточку роутера
+Open Connection	Открыть «Подключение»
+Open the tag	Открыть метку
+Open Bluetooth	Открыть Bluetooth
+Open LAN	Открыть LAN
+Allow precise location in the app's settings: without it the system does not share Wi‑Fi details.	Разрешите точную геопозицию в настройках приложения: без неё система не сообщает данные о Wi‑Fi.
+Allow “Nearby devices” in the app's settings: without it tags cannot be heard.	Разрешите «Устройства поблизости» в настройках приложения: без этого меток не слышно.
+Hide	Скрыть
+Hide this action?	Скрыть это действие?
+It will not affect the result on this network. It returns by itself if it becomes more urgent or another device gets the same problem.	Оно не будет влиять на итог в этой сети. Вернётся само, если станет важнее или та же проблема появится у другого устройства.
+It will not affect the result on any network. It returns by itself if it becomes more urgent.	Оно не будет влиять на итог ни в какой сети. Вернётся само, если станет важнее.
+Hidden by you: %d	Скрыто вами: %d
+Show again	Вернуть
+Check for yourself	Проверьте сами
+The app cannot see these. You set the marks yourself.	Этого приложение увидеть не может. Отметки ставите вы.
+The phone knows by itself	Телефон знает сам
+Not marked	Не отмечено
+Done · %s	Сделано · %s
+Not for me	Не для меня
+Mark as done	Отметить: сделано
+Remove the mark	Снять отметку
+Screen lock is on	Блокировка экрана включена
+Screen lock is off	Блокировка экрана выключена
+Last security patch: %s	Последнее обновление безопасности: %s
+USB debugging is on	Отладка по USB включена
+USB debugging is off	Отладка по USB выключена
+The router's page or app	Страница или приложение роутера
+Play Store → your picture → Play Protect	Play Маркет → ваше фото → Play Защита
+Settings → Google → finding your device	Настройки → Google → поиск устройства
+Settings → Google → theft protection	Настройки → Google → защита от кражи
+Settings → Google → your account → Security	Настройки → Google → ваш аккаунт → Безопасность
+Google Password Manager → Checkup	Менеджер паролей Google → проверка паролей
+Delete all checkups	Удалить все осмотры
+Delete all checkups?	Удалить все осмотры?
+The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.	Сотрутся итоги, список знакомых устройств и ответы о сетях. Чек-лист и скрытые действия останутся.
+Opens the last result	Открывает последний итог
+Opens the preparation	Открывает подготовку
+Repeat the checkup	Повторить осмотр
+Stop the checkup	Остановить осмотр
+%s. %s	%s. %s
+%s: checked	%s: проверено
+%s: not checked. %s	%s: не проверено. %s
+Checkup menu	Меню осмотра
+# End of the checkup
 Tap ✨ on a Wi‑Fi network, the LAN list, a device or recorded traffic: the findings show at once, and the model on this phone puts them into plain words.	Нажмите ✨ на Wi‑Fi-сети, списке LAN, устройстве или записанном трафике: находки появятся сразу, а модель на телефоне объяснит их простыми словами.
 Summaries	Сводки
 Hold a row to move it to a folder or delete it.	Удержите строку, чтобы переместить её в папку или удалить.

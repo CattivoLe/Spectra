@@ -10,22 +10,35 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import cattivole.spectra.platform.BleGattClient
 import cattivole.spectra.platform.BleRadio
+import cattivole.spectra.platform.CheckupLink
+import cattivole.spectra.platform.CheckupProbes
+import cattivole.spectra.platform.CheckupRunner
+import cattivole.spectra.platform.DemoCheckupProbes
 import cattivole.spectra.platform.DeviceBleScanner
+import cattivole.spectra.platform.FileTextStore
 import cattivole.spectra.platform.LanScanner
 import cattivole.spectra.platform.LinkProbe
+import cattivole.spectra.platform.PhoneCheckupProbes
 import cattivole.spectra.platform.PhoneWifiScanner
 import cattivole.spectra.platform.TrafficSniffer
 import cattivole.spectra.platform.WifiJoiner
 import cattivole.spectra.platform.SensorLink
 import cattivole.spectra.platform.UsbEspFlasher
+import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupStore
 import cattivole.spectra.core.HistoryStore
 import cattivole.spectra.core.LinkStatus
 import cattivole.spectra.core.NetworkStore
 import cattivole.spectra.core.SavedConnection
 import cattivole.spectra.core.WebLinkNetwork
+import cattivole.spectra.core.WifiProtection
 import cattivole.spectra.ui.icon
 
 class SpectraModel(app: Application) : AndroidViewModel(app) {
+    /** Something is left of an earlier use of the app. Asked first of all, before anything below writes. */
+    private val hadEarlierData = java.io.File(app.filesDir, "spectra-history.json").exists() ||
+        app.getSharedPreferences("spectra-hosts", Context.MODE_PRIVATE).all.isNotEmpty()
+
     val store = NetworkStore()
     val history = HistoryStore(app)
     val radio = BleRadio(app)
@@ -82,6 +95,24 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     var generation by mutableIntStateOf(0)
         private set
 
+    private val checkupFiles = FileTextStore(app.filesDir)
+
+    /** The checkups made, and what is remembered between them. */
+    var checkups = CheckupStore(
+        checkupFiles,
+        disk = FileTextStore.disk,
+        main = androidx.core.content.ContextCompat.getMainExecutor(app),
+        eraseCopies = checkupFiles::erase,
+    )
+        private set
+    private var checkupProbes: CheckupProbes = PhoneCheckupProbes(app, lan, connection, ble, wifiJoiner) { wifiProtection }
+    var checkup = checkupRunner()
+        private set
+
+    private fun checkupRunner() = CheckupRunner(
+        viewModelScope, checkupProbes, known = checkups::known, time = android.os.SystemClock::elapsedRealtime, finished = checkups::add,
+    )
+
     private val prefs = app.getSharedPreferences("spectra", Context.MODE_PRIVATE)
 
     /** The lock of the whole app; off until the user turns it on. */
@@ -101,6 +132,43 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         set(value) {
             if (!demo) prefs.edit().putString(LAST_TAB, value).apply()
         }
+
+    /** Whether this is the very first start: the app then opens on the checkup. */
+    val isFirstStart: Boolean get() = !demo && lastTab == null && !hadEarlierData
+
+    /** The accesses the app misses have been shown before a checkup: it does not ask about them each time. */
+    var checkupAccessSettled: Boolean
+        get() = prefs.getBoolean(CHECKUP_ACCESS, false)
+        private set(value) = prefs.edit().putBoolean(CHECKUP_ACCESS, value).apply()
+
+    /** The network the phone is on and whose it is by the user's word; null when that has not been said. */
+    suspend fun checkupNetwork(): Pair<CheckupLink, Boolean?> {
+        while (!checkups.loaded) kotlinx.coroutines.delay(20)
+        val link = checkupProbes.link()
+        return link to checkups.known(link.network)?.own
+    }
+
+    private var beginning: kotlinx.coroutines.Job? = null
+
+    /** Starts a checkup at once when nothing stands in its way; otherwise [prepare] shows what does. */
+    fun beginCheckup(prepare: () -> Unit) {
+        if (checkup.running || beginning?.isActive == true) return
+        beginning = viewModelScope.launch {
+            val (link, own) = checkupNetwork()
+            val settled = checkupAccessSettled || demo || cattivole.spectra.platform.Permissions.missing(getApplication()).isEmpty()
+            if (settled && (!link.isLocal || own != null)) startCheckup(link, own) else prepare()
+        }
+    }
+
+    /** [own] is null when the question was passed over: the network then counts as someone else's, for this time. */
+    fun startCheckup(link: CheckupLink, own: Boolean?) {
+        checkupAccessSettled = true
+        checkup.start(if (own == true) CheckupPlace.OWN else CheckupPlace.FOREIGN, link)
+    }
+
+    fun answerCheckup(link: CheckupLink, own: Boolean) {
+        link.network?.let { checkups.answer(it, own) }
+    }
 
     /** Hosts marked Trusted leave the LAN list unless a search is on. */
     var hideTrustedHosts: Boolean
@@ -188,12 +256,15 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Whether to warn that the Wi-Fi the phone is on has no password. */
-    val onOpenWifi: Boolean
+    val onOpenWifi: Boolean get() = wifiProtection == WifiProtection.OPEN
+
+    /** How the Wi-Fi the phone is on is protected; null when it was not heard, or heard in two ways. */
+    private val wifiProtection: WifiProtection?
         get() {
             val all = store.networks().values + store.phoneSightings()
-            val joined = all.firstOrNull { wifiJoiner.isCurrent(it) } ?: return false
+            val joined = all.firstOrNull { wifiJoiner.isCurrent(it) } ?: return null
             val name = joined.revealedSsid ?: joined.latest.ssid
-            return cattivole.spectra.core.isOpenWifi(
+            return WifiProtection.of(
                 joined.latest.auth,
                 savedPassword = name?.let(link::knownPassword),
                 heard = all.filter { name != null && (it.revealedSsid ?: it.latest.ssid) == name }.map { it.latest.auth },
@@ -235,9 +306,12 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         }
         usb.observe(bump)
         speed.observe { generation += 1 }
+        checkups.observe { generation += 1 }
+        checkup.observe { generation += 1 }
         radio.onAdapterChange { ble.availabilityChanged() }
         lan.helper = link
         lan.wifiName = { wifiJoiner.currentSsid }
+        lan.wifiNameOf = wifiJoiner::ssid
         // Rows that leave the live lists stay in History.
         store.onEvict = { gone -> if (autosaveHistory) history.upsertNetworks(gone, PHONE_SOURCE) }
         ble.onEvict = { gone -> if (autosaveHistory) history.upsertBluetooth(gone, PHONE_SOURCE) }
@@ -278,7 +352,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         if (!autosaveHistory) return
         history.upsertNetworks(store, PHONE_SOURCE)
         history.upsertLan(lan.devices, lan.networkKey, lan.networkLabel, PHONE_SOURCE)
-        history.upsertBluetooth(ble.devices.values, PHONE_SOURCE)
+        history.upsertBluetooth(ble.heard.values, PHONE_SOURCE)
     }
 
     /** A finished connection check joins today's LAN session for this network. */
@@ -311,7 +385,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun announceNewDevices() {
-        if (!notifyNewDevices || lan.lastScanDate == null) return
+        // The checkup tells about newcomers itself, on the user's own network: elsewhere it does not look for devices.
+        if (!notifyNewDevices || lan.lastScanDate == null || checkup.runsAtHome) return
         val fresh = lan.lastVerdict?.newIps.orEmpty().mapNotNull { ip -> lan.devices.firstOrNull { it.ipAddress == ip } }
         cattivole.spectra.platform.NewDeviceNotifier.notify(getApplication(), fresh, lan.networkLabel)
     }
@@ -324,6 +399,11 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         if (demo) return
         demo = true
         DemoMode.start(this, viewModelScope)
+        checkups = CheckupStore()
+        checkupProbes = DemoCheckupProbes(lan, viewModelScope)
+        checkup = checkupRunner()
+        checkups.observe { generation += 1 }
+        checkup.observe { generation += 1 }
     }
 
     fun onForeground() {
@@ -332,6 +412,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         if (ble.state is cattivole.spectra.platform.DeviceBleScanner.State.Unavailable) ble.availabilityChanged()
         phone.refresh()
         usb.refresh()
+        // The location may have been allowed in the system's settings meanwhile.
+        if (wifiJoiner.currentSsid == null) wifiJoiner.restart()
+        checkups.readAgain()
     }
 
     /** The permission dialog closed, or the user came back from Settings. */
@@ -340,15 +423,23 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         radio.retry()
         ble.availabilityChanged()
         phone.refresh()
+        // Android names the network only to a listener that was set up with the location allowed.
+        wifiJoiner.restart()
     }
 
-    fun onBackground() {
+    /** [leaving] is false when the screen is only being rebuilt, after a rotation or a fold. */
+    fun onBackground(leaving: Boolean = true) {
+        if (leaving) {
+            beginning?.cancel()
+            checkup.interrupt()
+        }
         autosave()
         ble.suspend()
         link.releaseForBackground()
     }
 
     override fun onCleared() {
+        checkup.interrupt()
         phone.stop()
         wifiJoiner.stop()
         gatt.disconnect()
@@ -368,6 +459,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         const val PHONE_SOURCE = "This phone"
         const val AUTOSAVE_HISTORY = "autosaveHistory"
         const val LAST_TAB = "lastTab"
+        const val CHECKUP_ACCESS = "checkupAccessSettled"
         const val WATCHED = "watchedIds"
         const val HIDE_TRUSTED = "hideTrustedHosts"
         const val NOTIFY_NEW = "notifyNewDevices"

@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
                 // A rotation or a fold rebuilds the screen; nobody left the app.
                 if (!isChangingConfigurations) model.lock.appDidEnterBackground()
                 cattivole.spectra.platform.NetworkWatcher.inForeground = false
-                model.onBackground()
+                model.onBackground(leaving = !isChangingConfigurations)
             }
         })
         // `--ez demo true` on a debuggable build: made-up data for screenshots, see DemoMode.

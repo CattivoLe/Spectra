@@ -117,6 +117,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // HistoryCodec uses org.json, which is only a stub in local unit tests.
     testImplementation("org.json:json:20240303")
+    // Virtual time for the checkup's limits, the same version as in :kit.
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }
 
 // A blank chip needs the bootloader and partition table, not just firmware.bin.

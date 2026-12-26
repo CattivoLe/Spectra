@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +63,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,7 +112,9 @@ import cattivole.spectra.ui.ago
 import cattivole.spectra.ui.byteSize
 import cattivole.spectra.ui.card
 import cattivole.spectra.ui.cardSection
+import cattivole.spectra.ui.checkupHeader
 import cattivole.spectra.ui.dateTime
+import cattivole.spectra.ui.freeCard
 import cattivole.spectra.ui.tr
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -127,6 +132,9 @@ interface AssistantNav {
     fun searches()
     /** What one search found. */
     fun search(id: String)
+    /** What a checkup needs before it starts, and what the last one came to. */
+    fun checkupPreparation()
+    fun checkupResult()
     /** The sniffer's screens a card's step opens, filled in through `TrafficSniffer`'s drafts. */
     fun trafficRepeat()
     fun trafficMapRule(id: String?)
@@ -134,19 +142,23 @@ interface AssistantNav {
 }
 
 /**
- * The Assistant tab: the journal of summary cards (✨ on a screen makes one), in folders, and the way to the model
- * and internet search.
+ * The Assistant tab: the checkup on top, for everybody, and under it the journal of summary cards (✨ on a screen makes
+ * one), in folders, and the way to the model and internet search.
  */
 @Composable
 fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
+    // The checkup's state is behind it.
+    model.generation
     if (!AssistantModel.isSupported) {
-        SpectraScreen(tr("Assistant"), overlay = {
-            EmptyState(Icons.Rounded.AutoAwesome, tr("Assistant"), tr("The on-device assistant needs Android 12 or newer."))
-        })
+        SpectraScreen(tr("Assistant")) {
+            checkupHeader(model, nav)
+            nothingYet(Icons.Rounded.AutoAwesome, tr("Assistant"), tr("The on-device assistant needs Android 12 or newer."))
+        }
         return
     }
     val assistant = model.assistant
-    LaunchedEffect(Unit) { assistant.ensureStarted() }
+    // The model takes gigabytes of memory, and the tab is opened for the checkup too: only a summary loads it.
+    LaunchedEffect(Unit) { assistant.refreshModels() }
     val scope = rememberCoroutineScope()
     var chats by remember { mutableStateOf<List<Chat>>(emptyList()) }
     var folders by remember { mutableStateOf<List<ChatFolder>>(emptyList()) }
@@ -286,28 +298,8 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
                 }
             }
         },
-        overlay = {
-            when {
-                noModel -> EmptyState(
-                    Icons.Rounded.AutoAwesome,
-                    tr("No model yet"),
-                    tr("The assistant runs a language model on this phone: nothing you ask leaves it. Download it once to start."),
-                    action = tr("Download the model"),
-                    onAction = nav::models,
-                )
-                folder != null && shown.isEmpty() -> EmptyState(
-                    Icons.Rounded.Folder,
-                    tr("The folder is empty"),
-                    if (folder.id == recording) tr("New ✨ summaries will be saved here.") else tr("Hold a summary in the list and choose Move to folder."),
-                )
-                chats.isEmpty() -> EmptyState(
-                    Icons.Rounded.AutoAwesome,
-                    tr("No summaries yet"),
-                    tr("Tap ✨ on a Wi‑Fi network, the LAN list, a device or recorded traffic: the findings show at once, and the model on this phone puts them into plain words."),
-                )
-            }
-        },
     ) {
+        checkupHeader(model, nav)
         assistant.storageWarning?.let { warning -> card(key = "storage", rows = listOf { NoteRow(warning, warning = true) }) }
         assistant.loadError?.let { error -> card(key = "load-error", rows = listOf { NoteRow(tr("Could not load the model: %s", error), warning = true) }) }
         if (!noModel) {
@@ -333,6 +325,25 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
                 }
             }
         }
+        when {
+            noModel -> nothingYet(
+                Icons.Rounded.AutoAwesome,
+                tr("No model yet"),
+                tr("The assistant runs a language model on this phone: nothing you ask leaves it. Download it once to start."),
+                action = tr("Download the model"),
+                onAction = nav::models,
+            )
+            folder != null && shown.isEmpty() -> nothingYet(
+                Icons.Rounded.Folder,
+                tr("The folder is empty"),
+                if (folder.id == recording) tr("New ✨ summaries will be saved here.") else tr("Hold a summary in the list and choose Move to folder."),
+            )
+            chats.isEmpty() -> nothingYet(
+                Icons.Rounded.AutoAwesome,
+                tr("No summaries yet"),
+                tr("Tap ✨ on a Wi‑Fi network, the LAN list, a device or recorded traffic: the findings show at once, and the model on this phone puts them into plain words."),
+            )
+        }
         cardSection(shown, header = tr("Summaries"), key = { it.id.toString() }, sectionKey = "summaries") { chat ->
             SummaryRow(
                 chat = chat,
@@ -345,6 +356,20 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
         }
         if (shown.isNotEmpty()) {
             item(key = "hint") { cattivole.spectra.ui.SectionFooter(tr("Hold a row to move it to a folder or delete it.")) }
+        }
+    }
+}
+
+/** Why the journal is empty and what to do about it: a card of the list, so that the checkup above stays in sight. */
+private fun LazyListScope.nothingYet(icon: ImageVector, title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
+    freeCard(key = "nothing-yet") {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconTile(icon, MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (action != null) FilledTonalButton(onClick = onAction, Modifier.padding(top = 6.dp)) { Text(action) }
+            }
         }
     }
 }

@@ -121,6 +121,16 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         Found.HeldByVpn -> RouteAnswer.HeldByVpn
     }
 
+    /** The Wi-Fi or Ethernet network, whatever the route setting says: the checkup looks at the network the phone is on. */
+    suspend fun localNetwork(): RouteAnswer {
+        val network = lan.lanRoute()?.network ?: lan.ipv6OnlyNetwork() ?: return RouteAnswer.Missing
+        return when (val path = withContext(Dispatchers.IO) { guard.toInternet(network) }) {
+            VpnGuard.Path.Bound -> RouteAnswer.Open(network)
+            is VpnGuard.Path.Around -> RouteAnswer.Open(path.vpn)
+            VpnGuard.Path.Held -> RouteAnswer.HeldByVpn
+        }
+    }
+
     /** The VPN that is on keeps Wi-Fi and the mobile network to itself, so neither can be measured on its own. */
     var heldByVpn: Boolean = false
         private set
@@ -427,7 +437,15 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
 
     // Certificates and DNS
 
-    private suspend fun inspectTls(network: Network): TlsCheck = coroutineScope {
+    // The checkup runs some of these on their own, over the network it is given: they leave [report] as it is.
+
+    /** Whether the trace page of 1.1.1.1 answers as it should. */
+    suspend fun opensTracePage(network: Network): Boolean = withContext(Dispatchers.IO) {
+        httpText(network, "https://1.1.1.1/cdn-cgi/trace")?.let { LinkParse.externalFromTrace(it) } != null
+    }
+
+    /** The certificates of the reference sites; [found] gets each as it comes, on any thread. */
+    suspend fun inspectTls(network: Network, found: (TlsObservation) -> Unit = {}): TlsCheck = coroutineScope {
         TlsCheck(
             TlsInspector.references.map { reference ->
                 async(Dispatchers.IO) {
@@ -451,7 +469,7 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
                         onFailure = { error ->
                             TlsObservation(reference.host, issuer = null, trusted = false, expected = true, error = error.message ?: "No reply")
                         },
-                    )
+                    ).also(found)
                 }
             }.awaitAll(),
         )
@@ -468,11 +486,7 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         coroutineScope {
             // Akamai answers this name with the address of whoever asked: the recursive resolver, not the phone.
             val egress = async { lookup(network, "whoami.akamai.net")?.ifEmpty { null } }
-            val lies = async {
-                val token = java.lang.Long.toString(kotlin.random.Random.nextLong(Long.MAX_VALUE), 36)
-                val answers = listOf("probe-$token.example.com", "spectra-$token-${token.take(4)}.net").map { lookup(network, it) }
-                if (answers.all { it == null }) null else answers.any { !it.isNullOrEmpty() }
-            }
+            val lies = async { inventsNames(network) }
             val doh = async {
                 httpText(network, "https://cloudflare-dns.com/dns-query?name=example.com&type=A", accept = "application/dns-json") != null
             }
@@ -496,33 +510,33 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         }
     }
 
+    /** Whether the resolver gives an address for names that do not exist; null when it did not answer. */
+    suspend fun inventsNames(network: Network): Boolean? = withContext(Dispatchers.IO) {
+        val token = java.lang.Long.toString(kotlin.random.Random.nextLong(Long.MAX_VALUE), 36)
+        val answers = listOf("probe-$token.example.com", "spectra-$token-${token.take(4)}.net").map { lookup(network, it) }
+        if (answers.all { it == null }) null else answers.any { !it.isNullOrEmpty() }
+    }
+
     /**
      * Asks the phone's resolver and Cloudflare's, over HTTPS, for the same few names. Null when the independent side
-     * answered for none of them (blocked, or offline): then nothing was compared.
+     * answered for none of them (blocked, or offline): then nothing was compared. [found] gets each compared name as
+     * it is judged, on any thread: the wrong answer, or null when it is right.
      */
-    private suspend fun compareAnswers(network: Network): Pair<Int, List<DnsSubstitution>>? = coroutineScope {
-        val verdicts = DnsCompare.NAMES.map { name ->
-            async {
+    suspend fun compareAnswers(
+        network: Network,
+        found: (DnsSubstitution?) -> Unit = {},
+    ): Pair<Int, List<DnsSubstitution>>? = withContext(Dispatchers.IO) {
+        DnsCompare.compare(
+            DnsCompare.NAMES,
+            ask = { name ->
                 val mine = runCatching { network.getAllByName(name).filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
                 val theirs = httpText(network, "https://cloudflare-dns.com/dns-query?name=${encode(name)}&type=A", accept = "application/dns-json")
                     ?.let(DnsCompare::addresses).orEmpty()
-                name to DnsCompare.judge(mine, theirs)
-            }
-        }.map { it.await() }
-        var compared = 0
-        val substituted = mutableListOf<DnsSubstitution>()
-        for ((name, verdict) in verdicts) {
-            when (verdict) {
-                DnsCompare.Verdict.Unknown -> continue
-                DnsCompare.Verdict.Same -> Unit
-                is DnsCompare.Verdict.Local -> substituted += DnsSubstitution(name, verdict.address, local = true)
-                // Two honest resolvers may point at different servers of one site; the certificate tells them apart.
-                is DnsCompare.Verdict.Differs ->
-                    if (!showsCertificate(network, name, verdict.address)) substituted += DnsSubstitution(name, verdict.address, local = false)
-            }
-            compared += 1
-        }
-        if (compared == 0) null else compared to substituted
+                DnsCompare.judge(mine, theirs)
+            },
+            isGenuine = { name, address -> showsCertificate(network, name, address) },
+            found = found,
+        )
     }
 
     /**

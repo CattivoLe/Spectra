@@ -1,0 +1,795 @@
+package cattivole.spectra.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Report
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import cattivole.spectra.SpectraModel
+import cattivole.spectra.core.CheckupAction
+import cattivole.spectra.core.CheckupAdvice
+import cattivole.spectra.core.CheckupBlock
+import cattivole.spectra.core.CheckupChange
+import cattivole.spectra.core.CheckupChecklist
+import cattivole.spectra.core.CheckupMark
+import cattivole.spectra.core.CheckupNetwork
+import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupReason
+import cattivole.spectra.core.CheckupRecord
+import cattivole.spectra.core.CheckupRule
+import cattivole.spectra.core.CheckupRules
+import cattivole.spectra.core.CheckupSubject
+import cattivole.spectra.core.CheckupTarget
+import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.DeviceArt
+import cattivole.spectra.core.LanDevice
+import cattivole.spectra.core.TrackerAssessment
+import cattivole.spectra.core.TrackerDetector
+import cattivole.spectra.core.code
+import cattivole.spectra.core.fingerprints
+import cattivole.spectra.platform.CheckupLink
+import cattivole.spectra.platform.LanScanner
+import cattivole.spectra.platform.Permissions
+import kotlinx.coroutines.delay
+
+// Preparation
+
+/** What the checkup lacks and whose network this is. Opened only while something of it is not settled. */
+@Composable
+fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
+    model.generation
+    val context = LocalContext.current
+    val request = LocalRequestPermissions.current
+    var link by remember { mutableStateOf<CheckupLink?>(null) }
+    /** The accesses have been asked for, or none was missing: what is left is the question about the network. */
+    var asked by rememberSaveable { mutableStateOf(model.checkupAccessSettled || Permissions.missing(context).isEmpty()) }
+    var asking by rememberSaveable { mutableStateOf(false) }
+    /** "Continue" was pressed here: only then the checkup may begin by itself. */
+    var agreed by rememberSaveable { mutableStateOf(false) }
+    /** What is remembered about the network of [link]. */
+    var owned by remember { mutableStateOf<Boolean?>(null) }
+    /** The question has been on the screen: losing the network then is the user's to answer too. */
+    var questioned by rememberSaveable { mutableStateOf(false) }
+    val start = { found: CheckupLink, own: Boolean? ->
+        model.startCheckup(found, own)
+        // The checkup shows itself at the top of the tab.
+        nav.checkupHeader()
+    }
+    // The network's name comes a moment after the access to it, and the phone may move to another one meanwhile.
+    // Only while the screen is in front: a checkup must not begin behind the user's back.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(asked, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (!model.checkup.running) {
+                val (found, own) = model.checkupNetwork()
+                link = found
+                owned = own
+                when (preparation(asked, agreed, questioned, found, own)) {
+                    Preparation.START -> return@repeatOnLifecycle start(found, own)
+                    Preparation.QUESTION -> questioned = true
+                    else -> Unit
+                }
+                delay(1000)
+            }
+        }
+    }
+    // Back from the system's question, or from the app's settings when the system does not ask any more.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (goesOn(asking, Permissions.missing(context))) {
+            // Allowed in the settings: nothing but this tells the app.
+            if (!asking && !asked) model.permissionsChanged()
+            asked = true
+        }
+    }
+    val now = link
+    SpectraScreen(title = tr("Before the checkup"), onBack = nav::back) {
+        when (preparation(asked, agreed, questioned, now, owned)) {
+            Preparation.ACCESS -> access(context, now) {
+                agreed = true
+                // Nothing may be missing any more. The system then has nothing to ask, and the screen would not come back.
+                if (goesOn(asking = false, Permissions.missing(context))) asked = true
+                asking = true
+                request()
+            }
+            Preparation.QUESTION -> question(now?.network) { own ->
+                if (now != null) {
+                    model.answerCheckup(now, own)
+                    start(now, own)
+                }
+            }
+            Preparation.READY -> {
+                if (now?.isLocal == false) freeCard(key = "no-network") {
+                    Text(tr(NO_NETWORK), style = MaterialTheme.typography.bodyMedium)
+                }
+                proceed { now?.let { start(it, owned) } }
+                keepOpen()
+            }
+            Preparation.START, Preparation.WAIT -> Unit
+        }
+    }
+}
+
+/** What the screen before a checkup shows. */
+internal enum class Preparation {
+    ACCESS, QUESTION,
+
+    /** Nothing is missing: only "Continue" is left. */
+    READY,
+
+    /** Nothing is left to ask, and "Continue" was pressed already. */
+    START,
+
+    /** The network is not known yet. */
+    WAIT,
+}
+
+/** [own] is what is remembered about the network of [link]. */
+internal fun preparation(asked: Boolean, agreed: Boolean, questioned: Boolean, link: CheckupLink?, own: Boolean?): Preparation = when {
+    !asked -> Preparation.ACCESS
+    link == null -> Preparation.WAIT
+    link.isLocal && own == null -> Preparation.QUESTION
+    agreed && (link.isLocal || !questioned) -> Preparation.START
+    else -> Preparation.READY
+}
+
+/** Whether the accesses are done with: they have been asked for, or none is [missing]. */
+internal fun goesOn(asking: Boolean, missing: List<String>): Boolean = asking || missing.isEmpty()
+
+private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinue: () -> Unit) {
+    card(
+        key = "access",
+        footer = if (link != null && !link.isLocal) tr(NO_NETWORK) else null,
+        dividerInset = 70.dp,
+        rows = buildList {
+            add { Words(tr("Spectra needs access to a few things. The phone will ask about them. Whatever you do not allow stays unchecked.")) }
+            if (!Permissions.hasLocation(context)) add {
+                AccessRow(
+                    Icons.Rounded.LocationOn, tr("Location"),
+                    tr("Android gives apps the network's name and protection only with precise location. The checkup does not store where you are."),
+                )
+            }
+            if (!Permissions.hasNearby(context)) add {
+                AccessRow(Icons.Rounded.Bluetooth, tr("Nearby devices"), tr("To notice tracking tags near you and to see the Wi‑Fi around."))
+            }
+        },
+    )
+    proceed(onContinue)
+    keepOpen()
+}
+
+private fun LazyListScope.keepOpen() = item(key = "keep-open") {
+    SectionFooter(tr("Keep Spectra open until the checkup ends: it stops when the app goes to the background."))
+}
+
+private const val NO_NETWORK = "There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked."
+
+private fun LazyListScope.proceed(onContinue: () -> Unit) = item(key = "continue") {
+    Button(onClick = onContinue, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp).heightIn(min = 48.dp)) {
+        Text(tr("Continue"))
+    }
+}
+
+@Composable
+private fun AccessRow(icon: ImageVector, title: String, text: String) {
+    ListRow(
+        title = title,
+        subtitle = text,
+        subtitleLines = 10,
+        detail = tr("Not allowed"),
+        leading = { IconTile(icon, MaterialTheme.colorScheme.primary) },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.question(network: CheckupNetwork?, onAnswer: (own: Boolean) -> Unit) {
+    freeCard(
+        key = "question",
+        footer = if (network?.isRecognisable == true) null else tr("The system did not name this network, so Spectra will ask again next time."),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(tr("Is this your network?"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            network?.ssid?.let { Text(tr("Wi‑Fi “%s”", it), style = MaterialTheme.typography.titleMedium) }
+            Text(tr("In your own network Spectra looks for devices and open ports. Other people's networks are not scanned."), style = MaterialTheme.typography.bodyMedium)
+            Quiet(OWN_HINT)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilledTonalButton(onClick = { onAnswer(true) }) { Text(tr("Yes, it is mine")) }
+                FilledTonalButton(onClick = { onAnswer(false) }) { Text(tr("No, someone else's")) }
+            }
+        }
+    }
+}
+
+private const val OWN_HINT =
+    "Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's."
+
+// Result
+
+/** The last checkup: what to do, what was not checked and why, what changed. */
+@Composable
+fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
+    model.generation
+    val checkups = model.checkups
+    val record = checkups.latest
+    LaunchedEffect(checkups.loaded, record == null) {
+        if (checkups.loaded && record == null) nav.checkupHeader()
+    }
+    val context = LocalContext.current
+    var all by rememberSaveable { mutableStateOf(false) }
+    var showsHidden by rememberSaveable { mutableStateOf(false) }
+    var showsChanges by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var hiding by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var answering by rememberSaveable { mutableStateOf(false) }
+
+    hiding?.let(CheckupRule::of)?.let { rule ->
+        Confirm(
+            title = tr("Hide this action?"),
+            text = if (rule.hiddenEverywhere) {
+                tr("It will not affect the result on any network. It returns by itself if it becomes more urgent.")
+            } else {
+                tr("It will not affect the result on this network. It returns by itself if it becomes more urgent or another device gets the same problem.")
+            },
+            yes = tr("Hide"),
+            onDismiss = { hiding = null },
+        ) { checkups.hide(rule) }
+    }
+    if (deleting) {
+        Confirm(
+            title = tr("Delete all checkups?"),
+            text = tr("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay."),
+            yes = tr("Delete"),
+            danger = true,
+            onDismiss = { deleting = false },
+        ) { checkups.deleteAll() }
+    }
+    val network = record?.network
+    if (answering && network != null) {
+        AlertDialog(
+            onDismissRequest = { answering = false },
+            title = { Text(tr("Is this your network?")) },
+            text = { Text(tr(OWN_HINT)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    answering = false
+                    checkups.answer(network, own = true)
+                }) { Text(tr("Yes, it is mine")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    answering = false
+                    checkups.answer(network, own = false)
+                }) { Text(tr("No, someone else's")) }
+            },
+        )
+    }
+
+    SpectraScreen(
+        title = tr("Checkup"),
+        onBack = nav::back,
+        actions = {
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = tr("Checkup menu")) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(tr("Delete all checkups"), color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menu = false
+                            deleting = true
+                        },
+                    )
+                }
+            }
+        },
+    ) {
+        if (record == null) return@SpectraScreen
+        verdict(record)
+        if (record.network?.isRecognisable == true) {
+            val comparison = checkups.comparison(record)
+            card(
+                header = tr("Since the last checkup"),
+                key = "comparison",
+                rows = buildList {
+                    if (comparison.fixed.isEmpty() && comparison.new.isEmpty() && comparison.gone.isEmpty()) {
+                        add { Words(comparison.title()) }
+                    } else {
+                        // Folded, so that a long list does not push the actions off the screen.
+                        add { FoldRow(comparison.title(), showsChanges) { showsChanges = !showsChanges } }
+                        if (showsChanges) {
+                            changes(tr("Fixed"), comparison.fixed)
+                            changes(tr("New##checkup"), comparison.new)
+                            changes(tr("Not on the network now"), comparison.gone)
+                        }
+                    }
+                },
+            )
+        }
+        val pick = CheckupRules.pick(CheckupRules.visible(record))
+        card(
+            header = tr("What to fix"),
+            key = "actions",
+            rows = buildList {
+                for (action in if (all) pick.shown + pick.more else pick.shown) {
+                    add { ActionCell(model, nav, record, action, onHide = { hiding = action.rule }) }
+                }
+                if (pick.more.isNotEmpty()) add {
+                    ActionRow(
+                        if (all) tr("Show fewer") else tr("%d more", pick.more.size),
+                        if (all) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        onClick = { all = !all },
+                    )
+                }
+            },
+        )
+        missed(record, context, busy = model.checkup.running) {
+            nav.checkupHeader()
+            model.beginCheckup(prepare = nav::checkupPreparation)
+        }
+        val hidden = CheckupRules.hidden(record)
+        if (hidden.isNotEmpty()) card(
+            key = "hidden",
+            rows = buildList {
+                add { FoldRow(tr("Hidden by you: %d", hidden.size), showsHidden) { showsHidden = !showsHidden } }
+                if (showsHidden) for (action in hidden) add {
+                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                        Text(action.title(), style = MaterialTheme.typography.bodyLarge)
+                        TextButton(onClick = { CheckupRule.of(action.rule)?.let(checkups::restore) }) { Text(tr("Show again")) }
+                    }
+                }
+            },
+        )
+        checklist(model, record)
+        val done = CheckupBlock.entries.filter(record::isDone)
+        card(
+            header = tr("What was checked"),
+            key = "checked",
+            rows = done.map { block ->
+                {
+                    val words = tr("%s: checked", block.title())
+                    ListRow(
+                        title = block.title(),
+                        subtitle = block.note(),
+                        subtitleLines = 6,
+                        titleLines = 3,
+                        leading = { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)) },
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = listOfNotNull(words, block.note()).joinToString(". ") },
+                    )
+                }
+            },
+        )
+        if (network != null) network(model, record, network) { answering = true }
+    }
+}
+
+/** A question with "Cancel" and [yes], which is red for what cannot be undone. */
+@Composable
+private fun Confirm(title: String, text: String, yes: String, danger: Boolean = false, onDismiss: () -> Unit, onYes: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onYes()
+            }) { Text(yes, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
+    )
+}
+
+/** Plain words inside a card. */
+@Composable
+private fun Words(text: String) {
+    Text(text, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+}
+
+/** The smaller, grey words under something. Takes the English key. */
+@Composable
+private fun Quiet(text: String, modifier: Modifier = Modifier) {
+    Text(tr(text), modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private fun LazyListScope.verdict(record: CheckupRecord) = card(
+    key = "verdict",
+    rows = buildList {
+        add {
+            val verdict = CheckupRules.verdict(record)
+            Row(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                VerdictSign(verdict)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(tr(verdict.text), style = MaterialTheme.typography.titleLarge)
+                    Text(dayTime(record.finishedAt), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Checked %d of %d", record.doneCount, CheckupBlock.entries.size), style = MaterialTheme.typography.bodyMedium)
+                    if (record.missed.isNotEmpty()) {
+                        Text(record.missedWords(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        if (record.place == CheckupPlace.FOREIGN.code) add {
+            Words(tr("On someone else's network only your connection, Bluetooth and the phone itself are checked."))
+        }
+        if (!record.isWorthSaving) add {
+            Words(tr("Nothing could be checked except the phone itself, so this checkup was not saved."))
+        }
+    },
+)
+
+private fun MutableList<@Composable () -> Unit>.changes(title: String, changes: List<CheckupChange>) {
+    if (changes.isEmpty()) return
+    add {
+        Column(
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (change in changes) Text(change.title(), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** A row that opens and closes what is under it. */
+@Composable
+private fun FoldRow(text: String, open: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Title and urgency; opened, it says why and how, and leads to the place where it is done. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecord, action: CheckupAction, onHide: () -> Unit) {
+    val rule = CheckupRule.of(action.rule) ?: return
+    val weight = CheckupWeight.of(action.weight) ?: return
+    val context = LocalContext.current
+    var open by rememberSaveable(record.id, action.rule) { mutableStateOf(false) }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val (icon, tint) = when (weight) {
+        CheckupWeight.NOW -> Icons.Rounded.Report to Spectra.colors.danger
+        CheckupWeight.SOON -> Icons.Rounded.Warning to Spectra.colors.warning
+        CheckupWeight.TIP -> Icons.Rounded.Lightbulb to quiet
+    }
+    val title = action.title()
+    val spoken = tr("%s. %s", weight.title(), title)
+    Row(
+        Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(icon, null, Modifier.size(16.dp), tint = tint)
+                Text(weight.title(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = tint)
+            }
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+        }
+        Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = quiet)
+    }
+    if (!open) return
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val heading = Modifier.semantics { heading() }
+        Text(tr("Why it matters"), heading, style = MaterialTheme.typography.titleSmall)
+        Text(tr(CheckupAdvice.why(rule, action)), style = MaterialTheme.typography.bodyMedium)
+        Text(tr("How to fix"), heading, style = MaterialTheme.typography.titleSmall)
+        val place = CheckupPlace.of(record.place) ?: CheckupPlace.NONE
+        CheckupAdvice.steps(rule, action, place).forEachIndexed { index, step ->
+            Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${index + 1}.", style = MaterialTheme.typography.bodyMedium.merge(Tabular), color = quiet)
+                Text(tr(step), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            way(model, nav, context, record, rule, action)?.let { (label, go) -> FilledTonalButton(onClick = go) { Text(label) } }
+            TextButton(onClick = onHide) { Text(tr("Hide")) }
+        }
+    }
+}
+
+/** The button of an action: its words and where it leads. */
+private fun way(
+    model: SpectraModel,
+    nav: Navigator,
+    context: Context,
+    record: CheckupRecord,
+    rule: CheckupRule,
+    action: CheckupAction,
+): Pair<String, () -> Unit>? {
+    val lan = model.lan
+    val toLan = tr("Open LAN") to nav::openLan
+    return when (rule.target) {
+        CheckupTarget.DEVICE -> {
+            val device = action.subjects.singleOrNull()?.let { lan.device(it, record.network) }
+            when {
+                action.subjects.size > 1 -> tr("Show devices") to { nav.checkupDevices(rule.code) }
+                device != null -> tr("Open the device") to { nav.host(device.ipAddress) }
+                else -> toLan
+            }
+        }
+        CheckupTarget.ROUTER -> {
+            val router = lan.devices.firstOrNull { it.isGateway }?.takeIf { lan.isStillOn(record.network) }
+            if (router == null) toLan else tr("Open the router") to { nav.host(router.ipAddress) }
+        }
+        CheckupTarget.CONNECTION -> tr("Open Connection") to { nav.connection() }
+        CheckupTarget.TAG -> {
+            val prints = action.subjects.flatMap { it.prints }
+            val tag = TrackerDetector.trackers(model.ble.devices.values, System.currentTimeMillis())
+                .firstOrNull { (_, found) -> found.level == TrackerAssessment.Level.ALERT && "kind:${found.kind.code}" in prints }
+            if (tag == null) tr("Open Bluetooth") to nav::openBluetooth else tr("Open the tag") to { nav.ble(tag.first.address) }
+        }
+        CheckupTarget.BLUETOOTH -> tr("Open Bluetooth") to nav::openBluetooth
+        CheckupTarget.LAN -> toLan
+        CheckupTarget.SETTINGS -> tr("Open Settings") to { context.openSettings(rule) }
+        CheckupTarget.NONE -> null
+    }
+}
+
+/** The page of the system's settings where [rule] is put right, or their first page when this phone has no such one. */
+private fun Context.openSettings(rule: CheckupRule) {
+    val page = when (rule) {
+        CheckupRule.OLD_PATCH -> "android.settings.SYSTEM_UPDATE_SETTINGS"
+        CheckupRule.USB_DEBUGGING -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+        else -> Settings.ACTION_SECURITY_SETTINGS
+    }
+    runCatching { startActivity(Intent(page)) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+}
+
+/** The list may be of another network by now: the same address there is another device. */
+private fun LanScanner.isStillOn(network: CheckupNetwork?): Boolean {
+    val router = devices.firstOrNull { it.isGateway }?.macAddress?.text
+    return network != null && listed?.copy(gateway = router)?.mayBe(network) == true
+}
+
+/** A scan of [network] has ended since the app was opened. */
+private fun LanScanner.hasScanned(network: CheckupNetwork?): Boolean =
+    network != null && lastScanned?.mayBe(network) == true && isStillOn(network)
+
+private fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? =
+    if (isStillOn(network)) devices.firstOrNull { CheckupRules.isSameDevice(it.fingerprints, subject.prints) } else null
+
+private fun LazyListScope.missed(record: CheckupRecord, context: Context, busy: Boolean, onAgain: () -> Unit) {
+    val reasons = record.missed.mapNotNull(record::reason)
+    card(
+        header = tr("Not checked"),
+        key = "missed",
+        rows = buildList {
+            for (block in record.missed) add {
+                val reason = record.reason(block)
+                val why = reason?.let { tr(it.text) }.orEmpty()
+                val hint = if (reason == CheckupReason.NO_PERMISSION) hint(block, context) else null
+                val spoken = tr("%s: not checked. %s", block.title(), listOfNotNull(why, hint).joinToString(". "))
+                ListRow(
+                    title = block.title(),
+                    subtitle = why,
+                    detailContent = hint?.let { { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+                    titleLines = 3,
+                    subtitleLines = 4,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
+                )
+            }
+            if (CheckupReason.NO_PERMISSION in reasons) add {
+                ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                })
+            }
+            if (reasons.any(::isWorthRetrying)) add {
+                ActionRow(tr("Check again"), Icons.Rounded.Refresh, onClick = onAgain, enabled = !busy)
+            }
+        },
+    )
+}
+
+/** Another run may get further. Without access, on someone else's network or on a cable it would not. */
+private fun isWorthRetrying(reason: CheckupReason): Boolean = when (reason) {
+    CheckupReason.NO_PERMISSION, CheckupReason.FOREIGN_NETWORK, CheckupReason.WIRED, CheckupReason.UNSUPPORTED -> false
+    else -> true
+}
+
+/** Which access to allow for [block]. Up to Android 11 Bluetooth is heard only with the location. */
+private fun hint(block: CheckupBlock, context: Context): String? = when {
+    !Permissions.hasLocation(context) && (block == CheckupBlock.WIFI || Build.VERSION.SDK_INT < 31) ->
+        tr("Allow precise location in the app's settings: without it the system does not share Wi‑Fi details.")
+    block == CheckupBlock.TRACKERS && !Permissions.hasNearby(context) ->
+        tr("Allow “Nearby devices” in the app's settings: without it tags cannot be heard.")
+    else -> null
+}
+
+private fun LazyListScope.network(model: SpectraModel, record: CheckupRecord, network: CheckupNetwork, onChange: () -> Unit) {
+    val was = record.place == CheckupPlace.OWN.code
+    val own = model.checkups.known(network)?.own ?: was
+    card(
+        header = tr("Network"),
+        key = "network",
+        footer = when {
+            !network.isRecognisable -> tr("The system did not name this network, so Spectra will ask again next time.")
+            own != was -> tr("The new answer applies from the next checkup.")
+            else -> null
+        },
+        rows = listOf {
+            ListRow(
+                title = if (own) tr("Your network") else tr("Someone else's network"),
+                subtitle = network.ssid?.let { tr("Wi‑Fi “%s”", it) },
+                titleLines = 2,
+                trailing = if (network.isRecognisable) ({ TextButton(onClick = onChange) { Text(tr("Change")) } }) else null,
+            )
+        },
+    )
+}
+
+// Checklist
+
+/** What the phone knows of its own protection, and what the user has to look at and mark. */
+private fun LazyListScope.checklist(model: SpectraModel, record: CheckupRecord) {
+    if (record.isDone(CheckupBlock.PHONE)) {
+        val found = record.actions.associateBy { CheckupRule.of(it.rule) }
+        val patch = found[CheckupRule.OLD_PATCH]?.value ?: Build.VERSION.SECURITY_PATCH
+        card(
+            header = tr("The phone knows by itself"),
+            key = "phone-knows",
+            rows = buildList {
+                val locked = CheckupRule.SCREEN_LOCK_OFF !in found
+                add { KnownRow(if (locked) tr("Screen lock is on") else tr("Screen lock is off"), if (locked) null else CheckupWeight.NOW) }
+                if (patch.isNotEmpty()) add {
+                    KnownRow(tr("Last security patch: %s", patchDate(patch)), CheckupWeight.SOON.takeIf { CheckupRule.OLD_PATCH in found })
+                }
+                val debugging = CheckupRule.USB_DEBUGGING in found
+                add { KnownRow(if (debugging) tr("USB debugging is on") else tr("USB debugging is off"), CheckupWeight.TIP.takeIf { debugging }) }
+            },
+        )
+    }
+    val marks = model.checkups.document.checklist
+    card(
+        header = tr("Check for yourself"),
+        key = "checklist",
+        footer = tr("The app cannot see these. You set the marks yourself."),
+        dividerInset = 54.dp,
+        rows = CheckupChecklist.entries.map { item -> { MarkRow(item, marks[item.code]) { model.checkups.mark(item, it) } } },
+    )
+}
+
+/** [trouble] is the urgency of the action it became; null when there is none. */
+@Composable
+private fun KnownRow(text: String, trouble: CheckupWeight?) {
+    val (icon, tint) = when (trouble) {
+        CheckupWeight.NOW -> Icons.Rounded.Report to Spectra.colors.danger
+        CheckupWeight.SOON -> Icons.Rounded.Warning to Spectra.colors.warning
+        CheckupWeight.TIP -> Icons.Rounded.Lightbulb to MaterialTheme.colorScheme.onSurfaceVariant
+        null -> Icons.Rounded.Check to MaterialTheme.colorScheme.primary
+    }
+    ListRow(title = text, titleLines = 3, leading = { Icon(icon, null, Modifier.size(22.dp), tint = tint) })
+}
+
+@Composable
+private fun MarkRow(item: CheckupChecklist, mark: CheckupMark?, onMark: (String?) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val (icon, tint) = when (mark?.state) {
+        CheckupMark.DONE -> Icons.Rounded.CheckCircle to MaterialTheme.colorScheme.primary
+        CheckupMark.SKIP -> Icons.Rounded.RemoveCircleOutline to quiet
+        else -> Icons.Rounded.RadioButtonUnchecked to quiet
+    }
+    Box {
+        ListRow(
+            title = tr(item.text),
+            subtitle = tr(item.where),
+            detail = when (mark?.state) {
+                CheckupMark.DONE -> tr("Done · %s", date(mark.at))
+                CheckupMark.SKIP -> tr("Not for me")
+                else -> tr("Not marked")
+            },
+            titleLines = 4,
+            subtitleLines = 3,
+            leading = { Icon(icon, null, Modifier.size(24.dp), tint = tint) },
+            onClick = { menu = true },
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            val choose = @Composable { text: String, sign: ImageVector, state: String? ->
+                DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(sign, null) }, onClick = {
+                    menu = false
+                    onMark(state)
+                })
+            }
+            if (mark?.state != CheckupMark.DONE) choose(tr("Mark as done"), Icons.Rounded.CheckCircle, CheckupMark.DONE)
+            if (mark?.state != CheckupMark.SKIP) choose(tr("Not for me"), Icons.Rounded.RemoveCircleOutline, CheckupMark.SKIP)
+            if (mark != null) choose(tr("Remove the mark"), Icons.Rounded.RadioButtonUnchecked, null)
+        }
+    }
+}
+
+// The devices of one action
+
+/** One that is gone from the list leads to the LAN tab. */
+@Composable
+fun CheckupDevicesScreen(model: SpectraModel, nav: Navigator, rule: String) {
+    model.generation
+    val record = model.checkups.latest
+    val subjects = record?.actions?.firstOrNull { it.rule == rule }?.subjects.orEmpty()
+    SpectraScreen(title = tr("Devices on the network"), onBack = nav::back) {
+        card(
+            key = "devices",
+            dividerInset = 74.dp,
+            rows = subjects.map { subject ->
+                {
+                    val device = model.lan.device(subject, record?.network)
+                    ListRow(
+                        title = subject.title,
+                        subtitle = subject.whereabouts(device != null, model.lan.hasScanned(record?.network)),
+                        leading = { DeviceArtView(DeviceArt.entries.firstOrNull { it.name.equals(subject.kind, ignoreCase = true) } ?: DeviceArt.UNKNOWN) },
+                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        onClick = { if (device == null) nav.openLan() else nav.host(device.ipAddress) },
+                    )
+                }
+            },
+        )
+    }
+}

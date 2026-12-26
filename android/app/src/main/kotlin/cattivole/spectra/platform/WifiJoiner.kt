@@ -214,6 +214,13 @@ class WifiJoiner(private val context: Context) {
         watching = null
     }
 
+    /** Hears about the networks anew: what the app may know of them has changed. */
+    fun restart() {
+        stop()
+        present.clear()
+        start()
+    }
+
     @Suppress("DEPRECATION")
     private fun read(network: Network, caps: NetworkCapabilities) {
         named = network
@@ -227,6 +234,9 @@ class WifiJoiner(private val context: Context) {
 
     /** The network [currentSsid] was read from. */
     private var named: Network? = null
+
+    /** The name of [network] itself. Just after the phone moved, [currentSsid] may still be the one it left. */
+    fun ssid(network: Network): String? = currentSsid.takeIf { named == network }
 
     private fun notePresent(network: Network, up: Boolean) {
         if (up) present.add(network) else present.remove(network)
