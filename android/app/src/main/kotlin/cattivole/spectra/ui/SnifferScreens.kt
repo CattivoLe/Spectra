@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import cattivole.spectra.core.TlsHostFilter
+import cattivole.spectra.core.ValueDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -248,6 +249,17 @@ fun SnifferScreen(model: SpectraModel, nav: Navigator) {
                         subtitle = mapLocalSummary(traffic),
                         leading = { IconTile(Icons.Rounded.SwapHoriz, if (traffic.mapRules.any { it.enabled }) Spectra.colors.warning else MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = nav::trafficMapLocal,
+                    )
+                },
+                {
+                    ListRow(
+                        title = tr("Open an encoded value"),
+                        subtitle = tr("JWT, Base64 or URL encoding"),
+                        leading = { IconTile(Icons.Rounded.DataObject, MaterialTheme.colorScheme.onSurfaceVariant) },
+                        onClick = {
+                            traffic.openedValues.draft = ""
+                            nav.trafficDecode()
+                        },
                     )
                 },
             ),
@@ -499,6 +511,9 @@ fun TrafficFlowScreen(model: SpectraModel, nav: Navigator, flowId: Long, session
     val coroutines = rememberCoroutineScope()
     val context = LocalContext.current
     val copy = rememberCopier()
+    val spots = rememberSpots(http)
+    fun fieldRows(fields: List<HttpField>, spots: List<List<ValueDecoder.Spot>>): List<@Composable () -> Unit> =
+        fields.mapIndexed { index, field -> { FieldRow(field, spots.getOrNull(index).orEmpty(), model, nav) } }
     SpectraScreen(
         title = http?.summary ?: flow.title,
         subtitle = flow.host ?: flow.app,
@@ -618,25 +633,26 @@ fun TrafficFlowScreen(model: SpectraModel, nav: Navigator, flowId: Long, session
         }
         if (http != null) {
             val parameters = http.query + http.parameters
+            val parameterSpots = spots.query + spots.parameters
             if (parameters.isNotEmpty()) {
                 card(
                     header = tr("Parameters"),
                     key = "parameters",
-                    rows = buildList { for (field in parameters) add { FieldRow(field) } },
+                    rows = fieldRows(parameters, parameterSpots),
                 )
             }
             if (http.requestHeaders.isNotEmpty()) {
                 card(
                     header = tr("Request headers"),
                     key = "req-headers",
-                    rows = buildList { for (field in http.requestHeaders) add { FieldRow(field) } },
+                    rows = fieldRows(http.requestHeaders, spots.requestHeaders),
                 )
             }
             if (http.responseHeaders.isNotEmpty()) {
                 card(
                     header = tr("Response headers"),
                     key = "res-headers",
-                    rows = buildList { for (field in http.responseHeaders) add { FieldRow(field) } },
+                    rows = fieldRows(http.responseHeaders, spots.responseHeaders),
                 )
             }
             if (http.startedAt != null) {
@@ -886,11 +902,6 @@ private fun trafficFileName(): String {
 }
 
 @Composable
-private fun FieldRow(field: HttpField) {
-    InfoRow(field.name, field.value, mono = true, copyable = true)
-}
-
-@Composable
 fun TrafficBodyScreen(model: SpectraModel, nav: Navigator, flowId: Long, exchange: Int, sessionId: String?, request: Boolean) {
     model.generation
     val traffic = model.traffic
@@ -915,7 +926,7 @@ fun TrafficBodyScreen(model: SpectraModel, nav: Navigator, flowId: Long, exchang
 }
 
 /** What a stored body holds, read from disk off the main thread. */
-private class LoadedBody(val bytes: ByteArray?, val view: BodyView?)
+private class LoadedBody(val bytes: ByteArray?, val view: BodyView?, val spots: List<ValueDecoder.Spot>)
 
 /**
  * One side's body: a picture, formatted JSON, text, or the bytes in hex, with a
@@ -941,7 +952,7 @@ private fun BodyContent(
     val loaded by produceState<LoadedBody?>(null, flow.id, index, request, stored, sessionId) {
         value = withContext(Dispatchers.IO) {
             val bytes = if (stored) traffic.body(sessionId, flow.id, index, request) else null
-            LoadedBody(bytes, bytes?.let { BodyPreview.of(it, type) })
+            LoadedBody(bytes, bytes?.let { BodyPreview.of(it, type) }, bytes?.let { ValueDecoder.inBody(it, type) }.orEmpty())
         }
     }
     val cut = if (request) http.requestCut else http.responseCut
@@ -1003,6 +1014,7 @@ private fun BodyContent(
                 BodyView.Empty, null -> NoteRow(if (request) tr("This request has no body.") else tr("This response has no body."), warning = false)
             }
         }
+        state?.spots?.let { BodySpots(it, model, nav) }
     }
 }
 
@@ -1160,7 +1172,7 @@ fun TrafficRepeatScreen(model: SpectraModel, nav: Navigator) {
                     answer.status?.let { status -> add { InfoRow(tr("Status"), listOfNotNull(status.toString(), answer.statusText).joinToString(" "), mono = true) } }
                     add { InfoRow(tr("Duration"), millis(answer.durationMs)) }
                     add { InfoRow(tr("Size"), byteSize(answer.body.size.toLong())) }
-                    for (field in answer.headers) add { FieldRow(field) }
+                    for (field in answer.headers) add { InfoRow(field.name, field.value, mono = true, copyable = true) }
                 },
             )
             if (answer.body.isNotEmpty()) {

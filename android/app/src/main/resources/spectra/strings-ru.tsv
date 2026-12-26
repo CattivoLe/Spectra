@@ -2011,3 +2011,28 @@ Not sent: this phone is not on the device's network. Join it and try again.	Не
 Not sent. Check the Wi-Fi connection and try again.	Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова.
 The app has no firmware for a bare ESP32-S3 board. Choose its own firmware.bin, or flash it from a computer.	В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin или прошейте с компьютера.
 The sensor does not say which board it is, so no firmware is offered: a wrong one would not start. Choose its own firmware.bin, or flash it over USB.	Сенсор не сообщает, что это за плата, поэтому прошивка не предлагается: неподходящая не запустится. Выберите его собственный firmware.bin или прошейте по USB.
+Open an encoded value	Раскрыть значение
+JWT, Base64 or URL encoding	JWT, Base64 или URL-кодирование
+Show what is inside	Показать, что внутри
+Encoded values: %d	Закодированные значения: %d
+The whole body	Тело целиком
+Encoded value	Закодированное значение
+An opened value is not kept. Open it from the request again.	Раскрытое значение не хранится. Откройте его из запроса ещё раз.
+There is nothing to open in this text.	В этом тексте нечего раскрывать.
+Decoded on this phone. Nothing is saved or sent.	Раскрыто на этом телефоне. Ничего не сохраняется и не отправляется.
+Steps	Шаги
+Only the start is shown: the packed data is too long or damaged.	Показано только начало: сжатые данные слишком длинные или повреждены.
+Token header	Заголовок токена
+Token contents	Содержимое токена
+Contents	Содержимое
+no end date	без срока
+Not valid before	Не действует до
+Issued	Выдан
+The algorithm is “none”: this token has no signature.	Алгоритм «none»: у этого токена нет подписи.
+This token has no signature.	У этого токена нет подписи.
+The signature was not checked: anyone could have written what is inside.	Подпись не проверялась: написать такое содержимое мог кто угодно.
+URL encoding	URL-кодирование
+text	текст
+image	картинка
+bytes	байты
+Only the first %d characters were taken.	Взяты только первые %d символов.

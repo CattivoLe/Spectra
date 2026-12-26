@@ -172,6 +172,11 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     /** The text put in `TrafficSniffer.openText`. */
     fun trafficText() = nav.navigate("traffic/text")
 
+    /** The encoded value put in `TrafficSniffer.openedValues` under this number. */
+    fun trafficValue(number: Int) = nav.navigate("traffic/value/$number")
+
+    fun trafficDecode() = nav.navigate("traffic/decode")
+
     fun savedTraffic(id: String) = nav.navigate("traffic/saved/${Uri.encode(id)}")
 
     fun savedTrafficList() = nav.navigate("traffic/sessions")
@@ -383,6 +388,10 @@ fun SpectraApp(model: SpectraModel) {
                     composable("traffic") { SnifferScreen(model, navigator) }
                     composable("traffic/list") { TrafficListScreen(model, navigator, sessionId = null) }
                     composable("traffic/text") { BodyTextScreen(model, navigator) }
+                    composable("traffic/value/{number}") {
+                        DecodedValueScreen(model, navigator, it.arguments?.getString("number")?.toIntOrNull() ?: -1)
+                    }
+                    composable("traffic/decode") { DecodeTextScreen(model, navigator) }
                     composable("traffic/sessions") { SavedTrafficScreen(model, navigator) }
                     composable("traffic/saved/{id}") { TrafficListScreen(model, navigator, sessionId = it.text("id")) }
                     composable("traffic/endpoint/{key}") { TrafficEndpointScreen(model, navigator, it.text("key"), sessionId = null) }

@@ -238,6 +238,9 @@ class TrafficSniffer(context: Context) {
     /** The text opened on its own screen. */
     var openText: cattivole.spectra.core.OpenText? = null
 
+    /** The encoded values opened on their own screens. Never saved. */
+    val openedValues = cattivole.spectra.core.OpenedValues()
+
     var repeatDraft: cattivole.spectra.core.RepeatRequest? = null
 
     /** The rule a new Map Local rule screen opens with, made from a recorded response. */
