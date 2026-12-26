@@ -14,6 +14,7 @@ import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupStore
+import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupVerdict
 import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.MemoryTextStore
@@ -212,6 +213,41 @@ class CheckupStoreTest {
     }
 
     @Test
+    fun hiddenOnDifferentDaysAddsUp() {
+        val store = CheckupStore()
+        fun action(weight: String, vararg last: Int) = CheckupAction(
+            "ftp", weight, last.map { CheckupSubject(ip = "192.0.2.$it", prints = listOf("name:nas-$it", "ip:192.0.2.$it"), weight = weight) },
+        )
+        var at = 0L
+        fun found(action: CheckupAction): Boolean {
+            at += 100
+            store.add(record("$at", at).copy(actions = listOf(action)), emptyList())
+            return store.latest!!.actions.single().hidden
+        }
+        assertFalse(found(action("soon", 30)))
+        store.hide(CheckupRule.FTP)
+        assertFalse(found(action("soon", 31)))
+        store.hide(CheckupRule.FTP)
+        // Both are hidden now, together and apart.
+        assertTrue(found(action("soon", 30, 31)))
+        assertTrue(found(action("soon", 30)))
+        assertEquals(2, store.document.hidden.size)
+        assertFalse(found(action("soon", 30, 31, 32)))
+        // What covers the older ones whole takes their place.
+        store.hide(CheckupRule.FTP)
+        assertEquals(1, store.document.hidden.size)
+        // Hidden as a tip, it does not undo what was hidden while more urgent.
+        store.restore(CheckupRule.FTP)
+        assertTrue(store.document.hidden.isEmpty())
+        assertFalse(found(action("soon", 30)))
+        store.hide(CheckupRule.FTP)
+        assertFalse(found(action("tip", 30, 31)))
+        store.hide(CheckupRule.FTP)
+        assertTrue(found(action("soon", 30)))
+        assertFalse(found(action("soon", 31)))
+    }
+
+    @Test
     fun hidingInAnUnrecognisableNetworkLastsOneCheckup() {
         val store = CheckupStore()
         store.add(record("1", 100, CheckupNetwork(subnet = "192.0.2.0/24")).copy(actions = listOf(CheckupAction("routerHttp", "tip"))), emptyList())
@@ -229,6 +265,23 @@ class CheckupStoreTest {
         assertEquals(2, kept.hidden.size)
         assertEquals(2, kept.checklist.size)
         assertNull(store.latest)
+    }
+
+    @Test
+    fun deletingAllErasesTheCopiesSetAside() {
+        val directory = Files.createTempDirectory("checkups").toFile()
+        try {
+            val files = FileTextStore(directory)
+            files.write(CheckupStore.FILE, "not json")
+            files.write("spectra-history.json", "other")
+            val store = CheckupStore(files, clock = { 5 }, eraseCopies = files::erase)
+            assertEquals("not json", files.read("spectra-checkups.5.bak"))
+            store.add(record("1", 100), emptyList())
+            store.deleteAll()
+            assertEquals(setOf(CheckupStore.FILE, "spectra-history.json"), directory.list()!!.toSet())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test

@@ -95,11 +95,14 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     var generation by mutableIntStateOf(0)
         private set
 
+    private val checkupFiles = FileTextStore(app.filesDir)
+
     /** The checkups made, and what is remembered between them. */
     var checkups = CheckupStore(
-        FileTextStore(app.filesDir),
+        checkupFiles,
         disk = java.util.concurrent.Executors.newSingleThreadExecutor(),
         main = androidx.core.content.ContextCompat.getMainExecutor(app),
+        eraseCopies = checkupFiles::erase,
     )
         private set
     private var checkupProbes: CheckupProbes = PhoneCheckupProbes(app, lan, connection, ble, wifiJoiner) { wifiProtection }
@@ -381,8 +384,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun announceNewDevices() {
-        // The checkup tells about newcomers itself.
-        if (!notifyNewDevices || lan.lastScanDate == null || checkup.running) return
+        // The checkup tells about newcomers itself, on the user's own network: elsewhere it does not look for devices.
+        if (!notifyNewDevices || lan.lastScanDate == null || checkup.runsAtHome) return
         val fresh = lan.lastVerdict?.newIps.orEmpty().mapNotNull { ip -> lan.devices.firstOrNull { it.ipAddress == ip } }
         cattivole.spectra.platform.NewDeviceNotifier.notify(getApplication(), fresh, lan.networkLabel)
     }
@@ -424,7 +427,10 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     /** [leaving] is false when the screen is only being rebuilt, after a rotation or a fold. */
     fun onBackground(leaving: Boolean = true) {
-        if (leaving) checkup.interrupt()
+        if (leaving) {
+            beginning?.cancel()
+            checkup.interrupt()
+        }
         autosave()
         ble.suspend()
         link.releaseForBackground()

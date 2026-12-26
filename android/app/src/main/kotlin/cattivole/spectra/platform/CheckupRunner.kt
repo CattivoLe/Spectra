@@ -141,6 +141,9 @@ class CheckupRunner(
 
     val running: Boolean get() = run != null
 
+    /** A checkup of the user's own network is running: only then it looks for devices. */
+    val runsAtHome: Boolean get() = run?.facts?.place == CheckupPlace.OWN
+
     private var stage = CheckupStep.WIFI
     val step: CheckupStep get() = if (stage == CheckupStep.DEVICES && probes.askingRouter) CheckupStep.ROUTER else stage
 
@@ -348,8 +351,7 @@ class CheckupRunner(
         val record = record(mine)
         run = null
         job = null
-        // Stopped before anything but the phone was looked at: there is no result to show.
-        if (record.isWorthSaving || rest == CheckupReason.TIMED_OUT) finished(record, mine.facts.hosts)
+        finished(record, mine.facts.hosts)
         publish()
     }
 

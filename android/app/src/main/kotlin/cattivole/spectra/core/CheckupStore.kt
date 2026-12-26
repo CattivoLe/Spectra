@@ -143,6 +143,8 @@ class CheckupStore(
     private val clock: () -> Long = System::currentTimeMillis,
     private val disk: Executor = Executor(Runnable::run),
     private val main: Executor = Executor(Runnable::run),
+    /** Erases the copies of the file that were set aside, by their names' start and end. */
+    private val eraseCopies: (String, String) -> Unit = { _, _ -> },
 ) {
     var document = CheckupDocument()
         private set
@@ -186,7 +188,7 @@ class CheckupStore(
         CheckupCodec.decode(text)?.let { return it }
         // Not ours to overwrite: a newer version's file, or one that broke.
         runCatching {
-            val copy = "spectra-checkups.${clock()}.bak"
+            val copy = "$COPY_START${clock()}$COPY_END"
             files.write(copy, text)
             check(files.read(copy) == text)
             files.write(FILE, CheckupCodec.encode(CheckupDocument()))
@@ -278,18 +280,17 @@ class CheckupStore(
         val entry = CheckupHidden(
             rule.code, action.weight, network.takeUnless { rule.hiddenEverywhere }, action.subjects.flatMap { it.prints }, clock(),
         )
-        document = document.copy(hidden = hiddenWithout(rule, network) + entry)
+        document = document.copy(hidden = CheckupRules.hiding(entry, document.hidden))
     }
 
     /** Brings a hidden action of the last checkup back. */
     fun restore(rule: CheckupRule) = change {
         val record = latest ?: return@change
         setHidden(record, rule, false)
-        document = document.copy(hidden = hiddenWithout(rule, record.network))
+        document = document.copy(
+            hidden = document.hidden.filterNot { it.rule == rule.code && CheckupRules.isInScope(it, rule, record.network) },
+        )
     }
-
-    private fun hiddenWithout(rule: CheckupRule, network: CheckupNetwork?) =
-        document.hidden.filterNot { it.rule == rule.code && CheckupRules.isInScope(it, rule, network) }
 
     private fun setHidden(record: CheckupRecord, rule: CheckupRule, hidden: Boolean) {
         val changed = record.copy(actions = record.actions.map { if (it.rule == rule.code) it.copy(hidden = hidden) else it })
@@ -303,14 +304,20 @@ class CheckupStore(
         document = document.copy(checklist = if (state == null) rest else rest + (item.code to CheckupMark(state, clock())))
     }
 
-    /** Erases the checkups and what is known of the networks; the checklist and what is hidden stay. */
+    /**
+     * Erases the checkups and what is known of the networks, in the copies set aside too; the checklist and what is
+     * hidden stay.
+     */
     fun deleteAll() = change {
         passing = null
+        disk.execute { runCatching { eraseCopies(COPY_START, COPY_END) } }
         document = document.copy(checkups = emptyList(), networks = emptyList())
     }
 
     companion object {
         const val FILE = "spectra-checkups.json"
+        private const val COPY_START = "spectra-checkups."
+        private const val COPY_END = ".bak"
 
         /** No more checkups than this are kept. */
         const val LIMIT = 100

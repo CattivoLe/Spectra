@@ -232,6 +232,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
     val context = LocalContext.current
     var all by rememberSaveable { mutableStateOf(false) }
     var showsHidden by rememberSaveable { mutableStateOf(false) }
+    var showsChanges by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var hiding by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -306,10 +307,17 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
                 header = tr("Since the last checkup"),
                 key = "comparison",
                 rows = buildList {
-                    add { Words(comparison.title()) }
-                    changes(tr("Fixed"), comparison.fixed)
-                    changes(tr("New##checkup"), comparison.new)
-                    changes(tr("Not on the network now"), comparison.gone)
+                    if (comparison.fixed.isEmpty() && comparison.new.isEmpty() && comparison.gone.isEmpty()) {
+                        add { Words(comparison.title()) }
+                    } else {
+                        // Folded, so that a long list does not push the actions off the screen.
+                        add { FoldRow(comparison.title(), showsChanges) { showsChanges = !showsChanges } }
+                        if (showsChanges) {
+                            changes(tr("Fixed"), comparison.fixed)
+                            changes(tr("New##checkup"), comparison.new)
+                            changes(tr("Not on the network now"), comparison.gone)
+                        }
+                    }
                 },
             )
         }

@@ -306,14 +306,28 @@ class CheckupRunnerTest {
         advanceTimeBy(35_000)
         runner.interrupt()
         assertEquals(mapOf("devices" to "interrupted", "forwarding" to "interrupted"), reasons(result.record!!))
-        // Nothing but the phone was ready: there is nothing to show.
+        // Nothing but the phone was ready: shown all the same, though the store does not keep it.
         result.record = null
         probes.wifi = null to CheckupReason.NAME_HIDDEN
         runner.start(CheckupPlace.OWN)
         runCurrent()
         runner.interrupt()
         assertFalse(runner.running)
-        assertNull(result.record)
+        assertFalse(result.record!!.isWorthSaving)
+        assertTrue(result.record!!.isDone(CheckupBlock.PHONE))
+    }
+
+    @Test
+    fun onlyAtHomeItSpeaksForTheScan() = runTest {
+        val runner = runner(Probes(this), Result())
+        assertFalse(runner.runsAtHome)
+        for (place in listOf(CheckupPlace.OWN, CheckupPlace.FOREIGN)) {
+            runner.start(place)
+            advanceTimeBy(10_000)
+            assertEquals(place == CheckupPlace.OWN, runner.runsAtHome)
+            runner.stop()
+        }
+        assertFalse(runner.runsAtHome)
     }
 
     @Test
