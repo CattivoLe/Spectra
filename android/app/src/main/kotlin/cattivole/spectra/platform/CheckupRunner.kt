@@ -101,7 +101,7 @@ enum class CheckupStep(val text: String) {
     CONNECTION("Checking the connection"),
     DNS("Comparing DNS"),
     DEVICES("Finding devices"),
-    ROUTER("Asking the router"),
+    ROUTER("Asking the router##checkup"),
     BLUETOOTH("Listening for Bluetooth"),
 }
 
@@ -122,7 +122,8 @@ class CheckupRunner(
     private val time: () -> Long,
     private val finished: (CheckupRecord, List<CheckupHost>) -> Unit,
 ) {
-    private class Run(val place: CheckupPlace, val startedAt: Long, val began: Long) {
+    private class Run(place: CheckupPlace, val asked: CheckupLink?, val startedAt: Long, val began: Long) {
+        val id = UUID.randomUUID().toString()
         val blocks = HashMap<CheckupBlock, CheckupBlockState>()
         var facts = CheckupFacts(place = place)
         var link: CheckupLink? = null
@@ -163,10 +164,13 @@ class CheckupRunner(
 
     private fun publish() = listeners.toList().forEach { it() }
 
-    /** [place] is the user's answer; it does not matter when the phone is on no network. */
-    fun start(place: CheckupPlace) {
+    /**
+     * [place] is the user's answer about the network of [asked]; it does not matter when the phone is on no network.
+     * Another network by now is someone else's until the user has said otherwise.
+     */
+    fun start(place: CheckupPlace, asked: CheckupLink? = null) {
         if (running) return
-        val mine = Run(place, clock(), time())
+        val mine = Run(place, asked, clock(), time())
         run = mine
         stage = CheckupStep.WIFI
         job = scope.launch {
@@ -236,6 +240,10 @@ class CheckupRunner(
             mine.facts = mine.facts.copy(place = CheckupPlace.NONE)
             mine.miss(if (link.kind == CheckupLink.Kind.MOBILE) CheckupReason.MOBILE_ONLY else CheckupReason.NO_WIFI, *ofNetwork)
         } else {
+            if (mine.asked?.isStill(link) == false) {
+                val own = known(link.network)?.own == true
+                mine.facts = mine.facts.copy(place = if (own) CheckupPlace.OWN else CheckupPlace.FOREIGN)
+            }
             lookAtWifi(mine, link)
             checkConnection(mine)
             if (!changed(mine, link)) lookForDevices(mine, link)
@@ -295,7 +303,7 @@ class CheckupRunner(
 
     private suspend fun lookForDevices(mine: Run, link: CheckupLink) {
         val both = arrayOf(CheckupBlock.DEVICES, CheckupBlock.FORWARDING)
-        if (mine.place != CheckupPlace.OWN) return mine.miss(CheckupReason.FOREIGN_NETWORK, *both)
+        if (mine.facts.place != CheckupPlace.OWN) return mine.miss(CheckupReason.FOREIGN_NETWORK, *both)
         if (link.ipv6Only) return mine.miss(CheckupReason.IPV6_ONLY, *both)
         enter(CheckupStep.DEVICES)
         when (val scan = within(mine, SCAN) { probes.scan() }) {
@@ -337,22 +345,29 @@ class CheckupRunner(
         probes.listen(false)
         if (CheckupBlock.DEVICES !in mine.blocks) probes.stopScan()
         for (block in CheckupBlock.entries) if (block !in mine.blocks) mine.miss(rest, block)
-        val facts = mine.facts.copy(blocks = mine.blocks)
-        val record = CheckupRecord(
-            id = UUID.randomUUID().toString(),
+        val record = record(mine)
+        run = null
+        job = null
+        // Stopped before anything but the phone was looked at: there is no result to show.
+        if (record.isWorthSaving || rest == CheckupReason.TIMED_OUT) finished(record, mine.facts.hosts)
+        publish()
+    }
+
+    /** What the run has come to so far; a block that is still ahead has no state in it. */
+    val soFar: CheckupRecord? get() = run?.let(::record)
+
+    private fun record(mine: Run): CheckupRecord {
+        val facts = mine.facts.copy(blocks = mine.blocks.toMap())
+        return CheckupRecord(
+            id = mine.id,
             startedAt = mine.startedAt,
             finishedAt = clock(),
             rules = CheckupRule.VERSION,
             place = facts.place.code,
             network = facts.network,
-            blocks = CheckupBlock.entries.associate { it.code to mine.blocks.getValue(it) },
+            blocks = CheckupBlock.entries.mapNotNull { block -> facts.blocks[block]?.let { block.code to it } }.toMap(),
             actions = CheckupRules.actions(facts, known(facts.network)),
         )
-        run = null
-        job = null
-        // Stopped before anything but the phone was looked at: there is no result to show.
-        if (record.isWorthSaving || rest == CheckupReason.TIMED_OUT) finished(record, facts.hosts)
-        publish()
     }
 
     private class Answer(val reason: CheckupReason?)

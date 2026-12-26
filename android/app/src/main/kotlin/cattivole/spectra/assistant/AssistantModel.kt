@@ -154,7 +154,7 @@ class AssistantModel(context: Context, private val scope: CoroutineScope, val so
         library.refreshInstalled()
         library.onInstalledChanged = {
             refreshModels()
-            if (controller.state == EngineController.State.Empty) scope.launch { loadSelectedModel() }
+            if (started && controller.state == EngineController.State.Empty) scope.launch { loadSelectedModel() }
         }
         library.onActiveDownloadsChanged = { active -> onDownloadsActive(active) }
         // The dossier is gone: its notes and per-device baselines (up to half a megabyte) are not kept any more.
@@ -177,7 +177,10 @@ class AssistantModel(context: Context, private val scope: CoroutineScope, val so
 
     private var started = false
 
-    /** Loads the model the first time anything needs the assistant: its tab, or a ✨ summary from another screen. */
+    /**
+     * Loads the model the first time a summary needs it. The tab alone does not: the checkup lives there too, and the
+     * model takes gigabytes of memory.
+     */
     fun ensureStarted() {
         if (started) return
         started = true
@@ -243,7 +246,7 @@ class AssistantModel(context: Context, private val scope: CoroutineScope, val so
             setSelected(null)
         }
         library.delete(file)
-        if (controller.state == EngineController.State.Empty) loadSelectedModel()
+        if (started && controller.state == EngineController.State.Empty) loadSelectedModel()
     }
 
     suspend fun loadSelectedModel() {

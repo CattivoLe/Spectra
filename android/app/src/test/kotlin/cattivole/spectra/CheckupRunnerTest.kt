@@ -145,6 +145,22 @@ class CheckupRunnerTest {
     }
 
     @Test
+    fun answerIsOnlyAboutTheNetworkAsked() = runTest {
+        val probes = Probes(this)
+        val result = Result()
+        val runner = runner(probes, result)
+        runner.start(CheckupPlace.OWN, probes.link.copy(network = CheckupNetwork("Example Cafe", subnet = "198.51.100.0/24"), handle = 2))
+        advanceTimeBy(CheckupRunner.TOTAL)
+        assertEquals("foreign", result.record!!.place)
+        assertFalse(probes.log.any { it.startsWith("scan") })
+        // Unless that one is known to be the user's too.
+        val home = runner(probes, result, CheckupKnownNetwork(home, own = true))
+        home.start(CheckupPlace.FOREIGN, probes.link.copy(network = CheckupNetwork("Example Cafe"), handle = 2))
+        advanceTimeBy(CheckupRunner.TOTAL)
+        assertEquals("own", result.record!!.place)
+    }
+
+    @Test
     fun withoutANetworkOnlyTagsAndThePhone() {
         for ((kind, reason) in listOf(CheckupLink.Kind.NONE to "noWifi", CheckupLink.Kind.MOBILE to "mobileOnly")) {
             val (record, probes) = checkup { link = CheckupLink(kind) }
@@ -329,14 +345,14 @@ class CheckupRunnerTest {
         val store = CheckupStore()
         val runner = CheckupRunner(backgroundScope, probes, store::known, { 1 + testScheduler.currentTime }, { testScheduler.currentTime }, store::add)
         store.answer(home, own = true)
-        val nas = CheckupHost("192.0.2.30", "example-nas", prints = listOf("name:example-nas", "ip:192.0.2.30"), risks = listOf("ftp"))
+        val nas = CheckupHost("192.0.2.30", "example-nas", prints = listOf("name:example-nas", "ip:192.0.2.30"), risks = mapOf("ftp" to listOf(21)))
         probes.scan = { CheckupProbes.Scan.Done(listOf(router, nas), emptyList()) }
         runner.start(CheckupPlace.OWN)
         advanceTimeBy(CheckupRunner.TOTAL)
         assertEquals(listOf("ftp", "routerUpnp", "reviewDevices"), store.latest!!.actions.map { it.rule })
         assertNull(store.comparison(store.latest!!).since)
         val guest = CheckupHost("192.0.2.40", "guest", prints = listOf("name:guest", "ip:192.0.2.40"))
-        probes.scan = { CheckupProbes.Scan.Done(listOf(router, nas.copy(risks = emptyList()), guest), emptyList()) }
+        probes.scan = { CheckupProbes.Scan.Done(listOf(router, nas.copy(risks = emptyMap()), guest), emptyList()) }
         runner.start(CheckupPlace.OWN)
         advanceTimeBy(CheckupRunner.TOTAL)
         assertEquals(listOf("newDevice", "routerUpnp"), store.latest!!.actions.map { it.rule })

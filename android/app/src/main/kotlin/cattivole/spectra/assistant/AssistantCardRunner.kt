@@ -234,6 +234,7 @@ class AssistantCardRunner(
             entry.text = tr("The assistant's model is not downloaded yet: Assistant tab → ⋮ → Model.")
             return
         }
+        assistant.ensureStarted()
         // "More detail" and "Deep analysis" read the web first, when it is on: what the device is, known problems.
         if (entry.web == null) {
             try {

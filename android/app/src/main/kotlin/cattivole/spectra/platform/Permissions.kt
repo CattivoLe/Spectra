@@ -25,6 +25,13 @@ object Permissions {
         }
     }
 
+    /** The precise one: with only the approximate location Android keeps the network's name to itself. */
+    fun hasLocation(context: Context): Boolean = granted(context, Manifest.permission.ACCESS_FINE_LOCATION)
+
+    /** "Nearby devices" in Android's settings, since Android 12. */
+    fun hasNearby(context: Context): Boolean =
+        canScanBluetooth(context) && (Build.VERSION.SDK_INT < 33 || granted(context, Manifest.permission.NEARBY_WIFI_DEVICES))
+
     fun canScanBluetooth(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < 31) return true
         return granted(context, Manifest.permission.BLUETOOTH_SCAN) &&
