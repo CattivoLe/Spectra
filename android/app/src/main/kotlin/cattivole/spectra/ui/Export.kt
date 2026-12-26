@@ -27,6 +27,7 @@ import cattivole.spectra.core.HistoryStore
 import cattivole.spectra.platform.CheckupPdf
 import cattivole.spectra.platform.phoneName
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,6 +37,7 @@ import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private fun appVersion(context: Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0"
@@ -128,10 +130,10 @@ fun shareTextFile(context: Context, name: String, contents: String, mime: String
 
 /** Draws the report of a checkup into cacheDir/exports, off the main thread. */
 internal suspend fun createCheckupReport(context: Context, record: CheckupRecord, comparison: CheckupComparison?, names: Boolean): File =
-    writeReport(exports(context), CheckupReport.fileName(record)) { out ->
+    writeReport(exports(context), CheckupReport.fileName(record)) {
         // The system and the app; not the phone's model or name.
         val about = "Android ${Build.VERSION.RELEASE} · Spectra ${appVersion(context)}"
-        CheckupPdf.write(CheckupReport.of(record, comparison, names, about, ReportWords()), out)
+        CheckupPdf.draw(CheckupReport.of(record, comparison, names, about, ReportWords()))
     }
 
 /** Hands a finished report to a share chooser. */
@@ -145,39 +147,52 @@ internal fun shareCheckupReport(context: Context, report: File) {
     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-/** Erases the report left from the last time; with [record], only if it is of that checkup. */
-internal suspend fun eraseCheckupReports(context: Context, record: CheckupRecord? = null) =
-    eraseReports(exports(context), record?.let { CheckupReport.fileName(it) })
+/** Erases the report left from the last time, whichever checkup it is of. */
+internal suspend fun eraseCheckupReports(context: Context) = eraseReports(exports(context))
 
 private fun exports(context: Context) = File(context.cacheDir, "exports")
 
-/** One at a time: a report being written while all checkups are erased must not outlive them. */
+/** One at a time: a report being written while a checkup is erased must not outlive it. */
 private val reports = Mutex()
 
-/** Only the last report is kept, and none that was not finished or is not waited for any more. */
-internal suspend fun writeReport(dir: File, name: String, write: (OutputStream) -> Unit): File = withContext(Dispatchers.IO) {
-    reports.withLock {
-        ensureActive()
-        dir.mkdirs()
-        oldReports(dir).forEach(File::delete)
-        val out = File(dir, name)
-        try {
-            out.outputStream().use(write)
-            ensureActive()
-        } catch (e: Throwable) {
-            out.delete()
-            throw e
+/**
+ * Only the last report is kept, and none that was not finished or is not waited for any more. Each is in a folder of its
+ * own: an app that was given one report may still read its address, and must not find the next one there, with names.
+ */
+internal suspend fun writeReport(
+    dir: File,
+    name: String,
+    open: (File) -> OutputStream = { it.outputStream() },
+    draw: () -> ByteArray,
+): File {
+    val own = File(dir, UUID.randomUUID().toString())
+    try {
+        return withContext(Dispatchers.IO) {
+            reports.withLock {
+                ensureActive()
+                oldReports(dir).forEach(File::deleteRecursively)
+                val contents = draw()
+                own.mkdirs()
+                File(own, name).also { file -> open(file).use { it.write(contents) } }
+            }
         }
-        out
+    } catch (e: Throwable) {
+        // Out here, as it may also be cancelled after it is written, on the way back.
+        withContext(NonCancellable + Dispatchers.IO) { own.deleteRecursively() }
+        throw e
     }
 }
 
-internal suspend fun eraseReports(dir: File, name: String? = null) = withContext(Dispatchers.IO) {
-    reports.withLock { oldReports(dir).filter { name == null || it.name == name }.forEach(File::delete) }
+internal suspend fun eraseReports(dir: File) = withContext(Dispatchers.IO) {
+    reports.withLock { oldReports(dir).forEach(File::deleteRecursively) }
 }
 
-private fun oldReports(dir: File): List<File> =
-    dir.listFiles().orEmpty().filter { it.name.startsWith(CheckupReport.FILE_START) && it.name.endsWith(CheckupReport.FILE_END) }
+/** The folders of the reports, and reports without one. Other exports are files right in [dir]. */
+private fun oldReports(dir: File): List<File> = dir.listFiles().orEmpty().filter {
+    if (it.isDirectory) UUID_NAME.matches(it.name) else it.name.startsWith(CheckupReport.FILE_START) && it.name.endsWith(CheckupReport.FILE_END)
+}
+
+private val UUID_NAME = Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 /** A share button that opens a menu of export formats. */
 @Composable

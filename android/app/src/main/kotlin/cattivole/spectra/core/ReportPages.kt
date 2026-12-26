@@ -46,6 +46,10 @@ fun <T> pages(blocks: List<List<PageRow<T>>>, height: Float): List<List<PlacedRo
     return pages.filter { it.isNotEmpty() }
 }
 
+/** With the last block joined to the one before it, so that it is not alone on the last page. */
+fun <T> withEndHeld(blocks: List<List<PageRow<T>>>): List<List<PageRow<T>>> =
+    if (blocks.size < 2) blocks else blocks.dropLast(2) + listOf(blocks[blocks.size - 2] + blocks.last())
+
 /** The rows that go together: each heading with the first row under it. */
 private fun <T> List<PageRow<T>>.pieces(): List<List<PageRow<T>>> {
     val pieces = mutableListOf(mutableListOf<PageRow<T>>())

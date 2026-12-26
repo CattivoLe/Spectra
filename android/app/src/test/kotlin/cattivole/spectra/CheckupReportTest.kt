@@ -21,12 +21,15 @@ import cattivole.spectra.ui.eraseReports
 import cattivole.spectra.ui.reported
 import cattivole.spectra.ui.writeReport
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,12 +38,16 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /** What the report of a checkup says, before it is drawn. Mirrors the iOS `CheckupReportTests`. */
 class CheckupReportTest {
@@ -437,35 +444,53 @@ class CheckupReportTest {
         }
     }
 
+    private val fileName = "spectra-checkup-20261220-1906.pdf"
+
     @Test
     fun onlyTheLastReportIsKept() = runBlocking {
         val dir = File(folder.root, "exports")
-        val first = writeReport(dir, "spectra-checkup-20261220-1906.pdf") { it.write(1) }
-        assertTrue(first.exists())
+        val first = writeReport(dir, fileName) { byteArrayOf(1) }
+        assertEquals(listOf<Byte>(1), first.readBytes().toList())
+        // Other exports, and a report of the version that had no folders.
         File(dir, "spectra-20261220-1906.json").writeText("history")
-        val second = writeReport(dir, "spectra-checkup-20261221-0900.pdf") { it.write(2) }
-        assertEquals(setOf("spectra-20261220-1906.json", second.name), dir.list()!!.toSet())
-        // A checkup is deleted: only its own report goes with it.
-        eraseReports(dir, "spectra-checkup-20261220-1906.pdf")
-        assertTrue(second.exists())
-        eraseReports(dir, second.name)
-        assertFalse(second.exists())
-        writeReport(dir, second.name) { it.write(3) }
+        File(dir, "shared").mkdirs()
+        File(dir, fileName).writeText("old")
+        val second = writeReport(dir, "spectra-checkup-20261221-0900.pdf") { byteArrayOf(2) }
+        assertEquals("spectra-checkup-20261221-0900.pdf", second.name)
+        assertEquals(setOf("spectra-20261220-1906.json", "shared", second.parentFile!!.name), dir.list()!!.toSet())
         eraseReports(dir)
-        assertEquals(listOf("spectra-20261220-1906.json"), dir.list()!!.toList())
+        assertEquals(setOf("spectra-20261220-1906.json", "shared"), dir.list()!!.toSet())
         // Nothing to erase is no trouble.
         eraseReports(File(dir, "none"))
     }
 
+    /** An app that was given the one without names may still read its address. */
+    @Test
+    fun theNextReportIsNotWhereTheLastOneWas() = runBlocking {
+        val without = writeReport(folder.root, fileName) { byteArrayOf(1) }
+        val with = writeReport(folder.root, fileName) { byteArrayOf(2) }
+        assertEquals(without.name, with.name)
+        assertNotEquals(without.path, with.path)
+        assertTrue(runCatching { without.readBytes() }.isFailure)
+        assertEquals(listOf<Byte>(2), with.readBytes().toList())
+    }
+
     @Test
     fun aReportThatFailedLeavesNothing() = runBlocking {
-        val failure = runCatching {
-            writeReport(folder.root, "spectra-checkup-20261220-1906.pdf") {
-                it.write(1)
-                throw IOException("full")
-            }
+        val drawing = runCatching { writeReport(folder.root, fileName) { throw IOException("drawing") } }
+        assertEquals("drawing", drawing.exceptionOrNull()?.message)
+        // The disk is full half way.
+        val writing = runCatching {
+            writeReport(folder.root, fileName, open = { file ->
+                object : FilterOutputStream(file.outputStream()) {
+                    override fun write(bytes: ByteArray) {
+                        out.write(bytes, 0, bytes.size / 2)
+                        throw IOException("full")
+                    }
+                }
+            }) { ByteArray(100) }
         }
-        assertTrue(failure.exceptionOrNull() is IOException)
+        assertEquals("full", writing.exceptionOrNull()?.message)
         assertEquals(0, folder.root.list()!!.size)
     }
 
@@ -474,16 +499,39 @@ class CheckupReportTest {
         val begun = CompletableDeferred<Unit>()
         val goOn = CompletableDeferred<Unit>()
         val job = launch(Dispatchers.Default) {
-            writeReport(folder.root, "spectra-checkup-20261220-1906.pdf") { out ->
-                out.write(1)
+            writeReport(folder.root, fileName) {
                 begun.complete(Unit)
                 runBlocking { goOn.await() }
+                byteArrayOf(1)
             }
         }
         begun.await()
         job.cancel()
         goOn.complete(Unit)
         job.join()
+        assertEquals(0, folder.root.list()!!.size)
+    }
+
+    /** The sheet is closed when the file is ready, but the main thread has not heard of it yet. */
+    @Test
+    fun aReportCancelledOnTheWayBackIsErased() {
+        val main = LinkedBlockingQueue<Runnable>()
+        val scope = CoroutineScope(object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = main.put(block)
+        })
+        fun next() = checkNotNull(main.poll(10, TimeUnit.SECONDS)) { "nothing came back" }
+        var shared = false
+        val job = scope.launch {
+            writeReport(folder.root, fileName) { byteArrayOf(1) }
+            shared = true
+        }
+        next().run()
+        val back = next()
+        assertEquals(1, folder.root.walk().count { it.name == fileName })
+        job.cancel()
+        back.run()
+        while (!job.isCompleted) next().run()
+        assertFalse(shared)
         assertEquals(0, folder.root.list()!!.size)
     }
 

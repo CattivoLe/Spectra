@@ -2,6 +2,7 @@ package cattivole.spectra
 
 import cattivole.spectra.core.PageRow
 import cattivole.spectra.core.pages
+import cattivole.spectra.core.withEndHeld
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,6 +46,21 @@ class ReportPagesTest {
     fun gapsAreBetweenRowsOnly() {
         val pages = pages(listOf(rows("a", "b", height = 20f, gap = 10f), rows("c", height = 20f, gap = 10f)), 50f)
         assertEquals(listOf(listOf("a" to 0f, "b" to 30f), listOf("c" to 0f)), pages.map { page -> page.map { it.content to it.top } })
+    }
+
+    @Test
+    fun theEndIsNotAloneOnAPage() {
+        val blocks = listOf(rows("a", "b", "c"), listOf(heading("Not checked")) + rows("d"), rows("footer"))
+        assertEquals(listOf(listOf("a", "b", "c", "Not checked", "d"), listOf("footer")), blocks.laid())
+        assertEquals(listOf(listOf("a", "b", "c"), listOf("Not checked", "d", "footer")), withEndHeld(blocks).laid())
+        // Whatever comes before it.
+        for (count in 1..30) {
+            val laid = withEndHeld(List(count) { rows("$it") } + listOf(rows("footer"))).laid()
+            assertEquals(count + 1, laid.sumOf { it.size })
+            assertTrue("$count", laid.last().size > 1)
+        }
+        assertEquals(listOf(listOf("footer")), withEndHeld(listOf(rows("footer"))).laid())
+        assertEquals(emptyList<List<String>>(), withEndHeld(emptyList<List<PageRow<String>>>()).laid())
     }
 
     @Test

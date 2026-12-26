@@ -191,11 +191,10 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { eraseCheckupReports(getApplication()) }
     }
 
-    /** With its report, if that is the one kept. */
+    /** With the report that is kept, whichever checkup it is of: the user is clearing up. */
     fun deleteCheckup(id: String) {
-        val record = checkups.find(id)
         checkups.delete(id)
-        if (record != null) viewModelScope.launch { eraseCheckupReports(getApplication(), record) }
+        viewModelScope.launch { eraseCheckupReports(getApplication()) }
     }
 
     fun answerCheckup(link: CheckupLink, own: Boolean) {

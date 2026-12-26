@@ -8,6 +8,7 @@ import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import cattivole.spectra.core.CheckupReport
@@ -15,8 +16,9 @@ import cattivole.spectra.core.CheckupReport.Style
 import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.PageRow
 import cattivole.spectra.core.pages
+import cattivole.spectra.core.withEndHeld
 import cattivole.spectra.ui.tr
-import java.io.OutputStream
+import java.io.ByteArrayOutputStream
 import kotlin.math.ceil
 
 /**
@@ -71,7 +73,11 @@ object CheckupPdf {
     /** One row of text, [lead] beside its start. */
     private class Row(val text: StaticLayout, val indent: Float, val lead: StaticLayout?)
 
-    fun write(report: CheckupReport, out: OutputStream) {
+    /**
+     * The whole file. [PdfDocument.writeTo] does not tell when the stream it writes to fails, so it only writes to
+     * memory: who puts the file on the disk will know.
+     */
+    fun draw(report: CheckupReport): ByteArray {
         val blocks = report.sections.flatMap { section ->
             section.blocks.mapIndexed { index, lines ->
                 // A heading belongs to what is right under it.
@@ -80,19 +86,23 @@ object CheckupPdf {
                 if (index == 0) rows.mapIndexed { at, row -> if (at == 0) row.copy(gap = maxOf(row.gap, SECTION)) else row } else rows
             }
         }
-        val pages = pages(blocks, HEIGHT - 2 * MARGIN)
+        val pages = pages(withEndHeld(blocks), HEIGHT - 2 * MARGIN)
         val document = PdfDocument()
         try {
             pages.forEachIndexed { index, rows ->
                 val page = document.startPage(PdfDocument.PageInfo.Builder(WIDTH, HEIGHT, index + 1).create())
-                for (row in rows) {
-                    page.canvas.draw(row.content.text, MARGIN + row.content.indent, MARGIN + row.top)
-                    row.content.lead?.let { page.canvas.draw(it, MARGIN, MARGIN + row.top) }
+                // A document with an unfinished page cannot be closed: that would hide what went wrong.
+                try {
+                    for (row in rows) {
+                        page.canvas.draw(row.content.text, MARGIN + row.content.indent, MARGIN + row.top)
+                        row.content.lead?.let { page.canvas.draw(it, MARGIN, MARGIN + row.top) }
+                    }
+                    foot(page.canvas, report.day, tr("Page %d of %d", index + 1, pages.size))
+                } finally {
+                    document.finishPage(page)
                 }
-                foot(page.canvas, report.day, tr("Page %d of %d", index + 1, pages.size))
-                document.finishPage(page)
             }
-            document.writeTo(out)
+            return ByteArrayOutputStream().also(document::writeTo).toByteArray()
         } finally {
             document.close()
         }
@@ -137,6 +147,8 @@ object CheckupPdf {
     private fun layout(text: CharSequence, paint: TextPaint, width: Float): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, ceil(width).toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            // The report is in English or Russian: a row that begins with an Arabic name must not go to the right.
+            .setTextDirection(TextDirectionHeuristics.LTR)
             .setIncludePad(false)
             .build()
 }
