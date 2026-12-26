@@ -239,6 +239,9 @@ class DeviceBleScanner(
     /** Why the checkup hears nothing; null when it listens. */
     val trouble: Availability? get() = if (demo) null else availability()
 
+    /** The checkup's scan was not refused by the system. */
+    val hearsForCheckup: Boolean get() = demo || (checkupListens && radio.hearsEverything)
+
     private fun noteRadio() {
         checkupListens = forCheckup && availability() == null
         link.noteDeviceScan(state is State.Scanning || checkupListens)

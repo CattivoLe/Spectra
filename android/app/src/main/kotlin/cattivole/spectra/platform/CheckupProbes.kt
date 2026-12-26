@@ -93,25 +93,27 @@ class PhoneCheckupProbes(
 
     override suspend fun inventsNames(): Boolean? = open?.let { connection.inventsNames(it) }
 
-    private var ownScan = false
+    private val scan = CheckupScan(
+        object : CheckupScan.Scanner {
+            override val scanning get() = lan.scanning
+            override val finishedAt get() = lan.lastScanDate
+            override val subnet get() = lan.subnet?.networkLabel
+            override fun scan() = lan.scan()
+            override fun stop() = lan.stop()
+        },
+        current = ::link,
+    )
 
-    override suspend fun scan(): CheckupProbes.Scan {
-        val before = lan.lastScanDate
-        ownScan = !lan.scanning
-        if (ownScan) lan.scan()
-        // The scan may begin only after this call has given way.
-        do delay(POLL) while (lan.scanning)
-        // One that was already running may have begun on the network the phone was on before.
-        if (!ownScan && lan.subnet?.networkLabel != lan.lanRoute()?.subnet?.networkLabel) return scan()
-        ownScan = false
-        // The list of devices outlives a scan that was stopped; only this tells that one has ended. Clearing it erases the date.
-        if (lan.lastScanDate == null || lan.lastScanDate == before) {
+    override suspend fun scan(link: CheckupLink): CheckupProbes.Scan {
+        val reason = scan.run(link)
+        if (reason != null) {
             return CheckupProbes.Scan.Missed(
                 when {
+                    reason != CheckupReason.STOPPED -> reason
                     lan.heldByVpn -> CheckupReason.VPN
                     lan.ipv6Only -> CheckupReason.IPV6_ONLY
                     lan.noNetwork -> CheckupReason.NO_WIFI
-                    else -> CheckupReason.STOPPED
+                    else -> reason
                 },
             )
         }
@@ -120,10 +122,7 @@ class PhoneCheckupProbes(
         return CheckupProbes.Scan.Done(lan.devices.map(CheckupHost::of), forwardings)
     }
 
-    override fun stopScan() {
-        if (ownScan) lan.stop()
-        ownScan = false
-    }
+    override fun stopScan() = scan.stop()
 
     override val scanFraction: Float get() = lan.fraction
     override val askingRouter: Boolean get() = lan.scanning && lan.checkingForwarding
@@ -132,12 +131,8 @@ class PhoneCheckupProbes(
         ble.forCheckup = on
     }
 
-    override fun bluetoothTrouble(): CheckupReason? = when (ble.trouble) {
-        DeviceBleScanner.Availability.UNSUPPORTED -> CheckupReason.UNSUPPORTED
-        DeviceBleScanner.Availability.UNAUTHORIZED -> CheckupReason.NO_PERMISSION
-        DeviceBleScanner.Availability.POWERED_OFF -> CheckupReason.BLUETOOTH_OFF
-        DeviceBleScanner.Availability.STARTING, null -> if (Build.VERSION.SDK_INT < 31 && !oldAndroidHears()) CheckupReason.NO_PERMISSION else null
-    }
+    override fun bluetoothTrouble(): CheckupReason? =
+        silence(ble.trouble, allowed = Build.VERSION.SDK_INT >= 31 || oldAndroidHears(), hears = ble.hearsForCheckup)
 
     /** Up to Android 11 a Bluetooth scan is silent without location, both the permission and the switch. */
     private fun oldAndroidHears(): Boolean {
@@ -147,9 +142,17 @@ class PhoneCheckupProbes(
 
     override fun tags(): List<CheckupTag> =
         TrackerDetector.trackers(ble.devices.values, System.currentTimeMillis()).map { CheckupTag.of(it.second) }
+}
 
-    private companion object {
-        const val POLL = 100L
+/** Why tags are not heard; null when they are. [hears] is whether the radio's scan really runs. */
+internal fun silence(trouble: DeviceBleScanner.Availability?, allowed: Boolean, hears: Boolean): CheckupReason? = when (trouble) {
+    DeviceBleScanner.Availability.UNSUPPORTED -> CheckupReason.UNSUPPORTED
+    DeviceBleScanner.Availability.UNAUTHORIZED -> CheckupReason.NO_PERMISSION
+    DeviceBleScanner.Availability.POWERED_OFF -> CheckupReason.BLUETOOTH_OFF
+    DeviceBleScanner.Availability.STARTING, null -> when {
+        !allowed -> CheckupReason.NO_PERMISSION
+        !hears -> CheckupReason.NO_ANSWER
+        else -> null
     }
 }
 
@@ -188,7 +191,7 @@ class DemoCheckupProbes(private val lan: LanScanner, private val scope: Coroutin
 
     override suspend fun inventsNames() = false
 
-    override suspend fun scan(): CheckupProbes.Scan {
+    override suspend fun scan(link: CheckupLink): CheckupProbes.Scan {
         val drawing = scope.launch {
             while (isActive && scanFraction < 1) {
                 delay(100)

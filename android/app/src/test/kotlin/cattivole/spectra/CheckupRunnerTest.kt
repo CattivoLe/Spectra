@@ -12,17 +12,24 @@ import cattivole.spectra.core.CheckupTag
 import cattivole.spectra.core.DnsSubstitution
 import cattivole.spectra.core.PhoneFacts
 import cattivole.spectra.core.PortMapping
+import cattivole.spectra.core.ScanPulse
 import cattivole.spectra.core.TlsObservation
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.WifiProtection
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.CheckupProbes
 import cattivole.spectra.platform.CheckupRunner
+import cattivole.spectra.platform.CheckupScan
 import cattivole.spectra.platform.CheckupStep
+import cattivole.spectra.platform.DeviceBleScanner
 import cattivole.spectra.platform.PhoneSelfCheck
+import cattivole.spectra.platform.silence
+import cattivole.spectra.ui.goesOn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -68,7 +75,7 @@ class CheckupRunnerTest {
         override suspend fun certificates(found: (TlsObservation) -> Unit) = note("certificates").let { certificates.invoke(found) }
         override suspend fun names(found: (DnsSubstitution?) -> Unit) = note("names").let { names.invoke(found) }
         override suspend fun inventsNames() = invents()
-        override suspend fun scan() = note("scan").let { scan.invoke() }
+        override suspend fun scan(link: CheckupLink) = note("scan").let { scan.invoke() }
         override fun stopScan() = note("stopScan")
         override fun listen(on: Boolean) {
             listening = on
@@ -373,6 +380,112 @@ class CheckupRunnerTest {
         val change = store.comparison(store.latest!!)
         assertEquals(listOf("ftp"), change.fixed.map { it.rule.code })
         assertEquals(listOf("newDevice"), change.new.map { it.rule.code })
+    }
+
+    /** The scan of the LAN tab: [length] seconds long, of the network the phone was on when it began. */
+    private class LanTab(private val test: TestScope, private val network: () -> String?) : CheckupScan.Scanner {
+        var started = 0
+        var stopped = 0
+        var goes = true
+        override var scanning = false
+        override var finishedAt: Long? = null
+        override var subnet: String? = null
+        override fun scan() {
+            started += 1
+            scanning = true
+            subnet = network()
+            test.backgroundScope.launch {
+                delay(20_000)
+                if (!scanning) return@launch
+                scanning = false
+                if (goes) finishedAt = test.testScheduler.currentTime
+            }
+        }
+        override fun stop() {
+            stopped += 1
+            scanning = false
+        }
+    }
+
+    @Test
+    fun waitedScanIsNotRepeatedOnAnotherNetwork() = runTest {
+        val here = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        val cafe = CheckupLink(CheckupLink.Kind.WIFI, CheckupNetwork("Example Cafe", subnet = "198.51.100.0/24"), 2)
+        // The scan is of the network the phone was on before the checkup, or of the checkup's own.
+        for (scanned in listOf("203.0.113.0/24", "192.0.2.0/24")) {
+            var link = here
+            val tab = LanTab(this) { scanned }
+            tab.scan()
+            val scan = CheckupScan(tab) { link }
+            val result = async { scan.run(here) }
+            advanceTimeBy(10_000)
+            link = cafe
+            advanceTimeBy(30_000)
+            assertEquals(CheckupReason.NETWORK_CHANGED, result.await())
+            assertEquals(1, tab.started)
+        }
+    }
+
+    @Test
+    fun scanStartsOnlyOnTheNetworkOfTheCheckup() = runTest {
+        val here = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        val tab = LanTab(this) { "192.0.2.0/24" }
+        assertEquals(CheckupReason.NETWORK_CHANGED, CheckupScan(tab) { CheckupLink(CheckupLink.Kind.MOBILE) }.run(here))
+        assertEquals(0, tab.started)
+        assertNull(CheckupScan(tab) { here }.run(here))
+        assertEquals(1, tab.started)
+    }
+
+    @Test
+    fun waitedScanOfTheNetworkBeforeIsRepeatedAtHome() = runTest {
+        val here = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        var subnet = "203.0.113.0/24"
+        val tab = LanTab(this) { subnet }
+        tab.scan()
+        subnet = "192.0.2.0/24"
+        val scan = CheckupScan(tab) { here }
+        val result = async { scan.run(here) }
+        advanceTimeBy(10_000)
+        // Not the checkup's own yet: "Stop" leaves it alone.
+        scan.stop()
+        assertEquals(0, tab.stopped)
+        advanceTimeBy(15_000)
+        assertEquals(2, tab.started)
+        // The own one is broken off, though the one before it had ended.
+        scan.stop()
+        assertEquals(1, tab.stopped)
+        assertEquals(CheckupReason.STOPPED, result.await())
+    }
+
+    @Test
+    fun scanRefusedByTheSystemIsNotListening() {
+        val radio = ScanPulse()
+        assertFalse(radio.isRunning)
+        radio.started("first")
+        assertTrue(radio.isRunning)
+        radio.refused("first")
+        assertFalse(radio.isRunning)
+        radio.started("second")
+        // Late news about the scan before.
+        radio.refused("first")
+        assertTrue(radio.isRunning)
+        radio.stopped()
+        assertFalse(radio.isRunning)
+
+        assertEquals(CheckupReason.NO_ANSWER, silence(null, allowed = true, hears = false))
+        assertNull(silence(null, allowed = true, hears = true))
+        assertEquals(CheckupReason.NO_PERMISSION, silence(null, allowed = false, hears = false))
+        assertEquals(CheckupReason.BLUETOOTH_OFF, silence(DeviceBleScanner.Availability.POWERED_OFF, allowed = true, hears = false))
+        val (record, _) = checkup { trouble = silence(null, allowed = true, hears = false) }
+        assertEquals(mapOf("trackers" to "noAnswer"), reasons(record))
+    }
+
+    @Test
+    fun preparationGoesOnOnceNothingIsMissing() {
+        assertFalse(goesOn(asking = false, missing = listOf("location")))
+        assertTrue(goesOn(asking = true, missing = listOf("location")))
+        // Allowed in the settings, not by the system's question.
+        assertTrue(goesOn(asking = false, missing = emptyList()))
     }
 
     @Test

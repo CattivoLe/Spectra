@@ -130,12 +130,18 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
     }
     // Back from the system's question, or from the app's settings when the system does not ask any more.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (asking) asked = true
+        if (goesOn(asking, Permissions.missing(context))) {
+            // Allowed in the settings: nothing but this tells the app.
+            if (!asking && !asked) model.permissionsChanged()
+            asked = true
+        }
     }
     val now = link
     SpectraScreen(title = tr("Before the checkup"), onBack = nav::back) {
         if (!asked) {
             access(context, now) {
+                // Nothing may be missing any more. The system then has nothing to ask, and the screen would not come back.
+                if (goesOn(asking = false, Permissions.missing(context))) asked = true
                 asking = true
                 request()
             }
@@ -152,6 +158,9 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
         }
     }
 }
+
+/** Whether the accesses are done with: they have been asked for, or none is [missing]. */
+internal fun goesOn(asking: Boolean, missing: List<String>): Boolean = asking || missing.isEmpty()
 
 private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinue: () -> Unit) {
     card(

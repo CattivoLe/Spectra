@@ -71,8 +71,8 @@ interface CheckupProbes {
     /** Whether names that do not exist get an address; null when nobody answered. */
     suspend fun inventsNames(): Boolean?
 
-    /** Scans the network, or waits for the scan that is already running. */
-    suspend fun scan(): Scan
+    /** Scans the network of [link] and no other, or waits for the scan of it that is already running. */
+    suspend fun scan(link: CheckupLink): Scan
 
     /** Ends the scan the checkup started. One it only waited for goes on. */
     fun stopScan()
@@ -309,7 +309,7 @@ class CheckupRunner(
         if (mine.facts.place != CheckupPlace.OWN) return mine.miss(CheckupReason.FOREIGN_NETWORK, *both)
         if (link.ipv6Only) return mine.miss(CheckupReason.IPV6_ONLY, *both)
         enter(CheckupStep.DEVICES)
-        when (val scan = within(mine, SCAN) { probes.scan() }) {
+        when (val scan = within(mine, SCAN) { probes.scan(link) }) {
             null -> {
                 probes.stopScan()
                 mine.miss(CheckupReason.TIMED_OUT, *both)

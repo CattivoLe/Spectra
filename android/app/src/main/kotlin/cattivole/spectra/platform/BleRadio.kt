@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.ParcelUuid
+import cattivole.spectra.core.ScanPulse
 import cattivole.spectra.core.SensorProtocol
 
 /**
@@ -67,6 +68,10 @@ class BleRadio(context: Context) {
     private var deviceScan = false
     private var callback: ScanCallback? = null
     private var mode = Mode.NONE
+    private val pulse = ScanPulse()
+
+    /** Every advertisement is asked for, and the system has not refused the scan. */
+    val hearsEverything: Boolean get() = mode == Mode.ALL && pulse.isRunning
 
     private enum class Mode { NONE, SENSOR, ALL }
 
@@ -112,6 +117,7 @@ class BleRadio(context: Context) {
             }
         }
         callback = null
+        pulse.stopped()
         if (!sensorSearch && !deviceScan) return
         if (!Permissions.canScanBluetooth(app) || scanner == null || adapter?.isEnabled != true) return
         val filters = if (sensorSearch && !deviceScan) {
@@ -133,14 +139,17 @@ class BleRadio(context: Context) {
             }
 
             override fun onScanFailed(errorCode: Int) {
+                pulse.refused(this)
                 onFailure?.invoke(errorCode)
             }
         }
         callback = next
+        pulse.started(next)
         try {
             scanner.startScan(filters, settings, next)
         } catch (_: Exception) {
             callback = null
+            pulse.refused(next)
         }
     }
 }
