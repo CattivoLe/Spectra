@@ -59,7 +59,12 @@ struct SnifferView: View {
                     if let fingerprint = sniffer.caFingerprint {
                         VStack(alignment: .leading, spacing: 4) {
                             trustState
-                            Text(fingerprint).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                            // Two lines of 16 bytes on any width: left to wrap by itself, the last character got a line of its own.
+                            Text(Self.halves(of: fingerprint))
+                                .font(.caption2.monospaced())
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.5)
+                                .foregroundStyle(.secondary)
                             Button("Export certificate") { exportItem = writeCertificate() }
                         }
                     }
@@ -139,6 +144,11 @@ struct SnifferView: View {
             }
             .disabled(sniffer.flows.isEmpty)
         }
+    }
+
+    static func halves(of fingerprint: String) -> String {
+        let bytes = fingerprint.split(separator: ":")
+        return [bytes.prefix(16), bytes.dropFirst(16)].map { $0.joined(separator: ":") }.joined(separator: "\n")
     }
 
     private func writeCertificate() -> ShareItem? {

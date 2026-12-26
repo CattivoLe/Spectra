@@ -160,5 +160,9 @@ struct LocalCertificateAuthorityTests {
         // 32 bytes → 32 hex pairs joined by ':'.
         #expect(print.split(separator: ":").count == 32)
         #expect(print.allSatisfy { $0 == ":" || $0.isHexDigit })
+        // On the screen it is two lines of the same length, with nothing lost.
+        let lines = SnifferView.halves(of: print).split(separator: "\n")
+        #expect(lines.map(\.count) == [47, 47])
+        #expect(lines.joined(separator: ":") == print)
     }
 }
