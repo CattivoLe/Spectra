@@ -214,6 +214,13 @@ class WifiJoiner(private val context: Context) {
         watching = null
     }
 
+    /** Hears about the networks anew: what the app may know of them has changed. */
+    fun restart() {
+        stop()
+        present.clear()
+        start()
+    }
+
     @Suppress("DEPRECATION")
     private fun read(network: Network, caps: NetworkCapabilities) {
         named = network

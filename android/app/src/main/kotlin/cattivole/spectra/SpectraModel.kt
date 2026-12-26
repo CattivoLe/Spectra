@@ -408,6 +408,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         if (ble.state is cattivole.spectra.platform.DeviceBleScanner.State.Unavailable) ble.availabilityChanged()
         phone.refresh()
         usb.refresh()
+        // The location may have been allowed in the system's settings meanwhile.
+        if (wifiJoiner.currentSsid == null) wifiJoiner.restart()
     }
 
     /** The permission dialog closed, or the user came back from Settings. */
@@ -416,6 +418,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         radio.retry()
         ble.availabilityChanged()
         phone.refresh()
+        // Android names the network only to a listener that was set up with the location allowed.
+        wifiJoiner.restart()
     }
 
     /** [leaving] is false when the screen is only being rebuilt, after a rotation or a fold. */
