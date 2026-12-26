@@ -287,7 +287,8 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
     var showsChanges by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var hiding by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleting by rememberSaveable { mutableStateOf(false) }
+    /** The checkup asked about: another may end and take its place on the screen meanwhile. */
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var answering by rememberSaveable { mutableStateOf(false) }
 
     if (record != null && !old) hiding?.let(CheckupRule::of)?.let { rule ->
@@ -302,11 +303,11 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
             onDismiss = { hiding = null },
         ) { checkups.hide(rule, record.id) }
     }
-    if (deleting && record != null) {
-        DeleteCheckup(onDismiss = { deleting = false }) {
-            deleted = record to old
+    deleting?.let { asked ->
+        DeleteCheckup(onDismiss = { deleting = null }) {
+            deleted = record?.let { it to old }
             nav.leaveDeletedCheckup()
-            checkups.delete(record.id)
+            checkups.delete(asked)
         }
     }
     val network = record?.network
@@ -340,7 +341,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DeleteItem(tr("Delete this checkup")) {
                         menu = false
-                        deleting = true
+                        deleting = record.id
                     }
                 }
             }
