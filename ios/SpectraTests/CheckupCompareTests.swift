@@ -96,6 +96,22 @@ struct CheckupCompareTests {
         #expect(result.since == nil)
     }
 
+    @Test func linesGoInTheOrderOfTheTable() {
+        let good = Sample.facts([Sample.host()])
+        var bad = Sample.facts([Sample.host(risks: [.ftp: [21], .telnet: [23], .guestShares: [445]])])
+        bad.security = .open
+        bad.intercepted = true
+        bad.substitutesOutside = true
+        bad.hasScreenLock = false
+        let new = compare(bad, good).new.map(\.rule), fixed = compare(good, bad).fixed.map(\.rule)
+        #expect(new.count == 7)
+        #expect(new == new.sorted { $0.order < $1.order })
+        #expect(fixed == new)
+        let gone = compare(Sample.facts(), bad, seen: false).gone.map(\.rule)
+        #expect(gone.count == 3)
+        #expect(gone == new.filter(gone.contains))
+    }
+
     @Test func ruleTheOldTableDidNotHaveIsNotNew() {
         var old = Sample.checkup(Sample.facts(), id: "old", at: 9_000)
         old.rules = 0

@@ -58,6 +58,8 @@ final class WiFiInfo: NSObject, CLLocationManagerDelegate {
 
     private(set) var current: Network?
     private(set) var authorization: CLAuthorizationStatus
+    /// Location may be allowed only approximately: iOS gives no network name then.
+    private(set) var isPrecise: Bool
     /// The user asked for the Wi-Fi name to be used. Persisted.
     private(set) var enabled: Bool
 
@@ -69,6 +71,7 @@ final class WiFiInfo: NSObject, CLLocationManagerDelegate {
         self.defaults = defaults
         enabled = defaults.bool(forKey: storageKey)
         authorization = manager.authorizationStatus
+        isPrecise = manager.accuracyAuthorization == .fullAccuracy
         super.init()
         manager.delegate = self
     }
@@ -137,8 +140,10 @@ final class WiFiInfo: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
+        let isPrecise = manager.accuracyAuthorization == .fullAccuracy
         Task { @MainActor in
             authorization = status
+            self.isPrecise = isPrecise
             await refresh()
         }
     }

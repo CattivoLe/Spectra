@@ -554,7 +554,7 @@ private extension CheckupReason {
 extension LANScanner {
     /// The list may be of another network by now: the same address there is another device.
     func isStill(on network: CheckupNetwork?) -> Bool {
-        guard CheckupLink.agree(network?.ssid, lastFinish?.ssid) else { return false }
+        guard LANNetwork(ssid: network?.ssid).agrees(with: LANNetwork(ssid: lastFinish?.ssid)) else { return false }
         guard let was = network?.gateway, let now = gateway?.macAddress?.description else { return network?.subnet == subnetInfo?.networkLabel }
         return was == now
     }
@@ -566,6 +566,6 @@ extension LANScanner {
 
     /// The device is not on the network now. Only a scan of that network since the app was opened can tell.
     func isMissing(_ subject: CheckupSubject, on network: CheckupNetwork?) -> Bool {
-        lastScanDate != nil && isStill(on: network) && device(for: subject, on: network) == nil
+        lastScanDate != nil && lastFinish?.isWhole == true && isStill(on: network) && device(for: subject, on: network) == nil
     }
 }

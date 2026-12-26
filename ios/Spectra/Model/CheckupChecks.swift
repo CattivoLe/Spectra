@@ -19,18 +19,12 @@ struct CheckupLink: Equatable {
     var isJoined: Bool { kind == .wifi || kind == .wired }
     var network: CheckupNetwork? { isJoined ? CheckupNetwork(ssid: ssid, subnet: subnet) : nil }
 
-    enum Likeness { case same, other, unclear }
+    typealias Likeness = LANNetwork.Likeness
 
-    /// Whether this is the network of `earlier`. The system may stop telling the name at any moment, and the subnet alone
-    /// does not stand in for it: the café's may be the same as at home.
-    func likeness(to earlier: CheckupLink) -> Likeness {
-        guard kind == earlier.kind, Self.agree(ssid, earlier.ssid), Self.agree(subnet, earlier.subnet) else { return .other }
-        guard ssid == earlier.ssid else { return .unclear }
-        return ssid != nil || (subnet != nil && earlier.subnet != nil) ? .same : .unclear
-    }
+    var lan: LANNetwork { LANNetwork(ssid: ssid, subnet: subnet) }
 
-    /// Nothing known on both sides speaks against it.
-    static func agree(_ a: String?, _ b: String?) -> Bool { a == nil || b == nil || a == b }
+    /// Whether this is the network of `earlier`.
+    func likeness(to earlier: CheckupLink) -> Likeness { kind == earlier.kind ? lan.likeness(to: earlier.lan) : .other }
 }
 
 enum CheckupAccess: Equatable {
@@ -38,11 +32,15 @@ enum CheckupAccess: Equatable {
     /// Location is allowed, but the network's name is turned off in the LAN tab's menu.
     case nameOff
 
-    static func location(isDecided: Bool, isAuthorized: Bool, isNameOn: Bool) -> CheckupAccess {
+    /// An approximate location is as good as none: iOS keeps the network's name to itself then.
+    static func location(isDecided: Bool, isAuthorized: Bool, isPrecise: Bool, isNameOn: Bool) -> CheckupAccess {
         if !isDecided { return .notAsked }
-        guard isAuthorized else { return .denied }
+        guard isAuthorized, isPrecise else { return .denied }
         return isNameOn ? .allowed : .nameOff
     }
+
+    /// Why iOS told no name, when this is the access to location.
+    var whyNoName: CheckupReason { self == .allowed ? .nameHidden : .noPermission }
 }
 
 /// What a scan of the network came to.
@@ -59,8 +57,12 @@ struct CheckupScan {
     var subnet: String?
     /// Why it did not get to the end.
     var trouble: CheckupReason?
+    /// The checkup began it, and nobody has put another one in its place.
+    var isOwn = false
+    /// Whether the phone was still on the network it was to be of when the first packet was due; if not, none was sent.
+    var networkAtStart = CheckupLink.Likeness.same
 
-    func isOf(_ link: CheckupLink) -> Bool { CheckupLink.agree(ssid, link.ssid) && CheckupLink.agree(subnet, link.subnet) }
+    func isOf(_ link: CheckupLink) -> Bool { LANNetwork(ssid: ssid, subnet: subnet).agrees(with: link.lan) }
 }
 
 struct CheckupDNS {
@@ -76,9 +78,9 @@ struct CheckupChecks {
     var link: () async -> CheckupLink
     var isVPNOn: () async -> Bool
     var hasScreenLock: () -> Bool
-    /// Turns the radio on for the checkup and waits until it hears. Says what is in the way, if anything.
-    var listen: () async -> CheckupReason?
-    /// Nil while it still hears.
+    /// Turns the radio on for the checkup and waits until it hears or says why it cannot.
+    var listen: () async -> Void
+    /// What is in the way now; nil while it hears.
     var listeningTrouble: () -> CheckupReason?
     var tags: () -> [CheckupTag]
     var endListening: () -> Void
@@ -86,8 +88,10 @@ struct CheckupChecks {
     var internet: (CheckupLink) async -> Bool
     /// How many sites showed a certificate, and whether something re-signs them.
     var certificates: (CheckupLink) async -> (received: Int, intercepted: Bool)
-    var dns: (CheckupLink) async -> CheckupDNS
-    var scan: () async -> CheckupScan
+    /// Tells what is known each time another name has been compared.
+    var dns: (CheckupLink, _ found: @escaping (CheckupDNS) -> Void) async -> Void
+    /// Of this network only, unless a scan is running already.
+    var scan: (CheckupLink) async -> CheckupScan
     var cancelScan: () -> Void
     /// 0...1, and whether the router is being asked.
     var scanProgress: () -> (fraction: Double, router: Bool)
@@ -116,7 +120,6 @@ extension CheckupChecks {
                 ble.listenForCheckup()
                 // Until the radio says it is on, or why it is not.
                 while ble.state == .unavailable(.starting), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
-                return trouble(ble)
             },
             listeningTrouble: { trouble(ble) },
             tags: {
@@ -133,21 +136,25 @@ extension CheckupChecks {
                 let check = await TLSInspector.check(interface: link.interface)
                 return (check.reachable, check.intercepted)
             },
-            dns: { link in
-                async let answers = DNSInspector.compare(interface: link.interface)
+            dns: { link, found in
+                var known = CheckupDNS(compared: 0)
                 async let invents = DNSInspector.liesAboutMissingNames()
-                let found = await answers
-                return CheckupDNS(compared: found?.compared ?? 0,
-                                  substitutesOutside: found?.substituted.contains { !$0.local } ?? false,
-                                  substitutesLocally: found?.substituted.contains(where: \.local) ?? false,
-                                  inventsNames: await invents == true)
+                await DNSInspector.compare(interface: link.interface) { answer in
+                    known.compared += 1
+                    if let local = answer.substitution?.local {
+                        if local { known.substitutesLocally = true } else { known.substitutesOutside = true }
+                    }
+                    found(known)
+                }
+                known.inventsNames = await invents == true
+                found(known)
             },
-            scan: {
-                let id = lan.isUnderway ? nil : UUID()
-                scan.id = id
+            scan: { link in
+                let own = lan.isUnderway ? nil : lan.scan(only: link.lan)
+                scan.number = own
                 let finished = await lan.finishedScan()
-                // A stopped one may end when the next checkup has a scan of its own.
-                if scan.id == id { scan.id = nil }
+                // After Stop and Scan on the LAN tab it is the person's scan that has ended.
+                let isOwn = own == lan.launches
                 // The scan knows better than what was answered once: the switch in Settings may have been flipped since.
                 if finished { defaults.set("allowed", forKey: localNetworkKey) }
                 if lan.state == .localNetworkDenied { defaults.set("denied", forKey: localNetworkKey) }
@@ -158,26 +165,25 @@ extension CheckupChecks {
                     case .localNetworkDenied: .noPermission
                     default: .stopped
                     }
-                    return CheckupScan(trouble: trouble)
+                    return CheckupScan(trouble: trouble, isOwn: isOwn, networkAtStart: lan.networkAtStart)
                 }
-                // This phone is always in the list: an empty one was cleared on the LAN tab meanwhile.
-                guard !lan.devices.isEmpty else { return CheckupScan(trouble: .noAnswer) }
+                // Cleared on the LAN tab meanwhile: what is in the list is not all there is.
+                guard lan.lastFinish?.isWhole == true, !lan.devices.isEmpty else { return CheckupScan(trouble: .noAnswer, isOwn: isOwn) }
                 let table = lan.gateway?.profile.portForwarding
                 return CheckupScan(hosts: lan.sortedDevices.map(CheckupHost.init), gateway: lan.gateway?.macAddress?.description,
                                    forwardings: table?.supported == true ? table?.mappings.filter(\.enabled) : nil, number: lan.lastFinish?.number ?? 0,
-                                   ssid: lan.lastFinish?.ssid, subnet: lan.lastFinish?.subnet)
+                                   ssid: lan.lastFinish?.ssid, subnet: lan.lastFinish?.subnet, isOwn: isOwn)
             },
             // One the user started goes on without the checkup.
             cancelScan: {
-                if scan.id != nil { lan.stop() }
-                scan.id = nil
+                if let number = scan.number { lan.stop(launch: number) }
             },
             scanProgress: {
                 guard case .scanning(let fraction, _) = lan.state else { return (0, false) }
                 return (fraction, lan.checkingForwarding)
             },
             keepAwake: { UIApplication.shared.isIdleTimerDisabled = $0 },
-            location: { .location(isDecided: wifi.isDecided, isAuthorized: wifi.isAuthorized, isNameOn: wifi.enabled) },
+            location: { location(wifi) },
             askLocation: {
                 wifi.enable()
                 while !wifi.isDecided, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
@@ -211,8 +217,12 @@ extension CheckupChecks {
     /// iOS does not say whether local network access was asked for, so the answer is kept.
     private static let localNetworkKey = "checkupLocalNetwork"
 
-    /// The scan the checkup has started, while it runs.
-    private final class OwnScan { var id: UUID? }
+    /// The last scan the checkup has started, by `LANScanner.launches`.
+    private final class OwnScan { var number: Int? }
+
+    private static func location(_ wifi: WiFiInfo) -> CheckupAccess {
+        .location(isDecided: wifi.isDecided, isAuthorized: wifi.isAuthorized, isPrecise: wifi.isPrecise, isNameOn: wifi.enabled)
+    }
 
     private static func trouble(_ ble: BLEScanner) -> CheckupReason? {
         switch ble.state {
@@ -237,7 +247,7 @@ extension CheckupChecks {
         guard kind == .wifi else { return CheckupLink(kind: kind, subnet: subnet) }
         await wifi.refresh()
         guard let current = wifi.current else {
-            return CheckupLink(kind: kind, subnet: subnet, trouble: wifi.isAuthorized && wifi.enabled ? .nameHidden : .noPermission)
+            return CheckupLink(kind: kind, subnet: subnet, trouble: location(wifi).whyNoName)
         }
         var security = current.security
         // The phone's own password for it, or the sensor hearing it protected, outweighs what iOS says.
