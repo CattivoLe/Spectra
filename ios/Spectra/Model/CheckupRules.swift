@@ -334,8 +334,21 @@ nonisolated enum CheckupRules {
         }
         if action.subjects.isEmpty { return entries.contains { isEnough($0, action.weight) } }
         return action.subjects.allSatisfy { subject in
-            entries.contains { isEnough($0, subject.weight) && isSameDevice(subject.prints, $0.prints) }
+            entries.contains { isEnough($0, subject.weight) && devices(in: $0).contains { isSameDevice(subject.prints, $0) } }
         }
+    }
+
+    /// The prints of an entry, device by device: each one's end with its address. Tags have none, and need no telling apart.
+    static func devices(in entry: CheckupHidden) -> [[String]] {
+        var devices: [[String]] = [], current: [String] = []
+        for print in entry.prints {
+            current.append(print)
+            if !isStrong(print) {
+                devices.append(current)
+                current = []
+            }
+        }
+        return current.isEmpty ? devices : devices + [current]
     }
 
     static func isInScope(_ entry: CheckupHidden, _ rule: CheckupRule, on network: CheckupNetwork?) -> Bool {

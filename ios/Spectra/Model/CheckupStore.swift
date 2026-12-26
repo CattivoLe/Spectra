@@ -16,10 +16,14 @@ final class CheckupStore {
 
     static let limit = 100
 
-    /// The file is there, but could not be read: the phone has not been unlocked since it was turned on. Until it is
-    /// read, nothing is written over it.
+    /// The file is there, but could not be read: the phone has not been unlocked since it was turned on. Or it could be
+    /// neither understood nor set aside. Until that is settled, nothing is written over it.
     @ObservationIgnored private var isUnread = false
+    /// What was changed meanwhile, to be done again on top of what the file holds. Not kept across launches.
+    @ObservationIgnored private var missed: [(CheckupStore) -> Void] = []
     @ObservationIgnored private let file: URL
+    /// Is there while the checkups in the file are to be deleted, but the file could not be read yet.
+    private var eraseMark: URL { file.deletingPathExtension().appendingPathExtension("erase") }
     @ObservationIgnored private let queue = DispatchQueue(label: "cattivole.checkups", qos: .utility)
 
     init(file: URL = CheckupStore.standardFile) {
@@ -49,7 +53,7 @@ final class CheckupStore {
     func answer(own: Bool, for network: CheckupNetwork) {
         guard network.isRecognisable else { return }
         keep(network, own: own)
-        save()
+        save { $0.answer(own: own, for: network) }
     }
 
     @discardableResult
@@ -70,8 +74,10 @@ final class CheckupStore {
     func record(_ facts: CheckupFacts, id: UUID = UUID(), startedAt: Date, finishedAt: Date) -> Checkup {
         let finished = finishedAt.milliseconds
         let checkup = judge(facts, id: id, startedAt: startedAt, finishedAt: finishedAt)
+        let again = { (store: CheckupStore) in _ = store.record(facts, id: id, startedAt: startedAt, finishedAt: finishedAt) }
         guard checkup.isWorthSaving else {
             unsaved = checkup
+            if isUnread { missed.append(again) }
             return checkup
         }
         unsaved = nil
@@ -82,7 +88,7 @@ final class CheckupStore {
         }
         checkups.insert(checkup, at: 0)
         checkups = Array(checkups.prefix(Self.limit))
-        save()
+        save(again)
         return checkup
     }
 
@@ -107,10 +113,14 @@ final class CheckupStore {
 
     /// The devices of the networks go too, so everything on them is looked at anew. The checklist and what was hidden stay.
     func deleteAll() {
+        loadIfNeeded()
         checkups = []
         networks = []
         unsaved = nil
-        save()
+        // The checklist and the hidden in a file that cannot be read are not to be lost, so it is only marked. The mark
+        // says nothing about anyone, and before the first unlock no other kind of file can be made.
+        if isUnread { queue.async { [eraseMark] in try? Data().write(to: eraseMark, options: .noFileProtection) } }
+        save { $0.deleteAll() }
         // The files set aside hold the same names and addresses.
         queue.async { [file] in
             let folder = file.deletingLastPathComponent(), name = file.deletingPathExtension().lastPathComponent
@@ -134,18 +144,20 @@ final class CheckupStore {
             hidden.removeAll { old in
                 old.rule == entry.rule && CheckupRules.isInScope(old, rule, on: checkup.network)
                     && (CheckupWeight(rawValue: old.weight) ?? .now) <= (action.knownWeight ?? .tip)
-                    && Set(old.prints).isSubset(of: entry.prints)
+                    && CheckupRules.devices(in: old).allSatisfy { was in
+                        CheckupRules.devices(in: entry).contains { Set(was).isSubset(of: $0) }
+                    }
             }
             hidden.append(entry)
         }
-        save()
+        save { $0.hide(action, at: now) }
     }
 
     func unhide(_ action: CheckupAction) {
         guard let checkup = latest, let rule = action.knownRule else { return }
         mark(action.rule, hidden: false)
         hidden.removeAll { $0.rule == action.rule && CheckupRules.isInScope($0, rule, on: checkup.network) }
-        save()
+        save { $0.unhide(action) }
     }
 
     private func mark(_ rule: String, hidden: Bool) {
@@ -162,7 +174,7 @@ final class CheckupStore {
     /// `nil` takes the mark off.
     func mark(_ item: String, _ state: CheckupMark.State?, at now: Date = .now) {
         checklist[item] = state.map { CheckupMark(state: $0.rawValue, at: now.milliseconds) }
-        save()
+        save { $0.mark(item, state, at: now) }
     }
 
     // MARK: File
@@ -206,38 +218,68 @@ final class CheckupStore {
     }
 
     private func load() {
-        isUnread = false
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
-        guard let data = try? Data(contentsOf: file) else {
+        let erases = FileManager.default.fileExists(atPath: eraseMark.path)
+        guard var document = read(erases: erases) else {
             isUnread = true
             return
         }
+        isUnread = false
+        if erases {
+            document.checkups = []
+            document.networks = []
+        }
+        checkups = document.checkups.sorted { $0.startedAt > $1.startedAt }
+        networks = document.networks
+        hidden = document.hidden
+        checklist = document.checklist
+        unsaved = nil
+        let changes = missed
+        missed = []
+        for change in changes { change(self) }
+        if erases { save() }
+    }
+
+    /// What the file holds, empty when there is none. Nil: it is there, but can be neither read nor set aside.
+    private func read(erases: Bool) -> Document? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return Document() }
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        if let document = try? JSONDecoder().decode(Document.self, from: data) { return document }
         do {
-            let document = try JSONDecoder().decode(Document.self, from: data)
-            checkups = document.checkups.sorted { $0.startedAt > $1.startedAt }
-            networks = document.networks
-            hidden = document.hidden
-            checklist = document.checklist
+            if erases {
+                // A copy set aside would keep what was to be deleted.
+                try FileManager.default.removeItem(at: file)
+            } else {
+                // Not ours to overwrite: a newer version may have written it.
+                let backup = file.deletingPathExtension().appendingPathExtension("\(Date.now.milliseconds).bak")
+                try FileManager.default.moveItem(at: file, to: backup)
+            }
+            return Document()
         } catch {
-            // Not ours to overwrite: a newer version may have written it.
-            let backup = file.deletingPathExtension().appendingPathExtension("\(Date.now.milliseconds).bak")
-            try? FileManager.default.moveItem(at: file, to: backup)
+            return nil
         }
     }
 
+    /// `change` is what has just been done, in case the file is still to be read.
+    private func save(_ change: @escaping (CheckupStore) -> Void) {
+        if isUnread { missed.append(change) } else { save() }
+    }
+
     private func save() {
-        guard !isUnread else { return }
         var document = Document()
         document.checkups = checkups
         document.networks = networks
         document.hidden = hidden
         document.checklist = checklist
         // One after another, so an older state never lands on top of a newer one.
-        queue.async { [document, file] in
+        queue.async { [document, file, eraseMark] in
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? encoder.encode(document).write(to: file, options: .atomic)
+            do {
+                try encoder.encode(document).write(to: file, options: .atomic)
+                // Whatever was to be deleted is gone with this, and what is there now is to stay.
+                try? FileManager.default.removeItem(at: eraseMark)
+            } catch {}
         }
     }
 

@@ -378,6 +378,19 @@ struct CheckupRulesTests {
                                        by: entries + [entry(action(.ftp, [Sample.host(22)]), on: Sample.home)]))
     }
 
+    /// A device known by its address alone was hidden together with another one. Now it has a hardware address too.
+    @Test func hiddenDevicesAreMatchedOneByOne() {
+        var bare = Sample.host(20)
+        bare.prints = ["ip:192.0.2.20"]
+        let entry = entry(action(.ftp, [bare, Sample.host(21)]), on: Sample.home)
+        #expect(CheckupRules.devices(in: entry) == [bare.prints, Sample.host(21).prints])
+        #expect(CheckupRules.isCovered(action(.ftp, [Sample.host(20)]), on: Sample.home, by: [entry]))
+        // The address of one that has more to be known by is not enough.
+        var other = Sample.host(30)
+        other.prints = ["mac:AA:BB:CC:00:00:30", "ip:192.0.2.21"]
+        #expect(!CheckupRules.isCovered(action(.ftp, [other]), on: Sample.home, by: [entry]))
+    }
+
     @Test func hiddenActionStaysOnItsNetworkAndItsCode() {
         let open = action(.internetOpen, [Sample.host()])
         let entries = [entry(open, on: Sample.home)]

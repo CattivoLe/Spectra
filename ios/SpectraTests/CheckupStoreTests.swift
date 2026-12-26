@@ -136,6 +136,105 @@ struct CheckupStoreTests {
         #expect(store.checkups.isEmpty)
     }
 
+    private func seal() throws { try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false) }
+    private func unseal(_ text: String) throws {
+        try FileManager.default.removeItem(at: file)
+        try write(text)
+    }
+    private var eraseMark: String { folder.appending(path: "spectra-checkups.erase").path }
+
+    @Test func whatWasDoneWhileTheFileWasSealedIsLaidOverIt() async throws {
+        try seal()
+        let store = CheckupStore(file: file)
+        store.answer(own: true, for: CheckupNetwork(ssid: "Example Office"))
+        let facts = Sample.facts([Sample.host(trust: .unknown, risks: [.telnet: [23]])])
+        let start = Date(milliseconds: 1_798_000_000_000)
+        let made = store.record(facts, startedAt: start, finishedAt: start.addingTimeInterval(60))
+        store.hide(try #require(made.actions.first { $0.knownRule == .telnet }))
+        store.mark("ios.findMy", .done)
+        store.mark("router.password", nil)
+        await store.flush()
+
+        try unseal(Self.example)
+        let example = try JSONDecoder().decode(Example.self, from: Data(Self.example.utf8))
+        store.loadIfNeeded()
+        #expect(store.checkups.map(\.id) == [made.id] + example.checkups.map(\.id))
+        #expect(store.networks.map(\.ssid).contains("Example Office"))
+        #expect(store.networks.count == 3)
+        #expect(store.hidden.map(\.rule) == ["internetOpen", "trackerNearby", "telnet"])
+        #expect(Set(store.checklist.keys) == ["ios.stolenDevice", "ios.findMy"])
+        // Judged by what the file knows: this network has been looked at before.
+        let actions = store.checkups[0].actions
+        #expect(actions.first { $0.knownRule == .telnet }?.isHidden == true)
+        #expect(!actions.contains { $0.knownRule == .reviewDevices })
+
+        await store.flush()
+        let again = CheckupStore(file: file)
+        #expect(again.checkups == store.checkups)
+        #expect(again.networks == store.networks)
+        #expect(again.hidden == store.hidden)
+        #expect(again.checklist == store.checklist)
+    }
+
+    private struct Example: Decodable {
+        struct Entry: Decodable { var id: String }
+        var checkups: [Entry]
+    }
+
+    @Test(arguments: [false, true])
+    func deletingAllReachesTheSealedFile(afterRestart: Bool) async throws {
+        try seal()
+        var store = CheckupStore(file: file)
+        store.deleteAll()
+        await store.flush()
+        try unseal(Self.example)
+        if afterRestart { store = CheckupStore(file: file) } else { store.loadIfNeeded() }
+        #expect(store.latest == nil)
+        #expect(store.networks == [])
+        #expect(store.hidden.count == 2)
+        #expect(store.checklist.count == 2)
+        await store.flush()
+        #expect(!FileManager.default.fileExists(atPath: eraseMark))
+
+        // It is done once: what comes later stays.
+        store.record(Sample.facts(), startedAt: date(100), finishedAt: date(160))
+        await store.flush()
+        let again = CheckupStore(file: file)
+        #expect(again.checkups.count == 1)
+        #expect(again.hidden.count == 2)
+    }
+
+    @Test func deletingAllLeavesNoCopyOfAFileThatMakesNoSense() async throws {
+        try seal()
+        let store = CheckupStore(file: file)
+        store.deleteAll()
+        await store.flush()
+        try unseal("not json")
+        #expect(CheckupStore(file: file).latest == nil)
+        #expect(try backups == [])
+        #expect(try !FileManager.default.contentsOfDirectory(atPath: folder.path).contains("spectra-checkups.json")
+            || (try? String(contentsOf: file, encoding: .utf8)) != "not json")
+    }
+
+    /// Without room for the copy the file would be the only one there is.
+    @Test func fileThatCouldNotBeSetAsideIsNotOverwritten() async throws {
+        try write("not json")
+        func allowChanges(_ allowed: Bool) throws {
+            try FileManager.default.setAttributes([.posixPermissions: allowed ? 0o755 : 0o555], ofItemAtPath: folder.path)
+        }
+        try allowChanges(false)
+        let store = CheckupStore(file: file)
+        try allowChanges(true)
+        store.mark("ios.findMy", .done)
+        await store.flush()
+        #expect(try String(contentsOf: file, encoding: .utf8) == "not json")
+
+        store.loadIfNeeded()
+        await store.flush()
+        #expect(try backups.count == 1)
+        #expect(CheckupStore(file: file).checklist["ios.findMy"]?.known == .done)
+    }
+
     // MARK: Recording
 
     @Test func recordSurvivesARestart() async throws {
