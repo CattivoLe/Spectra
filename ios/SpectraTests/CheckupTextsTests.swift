@@ -51,6 +51,15 @@ struct CheckupTextsTests {
         #expect(CheckupTexts.why(action(.dataServices, [subject("NAS", ports: [445]), subject("Hub")])) == general)
     }
 
+    @Test func firstCheckupOfANetworkStillSaysWhatElseChanged() {
+        let lock = CheckupChange(rule: .screenLockOff)
+        let nothing = CheckupTexts.comparison(CheckupComparison())
+        #expect(nothing == String(localized: "First checkup of this network: nothing to compare yet"))
+        #expect(CheckupTexts.comparison(CheckupComparison(fixed: [lock]))
+            == String(localized: "First checkup of this network. Apart from it: \(1) fixed, \(0) new"))
+        #expect(CheckupTexts.comparison(CheckupComparison(new: [lock])) != nothing)
+    }
+
     @Test func airTagsAreSaidToBeInvisible() {
         for isDone in [true, false] {
             #expect(CheckupTexts.notes(.trackers, isDone: isDone).contains { $0.contains("AirTag") })

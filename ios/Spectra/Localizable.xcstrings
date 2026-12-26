@@ -211,6 +211,16 @@
         }
       }
     },
+    "Allowed, but the network name is turned off in the app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешено, но имя сети выключено в приложении"
+          }
+        }
+      }
+    },
     "Any number of sites": {
       "localizations": {
         "ru": {
@@ -1121,6 +1131,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Прошивка сенсора Wi‑Fi, только когда вы её проверяете"
+          }
+        }
+      }
+    },
+    "First checkup of this network. Apart from it: %lld fixed, %lld new": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый осмотр этой сети. Кроме неё: исправлено %lld, новых %lld"
           }
         }
       }

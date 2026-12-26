@@ -396,7 +396,10 @@ enum CheckupTexts {
 
     /// "Since the last checkup (Dec 12): 1 fixed, 2 new".
     static func comparison(_ comparison: CheckupComparison) -> String {
-        guard let since = comparison.since else { return String(localized: "First checkup of this network: nothing to compare yet") }
+        guard let since = comparison.since else {
+            if comparison.fixed.isEmpty, comparison.new.isEmpty { return String(localized: "First checkup of this network: nothing to compare yet") }
+            return String(localized: "First checkup of this network. Apart from it: \(comparison.fixed.count) fixed, \(comparison.new.count) new")
+        }
         let day = Date(milliseconds: since)
         let isThisYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
         let date = isThisYear ? day.formatted(.dateTime.day().month(.abbreviated)) : day.formatted(date: .abbreviated, time: .omitted)
