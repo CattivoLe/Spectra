@@ -23,7 +23,8 @@ Traffic, on iPhone (the full edition) and Android: JWT and Base64 values open in
   no signature (`alg: none`) is marked. The app says that it did not check the signature.
 - A value inside a value opens further, with the steps shown on top.
 - A body says only how many encoded values it has, until you tap.
-- "Open an encoded value" on the Traffic screen does the same for text you paste.
+- "Value decoder", a new tool on the Internet tab and on the Traffic screen, does the same
+  for text you paste, URL encoding included.
 - Everything stays on the phone: what you open is not saved, and the ✨ summaries still
   never get the value of a secret.
 

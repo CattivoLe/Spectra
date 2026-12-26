@@ -85,7 +85,7 @@ struct SnifferView: View {
                 }
                 NavigationLink { DecodeTextView() } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Open an encoded value")
+                        Text("Value decoder")
                         Text("JWT, Base64 or URL encoding").font(.caption).foregroundStyle(.secondary)
                     }
                 }

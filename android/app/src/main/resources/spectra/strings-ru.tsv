@@ -2011,7 +2011,7 @@ Not sent: this phone is not on the device's network. Join it and try again.	Не
 Not sent. Check the Wi-Fi connection and try again.	Не отправлено. Проверьте подключение к Wi‑Fi и попробуйте снова.
 The app has no firmware for a bare ESP32-S3 board. Choose its own firmware.bin, or flash it from a computer.	В приложении нет прошивки для отдельной платы ESP32‑S3. Выберите её firmware.bin или прошейте с компьютера.
 The sensor does not say which board it is, so no firmware is offered: a wrong one would not start. Choose its own firmware.bin, or flash it over USB.	Сенсор не сообщает, что это за плата, поэтому прошивка не предлагается: неподходящая не запустится. Выберите его собственный firmware.bin или прошейте по USB.
-Open an encoded value	Раскрыть значение
+Value decoder	Декодер
 JWT, Base64 or URL encoding	JWT, Base64 или URL-кодирование
 Show what is inside	Показать, что внутри
 Encoded values: %d	Закодированные значения: %d

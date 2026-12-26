@@ -255,7 +255,7 @@ fun SnifferScreen(model: SpectraModel, nav: Navigator) {
                 },
                 {
                     ListRow(
-                        title = tr("Open an encoded value"),
+                        title = tr("Value decoder"),
                         subtitle = tr("JWT, Base64 or URL encoding"),
                         leading = { IconTile(Icons.Rounded.DataObject, MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = {

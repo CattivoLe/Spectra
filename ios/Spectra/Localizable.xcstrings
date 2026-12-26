@@ -22147,12 +22147,12 @@
         }
       }
     },
-    "Open an encoded value": {
+    "Value decoder": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Раскрыть значение"
+            "value": "Декодер"
           }
         }
       }

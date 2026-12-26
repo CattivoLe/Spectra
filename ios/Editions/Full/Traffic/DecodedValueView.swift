@@ -166,7 +166,7 @@ struct DecodeTextView: View {
                 }
             }
         }
-        .navigationTitle("Open an encoded value")
+        .navigationTitle("Value decoder")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: text) { _, new in
             if new.count > ValueDecoder.pastedLimit {

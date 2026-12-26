@@ -210,7 +210,7 @@ fun DecodeTextScreen(model: SpectraModel, nav: Navigator) {
         delay(200) // while it is being typed
         value = withContext(Dispatchers.Default) { load(ValueDecoder.openPasted(text)) }
     }
-    SpectraScreen(title = tr("Open an encoded value"), onBack = nav::back) {
+    SpectraScreen(title = tr("Value decoder"), onBack = nav::back) {
         freeCard("input") {
             OutlinedTextField(
                 value = text,
