@@ -165,6 +165,13 @@ class CheckupRunner(
 
         /** It cannot be told whether this is still the network the user has answered about. */
         var unsure = false
+
+        /** That network, once it was told after all. */
+        var recognised: CheckupLink? = null
+
+        /** What the phone's network is compared with; [link] is the one the run began on. */
+        fun network(link: CheckupLink): CheckupLink = recognised ?: asked?.takeIf { unsure } ?: link
+
         var heard = 0L
         val certificates: MutableList<TlsObservation> = Collections.synchronizedList(mutableListOf())
         val names: MutableList<DnsSubstitution?> = Collections.synchronizedList(mutableListOf())
@@ -282,19 +289,31 @@ class CheckupRunner(
             lookAtWifi(mine, link)
             checkConnection(mine)
             val now = within(mine, LINK) { probes.link() }
-            val match = link.match(now)
+            val network = mine.network(link)
+            val match = network.match(now)
+            if (match == CheckupLink.Match.SAME && now != null) recognise(mine, now)
             when {
                 match == CheckupLink.Match.OTHER -> mine.miss(CheckupReason.NETWORK_CHANGED, *ofNetwork)
                 // It would not be scanned in any case.
                 mine.facts.place != CheckupPlace.OWN -> mine.miss(CheckupReason.FOREIGN_NETWORK, *ofScan)
-                match == CheckupLink.Match.UNSURE || now == null || mine.unsure -> mine.miss(CheckupReason.NO_ANSWER, *ofScan)
-                else -> lookForDevices(mine, link.confirmed(now))
+                match == CheckupLink.Match.UNSURE || now == null -> mine.miss(CheckupReason.NO_ANSWER, *ofScan)
+                else -> lookForDevices(mine, network.confirmed(now))
             }
         }
         enter(CheckupStep.BLUETOOTH)
         // The last look at the network needs its time too.
         while (mine.heard < LISTEN && probes.bluetoothTrouble() == null && left(mine) > LINK) delay(minOf(TICK, left(mine) - LINK))
         if (link?.isLocal == true) lookBack(mine, link)
+    }
+
+    /** [now] is the network the user has answered about after all, so what the start could not tell is known. */
+    private fun recognise(mine: Run, now: CheckupLink) {
+        if (!mine.unsure) return
+        mine.unsure = false
+        val network = mine.asked?.confirmed(now) ?: return
+        mine.recognised = network
+        mine.facts = mine.facts.copy(network = network.network)
+        lookAtWifi(mine, network)
     }
 
     /** The user's answer counts for the network it was given about, unless what is remembered of this one says otherwise. */
@@ -307,15 +326,21 @@ class CheckupRunner(
         else mine.facts = mine.facts.copy(place = if (own == true) CheckupPlace.OWN else CheckupPlace.FOREIGN)
     }
 
-    /** What was learned is about the network of [link] only if the phone is known to have stayed on it. */
+    /**
+     * What was learned is about the network of [link] only if the phone is known to have stayed on it, and of the
+     * user's answer only if this is the network the answer was about.
+     */
     private suspend fun lookBack(mine: Run, link: CheckupLink) {
         if (mine.blocks[CheckupBlock.DEVICES]?.reason == CheckupReason.NETWORK_CHANGED.code) return
         val now = within(mine, LINK) { probes.link() }
         val scanned = mine.blocks[CheckupBlock.DEVICES]?.isDone == true
         val subnet = mine.facts.network?.subnet
-        when (link.match(now)) {
-            // The readings of the air may have come meanwhile.
-            CheckupLink.Match.SAME -> if (mine.blocks[CheckupBlock.WIFI]?.reason == CheckupReason.NAME_HIDDEN.code) lookAtWifi(mine, link)
+        when (mine.network(link).match(now)) {
+            CheckupLink.Match.SAME -> when {
+                mine.unsure && now != null -> recognise(mine, now)
+                // The readings of the air may have come meanwhile.
+                mine.blocks[CheckupBlock.WIFI]?.reason == CheckupReason.NAME_HIDDEN.code -> lookAtWifi(mine, link)
+            }
             CheckupLink.Match.OTHER -> mine.miss(CheckupReason.NETWORK_CHANGED, *ofNetwork)
             // A name that is gone after the scan, on the same subnet, is no change.
             CheckupLink.Match.UNSURE -> if (!scanned || subnet == null || now?.network?.subnet != subnet) {

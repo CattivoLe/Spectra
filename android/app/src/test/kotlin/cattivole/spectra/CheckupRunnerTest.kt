@@ -406,8 +406,75 @@ class CheckupRunnerTest {
         advanceTimeBy(CheckupRunner.TOTAL)
         // Nothing says that it is another one either, so the answer stands.
         assertEquals("own", result.record!!.place)
-        assertEquals(ofScan, reasons(result.record!!))
+        assertEquals(ofNetwork, reasons(result.record!!))
         assertFalse(probes.log.any { it.startsWith("scan") })
+    }
+
+    /** The answer was about "Example Home"; the run begins with the name gone, and [later] sets what comes of it. */
+    private fun checkupOfLostName(place: CheckupPlace = CheckupPlace.OWN, later: Probes.() -> Unit): Pair<CheckupRecord, Probes> {
+        val result = Result()
+        lateinit var probes: Probes
+        runTest {
+            probes = Probes(this).apply { link = nameless; wifi = null to CheckupReason.NAME_HIDDEN }.apply(later)
+            runner(probes, result).start(place, CheckupLink(CheckupLink.Kind.WIFI, home, 1))
+            advanceTimeBy(CheckupRunner.TOTAL + 1)
+        }
+        return result.record!! to probes
+    }
+
+    @Test
+    fun nameThatCameBackAllowsTheScan() {
+        // With the connection of the start, and with one more.
+        for (handle in listOf(2L, 3L)) {
+            val (record, probes) = checkupOfLostName {
+                page = { link = CheckupLink(CheckupLink.Kind.WIFI, home, handle); wifi = WifiProtection.OPEN to null; null }
+            }
+            assertEquals(emptyMap<String, String?>(), reasons(record))
+            assertEquals("own", record.place)
+            assertEquals("Example Home", record.network?.ssid)
+            assertEquals(1, probes.log.count { it.startsWith("scan") })
+            assertTrue(record.actions.any { it.rule == "wifiOpen" })
+        }
+    }
+
+    @Test
+    fun nameThatCameBackAtTheEndKeepsWhatIsReady() {
+        val (record, probes) = checkupOfLostName {
+            var asked = 0
+            links = {
+                asked += 1
+                if (asked == 3) CheckupLink(CheckupLink.Kind.WIFI, home, 3).also { wifi = WifiProtection.GOOD to null } else link
+            }
+        }
+        assertEquals(ofScan, reasons(record))
+        assertEquals("own", record.place)
+        assertEquals("Example Home", record.network?.ssid)
+        assertFalse(probes.log.any { it.startsWith("scan") })
+    }
+
+    @Test
+    fun answerIsNotAboutTheNetworkThatShowedItsName() {
+        val cafe = CheckupLink(CheckupLink.Kind.WIFI, home.copy(ssid = "Example Cafe"), 2)
+        val changed = ofNetwork.mapValues { "networkChanged" }
+        val (before, probes) = checkupOfLostName { page = { link = cafe; null } }
+        assertEquals(changed, reasons(before))
+        assertFalse(probes.log.any { it.startsWith("scan") })
+        val (atTheEnd, _) = checkupOfLostName {
+            var asked = 0
+            links = { asked += 1; if (asked == 3) cafe else link }
+        }
+        assertEquals(changed, reasons(atTheEnd))
+    }
+
+    @Test
+    fun nameThatCameBackAndWentAgainAfterTheScan() {
+        // The same connection all along after the name came back.
+        val back = CheckupLink(CheckupLink.Kind.WIFI, home, 3)
+        val (record, _) = checkupOfLostName {
+            page = { link = back; wifi = WifiProtection.GOOD to null; null }
+            scan = { link = back.copy(network = home.copy(ssid = null)); CheckupProbes.Scan.Done(listOf(router), emptyList()) }
+        }
+        assertEquals(emptyMap<String, String?>(), reasons(record))
     }
 
     @Test
