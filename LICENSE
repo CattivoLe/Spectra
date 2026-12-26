@@ -1,21 +1,73 @@
-MIT License
+Spectra License
 
-Copyright (c) 2026 Alexander Omelchuk
+Copyright (c) 2026 Alexander Omelchuk. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+The source code of Spectra is published so that anyone can read it and check
+what the app does. It is not open-source software: copying it into other products,
+changing it and publishing it are not allowed without written permission.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+"Spectra" below means everything in this repository: source code, texts, images,
+icons and design, and the apps built from it, except for the parts listed in
+section 5.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1. What you may do
+
+You may, free of charge:
+
+- read the source code and download a copy of it to study it, to check how the
+  app works and to look for security problems;
+- build the app from this code and run it on your own devices, for yourself
+  only. For that you may change the signing settings and identifiers that the
+  build needs, and nothing else;
+- install the official Spectra files from this repository's releases and use
+  them for any lawful purpose, at work too;
+- quote short pieces of the code in reviews, articles and problem reports,
+  naming Spectra and linking to this repository;
+- print the sensor cases from hardware/ for your own use.
+
+2. What you may not do without written permission
+
+- use the code, or parts of it, in another app, service or library, free or
+  paid;
+- change, translate or rework the code, except as section 1 allows;
+- publish, pass on, sell, rent or sublicense the code, or anything built from
+  it, under any name. To share Spectra, share a link to it;
+- use the name Spectra, its icon, texts or design for another product, or in a
+  way that suggests the author made or approved it;
+- remove or change copyright and license notices.
+
+3. Asking for permission
+
+Open an issue in this repository and say what you want to use and where. Only a
+written answer from the author gives permission.
+
+4. Rights that stay with you
+
+This license does not limit rights that the law gives you and that cannot be
+taken away by a license. It does not limit what GitHub's Terms of Service allow
+other users to do with public repositories on GitHub itself, such as viewing
+and forking. A fork made there gives no rights beyond this license.
+
+5. Parts under other terms
+
+- Earlier versions. Everything published in this repository before this file
+  replaced the MIT License stays available under MIT, including versions 1.0.0
+  to 2.1.0.
+  This license covers what was added or changed after that.
+- Sensor firmware. The firmware/ folder is under the MIT License in
+  firmware/LICENSE.
+- Third-party components keep their own licenses, listed in
+  THIRD_PARTY_LICENSES.md.
+- Copies of Spectra installed from the App Store or Google Play are also
+  covered by the terms of that store.
+
+6. No warranty
+
+Spectra is provided "as is", without warranty of any kind. As far as the law
+allows, the author is not liable for any damage that comes from using it or
+from not being able to use it.
+
+7. If you break this license
+
+Your permission under section 1 ends as soon as you break these terms. The
+author may also use every other remedy the law gives.

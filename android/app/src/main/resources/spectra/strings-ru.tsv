@@ -1633,7 +1633,7 @@ Sensor firmware	Прошивка сенсора
 Language models	Языковые модели
 Not part of the app: downloaded from Hugging Face only when you ask for it in the assistant.	Не входит в приложение: скачивается с Hugging Face, только когда вы попросите в ассистенте.
 Data	Данные
-Spectra is open source: github.com/CattivoLe/Spectra	У Spectra открытый исходный код: github.com/CattivoLe/Spectra
+Spectra is open to read, not to copy: github.com/CattivoLe/Spectra	Код Spectra можно читать, но не копировать: github.com/CattivoLe/Spectra
 The app carries firmware images for flashing the sensor; these are the parts built into them.	В приложении есть образы прошивки для сенсора; вот что в них входит.
 Device scans of each network are saved here automatically.	Сканирования устройств каждой сети сохраняются здесь автоматически.
 Connection checks are saved here automatically, by network.	Проверки соединения сохраняются здесь автоматически, по сетям.

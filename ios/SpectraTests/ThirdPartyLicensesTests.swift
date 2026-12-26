@@ -33,6 +33,8 @@ struct ThirdPartyLicensesTests {
         }
         let spectra = try #require(ThirdPartyLicenses.bundled.first { $0.name == "Spectra" })
         #expect(spectra.copyright == "Copyright (c) 2026 Alexander Omelchuk")
+        #expect(spectra.license == "Source-available")
+        #expect((spectra.text ?? "").contains("It is not open-source software"))
         if !Edition.absentComponents.contains("SwiftNIO") {
             let nio = try #require(ThirdPartyLicenses.bundled.first { $0.name == "SwiftNIO" })
             #expect(nio.notice.contains("The SwiftNIO Project"))

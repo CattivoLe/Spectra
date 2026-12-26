@@ -17,7 +17,7 @@
   <a href="../../releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/CattivoLe/Spectra?label=APK&color=4c1"></a>
   <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/CattivoLe/Spectra/ci.yml?branch=main&label=tests"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84">
-  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="LICENSE"><img alt="Source-available" src="https://img.shields.io/badge/license-source--available-blue"></a>
 </p>
 
 <p align="center">
@@ -159,7 +159,7 @@ not part of this repository.
 Tests: `./gradlew :app:testDebugUnitTest` in `android/`, the `Spectra` scheme
 in Xcode, and `pio test -e native` in `firmware/`.
 
-A fork has to use its own identifiers: `SPECTRA_BUNDLE_ID` in
+To build the app for your own phone, use your own identifiers: `SPECTRA_BUNDLE_ID` in
 `Signing.local.xcconfig`, plus the app group (`group.cattivole.Spectra` in
 both `.entitlements` files and in `TrafficSniffer.swift` /
 `PacketTunnelProvider.swift`) and the tunnel's bundle id in the Xcode project.
@@ -440,8 +440,11 @@ check the app against byte layouts written out from the document.
 ## Security, contributing, licenses
 
 - Reporting a vulnerability, and what Spectra is not for: [SECURITY.md](SECURITY.md).
-- Patches and issues: [CONTRIBUTING.md](CONTRIBUTING.md).
+- Bug reports and ideas: [CONTRIBUTING.md](CONTRIBUTING.md).
 - Third-party code, data and the downloadable models:
   [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
-- License: [MIT](LICENSE). Third-party components keep their own licenses;
-  a binary you build and ship has to carry their notices too.
+- License: [Spectra License](LICENSE). You can read the code, check it and build the
+  apps for yourself. Copying it into other products, publishing changed versions and
+  selling it need written permission; this is not an open-source license. The sensor
+  firmware in `firmware/` stays under [MIT](firmware/LICENSE), and so does everything
+  published here before this license, versions 1.0.0 to 2.1.0 included.

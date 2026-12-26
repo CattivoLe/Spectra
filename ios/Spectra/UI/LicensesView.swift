@@ -96,7 +96,7 @@ private extension ThirdPartyLicenses.Group {
 
     var footer: LocalizedStringKey? {
         switch self {
-        case .app: "Spectra is open source: github.com/CattivoLe/Spectra"
+        case .app: "Spectra is open to read, not to copy: github.com/CattivoLe/Spectra"
         case .firmware: "The app carries firmware images for flashing the sensor; these are the parts built into them."
         case .model: "Not part of the app: downloaded from Hugging Face only when you ask for it in the assistant."
         case .data: "Built into the app and read on the phone. Nothing is downloaded from these sources."

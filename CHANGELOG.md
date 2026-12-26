@@ -7,6 +7,10 @@ notes name.
 
 ## Unreleased
 
+New license. The code stays public: you can read it, check it and build the apps for
+yourself. Copying it into other products, publishing changed versions and selling it now
+need permission. The sensor firmware stays under MIT, and so do versions up to 2.1.0.
+
 Checkup, on top of the Assistant tab, on iPhone and Android: one button goes through the
 Wi-Fi, the devices and open ports of the network, the ports open to the internet, the
 connection, DNS, the tracking tags nearby and the phone itself.

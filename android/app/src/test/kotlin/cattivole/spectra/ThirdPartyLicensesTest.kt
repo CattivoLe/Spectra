@@ -82,7 +82,8 @@ class ThirdPartyLicensesTest {
         }
         val spectra = all.first { it.name == "Spectra" }
         assertEquals("Copyright (c) 2026 Alexander Omelchuk", spectra.copyright)
-        assertTrue(spectra.text!!.startsWith("Permission is hereby granted"))
+        assertEquals("Source-available", spectra.license)
+        assertTrue(spectra.text!!.contains("It is not open-source software"))
         assertTrue(all.first { it.name == "Arduino core for ESP32" }.text!!.contains("GNU LESSER GENERAL PUBLIC LICENSE"))
         assertTrue(all.first { it.name == "Arduino core for ESP32" }.notice.contains("github.com/CattivoLe/Spectra"))
         assertTrue(all.first { it.name == "OpenStreetMap" }.notice.contains("© OpenStreetMap contributors"))

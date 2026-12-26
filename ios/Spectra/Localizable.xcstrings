@@ -18431,12 +18431,12 @@
         }
       }
     },
-    "Spectra is open source: github.com/CattivoLe/Spectra": {
+    "Spectra is open to read, not to copy: github.com/CattivoLe/Spectra": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "У Spectra открытый исходный код: github.com/CattivoLe/Spectra"
+            "value": "Код Spectra можно читать, но не копировать: github.com/CattivoLe/Spectra"
           }
         }
       }
