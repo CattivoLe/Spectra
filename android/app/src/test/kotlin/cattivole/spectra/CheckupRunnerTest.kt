@@ -1,0 +1,355 @@
+package cattivole.spectra
+
+import cattivole.spectra.core.CheckupBlock
+import cattivole.spectra.core.CheckupHost
+import cattivole.spectra.core.CheckupKnownNetwork
+import cattivole.spectra.core.CheckupNetwork
+import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupReason
+import cattivole.spectra.core.CheckupRecord
+import cattivole.spectra.core.CheckupStore
+import cattivole.spectra.core.CheckupTag
+import cattivole.spectra.core.DnsSubstitution
+import cattivole.spectra.core.PhoneFacts
+import cattivole.spectra.core.PortMapping
+import cattivole.spectra.core.TlsObservation
+import cattivole.spectra.core.TrackerAssessment
+import cattivole.spectra.core.WifiProtection
+import cattivole.spectra.platform.CheckupLink
+import cattivole.spectra.platform.CheckupProbes
+import cattivole.spectra.platform.CheckupRunner
+import cattivole.spectra.platform.CheckupStep
+import cattivole.spectra.platform.PhoneSelfCheck
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/** One checkup with made-up probes and a clock that only the test moves. Mirrors the iOS `CheckupRunnerTests`. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class CheckupRunnerTest {
+    private val home = CheckupNetwork("Example Home", subnet = "192.0.2.0/24")
+    private val router = CheckupHost("192.0.2.1", prints = listOf("mac:AA:BB:CC:00:00:01", "ip:192.0.2.1"), isRouter = true)
+
+    private inner class Probes(private val test: TestScope) : CheckupProbes {
+        /** What was asked, with the second it was asked at. */
+        val log = mutableListOf<String>()
+        var link = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        var wifi: Pair<WifiProtection?, CheckupReason?> = WifiProtection.GOOD to null
+        var page: suspend () -> CheckupReason? = { delay(1000); null }
+        var certificates: suspend ((TlsObservation) -> Unit) -> Unit = { found -> repeat(4) { delay(500); found(certificate(it)) } }
+        var names: suspend ((DnsSubstitution?) -> Unit) -> Unit = { found -> delay(3000); repeat(4) { found(null) } }
+        var invents: suspend () -> Boolean? = { false }
+        var scan: suspend () -> CheckupProbes.Scan = { delay(40_000); CheckupProbes.Scan.Done(listOf(router), emptyList()) }
+        var trouble: CheckupReason? = null
+        var listening = false
+        var tags = emptyList<CheckupTag>()
+        override val scanFraction = 0f
+        override val askingRouter = false
+
+        private fun note(what: String) {
+            log.add("$what ${test.testScheduler.currentTime / 1000}")
+        }
+
+        override suspend fun link() = link
+        override fun phone() = PhoneFacts().also { note("phone") }
+        override fun wifi() = wifi.also { note("wifi") }
+        override suspend fun page() = note("page").let { page.invoke() }
+        override suspend fun certificates(found: (TlsObservation) -> Unit) = note("certificates").let { certificates.invoke(found) }
+        override suspend fun names(found: (DnsSubstitution?) -> Unit) = note("names").let { names.invoke(found) }
+        override suspend fun inventsNames() = invents()
+        override suspend fun scan() = note("scan").let { scan.invoke() }
+        override fun stopScan() = note("stopScan")
+        override fun listen(on: Boolean) {
+            listening = on
+            note(if (on) "listen" else "quiet")
+        }
+        override fun bluetoothTrouble() = trouble
+        override fun tags() = tags
+    }
+
+    private fun certificate(index: Int, error: String? = null) =
+        TlsObservation("site$index.example", "Issuer $index", trusted = true, expected = true, error = error)
+
+    private class Result {
+        var record: CheckupRecord? = null
+        var hosts: List<CheckupHost> = emptyList()
+    }
+
+    private fun TestScope.runner(probes: Probes, result: Result, known: CheckupKnownNetwork? = null) = CheckupRunner(
+        backgroundScope, probes, { known }, clock = { 1_000_000 + testScheduler.currentTime }, time = { testScheduler.currentTime },
+        finished = { record, hosts ->
+            result.record = record
+            result.hosts = hosts
+        },
+    )
+
+    /** Runs a checkup to its end and gives the record; [set] changes the probes first. */
+    private fun checkup(place: CheckupPlace = CheckupPlace.OWN, set: Probes.() -> Unit = {}): Pair<CheckupRecord, Probes> {
+        val result = Result()
+        lateinit var probes: Probes
+        runTest {
+            probes = Probes(this).apply(set)
+            val runner = runner(probes, result)
+            runner.start(place)
+            advanceTimeBy(CheckupRunner.TOTAL + 1)
+            assertFalse(runner.running)
+        }
+        return result.record!! to probes
+    }
+
+    private fun reasons(record: CheckupRecord) =
+        CheckupBlock.entries.filterNot(record::isDone).associate { it.code to record.blocks[it.code]?.reason }
+
+    @Test
+    fun orderOfTheSteps() {
+        val (record, probes) = checkup()
+        assertEquals(
+            listOf("phone 0", "listen 0", "wifi 0", "page 0", "certificates 1", "names 1", "scan 4", "quiet 44"),
+            probes.log,
+        )
+        assertEquals(emptyMap<String, String?>(), reasons(record))
+        assertEquals(44_000L, record.finishedAt - record.startedAt)
+        assertEquals("own", record.place)
+        // The scan knew the router's address, the phone did not.
+        assertEquals(home.copy(gateway = "AA:BB:CC:00:00:01"), record.network)
+        assertEquals(1, record.rules)
+        assertFalse(probes.listening)
+    }
+
+    @Test
+    fun bluetoothIsHeardForThirtySeconds() {
+        val tag = CheckupTag(TrackerAssessment.Kind.TILE, TrackerAssessment.Level.WATCH, null, 0)
+        val (record, probes) = checkup(CheckupPlace.FOREIGN) { tags = listOf(tag) }
+        assertEquals("quiet 30", probes.log.last())
+        assertTrue(record.isDone(CheckupBlock.TRACKERS))
+        assertTrue(record.actions.any { it.rule == "trackerNearby" })
+    }
+
+    @Test
+    fun foreignNetworkIsNotScanned() {
+        val (record, probes) = checkup(CheckupPlace.FOREIGN)
+        assertFalse(probes.log.any { it.startsWith("scan") })
+        assertEquals(mapOf("devices" to "foreignNetwork", "forwarding" to "foreignNetwork"), reasons(record))
+        assertEquals("foreign", record.place)
+    }
+
+    @Test
+    fun withoutANetworkOnlyTagsAndThePhone() {
+        for ((kind, reason) in listOf(CheckupLink.Kind.NONE to "noWifi", CheckupLink.Kind.MOBILE to "mobileOnly")) {
+            val (record, probes) = checkup { link = CheckupLink(kind) }
+            assertEquals(listOf("phone 0", "listen 0", "quiet 30"), probes.log)
+            assertEquals(CheckupBlock.entries.filter { it.ofNetwork }.associate { it.code to reason }, reasons(record))
+            assertEquals("none", record.place)
+            assertNull(record.network)
+        }
+    }
+
+    @Test
+    fun cableAndIpv6() {
+        assertEquals(mapOf("wifi" to "wired"), reasons(checkup { link = CheckupLink(CheckupLink.Kind.CABLE, CheckupNetwork(subnet = "192.0.2.0/24")) }.first))
+        val (record, probes) = checkup { link = link.copy(ipv6Only = true) }
+        assertEquals(mapOf("devices" to "ipv6Only", "forwarding" to "ipv6Only"), reasons(record))
+        assertFalse(probes.log.any { it.startsWith("scan") })
+    }
+
+    @Test
+    fun refusedAccessDoesNotStopTheRest() {
+        val (record, _) = checkup {
+            wifi = null to CheckupReason.NO_PERMISSION
+            trouble = CheckupReason.NO_PERMISSION
+        }
+        assertEquals(mapOf("wifi" to "noPermission", "trackers" to "noPermission"), reasons(record))
+    }
+
+    @Test
+    fun hiddenNameIsReadAgainAtTheEnd() {
+        val (record, _) = checkup {
+            wifi = null to CheckupReason.NAME_HIDDEN
+            val slow = scan
+            scan = { slow().also { wifi = WifiProtection.OPEN to null } }
+        }
+        assertTrue(record.isDone(CheckupBlock.WIFI))
+        assertEquals("wifiOpen", record.actions.first().rule)
+        assertEquals(mapOf("wifi" to "nameHidden"), reasons(checkup { wifi = null to CheckupReason.NAME_HIDDEN }.first))
+    }
+
+    @Test
+    fun signInPageAndNoInternet() {
+        for (reason in listOf(CheckupReason.CAPTIVE_PORTAL, CheckupReason.NO_INTERNET, CheckupReason.VPN)) {
+            val (record, probes) = checkup { page = { reason } }
+            assertEquals(mapOf("connection" to reason.code, "dns" to reason.code), reasons(record))
+            assertFalse(probes.log.any { it.startsWith("certificates") || it.startsWith("names") })
+        }
+    }
+
+    @Test
+    fun fewCertificatesAreNotAnAnswer() {
+        // "Not intercepted" is also what a check that reached nobody says.
+        val (none, _) = checkup { certificates = { found -> repeat(4) { found(certificate(it, "No reply")) } } }
+        assertEquals("noAnswer", reasons(none)["connection"])
+        val (one, _) = checkup { certificates = { found -> repeat(4) { found(certificate(it, if (it == 0) null else "No reply")) } } }
+        assertEquals("noAnswer", reasons(one)["connection"])
+        val (two, _) = checkup { certificates = { found -> repeat(4) { found(certificate(it, if (it < 2) null else "No reply")) } } }
+        assertTrue(two.isDone(CheckupBlock.CONNECTION))
+        assertEquals("noAnswer", reasons(checkup { names = {} }.first)["dns"])
+    }
+
+    @Test
+    fun whatCameBeforeTheLimitCounts() {
+        val (record, _) = checkup {
+            certificates = { found -> repeat(4) { found(certificate(it)); delay(6000) } }
+            names = { found -> found(DnsSubstitution("example.com", "203.0.113.9", false)); delay(60_000) }
+        }
+        assertEquals(emptyMap<String, String?>(), reasons(record))
+        assertTrue(record.actions.any { it.rule == "dnsSubstituted" })
+    }
+
+    @Test
+    fun failedProbeSaysNothing() {
+        val (record, _) = checkup {
+            page = { error("broken") }
+            scan = { error("broken") }
+        }
+        assertEquals("noInternet", reasons(record)["connection"])
+        assertFalse(record.isDone(CheckupBlock.DEVICES))
+        assertTrue(record.isDone(CheckupBlock.TRACKERS))
+    }
+
+    @Test
+    fun limitsHoldWhateverHangs() {
+        // A blocked socket does not hear about being cancelled.
+        suspend fun hang(): Nothing = withContext(NonCancellable) { delay(10_000_000); error("late") }
+        val (silent, pageLog) = checkup { page = { hang() } }
+        assertEquals("noInternet", reasons(silent)["connection"])
+        assertTrue("scan 8" in pageLog.log)
+
+        val (record, probes) = checkup {
+            page = { delay(7900); null }
+            certificates = { hang() }
+            names = { hang() }
+            scan = { hang() }
+        }
+        assertEquals(
+            mapOf("devices" to "timedOut", "forwarding" to "timedOut", "connection" to "timedOut", "dns" to "timedOut"),
+            reasons(record),
+        )
+        assertTrue("scan 22" in probes.log)
+        assertTrue("stopScan 172" in probes.log)
+        assertTrue(record.finishedAt - record.startedAt <= CheckupRunner.TOTAL)
+    }
+
+    @Test
+    fun routerThatDoesNotTell() {
+        val (record, _) = checkup { scan = { CheckupProbes.Scan.Done(listOf(router), null) } }
+        assertEquals(mapOf("forwarding" to "routerSilent"), reasons(record))
+        val (vpn, _) = checkup { scan = { CheckupProbes.Scan.Missed(CheckupReason.VPN) } }
+        assertEquals(mapOf("devices" to "vpn", "forwarding" to "vpn"), reasons(vpn))
+        val (open, _) = checkup { scan = { CheckupProbes.Scan.Done(listOf(router), listOf(PortMapping(80, 80, "192.0.2.9", "TCP"))) } }
+        assertTrue(open.actions.any { it.rule == "portForwards" })
+    }
+
+    @Test
+    fun stopKeepsWhatIsReady() = runTest {
+        val probes = Probes(this)
+        val result = Result()
+        val runner = runner(probes, result)
+        runner.start(CheckupPlace.OWN)
+        advanceTimeBy(10_000)
+        assertEquals(CheckupStep.DEVICES, runner.step)
+        runner.stop()
+        // At once, without waiting for anything.
+        assertFalse(runner.running)
+        val record = result.record!!
+        assertEquals(mapOf("devices" to "stopped", "forwarding" to "stopped", "trackers" to "stopped"), reasons(record))
+        // The devices of the scan that was broken off are not given for a result.
+        assertTrue(result.hosts.isEmpty())
+        assertTrue(probes.log.last().startsWith("stopScan"))
+        assertFalse(probes.listening)
+        result.record = null
+        advanceTimeBy(200_000)
+        assertNull(result.record)
+    }
+
+    @Test
+    fun backgroundInterrupts() = runTest {
+        val probes = Probes(this)
+        val result = Result()
+        val runner = runner(probes, result)
+        runner.start(CheckupPlace.OWN)
+        advanceTimeBy(35_000)
+        runner.interrupt()
+        assertEquals(mapOf("devices" to "interrupted", "forwarding" to "interrupted"), reasons(result.record!!))
+        // Nothing but the phone was ready: there is nothing to show.
+        result.record = null
+        probes.wifi = null to CheckupReason.NAME_HIDDEN
+        runner.start(CheckupPlace.OWN)
+        runCurrent()
+        runner.interrupt()
+        assertFalse(runner.running)
+        assertNull(result.record)
+    }
+
+    @Test
+    fun networkThatChangedVoidsWhatWasLearned() {
+        val void = CheckupBlock.entries.filter { it.ofNetwork }.associate { it.code to "networkChanged" }
+        val (before, log) = checkup { names = { found -> found(null); link = CheckupLink(CheckupLink.Kind.WIFI, CheckupNetwork("Example Cafe"), 2) } }
+        assertEquals(void, reasons(before))
+        assertFalse(log.log.any { it.startsWith("scan") })
+        val (during, _) = checkup {
+            scan = { link = CheckupLink(CheckupLink.Kind.MOBILE); CheckupProbes.Scan.Done(listOf(router), emptyList()) }
+        }
+        assertEquals(void, reasons(during))
+        assertTrue(during.actions.isEmpty())
+    }
+
+    @Test
+    fun whatIsAndIsNotAChangeOfNetwork() {
+        val named = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        assertTrue(named.isStill(named.copy(handle = 2)))
+        assertTrue(named.isStill(named.copy(network = home.copy(ssid = null))))
+        assertFalse(named.isStill(named.copy(network = home.copy(ssid = null), handle = 2)))
+        assertFalse(named.isStill(named.copy(network = home.copy(subnet = "198.51.100.0/24"))))
+        assertFalse(named.isStill(CheckupLink(CheckupLink.Kind.NONE)))
+    }
+
+    @Test
+    fun theSecondCheckupComparesWithTheFirst() = runTest {
+        val probes = Probes(this)
+        val store = CheckupStore()
+        val runner = CheckupRunner(backgroundScope, probes, store::known, { 1 + testScheduler.currentTime }, { testScheduler.currentTime }, store::add)
+        store.answer(home, own = true)
+        val nas = CheckupHost("192.0.2.30", "example-nas", prints = listOf("name:example-nas", "ip:192.0.2.30"), risks = listOf("ftp"))
+        probes.scan = { CheckupProbes.Scan.Done(listOf(router, nas), emptyList()) }
+        runner.start(CheckupPlace.OWN)
+        advanceTimeBy(CheckupRunner.TOTAL)
+        assertEquals(listOf("ftp", "routerUpnp", "reviewDevices"), store.latest!!.actions.map { it.rule })
+        assertNull(store.comparison(store.latest!!).since)
+        val guest = CheckupHost("192.0.2.40", "guest", prints = listOf("name:guest", "ip:192.0.2.40"))
+        probes.scan = { CheckupProbes.Scan.Done(listOf(router, nas.copy(risks = emptyList()), guest), emptyList()) }
+        runner.start(CheckupPlace.OWN)
+        advanceTimeBy(CheckupRunner.TOTAL)
+        assertEquals(listOf("newDevice", "routerUpnp"), store.latest!!.actions.map { it.rule })
+        val change = store.comparison(store.latest!!)
+        assertEquals(listOf("ftp"), change.fixed.map { it.rule.code })
+        assertEquals(listOf("newDevice"), change.new.map { it.rule.code })
+    }
+
+    @Test
+    fun oldPatch() {
+        val today = LocalDate.of(2026, 12, 26)
+        assertFalse(PhoneSelfCheck.isOld("2026-06-26", today))
+        assertTrue(PhoneSelfCheck.isOld("2026-06-25", today))
+        assertFalse(PhoneSelfCheck.isOld("unknown", today))
+    }
+}

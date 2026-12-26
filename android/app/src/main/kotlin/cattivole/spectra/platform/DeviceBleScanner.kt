@@ -135,8 +135,8 @@ class DeviceBleScanner(
 
     fun stop() {
         pausedByUser = true
-        link.noteDeviceScan(false)
         if (state is State.Scanning) state = State.Idle
+        noteRadio()
         stopClassic()
         publish()
     }
@@ -159,8 +159,8 @@ class DeviceBleScanner(
      */
     fun leave() {
         onTab = false
-        link.noteDeviceScan(false)
         if (state is State.Scanning) state = State.Idle
+        noteRadio()
         stopClassic()
         publish()
     }
@@ -171,7 +171,6 @@ class DeviceBleScanner(
         val missing = availability()
         when {
             missing != null -> {
-                link.noteDeviceScan(false)
                 stopClassic()
                 state = State.Unavailable(missing)
             }
@@ -181,6 +180,7 @@ class DeviceBleScanner(
             }
             state is State.Unavailable -> state = State.Idle
         }
+        noteRadio()
         publish()
     }
 
@@ -207,8 +207,8 @@ class DeviceBleScanner(
     /** The app went to the background. The scan comes back with it if it was running. */
     fun suspend() {
         val wasScanning = state is State.Scanning
-        link.noteDeviceScan(false)
         if (wasScanning) state = State.Idle
+        noteRadio()
         stopClassic()
         resumeOnForeground = wasScanning
         publish()
@@ -222,6 +222,27 @@ class DeviceBleScanner(
 
     private var resumeOnForeground = false
     private var onTab = false
+
+    /**
+     * The checkup listens too, whether or not the Bluetooth tab shows and whether or not the user paused it there. The
+     * tab's own state is left as it is.
+     */
+    var forCheckup = false
+        set(value) {
+            field = value
+            noteRadio()
+        }
+
+    /** The radio works for the checkup now. Kept, since every packet asks. */
+    private var checkupListens = false
+
+    /** Why the checkup hears nothing; null when it listens. */
+    val trouble: Availability? get() = if (demo) null else availability()
+
+    private fun noteRadio() {
+        checkupListens = forCheckup && availability() == null
+        link.noteDeviceScan(state is State.Scanning || checkupListens)
+    }
 
     private fun availability(): Availability? = when {
         adapter == null -> Availability.UNSUPPORTED
@@ -242,7 +263,7 @@ class DeviceBleScanner(
         } else {
             if (state !is State.Scanning) scanningSince = System.currentTimeMillis()
             state = State.Scanning
-            link.noteDeviceScan(true)
+            noteRadio()
             if (classicInquiry) startClassic()
         }
         publish()
@@ -263,7 +284,7 @@ class DeviceBleScanner(
 
     @SuppressLint("MissingPermission")
     private fun remember(result: ScanResult) {
-        if (state !is State.Scanning) return
+        if (state !is State.Scanning && !checkupListens) return
         val address = result.device.address ?: return
         val kind = addressKind(result.device)
         val seen = System.currentTimeMillis()

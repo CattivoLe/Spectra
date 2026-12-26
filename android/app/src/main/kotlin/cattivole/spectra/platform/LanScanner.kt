@@ -250,6 +250,7 @@ class LanScanner(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private var portJob: Job? = null
+    private var scanNumber = 0
     private val listeners = mutableListOf<() -> Unit>()
     private val known = linkedMapOf<String, LanDevice>()
     /**
@@ -274,6 +275,9 @@ class LanScanner(
         heldByVpn = path == VpnGuard.Path.Held
         return !heldByVpn
     }
+
+    /** The router's hardware address, where Android still tells it (up to Android 9). Blocking. */
+    fun hardwareAddress(ip: String): MacAddress? = runCatching { readArp()[ip]?.let(MacAddress::parse) }.getOrNull()
 
     fun observe(listener: () -> Unit): () -> Unit {
         listeners.add(listener)
@@ -310,6 +314,7 @@ class LanScanner(
         if (scanning) return
         portJob?.cancel()
         known.values.forEach { it.portScanFraction = null }
+        val mine = ++scanNumber
         job = scope.launch {
             scanning = true
             widePrefix = false
@@ -323,7 +328,7 @@ class LanScanner(
             val info = route?.subnet
             subnet = info
             if (route == null || info == null) {
-                ipv6Only = hasIpv6OnlyLink()
+                ipv6Only = ipv6OnlyNetwork() != null
                 progress = "Join a Wi-Fi network to scan it"
                 noNetwork = true
                 scanning = false
@@ -392,7 +397,8 @@ class LanScanner(
                 lastScanDate = System.currentTimeMillis()
             } finally {
                 lock?.release()
-                scanning = false
+                // A scan that was stopped winds down while the next one may be on already.
+                if (scanNumber == mine) scanning = false
                 publish()
             }
         }
@@ -675,13 +681,13 @@ class LanScanner(
 
     /** A Wi-Fi or Ethernet link with a global IPv6 address and no IPv4 one. */
     @Suppress("DEPRECATION")
-    private fun hasIpv6OnlyLink(): Boolean {
-        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return false
-        return manager.allNetworks.any { network ->
-            val caps = manager.getNetworkCapabilities(network) ?: return@any false
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@any false
-            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return@any false
-            val addresses = manager.getLinkProperties(network)?.linkAddresses?.map { it.address } ?: return@any false
+    fun ipv6OnlyNetwork(): Network? {
+        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return null
+        return manager.allNetworks.firstOrNull { network ->
+            val caps = manager.getNetworkCapabilities(network) ?: return@firstOrNull false
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@firstOrNull false
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return@firstOrNull false
+            val addresses = manager.getLinkProperties(network)?.linkAddresses?.map { it.address } ?: return@firstOrNull false
             addresses.none { it is Inet4Address } &&
                 addresses.any { it is java.net.Inet6Address && !it.isLinkLocalAddress && !it.isLoopbackAddress }
         }
