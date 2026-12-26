@@ -98,6 +98,14 @@ class CheckupAdviceTest {
         assertEquals(CheckupAdvice.why(telnet, action(telnet)), CheckupAdvice.why(telnet, action(telnet, "router" to null, "camera" to null)))
     }
 
+    /** Android 9 to 11 calls the setting by one Russian name, later versions by the other, and a maker may keep either. */
+    @Test
+    fun privateDnsIsCalledByBothItsRussianNames() {
+        val rule = CheckupRule.DNS_SUBSTITUTED
+        val step = CheckupAdvice.steps(rule, action(rule), CheckupPlace.OWN).single { "Private DNS" in it }
+        assertTrue("«Частный DNS-сервер» или «Персональный DNS-сервер»" in russian.getValue(step))
+    }
+
     @Test
     fun foreignNetworkIsNotYoursToFix() {
         val rule = CheckupRule.DNS_SUBSTITUTED
@@ -121,11 +129,14 @@ class CheckupAdviceTest {
     @Test
     fun aDeviceIsGoneOnlyAfterAScan() {
         val camera = CheckupSubject("Example Camera", "192.0.2.30", weight = "now")
-        assertEquals("192.0.2.30", camera.whereabouts(isFound = true, wasScanned = true))
-        assertEquals(tr("Not on the network now"), camera.whereabouts(isFound = false, wasScanned = true))
-        assertEquals("192.0.2.30", camera.whereabouts(isFound = false, wasScanned = false))
+        assertEquals("192.0.2.30", camera.whereabouts(isFound = true, wasScanned = true, old = false))
+        assertEquals(tr("Not on the network now"), camera.whereabouts(isFound = false, wasScanned = true, old = false))
+        assertEquals("192.0.2.30", camera.whereabouts(isFound = false, wasScanned = false, old = false))
+        // An old checkup keeps to what it recorded, whatever is on the network now.
+        assertEquals("192.0.2.30", camera.whereabouts(isFound = false, wasScanned = true, old = true))
+        assertNull(camera.copy(name = null).whereabouts(isFound = false, wasScanned = true, old = true))
         // Its title is the address already.
-        assertNull(camera.copy(name = null).whereabouts(isFound = false, wasScanned = false))
+        assertNull(camera.copy(name = null).whereabouts(isFound = false, wasScanned = false, old = false))
     }
 
     @Test

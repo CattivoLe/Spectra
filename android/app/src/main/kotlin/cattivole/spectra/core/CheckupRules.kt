@@ -547,23 +547,46 @@ object CheckupRules {
 
     // Comparison
 
+    private fun CheckupRecord.isBefore(other: CheckupRecord) = id != other.id && startedAt < other.startedAt
+
+    private fun CheckupRecord.isOfNetwork(other: CheckupRecord) =
+        network != null && other.network != null && other.network.isSame(network)
+
+    /**
+     * The devices of all the checkups of this network before [current] that were not there during it, for the record to
+     * keep: a device that comes back later must not turn "gone" into "fixed". Of all and not of the last one, because
+     * that one may be deleted. Null when the network cannot be recognised.
+     */
+    fun unseen(current: CheckupRecord, all: List<CheckupRecord>, isSeen: (List<String>) -> Boolean): List<List<String>>? {
+        if (current.network?.isRecognisable != true) return null
+        return all.filter { it.isBefore(current) && it.isOfNetwork(current) }
+            .flatMap { it.actions }
+            .flatMap { it.subjects }
+            .map { it.prints }
+            // Tags are not of the network. Told by the print: the rule may be a newer version's.
+            .filter { prints -> prints.none { it.startsWith("kind:") } }
+            .distinct()
+            .filterNot(isSeen)
+    }
+
     /**
      * What changed since the checkups before [current]. For every block it is the last one of this network where the
-     * block was checked. [isSeen] tells whether a device was on the network during [current].
+     * block was checked. Whether a device was on the network during [current] the record says itself; [isSeen] is asked
+     * about a record that does not.
      */
     fun compare(current: CheckupRecord, all: List<CheckupRecord>, isSeen: (List<String>) -> Boolean): CheckupComparison {
-        val earlier = all.filter { it.id != current.id && it.startedAt < current.startedAt }.sortedByDescending { it.startedAt }
+        val earlier = all.filter { it.isBefore(current) }.sortedByDescending { it.startedAt }
+        val wasSeen = current.unseen?.let { unseen -> { prints: List<String> -> prints !in unseen } } ?: isSeen
         var result = CheckupComparison()
         for (block in CheckupBlock.entries) {
             if (block == CheckupBlock.TRACKERS || !current.isDone(block)) continue
             val base = earlier.firstOrNull { old ->
                 old.isDone(block) && (
-                    block == CheckupBlock.PHONE ||
-                        (current.network != null && old.network != null && current.network.isSame(old.network))
+                    block == CheckupBlock.PHONE || old.isOfNetwork(current)
                     )
             } ?: continue
             if (block != CheckupBlock.PHONE) result = result.copy(since = maxOf(result.since ?: 0, base.finishedAt))
-            result = compare(block, current, base, isSeen, result)
+            result = compare(block, current, base, wasSeen, result)
         }
         // By the table of the rules, not by the blocks.
         fun List<CheckupChange>.ordered() = sortedBy { it.rule.ordinal }

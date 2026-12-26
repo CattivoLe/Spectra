@@ -28,10 +28,14 @@ class FileTextStore(private val directory: File) : TextStore {
         }
     }
 
+    private fun files(start: String, end: String): List<File> =
+        directory.listFiles { file -> file.isFile && file.name.startsWith(start) && file.name.endsWith(end) }.orEmpty().toList()
+
+    /** Whether there are files whose names start and end so. */
+    fun has(start: String, end: String): Boolean = files(start, end).isNotEmpty()
+
     /** Erases the files whose names start and end so. */
-    fun erase(start: String, end: String) {
-        directory.listFiles { file -> file.isFile && file.name.startsWith(start) && file.name.endsWith(end) }?.forEach { it.delete() }
-    }
+    fun erase(start: String, end: String) = files(start, end).forEach { it.delete() }
 
     companion object {
         /**

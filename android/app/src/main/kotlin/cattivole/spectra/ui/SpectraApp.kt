@@ -114,6 +114,8 @@ private enum class Tab(
     }
 }
 
+private const val PAST_CHECKUPS = "assistant/checkups"
+
 /** Where a screen goes next. One object so screens do not each take five lambdas. */
 class Navigator(private val nav: NavHostController) : cattivole.spectra.assistant.ui.AssistantNav {
     override fun back() {
@@ -140,8 +142,20 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
 
     override fun checkupResult() = nav.navigate("assistant/checkup") { launchSingleTop = true }
 
-    /** The devices one action of the checkup is about. */
-    fun checkupDevices(rule: String) = nav.navigate("assistant/checkup/devices/$rule")
+    /** The devices one action of a checkup is about. */
+    fun checkupDevices(id: String, rule: String) = nav.navigate("assistant/checkup/devices/${Uri.encode(id)}/$rule")
+
+    /** The list of past checkups. One that is open below comes back instead of opening again. */
+    override fun pastCheckups() {
+        if (!nav.popBackStack(PAST_CHECKUPS, inclusive = false)) nav.navigate(PAST_CHECKUPS) { launchSingleTop = true }
+    }
+
+    fun pastCheckup(id: String) = nav.navigate("$PAST_CHECKUPS/${Uri.encode(id)}") { launchSingleTop = true }
+
+    /** The open checkup is gone: the list is what remains, wherever it was opened from. */
+    fun leaveDeletedCheckup() {
+        if (!nav.popBackStack(PAST_CHECKUPS, inclusive = false)) nav.navigate(PAST_CHECKUPS) { popUpTo(Tab.Assistant.start) }
+    }
 
     /** Back to the checkup at the top of its tab. */
     fun checkupHeader() {
@@ -507,7 +521,9 @@ fun SpectraApp(model: SpectraModel) {
                     }
                     composable("assistant/checkup") { CheckupResultScreen(model, navigator) }
                     composable("assistant/checkup/before") { CheckupPreparationScreen(model, navigator) }
-                    composable("assistant/checkup/devices/{rule}") { CheckupDevicesScreen(model, navigator, it.text("rule")) }
+                    composable("assistant/checkup/devices/{id}/{rule}") { CheckupDevicesScreen(model, navigator, it.text("id"), it.text("rule")) }
+                    composable(PAST_CHECKUPS) { CheckupHistoryScreen(model, navigator) }
+                    composable("$PAST_CHECKUPS/{id}") { CheckupResultScreen(model, navigator, it.text("id")) }
                     composable("assistant/internet") { cattivole.spectra.assistant.ui.AssistantInternetScreen(model, navigator) }
                 }
             }
