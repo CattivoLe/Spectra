@@ -24,7 +24,9 @@ import cattivole.spectra.platform.CheckupStep
 import cattivole.spectra.platform.DeviceBleScanner
 import cattivole.spectra.platform.PhoneSelfCheck
 import cattivole.spectra.platform.silence
+import cattivole.spectra.ui.Preparation
 import cattivole.spectra.ui.goesOn
+import cattivole.spectra.ui.preparation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -402,7 +404,8 @@ class CheckupRunnerTest {
         val result = Result()
         runner(probes, result).start(CheckupPlace.OWN, CheckupLink(CheckupLink.Kind.WIFI, home, 1))
         advanceTimeBy(CheckupRunner.TOTAL)
-        assertEquals("foreign", result.record!!.place)
+        // Nothing says that it is another one either, so the answer stands.
+        assertEquals("own", result.record!!.place)
         assertEquals(ofScan, reasons(result.record!!))
         assertFalse(probes.log.any { it.startsWith("scan") })
     }
@@ -418,8 +421,80 @@ class CheckupRunnerTest {
         // The name alone is gone, after the scan and on the same subnet.
         assertEquals(emptyMap<String, String?>(), reasons(after { nameless }))
         // Without a scan nothing speaks for it.
-        val (foreign, _) = checkup(CheckupPlace.FOREIGN) { names = { found -> found(null); link = nameless } }
-        assertEquals(ofNetwork, reasons(foreign))
+        val (unsure, _) = checkup { names = { found -> found(null); link = nameless } }
+        assertEquals(ofNetwork, reasons(unsure))
+        // Gone together with the subnet: nothing says that it is the same one.
+        assertEquals(ofNetwork, reasons(after { nameless.copy(network = CheckupNetwork()) }))
+    }
+
+    @Test
+    fun foreignNetworkIsForeignEvenUnconfirmed() {
+        suspend fun hang(): Nothing = withContext(NonCancellable) { delay(10_000_000); error("late") }
+        val notScanned = mapOf("devices" to "foreignNetwork", "forwarding" to "foreignNetwork")
+        val (record, probes) = checkup(CheckupPlace.FOREIGN) {
+            var asked = 0
+            links = { asked += 1; if (asked == 2) hang() else link }
+        }
+        assertEquals(notScanned, reasons(record))
+        assertFalse(probes.log.any { it.startsWith("scan") })
+        // Not confirmed at the end either: only what was learned is in doubt.
+        val (silent, _) = checkup(CheckupPlace.FOREIGN) { names = { found -> found(null); link = nameless } }
+        assertEquals(ofNetwork + notScanned, reasons(silent))
+        val (moved, _) = checkup(CheckupPlace.FOREIGN) { names = { found -> found(null); link = CheckupLink(CheckupLink.Kind.NONE) } }
+        assertEquals(setOf("networkChanged"), reasons(moved).values.toSet())
+    }
+
+    /** Android tells the subnet a moment after the name. */
+    @Test
+    fun subnetThatIsNotKnownYetIsNoOtherNetwork() {
+        val early = CheckupLink(CheckupLink.Kind.WIFI, CheckupNetwork("Example Home"), 1, ipv6Only = true)
+        val full = CheckupLink(CheckupLink.Kind.WIFI, home, 2)
+        assertEquals(CheckupLink.Match.SAME, early.match(full))
+        assertEquals(CheckupLink.Match.SAME, full.match(early))
+        assertEquals(CheckupLink.Match.OTHER, early.match(full.copy(network = CheckupNetwork("Example Cafe", subnet = "192.0.2.0/24"))))
+        assertEquals(CheckupLink.Match.UNSURE, full.match(early.copy(network = CheckupNetwork())))
+        assertEquals(CheckupLink.Match.UNSURE, nameless.match(CheckupLink(CheckupLink.Kind.WIFI, CheckupNetwork(), 3)))
+        val (record, _) = checkup { link = early; page = { link = full; null } }
+        assertEquals(emptyMap<String, String?>(), reasons(record))
+        assertEquals("192.0.2.0/24", record.network?.subnet)
+    }
+
+    /** The name is enough to go on, but the scan itself keeps to the subnet of the checkup. */
+    @Test
+    fun unknownSubnetOpensNoScanElsewhere() = runTest {
+        val here = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        val unclear = here.copy(network = CheckupNetwork("Example Home"))
+        val cafe = LanTab(this) { "198.51.100.0/24" }
+        assertEquals(CheckupReason.NETWORK_CHANGED, CheckupScan(cafe) { unclear }.run(here))
+        assertEquals(1, cafe.stopped)
+        // Not known at all: there is nothing to hold the scan to.
+        val tab = LanTab(this) { "192.0.2.0/24" }
+        assertEquals(CheckupReason.NO_ANSWER, CheckupScan(tab) { unclear }.run(unclear))
+        assertEquals(0, tab.started)
+    }
+
+    @Test
+    fun clearedListIsNoAnswer() = runTest {
+        val here = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        // The checkup's own scan, and one the user had started.
+        for (own in listOf(true, false)) {
+            val tab = LanTab(this) { "192.0.2.0/24" }
+            if (!own) tab.scan()
+            val reason = async { CheckupScan(tab) { here }.run(here) }
+            advanceTimeBy(5_050)
+            tab.scanning = false
+            tab.subnet = null
+            tab.finishedAt = null
+            advanceTimeBy(200)
+            assertEquals(CheckupReason.NO_ANSWER, reason.await())
+            assertEquals(1, tab.started)
+        }
+        // "Stop" of that tab is still a stop.
+        val tab = LanTab(this) { "192.0.2.0/24" }
+        val reason = async { CheckupScan(tab) { here }.run(here) }
+        advanceTimeBy(5_050)
+        tab.stop()
+        assertEquals(CheckupReason.STOPPED, reason.await())
     }
 
     @Test
@@ -569,6 +644,25 @@ class CheckupRunnerTest {
         assertEquals(CheckupReason.BLUETOOTH_OFF, silence(DeviceBleScanner.Availability.POWERED_OFF, allowed = true, hears = false))
         val (record, _) = checkup { trouble = silence(null, allowed = true, hears = false) }
         assertEquals(mapOf("trackers" to "noAnswer"), reasons(record))
+    }
+
+    @Test
+    fun preparationWaitsForContinue() {
+        val here = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        val none = CheckupLink(CheckupLink.Kind.NONE)
+        fun step(link: CheckupLink?, own: Boolean?, asked: Boolean = true, agreed: Boolean = false, questioned: Boolean = false) =
+            preparation(asked, agreed, questioned, link, own)
+        // Opened by the scene with nothing to ask.
+        assertEquals(Preparation.READY, step(here, own = true))
+        assertEquals(Preparation.READY, step(none, own = null))
+        assertEquals(Preparation.QUESTION, step(here, own = null))
+        assertEquals(Preparation.WAIT, step(null, own = null))
+        assertEquals(Preparation.ACCESS, step(here, own = true, asked = false))
+        // After "Continue" and the system's question it goes on by itself.
+        assertEquals(Preparation.START, step(here, own = true, agreed = true))
+        assertEquals(Preparation.START, step(none, own = null, agreed = true))
+        // The network was lost while the question about it was on the screen.
+        assertEquals(Preparation.READY, step(none, own = null, agreed = true, questioned = true))
     }
 
     @Test

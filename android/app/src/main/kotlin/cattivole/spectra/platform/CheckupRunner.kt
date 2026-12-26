@@ -47,6 +47,7 @@ data class CheckupLink(
     /**
      * Whether [now] is the same network. A name that only now became known, or a reconnection to the same network, is
      * not a change. Without an answer, or when the name is gone and nothing else tells the networks apart, it is not sure.
+     * What only one side knows is not compared.
      */
     fun match(now: CheckupLink?): Match {
         if (now == null) return Match.UNSURE
@@ -55,15 +56,22 @@ data class CheckupLink(
         val mine = network ?: return Match.UNSURE
         val theirs = now.network ?: return Match.UNSURE
         fun same(yes: Boolean) = if (yes) Match.SAME else Match.OTHER
+        val subnets = mine.subnet != null && theirs.subnet != null
         return when {
-            mine.subnet != theirs.subnet -> Match.OTHER
+            subnets && mine.subnet != theirs.subnet -> Match.OTHER
             mine.ssid != null && theirs.ssid != null -> same(mine.ssid == theirs.ssid)
             handle != null && handle == now.handle -> Match.SAME
             mine.gateway != null && theirs.gateway != null -> same(mine.gateway == theirs.gateway)
-            mine.ssid != null || handle == null || now.handle == null -> Match.UNSURE
+            mine.ssid != null || handle == null || now.handle == null || !subnets -> Match.UNSURE
             else -> Match.OTHER
         }
     }
+
+    /** This link after [now] turned out to be the same network, which may be better known by now. */
+    fun confirmed(now: CheckupLink) = now.copy(
+        network = network?.let { now.network?.filled(it) ?: it } ?: now.network,
+        ipv6Only = ipv6Only && now.ipv6Only,
+    )
 }
 
 /**
@@ -155,7 +163,7 @@ class CheckupRunner(
         val blocks = HashMap<CheckupBlock, CheckupBlockState>()
         var facts = CheckupFacts(place = place)
 
-        /** The user called a network their own, but it cannot be told whether this is still that one. */
+        /** It cannot be told whether this is still the network the user has answered about. */
         var unsure = false
         var heard = 0L
         val certificates: MutableList<TlsObservation> = Collections.synchronizedList(mutableListOf())
@@ -273,10 +281,14 @@ class CheckupRunner(
             place(mine, link)
             lookAtWifi(mine, link)
             checkConnection(mine)
-            when (link.match(within(mine, LINK) { probes.link() })) {
-                CheckupLink.Match.SAME -> lookForDevices(mine, link)
-                CheckupLink.Match.OTHER -> mine.miss(CheckupReason.NETWORK_CHANGED, *ofNetwork)
-                CheckupLink.Match.UNSURE -> mine.miss(CheckupReason.NO_ANSWER, *ofScan)
+            val now = within(mine, LINK) { probes.link() }
+            val match = link.match(now)
+            when {
+                match == CheckupLink.Match.OTHER -> mine.miss(CheckupReason.NETWORK_CHANGED, *ofNetwork)
+                // It would not be scanned in any case.
+                mine.facts.place != CheckupPlace.OWN -> mine.miss(CheckupReason.FOREIGN_NETWORK, *ofScan)
+                match == CheckupLink.Match.UNSURE || now == null || mine.unsure -> mine.miss(CheckupReason.NO_ANSWER, *ofScan)
+                else -> lookForDevices(mine, link.confirmed(now))
             }
         }
         enter(CheckupStep.BLUETOOTH)
@@ -285,13 +297,14 @@ class CheckupRunner(
         if (link?.isLocal == true) lookBack(mine, link)
     }
 
-    /** The user's answer counts for the network it was given about. */
+    /** The user's answer counts for the network it was given about, unless what is remembered of this one says otherwise. */
     private fun place(mine: Run, link: CheckupLink) {
         val match = mine.asked?.match(link) ?: return
         if (match == CheckupLink.Match.SAME) return
-        val own = known(link.network)?.own == true
-        mine.unsure = match == CheckupLink.Match.UNSURE && !own && mine.facts.place == CheckupPlace.OWN
-        mine.facts = mine.facts.copy(place = if (own) CheckupPlace.OWN else CheckupPlace.FOREIGN)
+        val own = known(link.network)?.own
+        // Nothing says that it is another one: the answer stands, but is not enough for a scan.
+        if (own == null && match == CheckupLink.Match.UNSURE) mine.unsure = true
+        else mine.facts = mine.facts.copy(place = if (own == true) CheckupPlace.OWN else CheckupPlace.FOREIGN)
     }
 
     /** What was learned is about the network of [link] only if the phone is known to have stayed on it. */
@@ -299,12 +312,17 @@ class CheckupRunner(
         if (mine.blocks[CheckupBlock.DEVICES]?.reason == CheckupReason.NETWORK_CHANGED.code) return
         val now = within(mine, LINK) { probes.link() }
         val scanned = mine.blocks[CheckupBlock.DEVICES]?.isDone == true
+        val subnet = mine.facts.network?.subnet
         when (link.match(now)) {
             // The readings of the air may have come meanwhile.
             CheckupLink.Match.SAME -> if (mine.blocks[CheckupBlock.WIFI]?.reason == CheckupReason.NAME_HIDDEN.code) lookAtWifi(mine, link)
             CheckupLink.Match.OTHER -> mine.miss(CheckupReason.NETWORK_CHANGED, *ofNetwork)
             // A name that is gone after the scan, on the same subnet, is no change.
-            CheckupLink.Match.UNSURE -> if (now?.network == null || !scanned) mine.miss(CheckupReason.NO_ANSWER, *ofNetwork)
+            CheckupLink.Match.UNSURE -> if (!scanned || subnet == null || now?.network?.subnet != subnet) {
+                // Someone else's network is not scanned, whichever it is.
+                val foreign = mine.facts.place == CheckupPlace.FOREIGN
+                mine.miss(CheckupReason.NO_ANSWER, *ofNetwork.filterNot { foreign && it in ofScan }.toTypedArray())
+            }
         }
     }
 
@@ -354,8 +372,8 @@ class CheckupRunner(
     }
 
     private suspend fun lookForDevices(mine: Run, link: CheckupLink) {
-        if (mine.unsure) return mine.miss(CheckupReason.NO_ANSWER, *ofScan)
-        if (mine.facts.place != CheckupPlace.OWN) return mine.miss(CheckupReason.FOREIGN_NETWORK, *ofScan)
+        // The subnet may have become known only now.
+        mine.facts = mine.facts.copy(network = mine.facts.network?.let { it.copy(subnet = it.subnet ?: link.network?.subnet) })
         if (link.ipv6Only) return mine.miss(CheckupReason.IPV6_ONLY, *ofScan)
         enter(CheckupStep.DEVICES)
         when (val scan = within(mine, minOf(SCAN, left(mine) - LINK)) { probes.scan(link) }) {
