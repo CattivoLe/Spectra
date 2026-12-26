@@ -135,23 +135,36 @@ data class FlashTarget(
     val asset: String,
 )
 
+/** The version of the firmware sources in this checkout. */
+val firmwareVersion: String by lazy {
+    val sources = rootProject.file("../firmware/src/main.cpp")
+    Regex("\"SPECTRA-FW:([0-9.]+)\"").find(sources.readText())?.groupValues?.get(1)
+        ?: throw GradleException("No SPECTRA-FW version in $sources")
+}
+
+/** The version inside a built image, from the same tag. */
+fun builtVersion(image: File): String? =
+    Regex("SPECTRA-FW:([0-9.]+)").find(image.readText(Charsets.ISO_8859_1))?.groupValues?.get(1)
+
 /**
- * Where pio put a board's build. `firmware/.pio` is not in git, so a worktree has none of its own: there the main
+ * Where pio put a board's builds. `firmware/.pio` is not in git, so a worktree has none of its own: there the main
  * checkout's builds are used, otherwise an APK built in a worktree carried no firmware at all.
  */
-fun firmwareBuild(env: String): File {
-    val own = rootProject.file("../firmware/.pio/build/$env")
-    if (own.resolve("firmware.bin").isFile) return own
+fun firmwareBuilds(env: String): List<File> {
+    val builds = mutableListOf(rootProject.file("../firmware/.pio/build/$env"))
     val dotGit = rootProject.file("../.git")
     if (dotGit.isFile) {
         // "gitdir: <main>/.git/worktrees/<name>"
         val gitDir = dotGit.readText().lineSequence().firstOrNull { it.startsWith("gitdir:") }?.removePrefix("gitdir:")?.trim()
         val main = gitDir?.let { File(it).parentFile?.parentFile?.parentFile }
-        val shared = main?.resolve("firmware/.pio/build/$env")
-        if (shared != null && shared.resolve("firmware.bin").isFile) return shared
+        if (main != null) builds += main.resolve("firmware/.pio/build/$env")
     }
-    return own
+    return builds.filter { it.resolve("firmware.bin").isFile }
 }
+
+/** The build of the version in the sources. An older one is never packed: [checkFirmware] says so. */
+fun firmwareBuild(env: String): File? =
+    firmwareBuilds(env).firstOrNull { builtVersion(it.resolve("firmware.bin")) == firmwareVersion }
 
 val flashTargets = listOf(
     FlashTarget("m5stack-cardputer-adv", "esp32s3", 8L * 1024 * 1024, 0L, "spectra-flash-esp32s3.zip"),
@@ -160,8 +173,9 @@ val flashTargets = listOf(
 )
 
 tasks.register("packFlashBundle") {
+    inputs.property("firmwareVersion", firmwareVersion)
     flashTargets.forEach { target ->
-        val built = firmwareBuild(target.env)
+        val built = firmwareBuild(target.env) ?: return@forEach
         inputs.files(
             built.resolve("bootloader.bin"),
             built.resolve("partitions.bin"),
@@ -172,16 +186,20 @@ tasks.register("packFlashBundle") {
     doLast {
         val dir = flashAssets.get().asFile
         dir.mkdirs()
-        val otadata = listOf(
-            firmwareBuild("m5stack-cardputer-adv").resolve("boot_app0.bin"),
-            firmwareBuild("esp32-c5-n4").resolve("boot_app0.bin"),
-            firmwareBuild("esp32-wroom32-ch340").resolve("boot_app0.bin"),
+        val otadata = listOfNotNull(
+            firmwareBuild("m5stack-cardputer-adv")?.resolve("boot_app0.bin"),
+            firmwareBuild("esp32-c5-n4")?.resolve("boot_app0.bin"),
+            firmwareBuild("esp32-wroom32-ch340")?.resolve("boot_app0.bin"),
             file("${System.getProperty("user.home")}/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"),
         ).firstOrNull { it.isFile }
         var cardputer: java.io.File? = null
         for (target in flashTargets) {
             val built = firmwareBuild(target.env)
             val zipFile = dir.resolve(target.asset)
+            if (built == null) {
+                zipFile.delete()
+                continue
+            }
             val bootloader = built.resolve("bootloader.bin")
             val partitions = built.resolve("partitions.bin")
             val firmware = built.resolve("firmware.bin")
@@ -212,6 +230,19 @@ tasks.register("packFlashBundle") {
         if (source != null && source.isFile) source.copyTo(legacy, overwrite = true) else legacy.delete()
     }
 }
+
+/** An APK is not made next to an outdated firmware build: it would go without the board's image, unnoticed. */
+val checkFirmware by tasks.registering {
+    doLast {
+        val stale = flashTargets.filter { firmwareBuild(it.env) == null }.mapNotNull { target ->
+            val image = firmwareBuilds(target.env).firstOrNull()?.resolve("firmware.bin") ?: return@mapNotNull null
+            "$image is firmware ${builtVersion(image) ?: "without a version"}, the sources are $firmwareVersion. " +
+                "Run 'pio run -e ${target.env}' in firmware/, or delete that build to make the app without it."
+        }
+        if (stale.isNotEmpty()) throw GradleException(stale.joinToString("\n"))
+    }
+}
+tasks.matching { it.name == "packageDebug" || it.name == "packageRelease" }.configureEach { dependsOn(checkFirmware) }
 
 val assistantAssets = layout.buildDirectory.dir("generated/assistantAssets")
 val copyAssistantAssets by tasks.registering(Copy::class) {

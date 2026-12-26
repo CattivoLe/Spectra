@@ -284,7 +284,9 @@ USB, and a broadcast miIO hello (the iPhone asks each address in turn). The
 assistant and the whole app can be locked with Face ID. If the matching
 `firmware/.pio/build/` directory is present, the Full build embeds each board's
 `firmware.bin` for updating the sensor over Bluetooth; a git worktree takes
-them from the main checkout. For a board without an image inside, the app asks
+them from the main checkout. A build of another version than
+`firmware/src/main.cpp` stops the app's build for a device; for the simulator it
+is left out with a warning. For a board without an image inside, the app asks
 veilixlab.com, and only when you tap the button (`SensorFirmware`): the file is the
 one the web flasher writes, and its size, checksum and chip are checked before
 anything goes to the sensor.
@@ -329,7 +331,8 @@ for the Cardputer, the ESP32-C5 and the WROOM-32. **Flash over USB** on the
 Sensor tab asks the chip which it is and writes that image. The bootloader
 sits at `0` on the S3, `0x2000` on the C5 and `0x1000` on the WROOM-32. The
 same zip can be picked by hand: `flash.json` names the chip and lists each
-file with its offset.
+file with its offset. A build of another version than `firmware/src/main.cpp`
+is not packed, and the APK is not made until it is rebuilt or deleted.
 
 The phone radio is a second source of networks, which iOS does not allow.
 It hears 5 GHz and 6 GHz (the Cardputer is 2.4 GHz only) and it is throttled

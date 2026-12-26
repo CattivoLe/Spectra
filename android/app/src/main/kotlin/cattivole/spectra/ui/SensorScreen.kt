@@ -282,6 +282,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
             }
             link.info?.let { info ->
                 val connected = link.state is SensorLink.State.Connected
+                val older = included.matching(info)?.takeIf { SensorLink.isOlderFirmware(it.version, info.fw) }
                 card(
                     header = tr("Device"),
                     key = "device",
@@ -296,6 +297,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                             included.joinToString(", ") { it.board.chip },
                             info.chip,
                         )
+                        connected && older != null -> tr("The sensor's firmware is newer than the one inside the app (%s), so that one is not offered.", older.version.orEmpty())
                         connected && included.matching(info) != null -> tr("The app carries the firmware.bin from its last build. Rebuild the Android app after pio run and the new version shows up here.")
                         connected -> tr("Choose firmware.bin from pio run, the same app image Launcher installs. A merged image with a bootloader is rejected.")
                         else -> null
@@ -320,7 +322,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                         if (connected && info.ota && link.firmwareUpdate?.isRunning != true) {
                             // The app carries an image per board; only the one for this sensor's chip is offered.
                             val bundled = included.matching(info)
-                            if (bundled != null) {
+                            if (bundled != null && older == null) {
                                 val version = bundled.version
                                 add {
                                     if (version != null && version == info.fw) {

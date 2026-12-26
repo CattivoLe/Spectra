@@ -22,6 +22,11 @@ class PortedChecksTest {
         assertEquals(SensorLink.CaptureSupport.Ok, SensorLink.captureSupport(36, listOf("2.4", "5"), "0.10.1"))
         assertEquals(SensorLink.CaptureSupport.Ok, SensorLink.captureSupport(36, listOf("2.4", "5"), "0.11.0"))
         assertTrue(SensorLink.compareVersions("0.9.2", "0.10.1") < 0)
+        assertTrue(SensorLink.isOlderFirmware("0.11.1", "0.13.0"))
+        assertTrue(!SensorLink.isOlderFirmware("0.11.1", "0.11.1"))
+        assertTrue(!SensorLink.isOlderFirmware("0.11.1", "0.9.4"))
+        // An image without a version is offered as before: nothing says it is older.
+        assertTrue(!SensorLink.isOlderFirmware(null, "0.13.0"))
     }
 
     private fun image(chip: Int, tag: String? = null): ByteArray {

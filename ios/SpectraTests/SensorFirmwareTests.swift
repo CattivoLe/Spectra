@@ -86,6 +86,17 @@ struct SensorFirmwareTests {
         #expect(firmware.isNewer(than: "0.9.4"))
         #expect(!firmware.isNewer(than: "0.11.0"))
         #expect(!firmware.isNewer(than: "0.12.0"))
+        #expect(firmware.isOlder(than: "0.12.0"))
+        #expect(!firmware.isOlder(than: "0.11.0"))
+        #expect(!firmware.isOlder(than: "0.9.4"))
+    }
+
+    @Test func anOlderImageInTheAppIsNotOffered() {
+        let images = [SensorFirmware.Board.cardputer: SensorFirmware(version: "0.11.1", image: Data())]
+        #expect(SensorFirmware.offered(for: .cardputer, installed: "0.13.0", from: images) == nil)
+        #expect(SensorFirmware.offered(for: .cardputer, installed: "0.11.1", from: images)?.version == "0.11.1")
+        #expect(SensorFirmware.offered(for: .cardputer, installed: "0.9.4", from: images)?.version == "0.11.1")
+        #expect(SensorFirmware.offered(for: .c5, installed: "0.9.4", from: images) == nil)
     }
 
     /// The flasher's real files, when their folder is given:
