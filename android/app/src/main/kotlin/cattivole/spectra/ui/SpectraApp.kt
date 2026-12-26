@@ -71,6 +71,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import cattivole.spectra.SpectraModel
+import cattivole.spectra.core.FirstTab
 import cattivole.spectra.core.HistoryArea
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.platform.Permissions
@@ -135,6 +136,21 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
 
     override fun search(id: String) = nav.navigate("assistant/searches/${Uri.encode(id)}")
 
+    override fun checkupPreparation() = nav.navigate("assistant/checkup/before") { launchSingleTop = true }
+
+    override fun checkupResult() = nav.navigate("assistant/checkup") { launchSingleTop = true }
+
+    /** The devices one action of the checkup is about. */
+    fun checkupDevices(rule: String) = nav.navigate("assistant/checkup/devices/$rule")
+
+    /** Back to the checkup at the top of its tab. */
+    fun checkupHeader() {
+        nav.popBackStack(Tab.Assistant.start, inclusive = false)
+    }
+
+    fun openLan() = openTab(nav, Tab.Lan)
+
+    fun openBluetooth() = openTab(nav, Tab.Bluetooth)
 
     /** A ✨ button: a summary card about what this screen shows — the findings at once, the model's words under them. */
     fun summary(model: cattivole.spectra.SpectraModel, subject: cattivole.spectra.assistant.CardSubject) {
@@ -281,10 +297,15 @@ fun SpectraApp(model: SpectraModel) {
     val currentTab = Tab.entries.firstOrNull { tab -> entry?.destination?.hierarchy?.any { it.route == tab.graph } == true }
 
     // Kept for as long as this back stack: it is built on the first tab.
-    val start = rememberSaveable { (Tab.entries.firstOrNull { it.graph == model.lastTab } ?: Tab.Networks).graph }
+    val start = rememberSaveable {
+        val last = Tab.entries.firstOrNull { it.graph == model.lastTab }
+        FirstTab.choose(last, hasEarlierData = !model.isFirstStart, assistant = Tab.Assistant, usual = Tab.Networks).graph
+    }
     LaunchedEffect(currentTab) {
         if (currentTab != null) model.lastTab = currentTab.graph
     }
+
+    CheckupKeepsScreenOn(model)
 
     // The Bluetooth tab listens only while it is showing, its device cards included.
     val onBluetooth = currentTab == Tab.Bluetooth
@@ -475,6 +496,9 @@ fun SpectraApp(model: SpectraModel) {
                     composable("assistant/searches/{id}") {
                         cattivole.spectra.assistant.ui.AssistantSearchScreen(model, navigator, it.arguments?.getString("id").orEmpty())
                     }
+                    composable("assistant/checkup") { CheckupResultScreen(model, navigator) }
+                    composable("assistant/checkup/before") { CheckupPreparationScreen(model, navigator) }
+                    composable("assistant/checkup/devices/{rule}") { CheckupDevicesScreen(model, navigator, it.text("rule")) }
                     composable("assistant/internet") { cattivole.spectra.assistant.ui.AssistantInternetScreen(model, navigator) }
                 }
             }
@@ -542,8 +566,10 @@ internal fun MacAddress.routeId(): String = text.replace(':', '-')
 private fun openTab(nav: NavHostController, tab: Tab) {
     val already = nav.currentBackStackEntry?.destination?.hierarchy?.any { it.route == tab.graph } == true
     if (already) {
-        // Tapping the open tab goes back to its first screen.
-        nav.popBackStack(tab.start, inclusive = false)
+        // Tapping the open tab goes back to its first screen. A screen opened from another tab has none under it.
+        if (!nav.popBackStack(tab.start, inclusive = false)) {
+            nav.navigate(tab.start) { popUpTo(nav.graph.findStartDestination().id) { saveState = true } }
+        }
         return
     }
     nav.navigate(tab.graph) {

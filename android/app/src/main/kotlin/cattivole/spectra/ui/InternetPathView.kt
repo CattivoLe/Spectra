@@ -110,7 +110,7 @@ fun InternetPathView(path: InternetPath, routerName: String?, modifier: Modifier
 }
 
 /** The line of a way that works. */
-private fun line(dark: Boolean): Color = rgb(if (dark) 0x9ADDF0 else 0x1E8FBA)
+internal fun worksLine(dark: Boolean): Color = rgb(if (dark) 0x9ADDF0 else 0x1E8FBA)
 
 private fun DrawScope.way(stops: List<Stop>, path: InternetPath, quiet: Color, dark: Boolean) {
     floorGlow(Offset(195f, FLOOR + 6), 195f, 46f, StageLight.white)
@@ -131,7 +131,7 @@ private fun DrawScope.stretch(state: Stretch, from: Stop, to: Stop, quiet: Color
     when (state) {
         Stretch.IDLE, Stretch.RUNNING ->
             drawLine(quiet.copy(alpha = 0.45f), from.point, to.point, 1f, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(2f, 5f)))
-        Stretch.WORKS -> glowing(from.point, to.point, line(dark))
+        Stretch.WORKS -> glowing(from.point, to.point, worksLine(dark))
         Stretch.PARTIAL ->
             drawLine(red.copy(alpha = 0.85f), from.point, to.point, 1.3f, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(7f, 5f)))
         Stretch.BROKEN -> {
@@ -148,7 +148,7 @@ private fun DrawScope.stretch(state: Stretch, from: Stop, to: Stop, quiet: Color
     }
 }
 
-private fun DrawScope.glowing(from: Offset, to: Offset, color: Color, alpha: Float = 1f) {
+internal fun DrawScope.glowing(from: Offset, to: Offset, color: Color, alpha: Float = 1f) {
     for (width in listOf(7f, 4f)) drawLine(color.copy(alpha = 0.16f * alpha), from, to, width, StrokeCap.Round)
     drawLine(color.copy(alpha = 0.9f * alpha), from, to, 1.3f, StrokeCap.Round)
 }
@@ -161,7 +161,7 @@ private fun Spark(from: Float, to: Float, dark: Boolean) {
     Canvas(Modifier.fillMaxSize()) {
         scale(size.width / WIDTH, Offset.Zero) {
             val head = from + (to - from) * phase
-            glowing(Offset(maxOf(from, head - 34), FLOOR), Offset(head, FLOOR), line(dark), sin(phase * PI).toFloat())
+            glowing(Offset(maxOf(from, head - 34), FLOOR), Offset(head, FLOOR), worksLine(dark), sin(phase * PI).toFloat())
         }
     }
 }

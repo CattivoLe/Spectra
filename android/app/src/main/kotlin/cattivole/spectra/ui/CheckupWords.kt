@@ -1,0 +1,89 @@
+package cattivole.spectra.ui
+
+import cattivole.spectra.core.CheckupAction
+import cattivole.spectra.core.CheckupBlock
+import cattivole.spectra.core.CheckupChange
+import cattivole.spectra.core.CheckupComparison
+import cattivole.spectra.core.CheckupRecord
+import cattivole.spectra.core.CheckupRule
+import cattivole.spectra.core.CheckupSubject
+import cattivole.spectra.core.CheckupWeight
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+internal fun CheckupWeight.title(): String = when (this) {
+    CheckupWeight.NOW -> tr("Now")
+    CheckupWeight.SOON -> tr("Soon")
+    CheckupWeight.TIP -> tr("Tip")
+}
+
+internal fun CheckupBlock.title(): String = when (this) {
+    CheckupBlock.WIFI -> tr("Wi‑Fi protection")
+    CheckupBlock.DEVICES -> tr("Devices on the network")
+    CheckupBlock.FORWARDING -> tr("Ports open to the internet")
+    CheckupBlock.CONNECTION -> tr("Internet connection")
+    CheckupBlock.DNS -> tr("Site addresses (DNS)")
+    CheckupBlock.TRACKERS -> tr("Tracking tags")
+    CheckupBlock.PHONE -> tr("The phone itself")
+}
+
+/** What a checked block still cannot see. */
+internal fun CheckupBlock.note(): String? = when (this) {
+    CheckupBlock.FORWARDING -> tr("Only the forwards the router reports by itself are visible. Ones added by hand may be missing.")
+    CheckupBlock.TRACKERS -> tr("Only tags heard during the checkup are visible.")
+    else -> null
+}
+
+/** "Not checked: devices, DNS". */
+internal fun CheckupRecord.missedWords(): String = tr(
+    "Not checked: %s",
+    missed.joinToString(", ") { block ->
+        when (block) {
+            CheckupBlock.WIFI -> tr("Wi‑Fi protection##inline")
+            CheckupBlock.DEVICES -> tr("devices")
+            CheckupBlock.FORWARDING -> tr("ports open to the internet")
+            CheckupBlock.CONNECTION -> tr("connection")
+            CheckupBlock.DNS -> "DNS"
+            CheckupBlock.TRACKERS -> tr("tracking tags")
+            CheckupBlock.PHONE -> tr("the phone itself")
+        }
+    },
+)
+
+/** A tag's kind is a word of ours, kept in English; a device's name is its own. */
+internal val CheckupSubject.title: String
+    get() = if (prints.any { it.startsWith("kind:") }) tr(name.orEmpty()) else name ?: ip.orEmpty()
+
+/** "MacBook, NAS and 2 more". */
+private fun names(subjects: List<CheckupSubject>): String {
+    val names = subjects.map { it.title }
+    return when (names.size) {
+        0 -> ""
+        1 -> names[0]
+        2 -> tr("%s and %s", names[0], names[1])
+        else -> tr("%s, %s and %d more", names[0], names[1], names.size - 2)
+    }
+}
+
+private fun title(rule: CheckupRule, subjects: List<CheckupSubject>, value: String?): String = when {
+    rule == CheckupRule.TRACKER_FOLLOWS -> tr(rule.title, value?.toIntOrNull() ?: 10)
+    rule == CheckupRule.OLD_PATCH -> tr(rule.title, patchDate(value.orEmpty()))
+    "%s" in rule.title -> tr(rule.title, names(subjects))
+    else -> tr(rule.title)
+}
+
+internal fun CheckupAction.title(): String = CheckupRule.of(rule)?.let { title(it, subjects, value) }.orEmpty()
+
+/** What was to be done about it says what it was. */
+internal fun CheckupChange.title(): String = title(rule, listOfNotNull(subject), value)
+
+/** `2026-11-05` in the reader's own way. */
+internal fun patchDate(patch: String): String =
+    runCatching { LocalDate.parse(patch).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault(patch)
+
+internal fun CheckupComparison.title(): String {
+    val since = since ?: return tr("First checkup of this network: nothing to compare yet")
+    if (fixed.isEmpty() && new.isEmpty() && gone.isEmpty()) return tr("No changes since %s", date(since))
+    return tr("Since the last checkup (%s): %d fixed, %d new", date(since), fixed.size, new.size)
+}
