@@ -4,13 +4,17 @@ import cattivole.spectra.core.CheckupAction
 import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupChange
 import cattivole.spectra.core.CheckupComparison
+import cattivole.spectra.core.CheckupPlace
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupWeight
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 
 internal fun CheckupWeight.title(): String = when (this) {
     CheckupWeight.NOW -> tr("Now")
@@ -97,3 +101,39 @@ internal fun CheckupComparison.title(day: (Long) -> String = { shortDate(it) }):
 /** Under a device's name: its address, or that it is gone. That is known only once its network [wasScanned]. */
 internal fun CheckupSubject.whereabouts(isFound: Boolean, wasScanned: Boolean): String? =
     if (!isFound && wasScanned) tr("Not on the network now") else ip.takeIf { name != null }
+
+// Past checkups
+
+private fun dayOf(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** The checkups by the day they ended on, in the order they are kept: newest first. A day is there once. */
+internal fun List<CheckupRecord>.byDay(): Map<LocalDate, List<CheckupRecord>> = distinctBy { it.id }.groupBy { dayOf(it.finishedAt) }
+
+/** "Today", "Yesterday" or "Saturday, 12 Dec", as in History, with the year when it is not the current one. */
+internal fun LocalDate.heading(now: Long = System.currentTimeMillis()): String {
+    val today = dayOf(now)
+    return when (this) {
+        today -> tr("Today")
+        today.minusDays(1) -> tr("Yesterday")
+        else -> format(DateTimeFormatter.ofPattern(if (year == today.year) "EEEE, d MMM" else "EEEE, d MMM y", Locale.getDefault()))
+    }
+}
+
+/** The network's name, or what is known instead of it. */
+internal fun CheckupRecord.where(): String? = network?.ssid ?: when (CheckupPlace.of(place)) {
+    CheckupPlace.OWN -> tr("Home network")
+    CheckupPlace.FOREIGN -> tr("Someone else's network")
+    CheckupPlace.NONE -> tr("No network")
+    null -> null
+}
+
+/** "Checked 6 of 7 · fixed 2 · new 1". [comparison] is what the checkup's own screen shows, null when it shows none. */
+internal fun CheckupRecord.counts(comparison: CheckupComparison?): String = listOfNotNull(
+    tr("Checked %d of %d", doneCount, CheckupBlock.entries.size),
+    comparison?.fixed?.size?.takeIf { it > 0 }?.let { tr("fixed %d", it) },
+    comparison?.new?.size?.takeIf { it > 0 }?.let { tr("new %d", it) },
+).joinToString(" · ")
+
+/** Above an old result. A date may end in a full stop of its own, as the Russian one with a year does. */
+internal fun CheckupRecord.oldNote(day: (Long) -> String = { fullDate(it) }): String =
+    tr("Checkup from %s. Things may be different now", day(finishedAt).removeSuffix("."))

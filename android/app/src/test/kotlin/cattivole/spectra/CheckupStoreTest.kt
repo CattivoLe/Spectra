@@ -79,7 +79,7 @@ class CheckupStoreTest {
     @Test
     fun sharedSampleComparesTheSame() {
         val (store, _) = storeWith(SAMPLE)
-        val change = store.comparison(store.latest!!)
+        val change = store.comparison(store.latest!!)!!
         assertEquals(listOf(CheckupRule.TELNET), change.fixed.map { it.rule })
         assertEquals(setOf(CheckupRule.INTERNET_DANGER, CheckupRule.NEW_DEVICE), change.new.map { it.rule }.toSet())
         assertTrue(change.gone.isEmpty())
@@ -463,6 +463,147 @@ class CheckupStoreTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    // Past checkups
+
+    private val http = CheckupAction(CheckupRule.ROUTER_HTTP.code, "soon")
+    private val upnp = CheckupAction(CheckupRule.ROUTER_UPNP.code, "soon")
+
+    @Test
+    fun olderCheckupKeepsItsVerdictWhenAnActionIsHiddenLater() {
+        val files = MemoryTextStore()
+        val store = CheckupStore(files, clock = { 7 })
+        store.add(record("1", 100).copy(actions = listOf(http)), emptyList())
+        store.add(record("2", 200).copy(actions = listOf(http)), emptyList())
+        val old = store.find("1")!!
+        store.hide(CheckupRule.ROUTER_HTTP)
+        assertEquals(CheckupVerdict.CLEAR, CheckupRules.verdict(store.find("2")!!))
+        assertEquals(old, store.find("1"))
+        assertEquals(CheckupVerdict.IMPROVE, CheckupRules.verdict(CheckupStore(files).find("1")!!))
+        // The older one is only for reading, whatever is asked of it.
+        store.hide(CheckupRule.ROUTER_HTTP, "1")
+        assertEquals(old, store.find("1"))
+        store.add(record("3", 300), emptyList())
+        store.restore(CheckupRule.ROUTER_HTTP, "2")
+        assertTrue(store.find("2")!!.actions.single().hidden)
+        assertEquals(CheckupVerdict.CLEAR, CheckupRules.verdict(store.find("2")!!))
+    }
+
+    @Test
+    fun deletingOneErasesOnlyItsRecord() {
+        val (store, files) = storeWith(SAMPLE)
+        val before = store.document
+        val ids = before.checkups.map { it.id }
+        // One from the middle: the last stays the last.
+        store.delete(ids[1])
+        assertEquals(ids[0], store.latest?.id)
+        assertEquals(before.copy(checkups = before.checkups.filter { it.id != ids[1] }), CheckupStore(files).document)
+    }
+
+    @Test
+    fun deletingTheNewestShowsTheNextOne() {
+        val (store, files) = storeWith(SAMPLE)
+        val before = store.document
+        val ids = before.checkups.map { it.id }
+        store.delete(ids[0])
+        store.delete(ids[1])
+        val again = CheckupStore(files)
+        assertEquals(ids[2], again.latest?.id)
+        assertEquals(ids.drop(2), again.document.checkups.map { it.id })
+        assertEquals(before.networks, again.document.networks)
+        assertEquals(before.hidden, again.document.hidden)
+        assertEquals(before.checklist, again.document.checklist)
+        ids.drop(2).forEach(again::delete)
+        assertNull(again.latest)
+        // The devices and the answers are left, and can still be erased.
+        assertTrue(again.hasSomethingToDelete)
+        assertNull(CheckupStore(files).latest)
+        assertEquals(before.networks, CheckupStore(files).document.networks)
+        // The format is the one of the first stage.
+        assertEquals(1, JSONObject(files.read(CheckupStore.FILE)!!).getInt("version"))
+        again.deleteAll()
+        assertFalse(again.hasSomethingToDelete)
+        assertFalse(CheckupStore(files).hasSomethingToDelete)
+    }
+
+    @Test
+    fun comparisonAfterDeletingUsesWhatIsLeft() {
+        val store = CheckupStore()
+        store.add(record("1", 100).copy(actions = listOf(http)), emptyList())
+        store.add(record("2", 200).copy(actions = listOf(http, upnp)), emptyList())
+        store.add(record("3", 300).copy(actions = listOf(upnp)), emptyList())
+        fun changes(id: String) = store.comparison(store.find(id)!!)!!.let { change ->
+            Triple(change.since, change.fixed.map { it.rule }, change.new.map { it.rule })
+        }
+        assertEquals(Triple(210L, listOf(CheckupRule.ROUTER_HTTP), emptyList<CheckupRule>()), changes("3"))
+        // An old one is compared with the one before it, not with what came later.
+        assertEquals(Triple(110L, emptyList<CheckupRule>(), listOf(CheckupRule.ROUTER_UPNP)), changes("2"))
+        assertEquals(Triple(null, emptyList<CheckupRule>(), emptyList<CheckupRule>()), changes("1"))
+        store.delete("2")
+        assertEquals(Triple(110L, listOf(CheckupRule.ROUTER_HTTP), listOf(CheckupRule.ROUTER_UPNP)), changes("3"))
+        store.delete("1")
+        assertEquals(Triple(null, emptyList<CheckupRule>(), emptyList<CheckupRule>()), changes("3"))
+    }
+
+    @Test
+    fun aNetworkThatCannotBeRecognisedIsNotCompared() {
+        val store = CheckupStore()
+        store.add(record("1", 100, null).copy(actions = listOf(http)), emptyList())
+        store.add(record("2", 200, null), emptyList())
+        store.add(record("3", 300, CheckupNetwork(subnet = "192.0.2.0/24")), emptyList())
+        assertNull(store.comparison(store.find("2")!!))
+        assertNull(store.comparison(store.find("3")!!))
+    }
+
+    @Test
+    fun deletingOneReachesTheSealedFile() {
+        val files = Moody(SAMPLE)
+        val store = CheckupStore(files)
+        store.add(record("1", 1_900_000_000_000), emptyList())
+        store.add(record("2", 1_900_000_100_000), emptyList())
+        store.delete("2")
+        assertEquals(listOf("1"), store.document.checkups.map { it.id })
+        assertEquals(SAMPLE, files.kept[CheckupStore.FILE])
+        files.refuses = false
+        store.readAgain()
+        assertEquals(listOf("1") + CheckupCodec.decode(SAMPLE)!!.checkups.map { it.id }, store.document.checkups.map { it.id })
+        assertEquals(store.document, files.file)
+    }
+
+    @Test
+    fun deletingDuringACheckupDoesNotTouchIt() {
+        val store = CheckupStore()
+        store.add(record("1", 100), emptyList())
+        store.delete("1")
+        store.add(record("2", 200), emptyList())
+        assertEquals(listOf("2"), store.document.checkups.map { it.id })
+        store.deleteAll()
+        store.add(record("3", 300), emptyList())
+        assertEquals("3", store.latest?.id)
+    }
+
+    @Test
+    fun theNewestSavedOneIsCurrentBesideOneThatWasNotSaved() {
+        val store = CheckupStore(clock = { 7 })
+        store.add(record("1", 100).copy(actions = listOf(http)), emptyList())
+        store.add(record("2", 200).copy(actions = listOf(http)), emptyList())
+        store.add(record("3", 300, null, setOf(CheckupBlock.PHONE)), emptyList())
+        assertEquals("3", store.latest?.id)
+        assertEquals(listOf("2", "1"), store.document.checkups.map { it.id })
+        assertEquals(listOf(false, true, true), listOf("1", "2", "3").map(store::isCurrent))
+        assertEquals(listOf(true, true, false), listOf("1", "2", "3").map(store::isSaved))
+        // What is hidden on the screen of the saved one is hidden there.
+        store.hide(CheckupRule.ROUTER_HTTP, "2")
+        assertTrue(store.find("2")!!.actions.single().hidden)
+        assertFalse(store.find("1")!!.actions.single().hidden)
+        assertEquals(1, store.document.hidden.size)
+        store.restore(CheckupRule.ROUTER_HTTP, "2")
+        assertFalse(store.find("2")!!.actions.single().hidden)
+        // Deleted, it leaves the one on the card alone.
+        store.delete("2")
+        assertEquals("3", store.latest?.id)
+        assertTrue(store.isCurrent("1"))
     }
 
     @Test

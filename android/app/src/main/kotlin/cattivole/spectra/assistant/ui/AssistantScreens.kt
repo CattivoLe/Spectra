@@ -112,6 +112,8 @@ import cattivole.spectra.ui.ago
 import cattivole.spectra.ui.byteSize
 import cattivole.spectra.ui.card
 import cattivole.spectra.ui.cardSection
+import cattivole.spectra.ui.OpenAwaitedResult
+import cattivole.spectra.ui.PastCheckupsButton
 import cattivole.spectra.ui.checkupHeader
 import cattivole.spectra.ui.dateTime
 import cattivole.spectra.ui.freeCard
@@ -135,6 +137,8 @@ interface AssistantNav {
     /** What a checkup needs before it starts, and what the last one came to. */
     fun checkupPreparation()
     fun checkupResult()
+    /** The checkups made before. */
+    fun pastCheckups()
     /** The sniffer's screens a card's step opens, filled in through `TrafficSniffer`'s drafts. */
     fun trafficRepeat()
     fun trafficMapRule(id: String?)
@@ -149,8 +153,9 @@ interface AssistantNav {
 fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
     // The checkup's state is behind it.
     model.generation
+    OpenAwaitedResult(model, nav)
     if (!AssistantModel.isSupported) {
-        SpectraScreen(tr("Assistant")) {
+        SpectraScreen(tr("Assistant"), actions = { PastCheckupsButton(nav) }) {
             checkupHeader(model, nav)
             nothingYet(Icons.Rounded.AutoAwesome, tr("Assistant"), tr("The on-device assistant needs Android 12 or newer."))
         }
@@ -253,6 +258,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
         title = tr("Assistant"),
         subtitle = assistant.currentModelName,
         actions = {
+            PastCheckupsButton(nav)
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = tr("More")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

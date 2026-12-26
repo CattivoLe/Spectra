@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MoreVert
@@ -265,14 +266,20 @@ private const val OWN_HINT =
 
 // Result
 
-/** The last checkup: what to do, what was not checked and why, what changed. */
+/**
+ * What a checkup came to: what to do, what was not checked and why, what changed. Without [id] it is the last one. An
+ * older one, opened from the list, is only for reading: the devices may have other addresses by now, and the checklist is about today.
+ */
 @Composable
-fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
+fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null) {
     model.generation
     val checkups = model.checkups
-    val record = checkups.latest
+    /** Deleted here: it stays as it was while the list comes in. */
+    var deleted by remember { mutableStateOf<Pair<CheckupRecord, Boolean>?>(null) }
+    val record = deleted?.first ?: if (id == null) checkups.latest else checkups.find(id)
+    val old = deleted?.second ?: (record != null && !checkups.isCurrent(record.id))
     LaunchedEffect(checkups.loaded, record == null) {
-        if (checkups.loaded && record == null) nav.checkupHeader()
+        if (checkups.loaded && record == null) if (id == null) nav.checkupHeader() else nav.leaveDeletedCheckup()
     }
     val context = LocalContext.current
     var all by rememberSaveable { mutableStateOf(false) }
@@ -283,7 +290,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
     var deleting by rememberSaveable { mutableStateOf(false) }
     var answering by rememberSaveable { mutableStateOf(false) }
 
-    hiding?.let(CheckupRule::of)?.let { rule ->
+    if (record != null && !old) hiding?.let(CheckupRule::of)?.let { rule ->
         Confirm(
             title = tr("Hide this action?"),
             text = if (rule.hiddenEverywhere) {
@@ -293,19 +300,17 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
             },
             yes = tr("Hide"),
             onDismiss = { hiding = null },
-        ) { checkups.hide(rule) }
+        ) { checkups.hide(rule, record.id) }
     }
-    if (deleting) {
-        Confirm(
-            title = tr("Delete all checkups?"),
-            text = tr("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay."),
-            yes = tr("Delete"),
-            danger = true,
-            onDismiss = { deleting = false },
-        ) { checkups.deleteAll() }
+    if (deleting && record != null) {
+        DeleteCheckup(onDismiss = { deleting = false }) {
+            deleted = record to old
+            nav.leaveDeletedCheckup()
+            checkups.delete(record.id)
+        }
     }
     val network = record?.network
-    if (answering && network != null) {
+    if (answering && network != null && !old) {
         AlertDialog(
             onDismissRequest = { answering = false },
             title = { Text(tr("Is this your network?")) },
@@ -329,25 +334,32 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
         title = tr("Checkup"),
         onBack = nav::back,
         actions = {
-            Box {
+            // One that was not saved has nothing to delete.
+            if (record != null && deleted == null && checkups.isSaved(record.id)) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = tr("Checkup menu")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(tr("Delete all checkups"), color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            menu = false
-                            deleting = true
-                        },
-                    )
+                    DeleteItem(tr("Delete this checkup")) {
+                        menu = false
+                        deleting = true
+                    }
                 }
             }
         },
     ) {
         if (record == null) return@SpectraScreen
+        if (old) freeCard(key = "old") {
+            Text(record.oldNote(), style = MaterialTheme.typography.bodyMedium)
+            FilledTonalButton(
+                onClick = {
+                    nav.checkupHeader()
+                    model.beginCheckup(opensResult = true, prepare = nav::checkupPreparation)
+                },
+                Modifier.padding(top = 10.dp),
+                enabled = !model.checkup.running,
+            ) { Text(tr("Check up now")) }
+        }
         verdict(record)
-        if (record.network?.isRecognisable == true) {
-            val comparison = checkups.comparison(record)
+        checkups.comparison(record)?.let { comparison ->
             card(
                 header = tr("Since the last checkup"),
                 key = "comparison",
@@ -372,7 +384,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
             key = "actions",
             rows = buildList {
                 for (action in if (all) pick.shown + pick.more else pick.shown) {
-                    add { ActionCell(model, nav, record, action, onHide = { hiding = action.rule }) }
+                    add { ActionCell(model, nav, record, action, onHide = if (old) null else ({ hiding = action.rule })) }
                 }
                 if (pick.more.isNotEmpty()) add {
                     ActionRow(
@@ -383,7 +395,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
                 }
             },
         )
-        missed(record, context, busy = model.checkup.running) {
+        missed(record, context, old, busy = model.checkup.running) {
             nav.checkupHeader()
             model.beginCheckup(prepare = nav::checkupPreparation)
         }
@@ -393,14 +405,16 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
             rows = buildList {
                 add { FoldRow(tr("Hidden by you: %d", hidden.size), showsHidden) { showsHidden = !showsHidden } }
                 if (showsHidden) for (action in hidden) add {
-                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (old) 12.dp else 4.dp)) {
                         Text(action.title(), style = MaterialTheme.typography.bodyLarge)
-                        TextButton(onClick = { CheckupRule.of(action.rule)?.let(checkups::restore) }) { Text(tr("Show again")) }
+                        if (!old) TextButton(onClick = { CheckupRule.of(action.rule)?.let { checkups.restore(it, record.id) } }) {
+                            Text(tr("Show again"))
+                        }
                     }
                 }
             },
         )
-        checklist(model, record)
+        if (!old) checklist(model, record)
         val done = CheckupBlock.entries.filter(record::isDone)
         card(
             header = tr("What was checked"),
@@ -419,13 +433,45 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator) {
                 }
             },
         )
-        if (network != null) network(model, record, network) { answering = true }
+        if (network != null) network(model, record, network, old) { answering = true }
+        // From the list, "Back" leads there.
+        if (id == null) card(
+            key = "past",
+            rows = listOf {
+                ListRow(
+                    title = tr("Past checkups"),
+                    titleLines = 2,
+                    leading = { Icon(Icons.Rounded.History, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary) },
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = nav::pastCheckups,
+                )
+            },
+        )
     }
 }
 
+/** Asks before one checkup is erased. */
+@Composable
+internal fun DeleteCheckup(onDismiss: () -> Unit, onYes: () -> Unit) = Confirm(
+    title = tr("Delete this checkup?"),
+    text = tr("Only this result is erased. The known devices and the answers about your networks stay."),
+    yes = tr("Delete"),
+    danger = true,
+    onDismiss = onDismiss,
+    onYes = onYes,
+)
+
+/** A red item of a menu. */
+@Composable
+internal fun DeleteItem(text: String, onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(text, color = MaterialTheme.colorScheme.error) },
+    leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+    onClick = onClick,
+)
+
 /** A question with "Cancel" and [yes], which is red for what cannot be undone. */
 @Composable
-private fun Confirm(title: String, text: String, yes: String, danger: Boolean = false, onDismiss: () -> Unit, onYes: () -> Unit) {
+internal fun Confirm(title: String, text: String, yes: String, danger: Boolean = false, onDismiss: () -> Unit, onYes: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -506,10 +552,13 @@ private fun FoldRow(text: String, open: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Title and urgency; opened, it says why and how, and leads to the place where it is done. */
+/**
+ * Title and urgency; opened, it says why and how, and leads to the place where it is done. Without [onHide] it is of an
+ * old checkup, which leads nowhere: the address may be another device's by now.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecord, action: CheckupAction, onHide: () -> Unit) {
+private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecord, action: CheckupAction, onHide: (() -> Unit)?) {
     val rule = CheckupRule.of(action.rule) ?: return
     val weight = CheckupWeight.of(action.weight) ?: return
     val context = LocalContext.current
@@ -549,7 +598,7 @@ private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecor
                 Text(tr(step), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onHide != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             way(model, nav, context, record, rule, action)?.let { (label, go) -> FilledTonalButton(onClick = go) { Text(label) } }
             TextButton(onClick = onHide) { Text(tr("Hide")) }
         }
@@ -571,7 +620,7 @@ private fun way(
         CheckupTarget.DEVICE -> {
             val device = action.subjects.singleOrNull()?.let { lan.device(it, record.network) }
             when {
-                action.subjects.size > 1 -> tr("Show devices") to { nav.checkupDevices(rule.code) }
+                action.subjects.size > 1 -> tr("Show devices") to { nav.checkupDevices(record.id, rule.code) }
                 device != null -> tr("Open the device") to { nav.host(device.ipAddress) }
                 else -> toLan
             }
@@ -617,7 +666,8 @@ private fun LanScanner.hasScanned(network: CheckupNetwork?): Boolean =
 private fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? =
     if (isStillOn(network)) devices.firstOrNull { CheckupRules.isSameDevice(it.fingerprints, subject.prints) } else null
 
-private fun LazyListScope.missed(record: CheckupRecord, context: Context, busy: Boolean, onAgain: () -> Unit) {
+/** An [old] one says only why: what the phone allows now is not what it allowed then. */
+private fun LazyListScope.missed(record: CheckupRecord, context: Context, old: Boolean, busy: Boolean, onAgain: () -> Unit) {
     val reasons = record.missed.mapNotNull(record::reason)
     card(
         header = tr("Not checked"),
@@ -626,7 +676,7 @@ private fun LazyListScope.missed(record: CheckupRecord, context: Context, busy: 
             for (block in record.missed) add {
                 val reason = record.reason(block)
                 val why = reason?.let { tr(it.text) }.orEmpty()
-                val hint = if (reason == CheckupReason.NO_PERMISSION) hint(block, context) else null
+                val hint = if (reason == CheckupReason.NO_PERMISSION && !old) hint(block, context) else null
                 val spoken = tr("%s: not checked. %s", block.title(), listOfNotNull(why, hint).joinToString(". "))
                 ListRow(
                     title = block.title(),
@@ -637,6 +687,7 @@ private fun LazyListScope.missed(record: CheckupRecord, context: Context, busy: 
                     modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
                 )
             }
+            if (old) return@buildList
             if (CheckupReason.NO_PERMISSION in reasons) add {
                 ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -664,13 +715,15 @@ private fun hint(block: CheckupBlock, context: Context): String? = when {
     else -> null
 }
 
-private fun LazyListScope.network(model: SpectraModel, record: CheckupRecord, network: CheckupNetwork, onChange: () -> Unit) {
+/** Whose network it is; for an [old] checkup, whose it was called then. */
+private fun LazyListScope.network(model: SpectraModel, record: CheckupRecord, network: CheckupNetwork, old: Boolean, onChange: () -> Unit) {
     val was = record.place == CheckupPlace.OWN.code
-    val own = model.checkups.known(network)?.own ?: was
+    val own = if (old) was else model.checkups.known(network)?.own ?: was
     card(
         header = tr("Network"),
         key = "network",
         footer = when {
+            old -> null
             !network.isRecognisable -> tr("The system did not name this network, so Spectra will ask again next time.")
             own != was -> tr("The new answer applies from the next checkup.")
             else -> null
@@ -680,7 +733,7 @@ private fun LazyListScope.network(model: SpectraModel, record: CheckupRecord, ne
                 title = if (own) tr("Your network") else tr("Someone else's network"),
                 subtitle = network.ssid?.let { tr("Wi‑Fi “%s”", it) },
                 titleLines = 2,
-                trailing = if (network.isRecognisable) ({ TextButton(onClick = onChange) { Text(tr("Change")) } }) else null,
+                trailing = if (network.isRecognisable && !old) ({ TextButton(onClick = onChange) { Text(tr("Change")) } }) else null,
             )
         },
     )
@@ -770,9 +823,9 @@ private fun MarkRow(item: CheckupChecklist, mark: CheckupMark?, onMark: (String?
 
 /** One that is gone from the list leads to the LAN tab. */
 @Composable
-fun CheckupDevicesScreen(model: SpectraModel, nav: Navigator, rule: String) {
+fun CheckupDevicesScreen(model: SpectraModel, nav: Navigator, id: String, rule: String) {
     model.generation
-    val record = model.checkups.latest
+    val record = model.checkups.find(id)
     val subjects = record?.actions?.firstOrNull { it.rule == rule }?.subjects.orEmpty()
     SpectraScreen(title = tr("Devices on the network"), onBack = nav::back) {
         card(

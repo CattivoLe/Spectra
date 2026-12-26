@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Search
@@ -20,10 +21,16 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +77,25 @@ fun LazyListScope.checkupHeader(model: SpectraModel, nav: AssistantNav) {
             }
         },
     )
+}
+
+/** The clock in the tab's top bar: the checkups made before. */
+@Composable
+fun PastCheckupsButton(nav: AssistantNav) {
+    IconButton(onClick = nav::pastCheckups) { Icon(Icons.Rounded.History, contentDescription = tr("Past checkups")) }
+}
+
+/**
+ * A checkup asked for from an old result has ended: the new one opens, as the old one was open. Only when it ends in
+ * front of the user: who has gone elsewhere meanwhile finds it at the top of the tab.
+ */
+@Composable
+fun OpenAwaitedResult(model: SpectraModel, nav: AssistantNav) {
+    val running = model.checkup.running
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(running, model.checkups.latest?.id) {
+        if (running) seen = true else if (model.takeAwaitedResult() && seen) nav.checkupResult()
+    }
 }
 
 /** The screen stays on while a checkup runs, whatever tab is open: a dark one would end the checkup. */

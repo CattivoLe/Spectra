@@ -46,11 +46,11 @@ fun clockTime(millis: Long): String = DateFormat.getTimeInstance(DateFormat.SHOR
 fun dateTime(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
-/** "Today, 19:05", or the date with the time for anything before yesterday. */
+/** "Today, 19:05", or "26 Dec, 19:05" for anything before yesterday, with the year when it is not the current one. */
 fun dayTime(millis: Long): String = when {
     DateUtils.isToday(millis) -> "${tr("Today")}, ${clockTime(millis)}"
     DateUtils.isToday(millis + DateUtils.DAY_IN_MILLIS) -> "${tr("Yesterday")}, ${clockTime(millis)}"
-    else -> dateTime(millis)
+    else -> "${shortDate(millis)}, ${clockTime(millis)}"
 }
 
 /** "26 Dec 2026". */
@@ -62,9 +62,26 @@ fun shortDate(
     now: Long = System.currentTimeMillis(),
     pattern: (Locale) -> String = { android.text.format.DateFormat.getBestDateTimePattern(it, "dMMM") },
 ): String {
-    val year = { at: Long -> Calendar.getInstance().apply { timeInMillis = at }.get(Calendar.YEAR) }
-    if (year(millis) != year(now)) return date(millis)
+    if (!isSameYear(millis, now)) return date(millis)
     return Locale.getDefault().let { SimpleDateFormat(pattern(it), it) }.format(Date(millis))
+}
+
+private fun isSameYear(a: Long, b: Long): Boolean =
+    Calendar.getInstance().run {
+        timeInMillis = a
+        val year = get(Calendar.YEAR)
+        timeInMillis = b
+        year == get(Calendar.YEAR)
+    }
+
+/** "December 26", with the year when it is not the current one. */
+fun fullDate(
+    millis: Long,
+    now: Long = System.currentTimeMillis(),
+    pattern: (Locale, String) -> String = { locale, parts -> android.text.format.DateFormat.getBestDateTimePattern(locale, parts) },
+): String {
+    val locale = Locale.getDefault()
+    return SimpleDateFormat(pattern(locale, if (isSameYear(millis, now)) "dMMMM" else "yMMMMd"), locale).format(Date(millis))
 }
 
 /** "just now", "5 min ago", "2 h 10 min ago", or the date for anything older than a day. */

@@ -270,6 +270,15 @@ class CheckupStore(
     /** The checkup to show: the last one, saved or not. */
     val latest: CheckupRecord? get() = passing ?: document.checkups.firstOrNull()
 
+    /** The checkup with this [id], saved or the one shown until the app closes; null once it is deleted. */
+    fun find(id: String): CheckupRecord? = passing?.takeIf { it.id == id } ?: document.checkups.firstOrNull { it.id == id }
+
+    /** Whether this checkup tells about today: the last one, and the newest of the saved. Every other is only for reading. */
+    fun isCurrent(id: String): Boolean = id == passing?.id || id == document.checkups.firstOrNull()?.id
+
+    /** Whether there is something of this checkup to delete. */
+    fun isSaved(id: String): Boolean = document.checkups.any { it.id == id }
+
     /** What is remembered about this network; a match by name goes before one by the router. */
     fun known(network: CheckupNetwork?): CheckupKnownNetwork? {
         if (network == null || !network.isRecognisable) return null
@@ -316,21 +325,30 @@ class CheckupStore(
         )
     }
 
-    /** What changed since the checkup before the last one. */
-    fun comparison(record: CheckupRecord): CheckupComparison {
+    /**
+     * What changed since the checkup before [record], for its screen and for its row in the list alike; null when its
+     * network cannot be recognised.
+     */
+    fun comparison(record: CheckupRecord): CheckupComparison? {
+        if (record.network?.isRecognisable != true) return null
         val devices = known(record.network)?.devices.orEmpty()
         return CheckupRules.compare(record, document.checkups) { prints ->
             val index = CheckupRules.indexOf(prints, devices.map { it.prints })
-            // A network that cannot be recognised is never compared, so an unknown device is one that left.
+            // An unknown device is one that left.
             index != null && devices[index].lastSeen >= record.startedAt
         }
     }
 
-    /** Hides an action of the last checkup, here and, when the network can be recognised, from now on. */
-    fun hide(rule: CheckupRule) = clock().let { at -> change { hide(rule, at) } }
+    /**
+     * Hides an action of a current checkup, [id] or the last one, here and, when the network can be recognised, from
+     * now on. What is hidden in an older one stays as it was, and so does its verdict.
+     */
+    fun hide(rule: CheckupRule, id: String? = null) = clock().let { at -> change { hide(rule, id, at) } }
 
-    private fun hide(rule: CheckupRule, at: Long) {
-        val record = latest ?: return
+    private fun current(id: String?): CheckupRecord? = if (id == null) latest else find(id)?.takeIf { isCurrent(id) }
+
+    private fun hide(rule: CheckupRule, id: String?, at: Long) {
+        val record = current(id) ?: return
         val action = record.actions.firstOrNull { it.rule == rule.code } ?: return
         setHidden(record, rule, true)
         val network = record.network?.takeIf { it.isRecognisable }
@@ -341,9 +359,9 @@ class CheckupStore(
         document = document.copy(hidden = CheckupRules.hiding(entry, document.hidden))
     }
 
-    /** Brings a hidden action of the last checkup back. */
-    fun restore(rule: CheckupRule) = change {
-        val record = latest ?: return@change
+    /** Brings a hidden action of a current checkup, [id] or the last one, back. */
+    fun restore(rule: CheckupRule, id: String? = null) = change {
+        val record = current(id) ?: return@change
         setHidden(record, rule, false)
         document = document.copy(
             hidden = document.hidden.filterNot { it.rule == rule.code && CheckupRules.isInScope(it, rule, record.network) },
@@ -352,8 +370,8 @@ class CheckupStore(
 
     private fun setHidden(record: CheckupRecord, rule: CheckupRule, hidden: Boolean) {
         val changed = record.copy(actions = record.actions.map { if (it.rule == rule.code) it.copy(hidden = hidden) else it })
-        if (passing != null) passing = changed
-        else document = document.copy(checkups = listOf(changed) + document.checkups.drop(1))
+        if (record.id == passing?.id) passing = changed
+        else document = document.copy(checkups = document.checkups.map { if (it.id == record.id) changed else it })
     }
 
     /** Sets or, with null, removes a mark of the checklist. */
@@ -362,6 +380,14 @@ class CheckupStore(
             val rest = document.checklist - item.code
             document = document.copy(checklist = if (state == null) rest else rest + (item.code to CheckupMark(state, at)))
         }
+    }
+
+    /** Whether [deleteAll] has something to erase. A file that cannot be read may hold anything. */
+    val hasSomethingToDelete: Boolean get() = latest != null || document.networks.isNotEmpty() || unread
+
+    /** Erases one saved checkup and nothing else: the known devices, the answers about networks and the rest stay. */
+    fun delete(id: String) = change {
+        document = document.copy(checkups = document.checkups.filterNot { it.id == id })
     }
 
     /**

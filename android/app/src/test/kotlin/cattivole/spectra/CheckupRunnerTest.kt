@@ -575,13 +575,13 @@ class CheckupRunnerTest {
         runner.start(CheckupPlace.OWN)
         advanceTimeBy(CheckupRunner.TOTAL)
         assertEquals(listOf("ftp", "routerUpnp", "reviewDevices"), store.latest!!.actions.map { it.rule })
-        assertNull(store.comparison(store.latest!!).since)
+        assertNull(store.comparison(store.latest!!)!!.since)
         val guest = CheckupHost("192.0.2.40", "guest", prints = listOf("name:guest", "ip:192.0.2.40"))
         probes.scan = { CheckupProbes.Scan.Done(listOf(router, nas.copy(risks = emptyMap()), guest), emptyList()) }
         runner.start(CheckupPlace.OWN)
         advanceTimeBy(CheckupRunner.TOTAL)
         assertEquals(listOf("newDevice", "routerUpnp"), store.latest!!.actions.map { it.rule })
-        val change = store.comparison(store.latest!!)
+        val change = store.comparison(store.latest!!)!!
         assertEquals(listOf("ftp"), change.fixed.map { it.rule.code })
         assertEquals(listOf("newDevice"), change.new.map { it.rule.code })
     }

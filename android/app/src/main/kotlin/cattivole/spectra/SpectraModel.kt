@@ -150,9 +150,24 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     private var beginning: kotlinx.coroutines.Job? = null
 
-    /** Starts a checkup at once when nothing stands in its way; otherwise [prepare] shows what does. */
-    fun beginCheckup(prepare: () -> Unit) {
+    /** The last checkup when a new one was asked for from an old result: what comes after it opens by itself. */
+    private var resultAwaitedAfter: String? = null
+
+    /** The new result asked for from an old one is here. True once. */
+    fun takeAwaitedResult(): Boolean {
+        val before = resultAwaitedAfter ?: return false
+        if (checkup.running || checkups.latest.let { it == null || it.id == before }) return false
+        resultAwaitedAfter = null
+        return true
+    }
+
+    /**
+     * Starts a checkup at once when nothing stands in its way; otherwise [prepare] shows what does. With [opensResult]
+     * its result opens when it ends; without, the top of the tab changes and nothing else.
+     */
+    fun beginCheckup(opensResult: Boolean = false, prepare: () -> Unit) {
         if (checkup.running || beginning?.isActive == true) return
+        resultAwaitedAfter = if (opensResult) checkups.latest?.id else null
         beginning = viewModelScope.launch {
             val (link, own) = checkupNetwork()
             val settled = checkupAccessSettled || demo || cattivole.spectra.platform.Permissions.missing(getApplication()).isEmpty()

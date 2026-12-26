@@ -1590,6 +1590,18 @@ Stop the checkup	Остановить осмотр
 %s: checked	%s: проверено
 %s: not checked. %s	%s: не проверено. %s
 Checkup menu	Меню осмотра
+Past checkups	Прошлые осмотры
+Your checkups will appear here	Здесь появятся ваши осмотры
+Checkups stay on this phone, the last 100	Осмотры хранятся на этом телефоне, последние 100
+fixed %d	исправлено %d
+new %d	новых %d
+Home network	Домашняя сеть
+No network	Без сети
+Delete this checkup	Удалить этот осмотр
+Delete this checkup?	Удалить этот осмотр?
+Only this result is erased. The known devices and the answers about your networks stay.	Сотрётся только этот итог. Знакомые устройства и ответы о сетях останутся.
+Checkup from %s. Things may be different now	Осмотр от %s. Сейчас всё может быть иначе
+Check up now	Осмотреть сейчас
 # End of the checkup
 Tap ✨ on a Wi‑Fi network, the LAN list, a device or recorded traffic: the findings show at once, and the model on this phone puts them into plain words.	Нажмите ✨ на Wi‑Fi-сети, списке LAN, устройстве или записанном трафике: находки появятся сразу, а модель на телефоне объяснит их простыми словами.
 Summaries	Сводки
