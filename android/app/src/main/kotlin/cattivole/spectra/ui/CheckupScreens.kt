@@ -822,11 +822,15 @@ private fun MarkRow(item: CheckupChecklist, mark: CheckupMark?, onMark: (String?
 
 // The devices of one action
 
-/** One that is gone from the list leads to the LAN tab. */
+/**
+ * One that is gone from the list leads to the LAN tab. Once another checkup has ended, this one is old and only for
+ * reading: the address may be another device's by now.
+ */
 @Composable
 fun CheckupDevicesScreen(model: SpectraModel, nav: Navigator, id: String, rule: String) {
     model.generation
     val record = model.checkups.find(id)
+    val old = !model.checkups.isCurrent(id)
     val subjects = record?.actions?.firstOrNull { it.rule == rule }?.subjects.orEmpty()
     SpectraScreen(title = tr("Devices on the network"), onBack = nav::back) {
         card(
@@ -837,10 +841,10 @@ fun CheckupDevicesScreen(model: SpectraModel, nav: Navigator, id: String, rule: 
                     val device = model.lan.device(subject, record?.network)
                     ListRow(
                         title = subject.title,
-                        subtitle = subject.whereabouts(device != null, model.lan.hasScanned(record?.network)),
+                        subtitle = subject.whereabouts(device != null, model.lan.hasScanned(record?.network), old),
                         leading = { DeviceArtView(DeviceArt.entries.firstOrNull { it.name.equals(subject.kind, ignoreCase = true) } ?: DeviceArt.UNKNOWN) },
-                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        onClick = { if (device == null) nav.openLan() else nav.host(device.ipAddress) },
+                        trailing = if (old) null else ({ Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }),
+                        onClick = if (old) null else ({ if (device == null) nav.openLan() else nav.host(device.ipAddress) }),
                     )
                 }
             },

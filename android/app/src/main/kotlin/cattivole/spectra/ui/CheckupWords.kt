@@ -101,9 +101,9 @@ internal fun CheckupComparison.title(day: (Long) -> String = { shortDate(it) }):
 /** Above the devices with a problem that were away; an [old] checkup speaks of its own day. */
 internal fun goneTitle(old: Boolean): String = if (old) tr("Not on the network then") else tr("Not on the network now")
 
-/** Under a device's name: its address, or that it is gone. That is known only once its network [wasScanned]. */
-internal fun CheckupSubject.whereabouts(isFound: Boolean, wasScanned: Boolean): String? =
-    if (!isFound && wasScanned) tr("Not on the network now") else ip.takeIf { name != null }
+/** Under a device's name: its address, or that it is gone. That is known only once its network [wasScanned], and an [old] checkup does not speak of now. */
+internal fun CheckupSubject.whereabouts(isFound: Boolean, wasScanned: Boolean, old: Boolean): String? =
+    if (!old && !isFound && wasScanned) tr("Not on the network now") else ip.takeIf { name != null }
 
 // Past checkups
 
