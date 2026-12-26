@@ -46,7 +46,9 @@ final class CheckupStore {
 
     private func index(of network: CheckupNetwork?) -> Int? {
         guard let network, network.isRecognisable else { return nil }
-        return networks.firstIndex { network.isSame(as: $0.network) }
+        // One that was met without its name may have the same router; the one of this name is the closer match.
+        let named = network.ssid.flatMap { ssid in networks.firstIndex { $0.ssid == ssid } }
+        return named ?? networks.firstIndex { network.isSame(as: $0.network) }
     }
 
     /// Remembers whose network this is. One that cannot be recognised is asked about every time.
@@ -200,10 +202,16 @@ final class CheckupStore {
             guard format == Self.format, version <= Self.version else {
                 throw DecodingError.dataCorruptedError(forKey: .version, in: values, debugDescription: "Made by a newer version")
             }
-            checkups = try values.decodeIfPresent([Readable<Checkup>].self, forKey: .checkups)?.compactMap(\.value) ?? []
-            networks = try values.decodeIfPresent([Readable<CheckupKnownNetwork>].self, forKey: .networks)?.compactMap(\.value) ?? []
-            hidden = try values.decodeIfPresent([Readable<CheckupHidden>].self, forKey: .hidden)?.compactMap(\.value) ?? []
-            checklist = try values.decodeIfPresent([String: Readable<CheckupMark>].self, forKey: .checklist)?.compactMapValues(\.value) ?? [:]
+            // A list that may be missing, but not be something else, `null` included: then the whole file makes no sense.
+            func list<Value>(_ key: CodingKeys) throws -> [Value] where Value: Decodable {
+                try values.contains(key) ? values.decode([Readable<Value>].self, forKey: key).compactMap(\.value) : []
+            }
+            checkups = try list(.checkups)
+            networks = try list(.networks)
+            hidden = try list(.hidden)
+            if values.contains(.checklist) {
+                checklist = try values.decode([String: Readable<CheckupMark>].self, forKey: .checklist).compactMapValues(\.value)
+            }
         }
     }
 

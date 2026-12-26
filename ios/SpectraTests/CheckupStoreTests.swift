@@ -100,7 +100,9 @@ struct CheckupStoreTests {
         #expect(try object() == before)
     }
 
-    @Test(arguments: [#"{"format": "spectra-checkups", "version": 2, "checkups": []}"#, "not json", #"{"format": "other", "version": 1}"#])
+    @Test(arguments: [#"{"format": "spectra-checkups", "version": 2, "checkups": []}"#, "not json", #"{"format": "other", "version": 1}"#,
+                      #"{"format": "spectra-checkups", "version": 1, "checkups": {}}"#, #"{"format": "spectra-checkups", "version": 1, "networks": "none"}"#,
+                      #"{"format": "spectra-checkups", "version": 1, "hidden": null}"#, #"{"format": "spectra-checkups", "version": 1, "checklist": []}"#])
     func newerOrUnreadableFileIsSetAside(text: String) async throws {
         try write(text)
         let store = CheckupStore(file: file)
@@ -273,6 +275,16 @@ struct CheckupStoreTests {
         #expect(store.networks[0].baselineAt == 160_000)
         #expect(store.networks[0].devices.map(\.firstSeen) == [160_000, 260_000])
         #expect(store.networks[0].devices.map(\.lastSeen) == [360_000, 360_000])
+    }
+
+    /// Two entries with one router: it was met without its name first.
+    @Test func networkIsFoundByItsNameFirst() {
+        let store = CheckupStore(file: file)
+        let router = "AA:BB:CC:00:00:01"
+        store.answer(own: false, for: CheckupNetwork(gateway: router))
+        store.answer(own: true, for: CheckupNetwork(ssid: "Example Home"))
+        #expect(store.known(CheckupNetwork(ssid: "Example Home", gateway: router))?.own == true)
+        #expect(store.known(CheckupNetwork(ssid: "Example Guest", gateway: router))?.own == false)
     }
 
     @Test func networkKnownBySubnetAloneIsNotRemembered() {
