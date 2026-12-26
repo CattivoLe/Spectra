@@ -151,18 +151,27 @@ struct CheckupReportNames {
     mutating func shown(_ subjects: [CheckupSubject], ofThen: Bool = false) -> [CheckupSubject] {
         let isTag = subjects.map { $0.prints.contains(where: CheckupRules.isTag) }
         var known: [Int?] = Array(repeating: nil, count: subjects.count)
-        func find(_ isSame: (Device, CheckupSubject) -> Bool) {
-            for (index, subject) in subjects.enumerated() where !isTag[index] && known[index] == nil {
-                known[index] = devices.indices.first { !known.contains($0) && isSame(devices[$0], subject) }
-            }
+        for (index, subject) in subjects.enumerated() where !isTag[index] {
+            known[index] = devices.indices.first { !known.contains($0) && devices[$0].prints.contains(subject.prints) }
         }
-        find { $0.prints.contains($1.prints) }
+        /// Only when they are the only ones for each other: one number too many is better than the name of another device.
+        func find(_ isSame: (Device, CheckupSubject) -> Bool) {
+            let free = devices.indices.filter { !known.contains($0) }
+            let found = subjects.indices.map { index -> Int? in
+                guard !isTag[index], known[index] == nil else { return nil }
+                let same = free.filter { isSame(devices[$0], subjects[index]) }
+                return same.count == 1 ? same[0] : nil
+            }
+            for (index, device) in found.enumerated() where device != nil && found.count(where: { $0 == device }) == 1 { known[index] = device }
+        }
         if ofThen {
             find { !$0.hardware.isDisjoint(with: $1.prints) }
-            let free = devices.indices.filter { !known.contains($0) }
-            let likely = subjects.indices.map { !isTag[$0] && known[$0] == nil ? likely(subjects[$0], among: free) : nil }
-            // When two look like one device, neither can be told to be it.
-            for (index, device) in likely.enumerated() where device != nil && likely.count(where: { $0 == device }) == 1 { known[index] = device }
+            // The maker's name alone may be the neighbour's: the address has to be the same too.
+            find { device, subject in
+                (device.hardware.isEmpty || !subject.prints.contains(where: Device.isHardware)) && device.prints.contains { prints in
+                    CheckupRules.isSameDevice(subject.prints, prints) && subject.prints.contains { !CheckupRules.isStrong($0) && prints.contains($0) }
+                }
+            }
         }
         for (index, subject) in subjects.enumerated() where !isTag[index] && known[index] == nil { known[index] = add(subject) }
         return zip(subjects, known).map { subject, index in
@@ -184,16 +193,6 @@ struct CheckupReportNames {
         var shown = checkup
         shown.network = showsNames ? Self.allowed(checkup.network?.ssid).map { CheckupNetwork(ssid: $0) } : nil
         return CheckupTexts.network(shown)
-    }
-
-    /// The only one that `CheckupRules.index` could take for this device, unless their hardware addresses tell them apart:
-    /// one number too many is better than the name of another device.
-    private func likely(_ subject: CheckupSubject, among free: [Int]) -> Int? {
-        let strong = Set(subject.prints.filter(CheckupRules.isStrong))
-        let byName = free.filter { devices[$0].prints.contains { !strong.isDisjoint(with: $0) } }
-        let same = byName.isEmpty ? free.filter { devices[$0].prints.contains { CheckupRules.isSameDevice(subject.prints, $0) } } : byName
-        guard same.count == 1, devices[same[0]].hardware.isEmpty || !subject.prints.contains(where: Device.isHardware) else { return nil }
-        return same[0]
     }
 
     private mutating func add(_ subject: CheckupSubject) -> Int {

@@ -165,8 +165,8 @@ struct CheckupReportTests {
         #expect(name(moved) == String(localized: "Camera \(1)"))
         // Nothing but an address: it is enough.
         #expect(name(CheckupSubject(ip: "192.0.2.21", prints: ["ip:192.0.2.21"], weight: "tip")) == String(localized: "Camera \(2)"))
-        // Known by its other name now, though the address is the second one's.
-        #expect(name(CheckupSubject(name: "Example C", ip: "192.0.2.21", prints: ["name:example c", "ip:192.0.2.21"], weight: "tip")) == String(localized: "Camera \(1)"))
+        // Known by its other name and address now.
+        #expect(name(CheckupSubject(name: "Example C", ip: "192.0.2.90", prints: ["name:example c", "ip:192.0.2.90"], weight: "tip")) == String(localized: "Camera \(1)"))
         #expect(name(Self.device("Example D", 22, kind: .camera)) == String(localized: "Camera \(3)"))
     }
 
@@ -235,12 +235,33 @@ struct CheckupReportTests {
         #expect(then([camera("Old yard", "mac:AA:BB:CC:00:00:02", "ip:192.0.2.90")], after: [hall, yard]) == ["Yard"])
         // The hardware addresses differ.
         #expect(then([yard], after: [hall]) == ["Yard"])
-        // Without one: the only one there is, but not one of two, and not when two of then look like it.
-        let old = camera("Old", "ip:192.0.2.90"), older = camera("Older", "ip:192.0.2.91")
-        #expect(then([old], after: [hall]) == ["Hall"])
-        #expect(then([old], after: [hall, yard]) == ["Old"])
-        #expect(then([old, older], after: [hall]) == ["Old", "Older"])
-        #expect(then([old, hall], after: [hall, yard]) == ["Yard", "Hall"])
+        // Without one the address has to be the same, and there has to be one such device.
+        let old = camera("Old", "ip:192.0.2.90"), here = camera("Old", "ip:192.0.2.20")
+        #expect(then([old], after: [hall]) == ["Old"])
+        #expect(then([here], after: [hall, yard]) == ["Hall"])
+        #expect(then([here, old], after: [hall]) == ["Hall", "Old"])
+        #expect(then([here], after: [hall, camera("Twin", "mac:AA:BB:CC:00:00:03", "ip:192.0.2.20")]) == ["Old"])
+        #expect(then([here, camera("Older", "ip:192.0.2.20", "name:older")], after: [hall]) == ["Old", "Older"])
+    }
+
+    /// No hardware addresses, as is usual on an iPhone, and one name from the maker. FTP was open on the one, Telnet still
+    /// is on the other: what is fixed is not the other's.
+    @Test(arguments: [false, true], [false, true])
+    func whatIsFixedIsNotTheNeighbours(showsNames: Bool, isReversed: Bool) {
+        func camera(_ name: String, _ last: Int) -> CheckupSubject {
+            CheckupSubject(name: name, ip: "192.0.2.\(last)", kind: "camera", prints: ["name:ipcam", "ip:192.0.2.\(last)"], weight: "now")
+        }
+        let hall = camera("Hall camera", 20), yard = camera("Yard camera", 21), both = isReversed ? [yard, hall] : [hall, yard]
+        func fixed(_ before: [CheckupAction]) -> [CheckupReport.Line]? {
+            Self.report(Self.checkup([Self.action(.telnet, [yard])]), after: [Self.checkup(before, at: 1_000)], names: showsNames)
+                .sections.first { $0.kind == .comparison }?.lines.filter { if case .item = $0 { true } else { false } }
+        }
+        func line(_ rule: CheckupRule, _ camera: CheckupSubject) -> CheckupReport.Line {
+            let name = showsNames ? camera.name : String(localized: "Camera \(camera == yard ? 1 : 2)")
+            return .item(CheckupTexts.title(rule, [CheckupSubject(name: name, prints: [], weight: "")], value: nil))
+        }
+        #expect(fixed([Self.action(.ftp, [hall]), Self.action(.telnet, [yard])]) == [line(.ftp, hall)])
+        #expect(fixed([Self.action(.ftp, both), Self.action(.telnet, [yard])]) == both.map { line(.ftp, $0) })
     }
 
     @Test func aNumberThatIsSomeonesNameIsSkipped() {
