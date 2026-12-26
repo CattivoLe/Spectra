@@ -415,11 +415,11 @@ enum CheckupTexts {
 
     // MARK: Past checkups
 
-    /// "Today", "Yesterday", "Saturday, December 12".
+    /// "Today", "Yesterday", "Saturday, Dec 12", as in History.
     static func day(_ day: Date) -> String {
         if Calendar.current.isDateInToday(day) { return String(localized: "Today") }
         if Calendar.current.isDateInYesterday(day) { return String(localized: "Yesterday") }
-        let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
+        let format = Date.FormatStyle.dateTime.weekday(.wide).day().month()
         return day.formatted(isThisYear(day) ? format : format.year())
     }
 
