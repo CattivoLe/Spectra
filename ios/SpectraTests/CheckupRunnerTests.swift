@@ -48,6 +48,10 @@ private final class FakePhone {
     var certificates = (received: 4, intercepted: false)
     var dns = CheckupDNS(compared: 4)
     var scan = CheckupScan(hosts: [CheckupSample.host()], gateway: "AA:BB:CC:00:00:01", forwardings: [], number: 7)
+    /// What the first scans come to; `scan` is for those after them.
+    var firstScans: [CheckupScan] = []
+    /// How long the phone takes to say which network it is on, in seconds.
+    var linkTakes: Int?
     /// How long each takes, in seconds.
     var takes: [String: Int] = ["internet": 1, "certificates": 2, "dns": 3, "scan": 60]
     var location = CheckupAccess.allowed, localNetwork = CheckupAccess.allowed, bluetooth = CheckupAccess.allowed
@@ -59,7 +63,10 @@ private final class FakePhone {
     }
 
     lazy var runner = CheckupRunner(store: store, checks: CheckupChecks(
-        link: { self.link },
+        link: {
+            if let seconds = self.linkTakes { await self.time.sleep(.seconds(seconds)) }
+            return self.link
+        },
         isVPNOn: { self.vpn },
         hasScreenLock: { self.hasLock },
         listen: { await self.work("listen"); return self.radioTrouble },
@@ -69,7 +76,10 @@ private final class FakePhone {
         internet: { _ in await self.work("internet"); return self.internet },
         certificates: { _ in await self.work("certificates"); return self.certificates },
         dns: { _ in await self.work("dns"); return self.dns },
-        scan: { await self.work("scan"); return self.scan },
+        scan: {
+            await self.work("scan")
+            return self.firstScans.isEmpty ? self.scan : self.firstScans.removeFirst()
+        },
         cancelScan: { self.log.append("cancelScan") },
         scanProgress: { (0, false) },
         keepAwake: { self.isAwake = $0 },
@@ -206,6 +216,20 @@ struct CheckupRunnerTests {
         phone.runner.stop()
     }
 
+    /// Location is allowed, but the name is turned off in the app: "Continue" turns it on.
+    @Test func nameTurnedOffIsShownBeforeTheCheckup() async {
+        let phone = FakePhone().own
+        phone.location = .nameOff
+        #expect(await !phone.runner.startIfReady())
+        await phone.runner.prepare()
+        #expect(phone.runner.preparation == .access)
+        #expect(phone.runner.access.location == .nameOff)
+        phone.runner.proceed()
+        await phone.time.settle()
+        #expect(phone.log.first == "askLocation")
+        phone.runner.stop()
+    }
+
     @Test func localNetworkIsNotAskedForOnSomeoneElsesNetwork() async {
         let phone = FakePhone()
         (phone.location, phone.localNetwork) = (.notAsked, .notAsked)
@@ -285,6 +309,8 @@ struct CheckupRunnerTests {
         let (checkup, seconds) = try await phone.checkup()
         #expect(seconds <= 180.5)
         #expect(checkup.state(.trackers)?.why == .timedOut)
+        // The last look at the network still had its time.
+        #expect(checkup.isDone(.wifi))
     }
 
     @Test func noInternetLeavesTheRestToRun() async throws {
@@ -339,6 +365,18 @@ struct CheckupRunnerTests {
         let checkup = try #require(phone.store.latest)
         #expect(reasons(checkup) == [.wifi: .wired])
         #expect(CheckupRules.verdict(checkup) == .clear)
+    }
+
+    /// The scanner looks at Wi‑Fi alone and says there is none.
+    @Test func cableTheScannerDoesNotSeeIsNotMissingWiFi() async throws {
+        for subnet in ["192.0.2.0/24", nil] {
+            let phone = FakePhone()
+            phone.link = CheckupLink(kind: .wired, subnet: subnet)
+            phone.scan = CheckupScan(trouble: .noWifi)
+            phone.runner.start(answer: (true, phone.link))
+            await phone.time.pass { !phone.runner.isRunning }
+            #expect(reasons(try #require(phone.store.latest)) == [.wifi: .wired, .devices: .noAnswer, .forwarding: .noAnswer])
+        }
     }
 
     // MARK: Stopping
@@ -403,6 +441,107 @@ struct CheckupRunnerTests {
         phone.link = CheckupLink(kind: .wifi, subnet: "192.0.2.0/24", trouble: .nameHidden)
         await phone.time.pass { !phone.runner.isRunning }
         #expect(phone.store.latest?.checkedCount == 7)
+    }
+
+    // MARK: Only a network that is surely one's own is scanned
+
+    @Test func silenceBeforeTheScanIsNoConfirmation() async throws {
+        let phone = FakePhone().own
+        await phone.run { phone.log.contains("dns") }
+        phone.linkTakes = 20
+        await phone.time.pass { phone.runner.step == .bluetooth }
+        phone.linkTakes = nil
+        await phone.time.pass { !phone.runner.isRunning }
+        #expect(!phone.log.contains("scan"))
+        #expect(reasons(try #require(phone.store.latest)) == [.devices: .noAnswer, .forwarding: .noAnswer])
+    }
+
+    /// Started at home, and the phone has moved on, but does not say so in time.
+    @Test func anotherNetworkIsNotScannedWhileThePhoneIsSilent() async throws {
+        let phone = FakePhone().own
+        await phone.run { phone.log.contains("dns") }
+        phone.link = CheckupLink(kind: .wifi, ssid: "Example Cafe", subnet: "198.51.100.0/24", security: .open)
+        phone.linkTakes = 20
+        await phone.time.pass { !phone.runner.isRunning }
+        #expect(!phone.log.contains("scan"))
+        let checkup = try #require(phone.store.latest)
+        #expect(reasons(checkup) == Dictionary(uniqueKeysWithValues: CheckupBlock.ofNetwork.map { ($0, .noAnswer) }))
+        #expect(phone.store.networks.first?.devices == [])
+    }
+
+    @Test func silenceAtTheEndVoidsWhatWasFound() async throws {
+        let phone = FakePhone().own
+        await phone.run { phone.log.contains("scan") }
+        phone.linkTakes = 20
+        await phone.time.pass { !phone.runner.isRunning }
+        let checkup = try #require(phone.store.latest)
+        #expect(reasons(checkup) == Dictionary(uniqueKeysWithValues: CheckupBlock.ofNetwork.map { ($0, .noAnswer) }))
+        #expect(checkup.isDone(.trackers))
+        #expect(phone.store.networks.first?.devices == [])
+        #expect(phone.store.networks.first?.baselineAt == nil)
+    }
+
+    @Test func nameThatWentSilentBeforeTheScanLeavesTheNetworkUnscanned() async throws {
+        let phone = FakePhone().own
+        await phone.run { phone.log.contains("dns") }
+        phone.link = CheckupLink(kind: .wifi, subnet: "192.0.2.0/24", trouble: .nameHidden)
+        await phone.time.pass { !phone.runner.isRunning }
+        #expect(!phone.log.contains("scan"))
+        #expect(reasons(try #require(phone.store.latest)) == [.devices: .noAnswer, .forwarding: .noAnswer])
+    }
+
+    /// "Mine" was said about a network without a name; the café has the same subnet, and its name comes later.
+    @Test func answerAboutANamelessNetworkIsNotAboutTheCafe() async throws {
+        let nameless = CheckupLink(kind: .wifi, subnet: "192.0.2.0/24", trouble: .nameHidden)
+        let cafe = CheckupLink(kind: .wifi, ssid: "Example Cafe", subnet: "192.0.2.0/24", security: .open)
+        let atOnce = FakePhone()
+        atOnce.link = cafe
+        atOnce.runner.start(answer: (true, nameless))
+        await atOnce.time.pass { !atOnce.runner.isRunning }
+        #expect(!atOnce.log.contains("scan"))
+        #expect(atOnce.store.latest?.knownPlace == .foreign)
+
+        let later = FakePhone()
+        later.link = nameless
+        later.runner.start(answer: (true, nameless))
+        await later.time.pass { later.log.contains("dns") }
+        later.link = cafe
+        await later.time.pass { !later.runner.isRunning }
+        #expect(!later.log.contains("scan"))
+        #expect(later.store.latest?.state(.devices)?.why == .noAnswer)
+    }
+
+    // MARK: A scan that was running already
+
+    @Test func scanOfTheNetworkBeforeIsDoneAnew() async throws {
+        let phone = FakePhone().own
+        phone.firstScans = [CheckupScan(hosts: [CheckupSample.host(99)], number: 6, subnet: "198.51.100.0/24")]
+        phone.scan.subnet = "192.0.2.0/24"
+        let (checkup, _) = try await phone.checkup()
+        #expect(phone.log.count { $0 == "scan" } == 2)
+        #expect(checkup.checkedCount == 7)
+        #expect(phone.runner.facts.hosts.map(\.ip) == ["192.0.2.20"])
+        #expect(phone.runner.keepsQuiet(aboutScan: 7))
+        #expect(!phone.runner.keepsQuiet(aboutScan: 6))
+    }
+
+    /// The one it waited for ended in the café, so no other one may begin.
+    @Test func scanIsNotDoneAnewOnAnotherNetwork() async throws {
+        let phone = FakePhone().own
+        phone.firstScans = [CheckupScan(hosts: [CheckupSample.host(99)], number: 6, ssid: "Example Office")]
+        await phone.run { phone.log.contains("scan") }
+        phone.link = CheckupLink(kind: .wifi, ssid: "Example Cafe", subnet: "198.51.100.0/24", security: .open)
+        await phone.time.pass { !phone.runner.isRunning }
+        #expect(phone.log.count { $0 == "scan" } == 1)
+        #expect(phone.store.latest?.state(.devices)?.why == .networkChanged)
+    }
+
+    @Test func scanThatIsNeverOfThisNetworkGivesNoDevices() async throws {
+        let phone = FakePhone().own
+        phone.scan.subnet = "198.51.100.0/24"
+        let (checkup, _) = try await phone.checkup()
+        #expect(phone.log.count { $0 == "scan" } == 2)
+        #expect(reasons(checkup) == [.devices: .noAnswer, .forwarding: .noAnswer])
     }
 
     // MARK: Notifications

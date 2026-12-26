@@ -618,6 +618,15 @@ final class LANScanner {
     private(set) var subnetInfo: SubnetInfo?
     private(set) var scanCount = 0
     private(set) var lastScanDate: Date?
+
+    /// A scan that got to the end, and the network it was of.
+    struct Finish: Equatable {
+        var number: Int
+        var ssid: String?
+        var subnet: String?
+    }
+    /// The last one since the app was opened. Clearing the list leaves it, so a number is never used twice.
+    private(set) var lastFinish: Finish?
     /// What the last finished scan learned about new hosts on this network.
     private(set) var lastVerdict: KnownHosts.Verdict?
     /// Hosts every network has shown before, to tell a newcomer apart.
@@ -762,19 +771,26 @@ final class LANScanner {
         portScanTask?.cancel()
         addressTask?.cancel()
         addressHelp = nil
-        scanTask = Task { @MainActor in await performScan() }
+        scanTask = Task { @MainActor in
+            await performScan()
+            // A cancelled one has been forgotten or replaced already.
+            if !Task.isCancelled { scanTask = nil }
+        }
     }
+
+    /// A scan has been asked for and has not ended. `isScanning` turns true a little later, once the network is known.
+    var isUnderway: Bool { scanTask != nil }
 
     /// Runs a scan, or waits for the one that is running, and says whether it got to the end. `scan()` would cancel that one.
     func finishedScan() async -> Bool {
-        let before = scanCount
-        if !isScanning { scan() }
+        let before = lastFinish
+        if !isUnderway { scan() }
         while let task = scanTask {
             await task.value
             // Pressing Scan again puts another one in its place: that one is waited for.
-            if scanCount > before || scanTask == nil || scanTask == task { break }
+            if lastFinish != before { break }
         }
-        return scanCount > before
+        return lastFinish != before
     }
 
     func stop() {
@@ -963,6 +979,8 @@ final class LANScanner {
         distributeForwardings()
         classifyNewHosts(now: now)
         scanCount += 1
+        // Of no network in particular.
+        lastFinish = Finish(number: (lastFinish?.number ?? 0) + 1)
         lastScanDate = now
         state = .done
     }
@@ -970,6 +988,8 @@ final class LANScanner {
     // MARK: - Scan implementation
 
     private func performScan() async {
+        // Stopped before it began.
+        if Task.isCancelled { return }
         #if targetEnvironment(simulator)
         loadDemo()
         return
@@ -981,6 +1001,8 @@ final class LANScanner {
         }
         subnetInfo = info
         await wifi.refresh()
+        if Task.isCancelled { return }
+        let ssid = wifi.current?.ssid
 
         let hosts = info.allHostIPs
         guard !hosts.isEmpty else {
@@ -1186,6 +1208,7 @@ final class LANScanner {
         if Task.isCancelled { return }
 
         scanCount += 1
+        lastFinish = Finish(number: (lastFinish?.number ?? 0) + 1, ssid: ssid, subnet: info.networkLabel)
         lastScanDate = now
         state = .done
     }

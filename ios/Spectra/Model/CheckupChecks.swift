@@ -19,15 +19,30 @@ struct CheckupLink: Equatable {
     var isJoined: Bool { kind == .wifi || kind == .wired }
     var network: CheckupNetwork? { isJoined ? CheckupNetwork(ssid: ssid, subnet: subnet) : nil }
 
-    /// The name and the subnet count only when known both times: the system may stop telling them at any moment.
-    func isSame(as other: CheckupLink) -> Bool {
-        func agrees(_ a: String?, _ b: String?) -> Bool { a == nil || b == nil || a == b }
-        return kind == other.kind && agrees(ssid, other.ssid) && agrees(subnet, other.subnet)
+    enum Likeness { case same, other, unclear }
+
+    /// Whether this is the network of `earlier`. The system may stop telling the name at any moment, and the subnet alone
+    /// does not stand in for it: the café's may be the same as at home.
+    func likeness(to earlier: CheckupLink) -> Likeness {
+        guard kind == earlier.kind, Self.agree(ssid, earlier.ssid), Self.agree(subnet, earlier.subnet) else { return .other }
+        guard ssid == earlier.ssid else { return .unclear }
+        return ssid != nil || (subnet != nil && earlier.subnet != nil) ? .same : .unclear
     }
+
+    /// Nothing known on both sides speaks against it.
+    static func agree(_ a: String?, _ b: String?) -> Bool { a == nil || b == nil || a == b }
 }
 
 enum CheckupAccess: Equatable {
     case allowed, denied, notAsked
+    /// Location is allowed, but the network's name is turned off in the LAN tab's menu.
+    case nameOff
+
+    static func location(isDecided: Bool, isAuthorized: Bool, isNameOn: Bool) -> CheckupAccess {
+        if !isDecided { return .notAsked }
+        guard isAuthorized else { return .denied }
+        return isNameOn ? .allowed : .nameOff
+    }
 }
 
 /// What a scan of the network came to.
@@ -39,8 +54,13 @@ struct CheckupScan {
     var forwardings: [PortMapping]?
     /// Which scan of the app it was.
     var number = 0
+    /// The network it was of, as far as it is known. One that was running already may have begun on another.
+    var ssid: String?
+    var subnet: String?
     /// Why it did not get to the end.
     var trouble: CheckupReason?
+
+    func isOf(_ link: CheckupLink) -> Bool { CheckupLink.agree(ssid, link.ssid) && CheckupLink.agree(subnet, link.subnet) }
 }
 
 struct CheckupDNS {
@@ -123,9 +143,11 @@ extension CheckupChecks {
                                   inventsNames: await invents == true)
             },
             scan: {
-                scan.isOurs = !lan.isScanning
+                let id = lan.isUnderway ? nil : UUID()
+                scan.id = id
                 let finished = await lan.finishedScan()
-                scan.isOurs = false
+                // A stopped one may end when the next checkup has a scan of its own.
+                if scan.id == id { scan.id = nil }
                 // The scan knows better than what was answered once: the switch in Settings may have been flipped since.
                 if finished { defaults.set("allowed", forKey: localNetworkKey) }
                 if lan.state == .localNetworkDenied { defaults.set("denied", forKey: localNetworkKey) }
@@ -138,22 +160,24 @@ extension CheckupChecks {
                     }
                     return CheckupScan(trouble: trouble)
                 }
+                // This phone is always in the list: an empty one was cleared on the LAN tab meanwhile.
+                guard !lan.devices.isEmpty else { return CheckupScan(trouble: .noAnswer) }
                 let table = lan.gateway?.profile.portForwarding
                 return CheckupScan(hosts: lan.sortedDevices.map(CheckupHost.init), gateway: lan.gateway?.macAddress?.description,
-                                   forwardings: table?.supported == true ? table?.mappings.filter(\.enabled) : nil, number: lan.scanCount)
+                                   forwardings: table?.supported == true ? table?.mappings.filter(\.enabled) : nil, number: lan.lastFinish?.number ?? 0,
+                                   ssid: lan.lastFinish?.ssid, subnet: lan.lastFinish?.subnet)
             },
             // One the user started goes on without the checkup.
             cancelScan: {
-                if scan.isOurs, lan.isScanning { lan.stop() }
-                scan.isOurs = false
+                if scan.id != nil { lan.stop() }
+                scan.id = nil
             },
             scanProgress: {
                 guard case .scanning(let fraction, _) = lan.state else { return (0, false) }
                 return (fraction, lan.checkingForwarding)
             },
             keepAwake: { UIApplication.shared.isIdleTimerDisabled = $0 },
-            // A name turned off in the LAN tab's menu is asked about again: only the person can turn it back on.
-            location: { !wifi.isDecided || (wifi.isAuthorized && !wifi.enabled) ? .notAsked : wifi.isAuthorized ? .allowed : .denied },
+            location: { .location(isDecided: wifi.isDecided, isAuthorized: wifi.isAuthorized, isNameOn: wifi.enabled) },
             askLocation: {
                 wifi.enable()
                 while !wifi.isDecided, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
@@ -187,7 +211,8 @@ extension CheckupChecks {
     /// iOS does not say whether local network access was asked for, so the answer is kept.
     private static let localNetworkKey = "checkupLocalNetwork"
 
-    private final class OwnScan { var isOurs = false }
+    /// The scan the checkup has started, while it runs.
+    private final class OwnScan { var id: UUID? }
 
     private static func trouble(_ ble: BLEScanner) -> CheckupReason? {
         switch ble.state {

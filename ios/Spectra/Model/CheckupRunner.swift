@@ -61,6 +61,7 @@ final class CheckupRunner {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var preparing: Task<Void, Never>?
     @ObservationIgnored private var startedAt = Date.now
+    /// Everything ends by then, except the last look at the network: it has `Limits.phone` more.
     @ObservationIgnored private var deadline: Duration = .zero
 
     init(store: CheckupStore, checks: CheckupChecks, clock: CheckupClock = .system) {
@@ -107,7 +108,8 @@ final class CheckupRunner {
 
     private func needsAccess(_ link: CheckupLink) -> Bool {
         let access = access
-        if access.location == .notAsked || access.bluetooth == .notAsked { return true }
+        // "Continue" turns the network's name on: only the person may do that.
+        if access.location == .notAsked || access.location == .nameOff || access.bluetooth == .notAsked { return true }
         return access.localNetwork == .notAsked && store.known(link.network)?.own == true
     }
 
@@ -182,7 +184,7 @@ final class CheckupRunner {
         facts = CheckupFacts()
         stage = .wifi
         startedAt = clock.date()
-        deadline = clock.now() + Limits.total
+        deadline = clock.now() + Limits.total - Limits.phone
         checks.keepAwake(true)
         task = Task {
             await run(answer: answer)
@@ -236,19 +238,15 @@ final class CheckupRunner {
 
         var hasChanged = false
         if link.isJoined {
-            let known = store.known(link.network)?.own
-            let own = known ?? (answer.map { $0.link.isSame(as: link) && $0.own } ?? false)
-            facts.place = own ? .own : .foreign
-            if !own { set([.devices, .forwarding], .foreignNetwork) }
+            let home = home(link, answer: answer)
+            facts.place = home == nil ? .foreign : .own
+            if home == nil { set([.devices, .forwarding], .foreignNetwork) }
 
             await checkConnection(link)
             guard !Task.isCancelled else { return }
-            hasChanged = await networkChanged(since: link)
+            hasChanged = if let home { await lookForDevices(at: home) } else { await likeness(to: link) == .other }
             guard !Task.isCancelled else { return }
-            if own, !hasChanged {
-                await lookForDevices()
-                guard !Task.isCancelled else { return }
-            }
+            if hasChanged { void(.networkChanged) }
         } else {
             facts.place = .none
             set([.devices, .forwarding, .connection, .dns], link.kind == .mobile ? .mobileOnly : .noWifi)
@@ -258,7 +256,19 @@ final class CheckupRunner {
         stage = .bluetooth
         await hearOut(radio)
         guard !Task.isCancelled, link.isJoined, !hasChanged else { return }
-        _ = await networkChanged(since: link)
+        await checkNetworkIsStill(link)
+    }
+
+    /// The network the answer "it is mine" is about; nil when there is no such answer.
+    private func home(_ link: CheckupLink, answer: (own: Bool, link: CheckupLink)?) -> CheckupLink? {
+        if let known = store.known(link.network) { return known.own ? link : nil }
+        guard let answer, answer.own else { return nil }
+        return switch link.likeness(to: answer.link) {
+        case .same: link
+        case .other: nil
+        // A name that has gone silent may be back before the scan. One that has come is of a network nobody spoke about.
+        case .unclear: link.ssid == nil ? answer.link : nil
+        }
     }
 
     private func look(at link: CheckupLink) {
@@ -316,16 +326,39 @@ final class CheckupRunner {
         facts.blocks[.dns] = found.compared >= 1 ? .done : .unchecked(.noAnswer)
     }
 
-    /// Step 3. After the short checks, not beside them: a scan opens hundreds of connections at once.
-    private func lookForDevices() async {
-        stage = .devices
-        let found = await limited(Limits.scan) { await self.checks.scan() }
-        guard !Task.isCancelled else { return }
-        guard let found else {
-            checks.cancelScan()
-            return set([.devices, .forwarding], .timedOut)
+    /// Step 3. After the short checks, not beside them: a scan opens hundreds of connections at once. Says whether the
+    /// phone is on another network by now.
+    private func lookForDevices(at home: CheckupLink) async -> Bool {
+        // Twice at most: a scan that was running already may turn out to be of the network the phone was on before.
+        for _ in 0..<2 {
+            let now = await limited(Limits.phone) { await self.checks.link() }
+            guard !Task.isCancelled else { return false }
+            // Only a network that is surely the person's own is scanned.
+            guard let now, now.likeness(to: home) != .unclear else { break }
+            if now.likeness(to: home) == .other { return true }
+            stage = .devices
+            let found = await limited(Limits.scan) { await self.checks.scan() }
+            guard !Task.isCancelled else { return false }
+            guard let found else {
+                checks.cancelScan()
+                set([.devices, .forwarding], .timedOut)
+                return false
+            }
+            if let trouble = found.trouble {
+                // The scanner knows Wi‑Fi only: on a cable its answer would be about something else.
+                set([.devices, .forwarding], trouble == .noWifi && now.kind == .wired ? .noAnswer : trouble)
+                return false
+            }
+            if found.isOf(now) {
+                keep(found)
+                return false
+            }
         }
-        if let trouble = found.trouble { return set([.devices, .forwarding], trouble) }
+        set([.devices, .forwarding], .noAnswer)
+        return false
+    }
+
+    private func keep(_ found: CheckupScan) {
         quietScan = found.number
         facts.hosts = found.hosts
         facts.network?.gateway = found.gateway
@@ -338,12 +371,26 @@ final class CheckupRunner {
         }
     }
 
-    /// Whether the phone is on another network by now. If so, nothing found on the way describes one network.
-    private func networkChanged(since link: CheckupLink) async -> Bool {
-        guard let now = await limited(Limits.phone, { await self.checks.link() }), !Task.isCancelled, !now.isSame(as: link) else { return false }
-        for block in CheckupBlock.ofNetwork { facts.blocks[block] = .unchecked(.networkChanged) }
-        return true
+    private func likeness(to link: CheckupLink) async -> CheckupLink.Likeness {
+        await limited(Limits.phone) { await self.checks.link() }?.likeness(to: link) ?? .unclear
     }
+
+    /// At the end. If the phone is on another network by now, nothing found on the way describes one network, and without
+    /// an answer that is not known.
+    private func checkNetworkIsStill(_ link: CheckupLink) async {
+        let now = await limited(Limits.phone, by: deadline + Limits.phone) { await self.checks.link() }
+        guard !Task.isCancelled else { return }
+        guard let now else { return void(.noAnswer) }
+        switch now.likeness(to: link) {
+        case .same: break
+        case .other: void(.networkChanged)
+        case .unclear:
+            // A name that has gone silent since is not a change while the subnet is the same.
+            if now.subnet != link.subnet || (now.subnet == nil && now.ssid != link.ssid) { void(.noAnswer) }
+        }
+    }
+
+    private func void(_ reason: CheckupReason) { set(Array(CheckupBlock.ofNetwork), reason) }
 
     // MARK: Bluetooth
 
@@ -383,8 +430,8 @@ final class CheckupRunner {
 
     /// The answer, or nil when it did not come in time. The work is not waited for after that: some of the system's
     /// calls cannot be cancelled and would hold the checkup for as long as they please.
-    private func limited<T>(_ limit: Duration, _ work: @escaping () async -> T) async -> T? {
-        let left = min(limit, deadline - clock.now())
+    private func limited<T>(_ limit: Duration, by end: Duration? = nil, _ work: @escaping () async -> T) async -> T? {
+        let left = min(limit, (end ?? deadline) - clock.now())
         guard left > .zero else { return nil }
         let (answers, answer) = AsyncStream.makeStream(of: Answer<T>.self)
         let job = Task { answer.yield(Answer(value: await work())) }

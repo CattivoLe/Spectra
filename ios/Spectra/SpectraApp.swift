@@ -177,7 +177,7 @@ struct RootView: View {
 
     /// One notice per finished scan, for the hosts that scan marked new.
     private func announceNewDevices() {
-        guard notifyNewDevices, !checkupRunner.keepsQuiet(aboutScan: lanScanner.scanCount), let verdict = lanScanner.lastVerdict, !verdict.newIPs.isEmpty else { return }
+        guard notifyNewDevices, !checkupRunner.keepsQuiet(aboutScan: lanScanner.lastFinish?.number ?? 0), let verdict = lanScanner.lastVerdict, !verdict.newIPs.isEmpty else { return }
         let found = verdict.newIPs.compactMap { lanScanner.devices[$0] }
         let label = lanScanner.networkLabel
         Task { await NewDeviceNotifier.notify(found, networkLabel: label) }

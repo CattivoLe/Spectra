@@ -81,6 +81,7 @@ struct CheckupPreparationView: View {
                 switch access {
                 case .allowed: MarkedText(text: Text("Allowed"), symbol: "checkmark").font(.footnote).foregroundStyle(SpectraStyle.accentText)
                 case .notAsked: Text("Not asked yet").font(.footnote).foregroundStyle(.secondary)
+                case .nameOff: Text("Allowed, but the network name is turned off in the app").font(.footnote).foregroundStyle(.secondary)
                 case .denied: Text("Not allowed").font(.footnote).foregroundStyle(SpectraStyle.caution)
                 }
             }
@@ -485,7 +486,7 @@ private struct CheckupDevicesView: View {
                             DeviceArtView(art: subject.kind.flatMap(DeviceArt.init) ?? .unknown)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(subject.title).font(.body.weight(.semibold)).foregroundStyle(Color.primary)
-                                if device == nil {
+                                if lan.isMissing(subject, on: checkup.network) {
                                     Text("Not on the network now").font(.footnote).foregroundStyle(Color.secondary)
                                 } else if subject.name != nil, let ip = subject.ip {
                                     Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(Color.secondary)
@@ -550,9 +551,10 @@ private extension CheckupReason {
     }
 }
 
-private extension LANScanner {
+extension LANScanner {
     /// The list may be of another network by now: the same address there is another device.
     func isStill(on network: CheckupNetwork?) -> Bool {
+        guard CheckupLink.agree(network?.ssid, lastFinish?.ssid) else { return false }
         guard let was = network?.gateway, let now = gateway?.macAddress?.description else { return network?.subnet == subnetInfo?.networkLabel }
         return was == now
     }
@@ -560,5 +562,10 @@ private extension LANScanner {
     func device(for subject: CheckupSubject, on network: CheckupNetwork?) -> LANDevice? {
         guard isStill(on: network) else { return nil }
         return sortedDevices.first { CheckupRules.isSameDevice($0.fingerprints, subject.prints) }
+    }
+
+    /// The device is not on the network now. Only a scan of that network since the app was opened can tell.
+    func isMissing(_ subject: CheckupSubject, on network: CheckupNetwork?) -> Bool {
+        lastScanDate != nil && isStill(on: network) && device(for: subject, on: network) == nil
     }
 }
