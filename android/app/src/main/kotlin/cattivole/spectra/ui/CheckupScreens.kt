@@ -64,6 +64,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.CheckupAction
 import cattivole.spectra.core.CheckupAdvice
@@ -101,20 +103,29 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
     val request = LocalRequestPermissions.current
     var link by remember { mutableStateOf<CheckupLink?>(null) }
     /** The accesses have been asked for, or none was missing: what is left is the question about the network. */
-    var asked by rememberSaveable { mutableStateOf(Permissions.missing(context).isEmpty()) }
+    var asked by rememberSaveable { mutableStateOf(model.checkupAccessSettled || Permissions.missing(context).isEmpty()) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    /** The question has been on the screen: losing the network then is the user's to answer too. */
+    var questioned by rememberSaveable { mutableStateOf(false) }
     val start = { found: CheckupLink, own: Boolean? ->
         model.startCheckup(found, own)
         // The checkup shows itself at the top of the tab.
         nav.checkupHeader()
     }
     // The network's name comes a moment after the access to it, and the phone may move to another one meanwhile.
-    LaunchedEffect(asked) {
-        while (!model.checkup.running) {
-            val (found, own) = model.checkupNetwork()
-            link = found
-            if (asked && (!found.isLocal || own != null)) return@LaunchedEffect start(found, own)
-            delay(1000)
+    // Only while the screen is in front: a checkup must not begin behind the user's back.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(asked, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (!model.checkup.running) {
+                val (found, own) = model.checkupNetwork()
+                link = found
+                if (asked) {
+                    if (if (found.isLocal) own != null else !questioned) return@repeatOnLifecycle start(found, own)
+                    questioned = true
+                }
+                delay(1000)
+            }
         }
     }
     // Back from the system's question, or from the app's settings when the system does not ask any more.
@@ -133,6 +144,11 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
                 model.answerCheckup(now, own)
                 start(now, own)
             }
+        } else if (now != null && questioned) {
+            freeCard(key = "no-network") {
+                Text(tr(NO_NETWORK), style = MaterialTheme.typography.bodyMedium)
+            }
+            proceed { start(now, null) }
         }
     }
 }
@@ -140,7 +156,7 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
 private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinue: () -> Unit) {
     card(
         key = "access",
-        footer = if (link != null && !link.isLocal) tr("There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked.") else null,
+        footer = if (link != null && !link.isLocal) tr(NO_NETWORK) else null,
         dividerInset = 70.dp,
         rows = buildList {
             add { Words(tr("Spectra needs access to a few things. The phone will ask about them. Whatever you do not allow stays unchecked.")) }
@@ -155,13 +171,17 @@ private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinu
             }
         },
     )
-    item(key = "continue") {
-        Button(onClick = onContinue, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp).heightIn(min = 48.dp)) {
-            Text(tr("Continue"))
-        }
-    }
+    proceed(onContinue)
     item(key = "keep-open") {
         SectionFooter(tr("Keep Spectra open until the checkup ends: it stops when the app goes to the background."))
+    }
+}
+
+private const val NO_NETWORK = "There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked."
+
+private fun LazyListScope.proceed(onContinue: () -> Unit) = item(key = "continue") {
+    Button(onClick = onContinue, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp).heightIn(min = 48.dp)) {
+        Text(tr("Continue"))
     }
 }
 

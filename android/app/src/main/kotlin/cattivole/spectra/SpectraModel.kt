@@ -134,9 +134,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     val isFirstStart: Boolean get() = !demo && lastTab == null && !hadEarlierData
 
     /** The accesses the app misses have been shown before a checkup: it does not ask about them each time. */
-    private var checkupAccessSettled: Boolean
+    var checkupAccessSettled: Boolean
         get() = prefs.getBoolean(CHECKUP_ACCESS, false)
-        set(value) = prefs.edit().putBoolean(CHECKUP_ACCESS, value).apply()
+        private set(value) = prefs.edit().putBoolean(CHECKUP_ACCESS, value).apply()
 
     /** The network the phone is on and whose it is by the user's word; null when that has not been said. */
     suspend fun checkupNetwork(): Pair<CheckupLink, Boolean?> {

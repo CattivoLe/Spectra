@@ -101,9 +101,11 @@ class PhoneCheckupProbes(
         if (ownScan) lan.scan()
         // The scan may begin only after this call has given way.
         do delay(POLL) while (lan.scanning)
+        // One that was already running may have begun on the network the phone was on before.
+        if (!ownScan && lan.subnet?.networkLabel != lan.lanRoute()?.subnet?.networkLabel) return scan()
         ownScan = false
-        // The list of devices outlives a scan that was stopped; only this tells that one has ended.
-        if (lan.lastScanDate == before) {
+        // The list of devices outlives a scan that was stopped; only this tells that one has ended. Clearing it erases the date.
+        if (lan.lastScanDate == null || lan.lastScanDate == before) {
             return CheckupProbes.Scan.Missed(
                 when {
                     lan.heldByVpn -> CheckupReason.VPN
