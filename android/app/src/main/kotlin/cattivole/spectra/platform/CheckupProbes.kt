@@ -54,7 +54,7 @@ class PhoneCheckupProbes(
         val gateway = route?.subnet?.gateway?.let { withContext(Dispatchers.IO) { lan.hardwareAddress(it) } }
         return CheckupLink(
             if (wifi) CheckupLink.Kind.WIFI else CheckupLink.Kind.CABLE,
-            CheckupNetwork(if (wifi) joiner.currentSsid else null, gateway?.text, route?.subnet?.networkLabel),
+            CheckupNetwork(if (wifi) joiner.ssid(network) else null, gateway?.text, route?.subnet?.networkLabel),
             network.networkHandle,
             ipv6Only = route == null,
         )

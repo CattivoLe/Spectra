@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -41,13 +42,40 @@ data class CheckupLink(
     /** Whether there is a network to look at. */
     val isLocal: Boolean get() = kind == Kind.WIFI || kind == Kind.CABLE
 
-    /** A name that only now became known, or a reconnection to the same network, is not a change. */
-    fun isStill(other: CheckupLink): Boolean {
-        if (kind != other.kind) return false
-        val mine = network ?: return other.network == null
-        val theirs = other.network ?: return false
-        if (mine.subnet != theirs.subnet) return false
-        return if (mine.ssid != null && theirs.ssid != null) mine.ssid == theirs.ssid else handle == other.handle
+    enum class Match { SAME, OTHER, UNSURE }
+
+    /**
+     * Whether [now] is the same network. A name that only now became known, or a reconnection to the same network, is
+     * not a change. Without an answer, or when the name is gone and nothing else tells the networks apart, it is not sure.
+     */
+    fun match(now: CheckupLink?): Match {
+        if (now == null) return Match.UNSURE
+        if (kind != now.kind) return Match.OTHER
+        if (network == null && now.network == null) return Match.SAME
+        val mine = network ?: return Match.UNSURE
+        val theirs = now.network ?: return Match.UNSURE
+        fun same(yes: Boolean) = if (yes) Match.SAME else Match.OTHER
+        return when {
+            mine.subnet != theirs.subnet -> Match.OTHER
+            mine.ssid != null && theirs.ssid != null -> same(mine.ssid == theirs.ssid)
+            handle != null && handle == now.handle -> Match.SAME
+            mine.gateway != null && theirs.gateway != null -> same(mine.gateway == theirs.gateway)
+            mine.ssid != null || handle == null || now.handle == null -> Match.UNSURE
+            else -> Match.OTHER
+        }
+    }
+}
+
+/**
+ * What [work] gives within [limit], or null. Work that fails says nothing, like work that is late. It is not a child of
+ * the caller, whose end does not wait for a blocked thread.
+ */
+internal suspend fun <T : Any> atMost(limit: Long, work: suspend () -> T): T? {
+    val task = CoroutineScope(currentCoroutineContext() + Job()).async { runCatching { work() } }
+    try {
+        return withTimeoutOrNull(limit) { task.await() }?.getOrNull()
+    } finally {
+        task.cancel()
     }
 }
 
@@ -126,7 +154,9 @@ class CheckupRunner(
         val id = UUID.randomUUID().toString()
         val blocks = HashMap<CheckupBlock, CheckupBlockState>()
         var facts = CheckupFacts(place = place)
-        var link: CheckupLink? = null
+
+        /** The user called a network their own, but it cannot be told whether this is still that one. */
+        var unsure = false
         var heard = 0L
         val certificates: MutableList<TlsObservation> = Collections.synchronizedList(mutableListOf())
         val names: MutableList<DnsSubstitution?> = Collections.synchronizedList(mutableListOf())
@@ -219,43 +249,62 @@ class CheckupRunner(
 
     private fun left(mine: Run): Long = TOTAL - (time() - mine.began)
 
-    /** What [work] gives within [limit], or null. Work that fails says nothing, like work that is late. */
+    /** What [work] gives within [limit] and within the time of the whole checkup, or null. */
     private suspend fun <T : Any> within(mine: Run, limit: Long, work: suspend () -> T): T? {
         val time = minOf(limit, left(mine))
-        if (time <= 0) return null
-        // Not a child of the run: its end does not wait for a blocked thread.
-        val task = CoroutineScope(scope.coroutineContext + Job()).async { runCatching { work() } }
-        try {
-            return withTimeoutOrNull(time) { task.await() }?.getOrNull()
-        } finally {
-            task.cancel()
-        }
+        return if (time <= 0) null else atMost(time, work)
     }
 
     private suspend fun go(mine: Run) {
         mine.facts = mine.facts.copy(phone = probes.phone())
         mine.done(CheckupBlock.PHONE)
         probes.listen(true)
-        val link = probes.link()
-        mine.link = link
-        mine.facts = mine.facts.copy(network = link.network)
-        if (!link.isLocal) {
+        val link = within(mine, LINK) { probes.link() }
+        mine.facts = mine.facts.copy(network = link?.network)
+        if (link?.isLocal != true) {
             mine.facts = mine.facts.copy(place = CheckupPlace.NONE)
-            mine.miss(if (link.kind == CheckupLink.Kind.MOBILE) CheckupReason.MOBILE_ONLY else CheckupReason.NO_WIFI, *ofNetwork)
-        } else {
-            if (mine.asked?.isStill(link) == false) {
-                val own = known(link.network)?.own == true
-                mine.facts = mine.facts.copy(place = if (own) CheckupPlace.OWN else CheckupPlace.FOREIGN)
+            val reason = when (link?.kind) {
+                null -> CheckupReason.NO_ANSWER
+                CheckupLink.Kind.MOBILE -> CheckupReason.MOBILE_ONLY
+                else -> CheckupReason.NO_WIFI
             }
+            mine.miss(reason, *ofNetwork)
+        } else {
+            place(mine, link)
             lookAtWifi(mine, link)
             checkConnection(mine)
-            if (!changed(mine, link)) lookForDevices(mine, link)
+            when (link.match(within(mine, LINK) { probes.link() })) {
+                CheckupLink.Match.SAME -> lookForDevices(mine, link)
+                CheckupLink.Match.OTHER -> mine.miss(CheckupReason.NETWORK_CHANGED, *ofNetwork)
+                CheckupLink.Match.UNSURE -> mine.miss(CheckupReason.NO_ANSWER, *ofScan)
+            }
         }
         enter(CheckupStep.BLUETOOTH)
-        while (mine.heard < LISTEN && probes.bluetoothTrouble() == null && left(mine) > 0) delay(minOf(TICK, left(mine)))
-        if (link.isLocal && !changed(mine, link) && mine.blocks[CheckupBlock.WIFI]?.reason == CheckupReason.NAME_HIDDEN.code) {
+        // The last look at the network needs its time too.
+        while (mine.heard < LISTEN && probes.bluetoothTrouble() == null && left(mine) > LINK) delay(minOf(TICK, left(mine) - LINK))
+        if (link?.isLocal == true) lookBack(mine, link)
+    }
+
+    /** The user's answer counts for the network it was given about. */
+    private fun place(mine: Run, link: CheckupLink) {
+        val match = mine.asked?.match(link) ?: return
+        if (match == CheckupLink.Match.SAME) return
+        val own = known(link.network)?.own == true
+        mine.unsure = match == CheckupLink.Match.UNSURE && !own && mine.facts.place == CheckupPlace.OWN
+        mine.facts = mine.facts.copy(place = if (own) CheckupPlace.OWN else CheckupPlace.FOREIGN)
+    }
+
+    /** What was learned is about the network of [link] only if the phone is known to have stayed on it. */
+    private suspend fun lookBack(mine: Run, link: CheckupLink) {
+        if (mine.blocks[CheckupBlock.DEVICES]?.reason == CheckupReason.NETWORK_CHANGED.code) return
+        val now = within(mine, LINK) { probes.link() }
+        val scanned = mine.blocks[CheckupBlock.DEVICES]?.isDone == true
+        when (link.match(now)) {
             // The readings of the air may have come meanwhile.
-            lookAtWifi(mine, link)
+            CheckupLink.Match.SAME -> if (mine.blocks[CheckupBlock.WIFI]?.reason == CheckupReason.NAME_HIDDEN.code) lookAtWifi(mine, link)
+            CheckupLink.Match.OTHER -> mine.miss(CheckupReason.NETWORK_CHANGED, *ofNetwork)
+            // A name that is gone after the scan, on the same subnet, is no change.
+            CheckupLink.Match.UNSURE -> if (now?.network == null || !scanned) mine.miss(CheckupReason.NO_ANSWER, *ofNetwork)
         }
     }
 
@@ -305,16 +354,17 @@ class CheckupRunner(
     }
 
     private suspend fun lookForDevices(mine: Run, link: CheckupLink) {
-        val both = arrayOf(CheckupBlock.DEVICES, CheckupBlock.FORWARDING)
-        if (mine.facts.place != CheckupPlace.OWN) return mine.miss(CheckupReason.FOREIGN_NETWORK, *both)
-        if (link.ipv6Only) return mine.miss(CheckupReason.IPV6_ONLY, *both)
+        if (mine.unsure) return mine.miss(CheckupReason.NO_ANSWER, *ofScan)
+        if (mine.facts.place != CheckupPlace.OWN) return mine.miss(CheckupReason.FOREIGN_NETWORK, *ofScan)
+        if (link.ipv6Only) return mine.miss(CheckupReason.IPV6_ONLY, *ofScan)
         enter(CheckupStep.DEVICES)
-        when (val scan = within(mine, SCAN) { probes.scan(link) }) {
+        when (val scan = within(mine, minOf(SCAN, left(mine) - LINK)) { probes.scan(link) }) {
             null -> {
                 probes.stopScan()
-                mine.miss(CheckupReason.TIMED_OUT, *both)
+                mine.miss(CheckupReason.TIMED_OUT, *ofScan)
             }
-            is CheckupProbes.Scan.Missed -> mine.miss(scan.reason, *both)
+            is CheckupProbes.Scan.Missed ->
+                if (scan.reason == CheckupReason.NETWORK_CHANGED) mine.miss(scan.reason, *ofNetwork) else mine.miss(scan.reason, *ofScan)
             is CheckupProbes.Scan.Done -> {
                 val router = scan.hosts.firstOrNull { it.isRouter }?.prints?.firstOrNull { it.startsWith("mac:") }?.removePrefix("mac:")
                 mine.facts = mine.facts.copy(
@@ -327,13 +377,6 @@ class CheckupRunner(
                 if (scan.forwardings != null) mine.done(CheckupBlock.FORWARDING) else mine.miss(CheckupReason.ROUTER_SILENT, CheckupBlock.FORWARDING)
             }
         }
-    }
-
-    /** The phone moved to another network: what was learned is about neither. */
-    private suspend fun changed(mine: Run, link: CheckupLink): Boolean {
-        if (probes.link().isStill(link)) return false
-        mine.miss(CheckupReason.NETWORK_CHANGED, *ofNetwork)
-        return true
     }
 
     /** Ends the run once. [rest] is why the blocks that have no answer yet do not have one. */
@@ -383,10 +426,16 @@ class CheckupRunner(
         const val SCAN = 150_000L
         const val LISTEN = 30_000L
 
+        /** For saying which network the phone is on. */
+        const val LINK = 3_000L
+
         /** No checkup is longer, whatever its steps are allowed. */
         const val TOTAL = 180_000L
         private const val TICK = 250L
 
         private val ofNetwork = CheckupBlock.entries.filter { it.ofNetwork }.toTypedArray()
+
+        /** What only the scan of the network tells. */
+        private val ofScan = arrayOf(CheckupBlock.DEVICES, CheckupBlock.FORWARDING)
     }
 }

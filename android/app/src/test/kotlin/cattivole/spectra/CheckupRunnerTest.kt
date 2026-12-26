@@ -68,7 +68,8 @@ class CheckupRunnerTest {
             log.add("$what ${test.testScheduler.currentTime / 1000}")
         }
 
-        override suspend fun link() = link
+        var links: suspend () -> CheckupLink = { link }
+        override suspend fun link() = links()
         override fun phone() = PhoneFacts().also { note("phone") }
         override fun wifi() = wifi.also { note("wifi") }
         override suspend fun page() = note("page").let { page.invoke() }
@@ -180,7 +181,7 @@ class CheckupRunnerTest {
 
     @Test
     fun cableAndIpv6() {
-        assertEquals(mapOf("wifi" to "wired"), reasons(checkup { link = CheckupLink(CheckupLink.Kind.CABLE, CheckupNetwork(subnet = "192.0.2.0/24")) }.first))
+        assertEquals(mapOf("wifi" to "wired"), reasons(checkup { link = CheckupLink(CheckupLink.Kind.CABLE, CheckupNetwork(subnet = "192.0.2.0/24"), 1) }.first))
         val (record, probes) = checkup { link = link.copy(ipv6Only = true) }
         assertEquals(mapOf("devices" to "ipv6Only", "forwarding" to "ipv6Only"), reasons(record))
         assertFalse(probes.log.any { it.startsWith("scan") })
@@ -353,11 +354,72 @@ class CheckupRunnerTest {
     @Test
     fun whatIsAndIsNotAChangeOfNetwork() {
         val named = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
-        assertTrue(named.isStill(named.copy(handle = 2)))
-        assertTrue(named.isStill(named.copy(network = home.copy(ssid = null))))
-        assertFalse(named.isStill(named.copy(network = home.copy(ssid = null), handle = 2)))
-        assertFalse(named.isStill(named.copy(network = home.copy(subnet = "198.51.100.0/24"))))
-        assertFalse(named.isStill(CheckupLink(CheckupLink.Kind.NONE)))
+        val nameless = home.copy(ssid = null)
+        fun check(match: CheckupLink.Match, now: CheckupLink?, was: CheckupLink = named) = assertEquals("$now", match, was.match(now))
+        check(CheckupLink.Match.SAME, named.copy(handle = 2))
+        // The name is gone, but Android says it is the same connection.
+        check(CheckupLink.Match.SAME, named.copy(network = nameless))
+        check(CheckupLink.Match.UNSURE, named.copy(network = nameless, handle = 2))
+        check(CheckupLink.Match.UNSURE, null)
+        val router = "AA:BB:CC:00:00:01"
+        val known = named.copy(network = home.copy(gateway = router))
+        check(CheckupLink.Match.SAME, named.copy(network = nameless.copy(gateway = router), handle = 2), known)
+        check(CheckupLink.Match.OTHER, named.copy(network = nameless.copy(gateway = "AA:BB:CC:00:00:02"), handle = 2), known)
+        check(CheckupLink.Match.OTHER, named.copy(network = home.copy(ssid = "Example Cafe")))
+        check(CheckupLink.Match.OTHER, named.copy(network = home.copy(subnet = "198.51.100.0/24")))
+        check(CheckupLink.Match.OTHER, CheckupLink(CheckupLink.Kind.NONE))
+        check(CheckupLink.Match.OTHER, CheckupLink(CheckupLink.Kind.CABLE, nameless, 2), CheckupLink(CheckupLink.Kind.CABLE, nameless, 1))
+    }
+
+    private val nameless = CheckupLink(CheckupLink.Kind.WIFI, home.copy(ssid = null), 2)
+    private val ofNetwork = CheckupBlock.entries.filter { it.ofNetwork }.associate { it.code to "noAnswer" }
+    private val ofScan = mapOf("devices" to "noAnswer", "forwarding" to "noAnswer")
+
+    /** The phone stops saying which network it is on: it hangs, fails, or names it no more. */
+    @Test
+    fun networkThatIsNotConfirmedIsNotScanned() {
+        suspend fun hang(): Nothing = withContext(NonCancellable) { delay(10_000_000); error("late") }
+        for (silence in listOf<suspend () -> CheckupLink>({ hang() }, { error("refused") }, { nameless })) {
+            // Only just before the scan: the other checks were made on the network, and it is there again at the end.
+            val (record, probes) = checkup {
+                val fine = links
+                var asked = 0
+                links = { asked += 1; if (asked == 2) silence() else fine() }
+            }
+            assertEquals(ofScan, reasons(record))
+            assertFalse(probes.log.any { it.startsWith("scan") })
+        }
+        // Never an answer at all.
+        val (record, probes) = checkup { links = { hang() } }
+        assertEquals(ofNetwork, reasons(record))
+        assertFalse(probes.log.any { it.startsWith("scan") })
+        assertTrue(record.finishedAt - record.startedAt <= CheckupRunner.TOTAL)
+    }
+
+    @Test
+    fun answerAboutANetworkThatLostItsNameIsNotTakenOver() = runTest {
+        val probes = Probes(this).apply { link = nameless }
+        val result = Result()
+        runner(probes, result).start(CheckupPlace.OWN, CheckupLink(CheckupLink.Kind.WIFI, home, 1))
+        advanceTimeBy(CheckupRunner.TOTAL)
+        assertEquals("foreign", result.record!!.place)
+        assertEquals(ofScan, reasons(result.record!!))
+        assertFalse(probes.log.any { it.startsWith("scan") })
+    }
+
+    @Test
+    fun silenceAtTheEndIsNotTheSameNetwork() {
+        suspend fun hang(): Nothing = withContext(NonCancellable) { delay(10_000_000); error("late") }
+        fun after(what: suspend () -> CheckupLink) = checkup {
+            scan = { links = what; CheckupProbes.Scan.Done(listOf(router), emptyList()) }
+        }.first
+        assertEquals(ofNetwork, reasons(after { hang() }))
+        assertEquals(ofNetwork, reasons(after { error("refused") }))
+        // The name alone is gone, after the scan and on the same subnet.
+        assertEquals(emptyMap<String, String?>(), reasons(after { nameless }))
+        // Without a scan nothing speaks for it.
+        val (foreign, _) = checkup(CheckupPlace.FOREIGN) { names = { found -> found(null); link = nameless } }
+        assertEquals(ofNetwork, reasons(foreign))
     }
 
     @Test
@@ -386,19 +448,24 @@ class CheckupRunnerTest {
     private class LanTab(private val test: TestScope, private val network: () -> String?) : CheckupScan.Scanner {
         var started = 0
         var stopped = 0
-        var goes = true
+        /** How long it takes to begin after it was asked to. */
+        var delay = 0L
         override var scanning = false
         override var finishedAt: Long? = null
         override var subnet: String? = null
         override fun scan() {
             started += 1
-            scanning = true
-            subnet = network()
+            fun begin() {
+                scanning = true
+                subnet = network()
+            }
+            if (delay == 0L) begin()
             test.backgroundScope.launch {
+                if (delay > 0) delay(delay).also { begin() }
                 delay(20_000)
                 if (!scanning) return@launch
                 scanning = false
-                if (goes) finishedAt = test.testScheduler.currentTime
+                finishedAt = test.testScheduler.currentTime
             }
         }
         override fun stop() {
@@ -434,6 +501,30 @@ class CheckupRunnerTest {
         assertEquals(0, tab.started)
         assertNull(CheckupScan(tab) { here }.run(here))
         assertEquals(1, tab.started)
+    }
+
+    @Test
+    fun scanThatBeganOnAnotherNetworkIsBrokenOff() = runTest {
+        val here = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        // At once, or a moment after it was asked for.
+        for (wait in listOf(0L, 90L)) {
+            val tab = LanTab(this) { "198.51.100.0/24" }.apply { delay = wait }
+            val began = testScheduler.currentTime
+            assertEquals(CheckupReason.NETWORK_CHANGED, CheckupScan(tab) { here }.run(here))
+            assertEquals(1, tab.started)
+            assertEquals(1, tab.stopped)
+            assertTrue(testScheduler.currentTime - began <= 200)
+        }
+    }
+
+    @Test
+    fun scanNeedsAnAnswerAboutTheNetwork() = runTest {
+        val here = CheckupLink(CheckupLink.Kind.WIFI, home, 1)
+        val tab = LanTab(this) { "192.0.2.0/24" }
+        val hangs = CheckupScan(tab) { withContext(NonCancellable) { delay(10_000_000); here } }
+        assertEquals(CheckupReason.NO_ANSWER, hangs.run(here))
+        assertEquals(CheckupReason.NO_ANSWER, CheckupScan(tab) { nameless }.run(here))
+        assertEquals(0, tab.started)
     }
 
     @Test
