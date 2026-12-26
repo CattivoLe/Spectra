@@ -27,6 +27,9 @@ Traffic, on iPhone (the full edition) and Android: JWT and Base64 values open in
 - Everything stays on the phone: what you open is not saved, and the ✨ summaries still
   never get the value of a secret.
 
+Traffic on Android: a body with very deeply nested JSON no longer closes the app. It is
+shown as it came.
+
 ## 2.1.0 (2026-12-25)
 
 Computers and Samsung TVs can be woken from the app, the traffic light is back, and
