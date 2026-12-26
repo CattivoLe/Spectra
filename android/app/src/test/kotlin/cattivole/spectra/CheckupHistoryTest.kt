@@ -13,6 +13,7 @@ import cattivole.spectra.core.CheckupStore
 import cattivole.spectra.ui.byDay
 import cattivole.spectra.ui.counts
 import cattivole.spectra.ui.fullDate
+import cattivole.spectra.ui.goneTitle
 import cattivole.spectra.ui.heading
 import cattivole.spectra.ui.oldNote
 import cattivole.spectra.ui.title
@@ -117,6 +118,15 @@ class CheckupHistoryTest {
         assertEquals("Since the last checkup (26 Dec): 2 fixed, 1 new", result("2"))
         assertEquals("Checked 6 of 7 · fixed 1", row("3"))
         assertEquals("First checkup of this network. Apart from it: 1 fixed, 0 new", result("3"))
+    }
+
+    @Test
+    fun anOldResultSpeaksOfItsOwnDayAboutWhatWasAway() {
+        assertEquals("Not on the network then", goneTitle(old = true))
+        assertEquals("Not on the network now", goneTitle(old = false))
+        russian()
+        assertEquals("Тогда не было видно в сети", goneTitle(old = true))
+        assertEquals("Сейчас не видно в сети", goneTitle(old = false))
     }
 
     @Test

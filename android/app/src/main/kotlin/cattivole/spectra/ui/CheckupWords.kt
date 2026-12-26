@@ -98,6 +98,9 @@ internal fun CheckupComparison.title(day: (Long) -> String = { shortDate(it) }):
     return tr("Since the last checkup (%s): %d fixed, %d new", day(since), fixed.size, new.size)
 }
 
+/** Above the devices with a problem that were away; an [old] checkup speaks of its own day. */
+internal fun goneTitle(old: Boolean): String = if (old) tr("Not on the network then") else tr("Not on the network now")
+
 /** Under a device's name: its address, or that it is gone. That is known only once its network [wasScanned]. */
 internal fun CheckupSubject.whereabouts(isFound: Boolean, wasScanned: Boolean): String? =
     if (!isFound && wasScanned) tr("Not on the network now") else ip.takeIf { name != null }

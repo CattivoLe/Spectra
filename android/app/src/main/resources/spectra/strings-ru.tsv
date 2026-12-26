@@ -1602,6 +1602,7 @@ Delete this checkup?	Удалить этот осмотр?
 Only this result is erased. The known devices and the answers about your networks stay.	Сотрётся только этот итог. Знакомые устройства и ответы о сетях останутся.
 Checkup from %s. Things may be different now	Осмотр от %s. Сейчас всё может быть иначе
 Check up now	Осмотреть сейчас
+Not on the network then	Тогда не было видно в сети
 # End of the checkup
 Tap ✨ on a Wi‑Fi network, the LAN list, a device or recorded traffic: the findings show at once, and the model on this phone puts them into plain words.	Нажмите ✨ на Wi‑Fi-сети, списке LAN, устройстве или записанном трафике: находки появятся сразу, а модель на телефоне объяснит их простыми словами.
 Summaries	Сводки

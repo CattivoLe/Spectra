@@ -373,7 +373,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                         if (showsChanges) {
                             changes(tr("Fixed"), comparison.fixed)
                             changes(tr("New##checkup"), comparison.new)
-                            changes(tr("Not on the network now"), comparison.gone)
+                            changes(goneTitle(old), comparison.gone)
                         }
                     }
                 },
