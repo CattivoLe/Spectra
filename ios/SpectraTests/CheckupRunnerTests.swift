@@ -744,6 +744,36 @@ struct CheckupRunnerTests {
 
     // MARK: Notifications
 
+    // MARK: The result asked for from an old one
+
+    @Test func aResultSeenToEndOpens() {
+        let before: Set = ["2", "1"]
+        #expect(AwaitedResult(after: before, isUnderway: true, isWatched: true, latest: "2") == .wait)
+        #expect(AwaitedResult(after: before, isUnderway: false, isWatched: true, latest: "3") == .open)
+        // One started from the card was not asked for from an old result.
+        #expect(AwaitedResult(after: nil, isUnderway: false, isWatched: true, latest: "3") == .wait)
+    }
+
+    @Test func aResultThatCameWhileTheUserWasElsewhereDoesNotOpen() {
+        #expect(AwaitedResult(after: ["2", "1"], isUnderway: false, isWatched: false, latest: "3") == .drop)
+    }
+
+    @Test func goingBackFromThePreparationEndsTheWait() {
+        let before: Set = ["2", "1"]
+        #expect(AwaitedResult(after: before, isUnderway: true, isWatched: false, latest: "2") == .wait)
+        #expect(AwaitedResult(after: before, isUnderway: false, isWatched: true, latest: "2") == .drop)
+        // The checkups were all deleted after that.
+        #expect(AwaitedResult(after: before, isUnderway: false, isWatched: true, latest: nil) == .drop)
+    }
+
+    @Test func theNewResultOpensWhenTheNewestWasDeletedMeanwhile() {
+        let before: Set = ["2", "1"]
+        #expect(AwaitedResult(after: before, isUnderway: true, isWatched: true, latest: "1") == .wait)
+        #expect(AwaitedResult(after: before, isUnderway: false, isWatched: true, latest: "3") == .open)
+        // The one that is now on top is an old one, not what was asked for.
+        #expect(AwaitedResult(after: before, isUnderway: false, isWatched: true, latest: "1") == .drop)
+    }
+
     @Test func newDevicesOfItsOwnScanAreNotAnnounced() async throws {
         let phone = FakePhone().own
         #expect(!phone.runner.keepsQuiet(aboutScan: 7))

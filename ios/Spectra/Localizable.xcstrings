@@ -161,12 +161,12 @@
         }
       }
     },
-    "All of History": {
+    "All of History and past checkups": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вся история"
+            "value": "Вся история и все прошлые осмотры"
           }
         }
       }
@@ -581,6 +581,16 @@
         }
       }
     },
+    "Check up now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотреть сейчас"
+          }
+        }
+      }
+    },
     "Check whether “%@” needs to be reachable from the internet": {
       "localizations": {
         "ru": {
@@ -637,6 +647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Осмотр"
+          }
+        }
+      }
+    },
+    "Checkup from %@. Things may be different now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотр от %@. Сейчас всё может быть иначе"
           }
         }
       }
@@ -735,6 +755,16 @@
         }
       },
       "extractionState": "manual"
+    },
+    "Checkups stay on this phone, the last 100": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотры хранятся на этом телефоне, последние 100"
+          }
+        }
+      }
     },
     "Choose a DNS service you know and set it in your router: then it works for the whole home.": {
       "localizations": {
@@ -863,6 +893,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Удалить все осмотры?"
+          }
+        }
+      }
+    },
+    "Delete this checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить этот осмотр"
+          }
+        }
+      }
+    },
+    "Delete this checkup?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить этот осмотр?"
           }
         }
       }
@@ -1175,6 +1225,16 @@
         }
       }
     },
+    "fixed %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "исправлено %lld"
+          }
+        }
+      }
+    },
     "Folders on this device opened without a password. Anyone on the Wi‑Fi can read them.": {
       "localizations": {
         "ru": {
@@ -1241,6 +1301,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скрыть это действие?"
+          }
+        }
+      }
+    },
+    "Home network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Домашняя сеть"
           }
         }
       }
@@ -1861,6 +1931,16 @@
         }
       }
     },
+    "new %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "новых %lld"
+          }
+        }
+      }
+    },
     "New free install": {
       "localizations": {
         "ru": {
@@ -1907,6 +1987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ссылка не найдена"
+          }
+        }
+      }
+    },
+    "No network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без сети"
           }
         }
       }
@@ -2041,6 +2131,16 @@
         }
       }
     },
+    "Not on the network then": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тогда не было видно в сети"
+          }
+        }
+      }
+    },
     "Not part of the app: downloaded from Hugging Face only when you ask for it in the assistant.": {
       "localizations": {
         "ru": {
@@ -2097,6 +2197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сейчас"
+          }
+        }
+      }
+    },
+    "Older checkups: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Старые осмотры: %lld"
           }
         }
       }
@@ -2208,6 +2318,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Видны только пробросы, о которых роутер сообщает сам; сделанные вручную могут не попасть."
+          }
+        }
+      }
+    },
+    "Only this result is erased. The known devices and the answers about your networks stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сотрётся только этот итог. Знакомые устройства и ответы о сетях останутся."
           }
         }
       }
@@ -2427,7 +2547,17 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Просмотрены рекомендации в «Паролях», для важных сайтов включены ключи доступа"
+            "value": "Просмотрены рекомендации в «Паролях», для важных сайтов включены ключи входа"
+          }
+        }
+      }
+    },
+    "Past checkups": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошлые осмотры"
           }
         }
       }
@@ -3773,6 +3903,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Разбудить устройство"
+          }
+        }
+      }
+    },
+    "Without Pro, History and past checkups show the last %lld days. Older ones are kept and come back with Pro.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без Pro история и прошлые осмотры показывают последние %lld дней. Старые записи сохраняются и вернутся с Pro."
+          }
+        }
+      }
+    },
+    "Your checkups will appear here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся ваши осмотры"
           }
         }
       }
@@ -17041,16 +17191,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Без блокировки экрана любой, кто возьмёт телефон, откроет вашу почту, фото и учётные записи."
-          }
-        }
-      }
-    },
-    "Without Pro, History shows the last %lld days. Older sessions are kept and come back with Pro.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Без Pro история показывает последние %lld дней. Старые сессии сохраняются и вернутся с Pro."
           }
         }
       }

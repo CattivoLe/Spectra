@@ -58,6 +58,8 @@ final class CheckupRunner {
     private let store: CheckupStore
     private let checks: CheckupChecks
     private let clock: CheckupClock
+    /// Told at the very end, with the checkup already recorded.
+    @ObservationIgnored var onFinished: (() -> Void)?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var preparing: Task<Void, Never>?
     @ObservationIgnored private var radio: Radio?
@@ -227,6 +229,7 @@ final class CheckupRunner {
         store.record(facts, startedAt: startedAt, finishedAt: clock.date())
         task = nil
         isRunning = false
+        onFinished?()
     }
 
     private func run(answer: (own: Bool, link: CheckupLink)?) async {

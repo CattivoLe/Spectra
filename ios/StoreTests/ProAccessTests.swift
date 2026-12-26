@@ -79,6 +79,28 @@ struct ProRuleTests {
         #expect(ProAccess.freeSiteLimit == 3)
     }
 
+    /// Without Pro the list of checkups goes back as far as History; nothing is deleted, and the comparison sees it all.
+    @Test func pastCheckupsShowTheSameWeek() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "past-checkups-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "spectra-checkups.json")
+        let store = CheckupStore(file: file)
+        let calendar = Calendar.current, cutoff = ProAccess.historyCutoff()
+        let old = cutoff.addingTimeInterval(-60), edge = cutoff, today = Date.now
+        var facts = CheckupSample.facts([CheckupSample.host(trust: .unknown, risks: [.telnet: [23]])])
+        store.record(facts, startedAt: old.addingTimeInterval(-60), finishedAt: old)
+        facts.hosts = [CheckupSample.host(trust: .unknown)]
+        for finished in [edge, today] { store.record(facts, startedAt: finished.addingTimeInterval(-30), finishedAt: finished) }
+
+        let free = CheckupHistory(store.checkups, cutoff: cutoff)
+        #expect(free.days.map(\.id) == [calendar.startOfDay(for: today), cutoff])
+        #expect(free.older == 1)
+        #expect(store.comparison(of: store.checkups[1])?.fixed.map(\.rule) == [.telnet])
+        #expect(CheckupHistory(store.checkups, cutoff: nil).older == 0)
+        await store.flush()
+        #expect(CheckupStore(file: file).checkups.count == 3)
+    }
+
     @Test func everyFeatureHasAPlaceOnThePaywall() {
         #expect(Feature.allCases.count == 7)
         #expect(!Feature.allCases.map(\.rawValue).contains("whoTalks"))

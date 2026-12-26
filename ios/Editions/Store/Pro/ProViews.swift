@@ -8,7 +8,7 @@ extension Feature {
         case .traceMap: "Traceroute on a map"
         case .unlimitedSites: "Any number of sites"
         case .export: "Export to JSON and CSV"
-        case .fullHistory: "All of History"
+        case .fullHistory: "All of History and past checkups"
         case .fullPortScan: "Every port"
         case .appLock: "Face ID lock"
         }
@@ -20,7 +20,7 @@ extension Feature {
         case .traceMap: "Where each hop of the route to a site stands, on a map."
         case .unlimitedSites: "Resources holds \(ProAccess.freeSiteLimit) sites without Pro."
         case .export: "Share the full data with another phone or open the summary in a spreadsheet."
-        case .fullHistory: "Without Pro, History shows the last \(ProAccess.freeHistoryDays) days. Older sessions are kept and come back with Pro."
+        case .fullHistory: "Without Pro, History and past checkups show the last \(ProAccess.freeHistoryDays) days. Older ones are kept and come back with Pro."
         case .fullPortScan: "All 65535 TCP ports of a device, not only the common ones."
         case .appLock: "Spectra opens only with your face or the passcode."
         }

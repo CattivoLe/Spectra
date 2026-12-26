@@ -6,7 +6,7 @@ import Observation
 /// kind of entry it does not know.
 @Observable
 final class CheckupStore {
-    /// Newest first.
+    /// The last made first, even if the clock was set back since.
     private(set) var checkups: [Checkup] = []
     private(set) var networks: [CheckupKnownNetwork] = []
     private(set) var hidden: [CheckupHidden] = []
@@ -18,7 +18,9 @@ final class CheckupStore {
 
     /// The file is there, but could not be read: the phone has not been unlocked since it was turned on. Or it could be
     /// neither understood nor set aside. Until that is settled, nothing is written over it.
-    @ObservationIgnored private var isUnread = false
+    private var isUnread = false
+    /// There are files set aside: they hold names and addresses too.
+    private var hasCopies = false
     /// What was changed meanwhile, to be done again on top of what the file holds. Not kept across launches.
     @ObservationIgnored private var missed: [(CheckupStore) -> Void] = []
     @ObservationIgnored private let file: URL
@@ -37,6 +39,18 @@ final class CheckupStore {
     }
 
     var latest: Checkup? { unsaved ?? checkups.first }
+
+    /// The one with this id; nil is the last one.
+    func checkup(_ id: String?) -> Checkup? {
+        guard let id else { return latest }
+        return unsaved?.id == id ? unsaved : checkups.first { $0.id == id }
+    }
+
+    /// The last one: its actions can still be hidden, and it is about now. The older ones are only read. One that was not
+    /// kept does not make the newest of those that were an old one.
+    func isCurrent(_ checkup: Checkup) -> Bool { checkup.id == unsaved?.id || checkup.id == checkups.first?.id }
+
+    func isCurrent(_ id: String) -> Bool { checkup(id).map(isCurrent) ?? false }
 
     // MARK: Networks
 
@@ -75,7 +89,7 @@ final class CheckupStore {
     @discardableResult
     func record(_ facts: CheckupFacts, id: UUID = UUID(), startedAt: Date, finishedAt: Date) -> Checkup {
         let finished = finishedAt.milliseconds
-        let checkup = judge(facts, id: id, startedAt: startedAt, finishedAt: finishedAt)
+        var checkup = judge(facts, id: id, startedAt: startedAt, finishedAt: finishedAt)
         let again = { (store: CheckupStore) in _ = store.record(facts, id: id, startedAt: startedAt, finishedAt: finishedAt) }
         guard checkup.isWorthSaving else {
             unsaved = checkup
@@ -87,6 +101,9 @@ final class CheckupStore {
             let index = keep(network, own: known(network)?.own ?? true)
             networks[index].devices = CheckupRules.devices(networks[index].devices, seeing: facts.hosts, at: finished)
             networks[index].baselineAt = networks[index].baselineAt ?? finished
+        }
+        if checkup.network?.isRecognisable == true {
+            checkup.unseen = CheckupRules.unseen(in: checkup, after: checkups, isSeen: isSeen(during: checkup))
         }
         checkups.insert(checkup, at: 0)
         checkups = Array(checkups.prefix(Self.limit))
@@ -109,9 +126,26 @@ final class CheckupStore {
     /// What changed since the checkups before this one. Nil when the network cannot be told from another.
     func comparison(of checkup: Checkup) -> CheckupComparison? {
         guard let network = checkup.network, network.isRecognisable else { return nil }
-        let devices = known(network)?.devices.filter { $0.lastSeen >= checkup.startedAt }.map(\.prints) ?? []
-        return CheckupRules.compare(checkup, with: checkups) { CheckupRules.index(of: $0, in: devices) != nil }
+        guard let unseen = checkup.unseen else {
+            return CheckupRules.compare(checkup, with: checkups, isSeen: isSeen(during: checkup))
+        }
+        return CheckupRules.compare(checkup, with: checkups) { !unseen.contains($0) }
     }
+
+    /// By when the network last saw each device, which is true only until the next checkup.
+    private func isSeen(during checkup: Checkup) -> ([String]) -> Bool {
+        let devices = known(checkup.network)?.devices.filter { $0.lastSeen >= checkup.startedAt }.map(\.prints) ?? []
+        return { CheckupRules.index(of: $0, in: devices) != nil }
+    }
+
+    /// Only this record goes: the networks and their devices stay, so nothing on them turns new.
+    func delete(_ id: String) {
+        checkups.removeAll { $0.id == id }
+        save { $0.delete(id) }
+    }
+
+    /// The answers about networks outlive checkups deleted one by one. A file that cannot be read may hold anything.
+    var hasSomethingToDelete: Bool { latest != nil || !networks.isEmpty || isUnread || hasCopies }
 
     /// The devices of the networks go too, so everything on them is looked at anew. The checklist and what was hidden stay.
     func deleteAll() {
@@ -124,21 +158,26 @@ final class CheckupStore {
         if isUnread { queue.async { [eraseMark] in try? Data().write(to: eraseMark, options: .noFileProtection) } }
         save { $0.deleteAll() }
         // The files set aside hold the same names and addresses.
+        hasCopies = false
         queue.async { [file] in
-            let folder = file.deletingLastPathComponent(), name = file.deletingPathExtension().lastPathComponent
-            for copy in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-            where copy.hasPrefix(name + ".") && copy.hasSuffix(".bak") {
-                try? FileManager.default.removeItem(at: folder.appending(path: copy))
-            }
+            for copy in Self.copies(of: file) { try? FileManager.default.removeItem(at: copy) }
         }
+    }
+
+    private nonisolated static func copies(of file: URL) -> [URL] {
+        let folder = file.deletingLastPathComponent(), name = file.deletingPathExtension().lastPathComponent
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasPrefix(name + ".") && $0.hasSuffix(".bak") }
+            .map { folder.appending(path: $0) }
     }
 
     // MARK: Hiding
 
-    /// Only the last checkup's actions can be hidden: the older ones keep the verdict they had.
-    func hide(_ action: CheckupAction, at now: Date = .now) {
-        guard let checkup = latest, let rule = action.knownRule else { return }
-        mark(action.rule, hidden: true)
+    /// Only the last checkup's actions can be hidden: the older ones keep the verdict they had. `id` is the checkup on
+    /// the screen, the last one unless said otherwise.
+    func hide(_ action: CheckupAction, in id: String? = nil, at now: Date = .now) {
+        guard let checkup = checkup(id), isCurrent(checkup), let rule = action.knownRule else { return }
+        mark(action.rule, in: checkup, hidden: true)
         let everywhere = CheckupRules.isHiddenEverywhere(rule)
         if everywhere || checkup.network?.isRecognisable == true {
             let entry = CheckupHidden(rule: action.rule, weight: action.weight, network: everywhere ? nil : checkup.network,
@@ -152,23 +191,23 @@ final class CheckupStore {
             }
             hidden.append(entry)
         }
-        save { $0.hide(action, at: now) }
+        save { $0.hide(action, in: checkup.id, at: now) }
     }
 
-    func unhide(_ action: CheckupAction) {
-        guard let checkup = latest, let rule = action.knownRule else { return }
-        mark(action.rule, hidden: false)
+    func unhide(_ action: CheckupAction, in id: String? = nil) {
+        guard let checkup = checkup(id), isCurrent(checkup), let rule = action.knownRule else { return }
+        mark(action.rule, in: checkup, hidden: false)
         hidden.removeAll { $0.rule == action.rule && CheckupRules.isInScope($0, rule, on: checkup.network) }
-        save { $0.unhide(action) }
+        save { $0.unhide(action, in: checkup.id) }
     }
 
-    private func mark(_ rule: String, hidden: Bool) {
+    private func mark(_ rule: String, in checkup: Checkup, hidden: Bool) {
         func change(_ checkup: inout Checkup) {
             for index in checkup.actions.indices where checkup.actions[index].rule == rule {
                 checkup.actions[index].hidden = hidden ? true : nil
             }
         }
-        if unsaved != nil { change(&unsaved!) } else if !checkups.isEmpty { change(&checkups[0]) }
+        if unsaved?.id == checkup.id { change(&unsaved!) } else if checkups.first?.id == checkup.id { change(&checkups[0]) }
     }
 
     // MARK: Checklist
@@ -227,7 +266,9 @@ final class CheckupStore {
 
     private func load() {
         let erases = FileManager.default.fileExists(atPath: eraseMark.path)
-        guard var document = read(erases: erases) else {
+        let found = read(erases: erases)
+        hasCopies = !Self.copies(of: file).isEmpty
+        guard var document = found else {
             isUnread = true
             return
         }
@@ -236,7 +277,8 @@ final class CheckupStore {
             document.checkups = []
             document.networks = []
         }
-        checkups = document.checkups.sorted { $0.startedAt > $1.startedAt }
+        // As they were made, not by their time: the clock may have been set back in between.
+        checkups = document.checkups
         networks = document.networks
         hidden = document.hidden
         checklist = document.checklist

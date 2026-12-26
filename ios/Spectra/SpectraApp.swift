@@ -103,6 +103,8 @@ struct SpectraApp: App {
 @Observable
 final class TabOpener {
     var wanted: RootView.Tab?
+    /// The one in front.
+    fileprivate(set) var shown: RootView.Tab?
 }
 
 struct RootView: View {
@@ -219,6 +221,7 @@ struct RootView: View {
                 .tag(Tab.assistant)
         }
         .onChange(of: tab) { _, tab in tab.remember() }
+        .onChange(of: tab, initial: true) { _, tab in tabs.shown = tab }
         .onChange(of: tabs.wanted) { _, wanted in
             guard let wanted else { return }
             tab = wanted

@@ -5,12 +5,16 @@ import UIKit
 struct CheckupDestination: View {
     var route: CheckupRoute
     @Binding var path: NavigationPath
+    /// The checkups there were when a new one was asked for from an old one: its result opens when it ends.
+    @Binding var resultAwaitedAfter: Set<String>?
 
     var body: some View {
         switch route {
         case .preparation: CheckupPreparationView(path: $path)
-        case .result: CheckupResultView(path: $path)
-        case .devices(let rule): CheckupDevicesView(rule: rule, path: $path)
+        case .result: CheckupResultView(id: nil, path: $path, resultAwaitedAfter: $resultAwaitedAfter)
+        case .history: CheckupHistoryView(path: $path)
+        case .checkup(let id): CheckupResultView(id: id, path: $path, resultAwaitedAfter: $resultAwaitedAfter)
+        case .devices(let rule, let id): CheckupDevicesView(rule: rule, id: id, path: $path)
         case .device(let ip): DeviceDetailView(ip: ip)
         case .tag(let id): BLEDeviceDetailView(id: id)
         case .connection: LinkView()
@@ -114,69 +118,115 @@ struct CheckupPreparationView: View {
 
 // MARK: - Result
 
-/// The last checkup: what to do, what was not checked and why, what changed.
+/// "Hide this action?" about one checkup: another may end and take its place on the screen meanwhile.
+struct CheckupHideQuestion: Equatable {
+    var action: CheckupAction
+    var checkup: String
+
+    /// Not once that checkup is old: nothing can be hidden in it any more.
+    func isOpen(in store: CheckupStore) -> Bool { store.isCurrent(checkup) }
+}
+
+/// A checkup: what to do, what was not checked and why, what changed. An old one is only read: an address in it may
+/// belong to another device by now.
 struct CheckupResultView: View {
+    /// The one opened from the list; nil is the last one.
+    var id: String?
     @Binding var path: NavigationPath
+    @Binding var resultAwaitedAfter: Set<String>?
     @Environment(CheckupStore.self) private var store
     @Environment(CheckupRunner.self) private var runner
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     @State private var showsAll = false
-    @State private var hiding: CheckupAction?
-    @State private var asksToDelete = false
-    @State private var asksAboutNetwork = false
+    // What each question is about: the checkup on the screen may be another one by the time it is answered.
+    @State private var hiding: CheckupHideQuestion?
+    @State private var deleting: Checkup?
+    @State private var answering: CheckupNetwork?
+    /// Deleted here, so the way out is already chosen.
+    @State private var isDeleted = false
+
+    private var checkup: Checkup? { store.checkup(id) }
+    private var asksToHide: Bool { hiding?.isOpen(in: store) ?? false }
+    private var isCurrent: Bool { checkup.map(store.isCurrent) ?? false }
 
     var body: some View {
         SpectraList {
-            if let checkup = store.latest {
+            if let checkup {
+                if !isCurrent { old(checkup) }
                 verdict(checkup)
                 comparison(checkup)
                 actions(checkup)
                 unchecked(checkup)
                 hidden(checkup)
-                CheckupChecklistView(hasScreenLock: checkup.isDone(.phone) ? !checkup.actions.contains { $0.knownRule == .screenLockOff } : nil)
+                if isCurrent {
+                    CheckupChecklistView(hasScreenLock: checkup.isDone(.phone) ? !checkup.actions.contains { $0.knownRule == .screenLockOff } : nil)
+                }
                 checked(checkup)
                 network(checkup)
+                if id == nil {
+                    Section { NavigationLink("Past checkups", value: CheckupRoute.history) }
+                }
             }
         }
         .navigationTitle("Checkup")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Delete all checkups", systemImage: "trash", role: .destructive) { asksToDelete = true }
-                } label: {
-                    Label("Checkup menu", systemImage: "ellipsis.circle")
+            // One that was not kept is not in the list to be deleted from.
+            if let checkup, checkup.id != store.unsaved?.id {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("Delete this checkup", systemImage: "trash", role: .destructive) { deleting = checkup }
+                    } label: {
+                        Label("Checkup menu", systemImage: "ellipsis.circle")
+                    }
                 }
             }
         }
-        .confirmationDialog("Delete all checkups?", isPresented: $asksToDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                store.deleteAll()
-                path = NavigationPath()
+        .checkupDeletion($deleting) { checkup in
+            isDeleted = true
+            store.delete(checkup.id)
+            if id == nil || store.latest == nil {
+                path = NavigationPath([CheckupRoute.history])
+            } else if !path.isEmpty {
+                path.removeLast()
             }
-        } message: {
-            Text("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.")
         }
-        .confirmationDialog("Hide this action?", isPresented: Binding(get: { hiding != nil }, set: { if !$0 { hiding = nil } }),
-                            titleVisibility: .visible, presenting: hiding) { action in
-            Button("Hide") { store.hide(action) }
-        } message: { action in
-            if action.knownRule.map(CheckupRules.isHiddenEverywhere) == true {
+        // Gone for another reason.
+        .onChange(of: checkup == nil) { _, isGone in
+            if isGone, id != nil, !isDeleted { dismiss() }
+        }
+        // Not to come back if that checkup becomes the newest again.
+        .onChange(of: asksToHide) { _, asks in
+            if !asks { hiding = nil }
+        }
+        .confirmationDialog("Hide this action?", isPresented: Binding(get: { asksToHide }, set: { if !$0 { hiding = nil } }),
+                            titleVisibility: .visible, presenting: hiding) { question in
+            Button("Hide") { store.hide(question.action, in: question.checkup) }
+        } message: { question in
+            if question.action.knownRule.map(CheckupRules.isHiddenEverywhere) == true {
                 Text("It will not affect the result on any network. It returns by itself if it becomes more urgent.")
             } else {
                 Text("It will not affect the result on this network. It returns by itself if it becomes more urgent or another device gets the same problem.")
             }
         }
-        .confirmationDialog("Is this your network?", isPresented: $asksAboutNetwork, titleVisibility: .visible) {
-            Button("Yes, it is mine") { answer(own: true) }
-            Button("No, someone else's") { answer(own: false) }
-        } message: {
+        .confirmationDialog("Is this your network?", isPresented: Binding(get: { answering != nil }, set: { if !$0 { answering = nil } }),
+                            titleVisibility: .visible, presenting: answering) { network in
+            Button("Yes, it is mine") { store.answer(own: true, for: network) }
+            Button("No, someone else's") { store.answer(own: false, for: network) }
+        } message: { _ in
             Text("Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.")
         }
     }
 
-    private func answer(own: Bool) {
-        if let network = store.latest?.network { store.answer(own: own, for: network) }
+    // MARK: An old one
+
+    private func old(_ checkup: Checkup) -> some View {
+        Section {
+            Text(CheckupTexts.note(checkup))
+            Button("Check up now") { checkAgain(opensResult: true) }
+                .disabled(runner.isRunning)
+        }
     }
 
     // MARK: Verdict and changes
@@ -220,7 +270,7 @@ struct CheckupResultView: View {
                     DisclosureGroup {
                         changes(String(localized: "Fixed"), comparison.fixed)
                         changes(String(localized: "checkup.compare.new", defaultValue: "New"), comparison.new)
-                        changes(String(localized: "Not on the network now"), comparison.gone)
+                        changes(CheckupTexts.gone(isCurrent: isCurrent), comparison.gone)
                     } label: {
                         Text(CheckupTexts.comparison(comparison))
                     }
@@ -249,7 +299,7 @@ struct CheckupResultView: View {
         if !shown.isEmpty {
             Section("What to fix") {
                 ForEach(showsAll ? shown + more : shown) { action in
-                    CheckupActionRow(action: action, checkup: checkup, path: $path) { hiding = action }
+                    CheckupActionRow(action: action, checkup: checkup, path: $path, hide: isCurrent ? { hiding = CheckupHideQuestion(action: action, checkup: checkup.id) } : nil)
                 }
                 if !more.isEmpty {
                     Button { withAnimation { showsAll.toggle() } } label: {
@@ -268,8 +318,10 @@ struct CheckupResultView: View {
                     ForEach(actions) { action in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(CheckupTexts.title(action))
-                            Button("Show again") { store.unhide(action) }
-                                .buttonStyle(.borderless)
+                            if isCurrent {
+                                Button("Show again") { store.unhide(action, in: checkup.id) }
+                                    .buttonStyle(.borderless)
+                            }
                         }
                         .padding(.vertical, 2)
                     }
@@ -292,7 +344,7 @@ struct CheckupResultView: View {
                         Text(CheckupTexts.block(block))
                         Text(why).font(.footnote).foregroundStyle(.secondary)
                         // The devices and the ports open to the internet need the same access: it is asked for once.
-                        if reason == .noPermission, block != .forwarding || checkup.state(.devices)?.why != .noPermission, let hint = CheckupTexts.hint(block) {
+                        if isCurrent, reason == .noPermission, block != .forwarding || checkup.state(.devices)?.why != .noPermission, let hint = CheckupTexts.hint(block) {
                             Text(hint).font(.footnote).foregroundStyle(.secondary)
                         }
                         ForEach(CheckupTexts.notes(block, isDone: false), id: \.self) { note in
@@ -302,18 +354,20 @@ struct CheckupResultView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(Text("\(CheckupTexts.block(block)): not checked. \(why)"))
                 }
-                if reasons.contains(.noPermission), let settings = URL(string: UIApplication.openSettingsURLString) {
+                if isCurrent, reasons.contains(.noPermission), let settings = URL(string: UIApplication.openSettingsURLString) {
                     Button("Open Settings") { openURL(settings) }
                 }
-                if reasons.contains(where: \.isWorthRetrying) {
-                    Button("Check again", action: checkAgain)
+                if isCurrent, reasons.contains(where: \.isWorthRetrying) {
+                    Button("Check again") { checkAgain(opensResult: false) }
                         .disabled(runner.isRunning)
                 }
             }
         }
     }
 
-    private func checkAgain() {
+    /// The same as the button on the card: the run is shown at the top of the tab.
+    private func checkAgain(opensResult: Bool) {
+        resultAwaitedAfter = opensResult ? Set((store.checkups + [store.unsaved].compactMap(\.self)).map(\.id)) : nil
         Task {
             var way = NavigationPath()
             if await !runner.startIfReady() { way.append(CheckupRoute.preparation) }
@@ -346,23 +400,24 @@ struct CheckupResultView: View {
 
     @ViewBuilder private func network(_ checkup: Checkup) -> some View {
         if let network = checkup.network {
-            let own = store.known(network)?.own ?? (checkup.knownPlace == .own)
+            let was = checkup.knownPlace == .own
+            let own = isCurrent ? store.known(network)?.own ?? was : was
             Section {
                 if let ssid = network.ssid { Text("Wi‑Fi “\(ssid)”") }
                 HStack {
                     if own { Text("Your network") } else { Text("Someone else's network") }
-                    if network.isRecognisable {
+                    if isCurrent, network.isRecognisable {
                         Spacer()
-                        Button("Change") { asksAboutNetwork = true }
+                        Button("Change") { answering = network }
                             .buttonStyle(.borderless)
                     }
                 }
             } header: {
                 Text("Network")
             } footer: {
-                if !network.isRecognisable {
+                if isCurrent, !network.isRecognisable {
                     Text("The system did not name this network, so Spectra will ask again next time.")
-                } else if own != (checkup.knownPlace == .own) {
+                } else if own != was {
                     Text("The new answer applies from the next checkup.")
                 }
             }
@@ -377,7 +432,8 @@ private struct CheckupActionRow: View {
     var action: CheckupAction
     var checkup: Checkup
     @Binding var path: NavigationPath
-    var hide: () -> Void
+    /// Nil in an old checkup: nothing there leads to a device or hides an action.
+    var hide: (() -> Void)?
 
     @Environment(LANScanner.self) private var lan
     @Environment(BLEScanner.self) private var ble
@@ -397,12 +453,14 @@ private struct CheckupActionRow: View {
                     .font(.subheadline)
                     .accessibilityElement(children: .combine)
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 20) { buttons }
-                    VStack(alignment: .leading, spacing: 4) { buttons }
+                if let hide {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 20) { buttons(hide) }
+                        VStack(alignment: .leading, spacing: 4) { buttons(hide) }
+                    }
+                    // Borderless: in a List row any other style makes the whole row press them all.
+                    .buttonStyle(.borderless)
                 }
-                // Borderless: in a List row any other style makes the whole row press them all.
-                .buttonStyle(.borderless)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 4)
@@ -421,10 +479,10 @@ private struct CheckupActionRow: View {
         }
     }
 
-    @ViewBuilder private var buttons: some View {
+    @ViewBuilder private func buttons(_ hide: @escaping () -> Void) -> some View {
         Group {
             switch target {
-            case .devices(let rule): Button("Show devices") { path.append(CheckupRoute.devices(rule)) }
+            case .devices(let rule): Button("Show devices") { path.append(CheckupRoute.devices(rule, of: checkup.id)) }
             case .device(let ip): Button("Open the device") { path.append(CheckupRoute.device(ip: ip)) }
             case .router(let ip): Button("Open the router") { path.append(CheckupRoute.device(ip: ip)) }
             case .connection: Button("Open Connection") { path.append(CheckupRoute.connection) }
@@ -466,9 +524,11 @@ private struct CheckupActionRow: View {
     }
 }
 
-/// The devices of one action. One that is gone from the list leads to the LAN tab.
+/// The devices of one action. One that is gone from the list leads to the LAN tab. Once another checkup has ended, this
+/// one is old and only read: the address may be another device's by now.
 private struct CheckupDevicesView: View {
     var rule: CheckupRule
+    var id: String
     @Binding var path: NavigationPath
     @Environment(CheckupStore.self) private var store
     @Environment(LANScanner.self) private var lan
@@ -476,35 +536,45 @@ private struct CheckupDevicesView: View {
 
     var body: some View {
         SpectraList {
-            if let checkup = store.latest, let action = checkup.actions.first(where: { $0.knownRule == rule }) {
+            if let checkup = store.checkup(id), let action = checkup.actions.first(where: { $0.knownRule == rule }) {
                 ForEach(Array(action.subjects.enumerated()), id: \.offset) { _, subject in
-                    let device = lan.device(for: subject, on: checkup.network)
-                    Button {
-                        if let device { path.append(CheckupRoute.device(ip: device.ipAddress)) } else { tabs.wanted = .lan }
-                    } label: {
-                        HStack(spacing: 14) {
-                            DeviceArtView(art: subject.kind.flatMap(DeviceArt.init) ?? .unknown)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(subject.title).font(.body.weight(.semibold)).foregroundStyle(Color.primary)
-                                if lan.isMissing(subject, on: checkup.network) {
-                                    Text("Not on the network now").font(.footnote).foregroundStyle(Color.secondary)
-                                } else if subject.name != nil, let ip = subject.ip {
-                                    Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(Color.secondary)
-                                }
+                    if store.isCurrent(checkup) {
+                        let device = lan.device(for: subject, on: checkup.network)
+                        Button {
+                            if let device { path.append(CheckupRoute.device(ip: device.ipAddress)) } else { tabs.wanted = .lan }
+                        } label: {
+                            HStack(spacing: 14) {
+                                row(subject, isMissing: lan.isMissing(subject, on: checkup.network))
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Color.secondary)
+                                    .accessibilityHidden(true)
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Color.secondary)
-                                .accessibilityHidden(true)
+                            .contentShape(.rect)
                         }
-                        .contentShape(.rect)
+                    } else {
+                        row(subject, isMissing: false).accessibilityElement(children: .combine)
                     }
                 }
             }
         }
         .navigationTitle("Devices on the network")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ subject: CheckupSubject, isMissing: Bool) -> some View {
+        HStack(spacing: 14) {
+            DeviceArtView(art: subject.kind.flatMap(DeviceArt.init) ?? .unknown)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(subject.title).font(.body.weight(.semibold)).foregroundStyle(Color.primary)
+                if isMissing {
+                    Text("Not on the network now").font(.footnote).foregroundStyle(Color.secondary)
+                } else if subject.name != nil, let ip = subject.ip {
+                    Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(Color.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
     }
 }
 

@@ -358,6 +358,59 @@ struct CheckupStoreTests {
         #expect(CheckupRules.verdict(store.checkups[1]) == .clear)
     }
 
+    @Test func hidingIsOfTheCheckupThatWasAskedAbout() throws {
+        let store = CheckupStore(file: file)
+        let first = store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        let question = CheckupHideQuestion(action: try #require(first.actions.first { $0.knownRule == .telnet }), checkup: first.id)
+        #expect(question.isOpen(in: store))
+        // Another one ends while the question is open: it closes, and a late "Hide" does not reach the new one.
+        let second = store.record(telnetFacts(), startedAt: date(200), finishedAt: date(260))
+        #expect(!question.isOpen(in: store))
+        store.hide(question.action, in: question.checkup)
+        #expect(store.checkups == [second, first])
+        #expect(store.hidden == [])
+    }
+
+    @Test func theAnswerIsOfTheNetworkThatWasAskedAbout() throws {
+        let store = CheckupStore(file: file)
+        let asked = try #require(store.record(Sample.facts(), startedAt: date(100), finishedAt: date(160)).network)
+        // The next one ends in another network while the question is open.
+        var office = Sample.facts()
+        office.network = CheckupNetwork(ssid: "Example Office", gateway: "AA:BB:CC:00:00:09", subnet: "198.51.100.0/24")
+        store.record(office, startedAt: date(200), finishedAt: date(260))
+        store.answer(own: false, for: asked)
+        #expect(store.known(asked)?.own == false)
+        #expect(store.known(office.network)?.own == true)
+    }
+
+    @Test func aFileThatCannotBeReadCanBeDeleted() async throws {
+        #expect(!CheckupStore(file: file).hasSomethingToDelete)
+        try seal()
+        let store = CheckupStore(file: file)
+        #expect(store.latest == nil)
+        #expect(store.hasSomethingToDelete)
+        store.deleteAll()
+        await store.flush()
+        try unseal(Self.example)
+        store.loadIfNeeded()
+        #expect(store.latest == nil)
+        #expect(!store.hasSomethingToDelete)
+    }
+
+    /// The file made no sense and only its copy is left, also after the app was started anew.
+    @Test func aCopySetAsideCanBeDeleted() async throws {
+        try write("not json")
+        #expect(CheckupStore(file: file).hasSomethingToDelete)
+        let store = CheckupStore(file: file)
+        #expect(store.latest == nil && store.networks == [])
+        #expect(store.hasSomethingToDelete)
+        store.deleteAll()
+        #expect(!store.hasSomethingToDelete)
+        await store.flush()
+        #expect(try backups == [])
+        #expect(!CheckupStore(file: file).hasSomethingToDelete)
+    }
+
     @Test func deletingAllKeepsTheChecklistAndTheHidden() async throws {
         try write(Self.example)
         let store = CheckupStore(file: file)
@@ -379,6 +432,313 @@ struct CheckupStoreTests {
         store.deleteAll()
         await store.flush()
         #expect(try backups == ["another.1.bak"])
+    }
+
+    // MARK: Past checkups
+
+    private func telnetFacts() -> CheckupFacts { Sample.facts([Sample.host(trust: .unknown, risks: [.telnet: [23]])]) }
+
+    @Test func olderCheckupKeepsItsVerdictWhenAnActionIsHiddenLater() async throws {
+        let store = CheckupStore(file: file)
+        let first = store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        let second = store.record(telnetFacts(), startedAt: date(200), finishedAt: date(260))
+        let telnet = try #require(second.actions.first { $0.knownRule == .telnet })
+        store.hide(telnet, in: second.id)
+        #expect(store.checkups.map(CheckupRules.verdict) == [.clear, .act])
+        #expect(store.isCurrent(store.checkups[0]))
+        #expect(!store.isCurrent(store.checkups[1]))
+
+        // An old one is only read.
+        store.hide(telnet, in: first.id)
+        store.unhide(telnet, in: first.id)
+        #expect(store.checkups.map(CheckupRules.verdict) == [.clear, .act])
+        #expect(store.hidden.count == 1)
+        await store.flush()
+        #expect(CheckupStore(file: file).checkups.map(CheckupRules.verdict) == [.clear, .act])
+    }
+
+    /// The first one was made while the clock was ahead.
+    @Test func aClockSetBackKeepsTheLastCheckupCurrent() async throws {
+        let store = CheckupStore(file: file)
+        let ahead = store.record(telnetFacts(), startedAt: date(900_000), finishedAt: date(900_060))
+        let last = store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        await store.flush()
+        for store in [store, CheckupStore(file: file)] {
+            #expect(store.checkups.map(\.id) == [last.id, ahead.id])
+            #expect(store.latest?.id == last.id)
+            #expect(store.isCurrent(last))
+            #expect(!store.isCurrent(ahead))
+        }
+    }
+
+    /// The list opens the newest of those that were kept while the card shows one that was not.
+    @Test func newestKeptIsCurrentNextToOneThatWasNotKept() throws {
+        let store = CheckupStore(file: file)
+        let kept = store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        let nothing = Dictionary(uniqueKeysWithValues: CheckupBlock.allCases.filter { $0 != .phone }.map { ($0, CheckupReason.noWifi) })
+        let phone = store.record(Sample.facts(except: nothing), startedAt: date(200), finishedAt: date(201))
+        #expect(store.latest?.id == phone.id)
+        #expect(store.isCurrent(kept))
+        store.hide(try #require(kept.actions.first { $0.knownRule == .telnet }), in: kept.id)
+        #expect(store.checkup(kept.id).map(CheckupRules.verdict) == .clear)
+        #expect(store.unsaved == phone)
+        #expect(!CheckupHistory(store.checkups, cutoff: nil).days.flatMap(\.checkups).contains { $0.id == phone.id })
+    }
+
+    @Test func deletingOneErasesOnlyItsRecord() async throws {
+        try write(Self.example)
+        let store = CheckupStore(file: file)
+        let (networks, hidden, checklist, all) = (store.networks, store.hidden, store.checklist, store.checkups)
+        store.delete(all[1].id)
+        await store.flush()
+        let again = CheckupStore(file: file)
+        #expect(again.checkups == [all[0], all[2], all[3]])
+        #expect(again.networks == networks)
+        #expect(again.hidden == hidden)
+        #expect(again.checklist == checklist)
+        #expect(try object()["version"] as? Int == 1)
+    }
+
+    @Test func deletingTheNewestShowsTheNextOne() async throws {
+        let store = CheckupStore(file: file)
+        let first = store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(100), finishedAt: date(160))
+        let second = store.record(telnetFacts(), startedAt: date(200), finishedAt: date(260))
+        store.delete(second.id)
+        #expect(store.latest == first)
+        #expect(store.isCurrent(first))
+        store.delete(first.id)
+        #expect(store.latest == nil)
+        // The answers about networks are still there to be deleted.
+        #expect(store.hasSomethingToDelete)
+        await store.flush()
+        #expect(CheckupStore(file: file).latest == nil)
+        #expect(CheckupStore(file: file).networks.count == 1)
+
+        // Its devices are known ones still.
+        let third = store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(300), finishedAt: date(360))
+        #expect(!third.actions.contains { $0.knownRule == .newDevice || $0.knownRule == .reviewDevices })
+        store.deleteAll()
+        #expect(!store.hasSomethingToDelete)
+    }
+
+    @Test func deletingOneReachesTheSealedFile() async throws {
+        try seal()
+        let store = CheckupStore(file: file)
+        let made = [100.0, 200.0].map { store.record(Sample.facts(), startedAt: Date(milliseconds: 1_798_000_000_000 + Int($0)), finishedAt: Date(milliseconds: 1_798_000_060_000 + Int($0))) }
+        store.delete(made[0].id)
+        #expect(store.checkups.map(\.id) == [made[1].id])
+        await store.flush()
+
+        try unseal(Self.example)
+        let kept = try JSONDecoder().decode(Example.self, from: Data(Self.example.utf8)).checkups.map(\.id)
+        store.loadIfNeeded()
+        #expect(store.checkups.map(\.id) == [made[1].id] + kept)
+        await store.flush()
+        #expect(CheckupStore(file: file).checkups.map(\.id) == [made[1].id] + kept)
+    }
+
+    @Test func comparisonAfterDeletingUsesWhatIsLeft() throws {
+        let store = CheckupStore(file: file)
+        store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        let clean = store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(200), finishedAt: date(260))
+        let last = store.record(telnetFacts(), startedAt: date(300), finishedAt: date(360))
+        #expect(store.comparison(of: last)?.new.map(\.rule) == [.telnet])
+        #expect(store.comparison(of: last)?.since == 260_000)
+        store.delete(clean.id)
+        #expect(store.comparison(of: last)?.new == [])
+        #expect(store.comparison(of: last)?.since == 160_000)
+    }
+
+    @Test func rowAndResultCountTheSame() throws {
+        try write(Self.example)
+        let store = CheckupStore(file: file)
+        let newest = store.checkups[0], result = try #require(store.comparison(of: newest))
+        #expect((result.fixed.count, result.new.count) == (1, 2))
+        let checked = String(localized: "Checked \(6) of \(7)")
+        #expect(CheckupTexts.summary(newest, result) == "\(checked) · \(String(localized: "fixed \(1)")) · \(String(localized: "new \(2)"))")
+        // Nothing to compare with, and nothing that changed: no numbers.
+        #expect(CheckupTexts.summary(newest, nil) == checked)
+        #expect(CheckupTexts.summary(newest, CheckupComparison(since: 1)) == checked)
+        #expect(store.comparison(of: store.checkups[3]) == nil)
+        // An old one is compared with the one before it, not with today's.
+        #expect(store.comparison(of: store.checkups[2])?.since == nil)
+    }
+
+    @Test func rowSaysWhereItWasMade() throws {
+        try write(Self.example)
+        var checkup = CheckupStore(file: file).checkups[0]
+        #expect(CheckupTexts.network(checkup) == "Example Home")
+        checkup.network?.ssid = nil
+        #expect(CheckupTexts.network(checkup) == String(localized: "Home network"))
+        checkup.place = CheckupPlace.foreign.rawValue
+        #expect(CheckupTexts.network(checkup) == String(localized: "Someone else's network"))
+        (checkup.place, checkup.network) = (CheckupPlace.none.rawValue, nil)
+        #expect(CheckupTexts.network(checkup) == String(localized: "No network"))
+    }
+
+    private var moscow: Calendar {
+        get throws {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try #require(TimeZone(identifier: "Europe/Moscow"))
+            return calendar
+        }
+    }
+
+    /// Finished `minutes` after midnight of a day of December 2026; the runs are a minute long.
+    private func checkup(_ day: Int, _ minutes: Int = 600, in calendar: Calendar) throws -> Checkup {
+        let midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: day)))
+        return Sample.checkup(Sample.facts(), id: "\(day)-\(minutes)", at: midnight.addingTimeInterval(Double(minutes) * 60).milliseconds - 100)
+    }
+
+    @Test func listIsCutByWholeDays() throws {
+        let calendar = try moscow
+        let cutoff = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 20)))
+        // The run at the edge began the day before and ended right at midnight: what counts is when it ended.
+        let all = try [checkup(26, in: calendar), checkup(20, 0, in: calendar), checkup(19, 24 * 60 - 1, in: calendar), checkup(1, in: calendar)]
+        let free = CheckupHistory(all, cutoff: cutoff, calendar: calendar)
+        #expect(free.days.flatMap(\.checkups).map(\.id) == ["26-600", "20-0"])
+        #expect(free.older == 2)
+        let full = CheckupHistory(all, cutoff: nil, calendar: calendar)
+        #expect(full.days.flatMap(\.checkups) == all)
+        #expect(full.older == 0)
+        // Everything is older: the list has no days, but it is not empty.
+        let old = CheckupHistory(Array(all.suffix(2)), cutoff: cutoff, calendar: calendar)
+        #expect(old.days.isEmpty)
+        #expect(old.older == 2)
+    }
+
+    @Test func listGroupsByDayNewestFirst() throws {
+        let calendar = try moscow
+        let all = try [checkup(26, 1200, in: calendar), checkup(26, 1, in: calendar), checkup(25, 1439, in: calendar), checkup(12, in: calendar)]
+        let days = CheckupHistory(all, cutoff: nil, calendar: calendar).days
+        #expect(days.map { $0.checkups.map(\.id) } == [["26-1200", "26-1"], ["25-1439"], ["12-600"]])
+        #expect(days.map { calendar.component(.day, from: $0.id) } == [26, 25, 12])
+        #expect(CheckupHistory([], cutoff: nil, calendar: calendar) == CheckupHistory([], cutoff: .now, calendar: calendar))
+    }
+
+    /// Made before the list appeared: the format is the same, so they are in it.
+    @Test func checkupsMadeBeforeTheListAreInIt() throws {
+        try write(Self.example)
+        let store = CheckupStore(file: file)
+        #expect(CheckupHistory(store.checkups, cutoff: nil).days.flatMap(\.checkups).map(\.id) == store.checkups.map(\.id))
+    }
+
+    // MARK: Who was not seen
+
+    /// Three checkups of the home: the device with telnet is there, away, back again without it.
+    private func threeCheckups(_ store: CheckupStore) -> [Checkup] {
+        let camera = Sample.host(21, trust: .unknown)
+        return [
+            store.record(Sample.facts([camera, Sample.host(trust: .unknown, risks: [.telnet: [23]])]), startedAt: date(100), finishedAt: date(160)),
+            store.record(Sample.facts([camera]), startedAt: date(200), finishedAt: date(260)),
+            store.record(Sample.facts([camera, Sample.host(trust: .unknown)]), startedAt: date(300), finishedAt: date(360)),
+        ]
+    }
+
+    @Test func aDeviceThatCameBackDoesNotTurnGoneIntoFixed() async throws {
+        let store = CheckupStore(file: file)
+        let made = threeCheckups(store)
+        #expect(made.map { $0.unseen?.count } == [0, 1, 0])
+        let telnet = try #require(made[0].actions.first { $0.knownRule == .telnet })
+        #expect(made[1].unseen == [telnet.subjects[0].prints])
+        await store.flush()
+        for store in [store, CheckupStore(file: file)] {
+            let away = try #require(store.comparison(of: made[1]))
+            #expect(away.gone.map(\.rule) == [.telnet])
+            #expect(away.fixed == [])
+        }
+    }
+
+    @Test func aDeviceThatCameBackStaysGoneAfterTheCheckupBetweenIsDeleted() throws {
+        let store = CheckupStore(file: file)
+        let telnet = Sample.facts([Sample.host(trust: .unknown, risks: [.telnet: [23]])])
+        store.record(telnet, startedAt: date(100), finishedAt: date(160))
+        let empty = Sample.facts([Sample.host(21, trust: .unknown)])
+        let between = store.record(empty, startedAt: date(200), finishedAt: date(260))
+        let away = store.record(empty, startedAt: date(300), finishedAt: date(360))
+        store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(400), finishedAt: date(460))
+        // The nearest one has no such device; the one before it does.
+        #expect(store.comparison(of: away)?.gone == [])
+        store.delete(between.id)
+        #expect(store.comparison(of: away)?.since == 160_000)
+        #expect(store.comparison(of: away)?.gone.map(\.rule) == [.telnet])
+        #expect(store.comparison(of: away)?.fixed == [])
+    }
+
+    @Test func aRecordWithoutUnseenIsComparedByLastSeen() throws {
+        let store = CheckupStore(file: file)
+        store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        var away = store.record(Sample.facts([Sample.host(21, trust: .unknown)]), startedAt: date(200), finishedAt: date(260))
+        away.unseen = nil
+        #expect(store.comparison(of: away)?.gone.map(\.rule) == [.telnet])
+        store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(300), finishedAt: date(360))
+        // Nothing in the record says otherwise.
+        #expect(store.comparison(of: away)?.gone == [])
+        #expect(store.comparison(of: away)?.fixed.map(\.rule) == [.telnet])
+    }
+
+    /// All that is known of the device is its address, and somebody was there.
+    @Test func anAddressTakenByAnotherDeviceCountsAsSeen() throws {
+        let store = CheckupStore(file: file)
+        func at31(_ name: String?, risks: [RiskCode: [Int]] = [:]) -> CheckupFacts {
+            var host = Sample.host(31, risks: risks)
+            host.name = name
+            host.prints = [name.map { "name:\($0.lowercased())" }, "ip:192.0.2.31"].compactMap(\.self)
+            return Sample.facts([host])
+        }
+        store.record(at31("Example TV"), startedAt: date(100), finishedAt: date(160))
+        let nameless = store.record(at31(nil, risks: [.telnet: [23]]), startedAt: date(200), finishedAt: date(260))
+        #expect(nameless.actions.flatMap(\.subjects).map(\.prints) == [["ip:192.0.2.31"]])
+        #expect(store.known(Sample.home)?.devices.map(\.prints) == [["name:example tv", "ip:192.0.2.31"]])
+
+        let taken = store.record(at31("Example Lamp"), startedAt: date(300), finishedAt: date(360))
+        #expect(taken.unseen == [])
+        #expect(store.comparison(of: taken)?.fixed.map(\.rule) == [.telnet])
+        #expect(store.comparison(of: taken)?.gone == [])
+    }
+
+    @Test func anEmptyUnseenIsWrittenAndRead() async throws {
+        let store = CheckupStore(file: file)
+        store.record(Sample.facts(), startedAt: date(100), finishedAt: date(160))
+        var nameless = Sample.facts()
+        nameless.network = CheckupNetwork(subnet: "192.0.2.0/24")
+        store.record(nameless, startedAt: date(200), finishedAt: date(260))
+        await store.flush()
+        let written = try #require(try object()["checkups"] as? [NSDictionary])
+        // One network cannot be told from another: nothing to say. On the other everyone was there.
+        #expect(written[0]["unseen"] == nil)
+        #expect((written[1]["unseen"] as? [Any])?.isEmpty == true)
+        #expect(CheckupStore(file: file).checkups.map(\.unseen) == [nil, []])
+        #expect(try object()["version"] as? Int == 1)
+    }
+
+    /// What was not seen is settled again over what the file holds.
+    @Test func unseenIsCountedOverTheFileThatWasSealed() async throws {
+        try seal()
+        let store = CheckupStore(file: file)
+        let start = Date(milliseconds: 1_798_000_000_000)
+        #expect(store.record(Sample.facts(), startedAt: start, finishedAt: start.addingTimeInterval(60)).unseen == [])
+        try unseal(Self.example)
+        store.loadIfNeeded()
+        // Every device of its two checkups at home, each once, and no tag.
+        let prints = [["mac:AA:BB:CC:00:00:02", "name:камера у двери", "ip:192.0.2.20"], ["mac:AA:BB:CC:00:00:04", "name:example console", "ip:192.0.2.40"],
+                      ["mac:AA:BB:CC:00:00:03", "name:example-nas", "ip:192.0.2.30"], ["ip:192.0.2.31"]]
+        #expect(store.checkups[0].unseen == prints)
+        await store.flush()
+        #expect(CheckupStore(file: file).checkups[0].unseen == prints)
+    }
+
+    /// Nobody was looked for, so nobody was seen; it stays so when they are.
+    @Test func whoWasNotLookedForIsNotFixed() throws {
+        let store = CheckupStore(file: file)
+        var reached = Sample.host(trust: .unknown)
+        reached.inbound = [Sample.forward(23, to: 23)]
+        store.record(Sample.facts([reached]), startedAt: date(100), finishedAt: date(160))
+        let unchecked = store.record(Sample.facts(except: [.devices: .timedOut]), startedAt: date(200), finishedAt: date(260))
+        let before = try #require(store.comparison(of: unchecked))
+        #expect(before.gone.map(\.rule) == [.internetDanger])
+        store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(300), finishedAt: date(360))
+        #expect(store.comparison(of: unchecked) == before)
     }
 
     // MARK: -
@@ -409,6 +769,7 @@ struct CheckupStoreTests {
             "trackers": { "state": "unchecked", "reason": "bluetoothOff" },
             "phone": { "state": "done" }
           },
+          "unseen": [],
           "actions": [
             {
               "rule": "internetDanger",
@@ -531,6 +892,9 @@ struct CheckupStoreTests {
             "trackers": { "state": "done" },
             "phone": { "state": "done" }
           },
+          "unseen": [
+            ["mac:AA:BB:CC:00:00:05", "name:example printer", "ip:192.0.2.50"]
+          ],
           "actions": [
             {
               "rule": "telnet",

@@ -365,14 +365,12 @@ nonisolated enum CheckupRules {
     /// What changed since the checkups before `current`. For every block it is the last one of this network where the
     /// block was checked. `isSeen` tells whether a device was on the network during `current`.
     static func compare(_ current: Checkup, with all: [Checkup], isSeen: ([String]) -> Bool) -> CheckupComparison {
-        let earlier = all.filter { $0.id != current.id && $0.startedAt < current.startedAt }.sorted { $0.startedAt > $1.startedAt }
+        let earlier = Self.earlier(than: current, in: all)
         var result = CheckupComparison()
         for block in CheckupBlock.allCases where block != .trackers && current.isDone(block) {
             let base = earlier.first { old in
                 guard old.isDone(block) else { return false }
-                if block == .phone { return true }
-                guard let now = current.network, let then = old.network else { return false }
-                return now.isSame(as: then)
+                return block == .phone || isSameNetwork(current, old)
             }
             guard let base else { continue }
             if block != .phone { result.since = max(result.since ?? 0, base.finishedAt) }
@@ -381,6 +379,29 @@ nonisolated enum CheckupRules {
         for list in [\CheckupComparison.fixed, \.new, \.gone] { result[keyPath: list].sort { $0.rule.order < $1.rule.order } }
         return result
     }
+
+    /// Newest first.
+    private static func earlier(than current: Checkup, in all: [Checkup]) -> [Checkup] {
+        all.filter { $0.id != current.id && $0.startedAt < current.startedAt }.sorted { $0.startedAt > $1.startedAt }
+    }
+
+    private static func isSameNetwork(_ a: Checkup, _ b: Checkup) -> Bool {
+        guard let a = a.network, let b = b.network else { return false }
+        return a.isSame(as: b)
+    }
+
+    /// The devices from the actions of every checkup of this network before `current` that `isSeen` does not know. Of
+    /// every one, not only of the last: when that is deleted, an earlier one is compared with.
+    static func unseen(in current: Checkup, after all: [Checkup], isSeen: ([String]) -> Bool) -> [[String]] {
+        var met: Set<[String]> = [], unseen: [[String]] = []
+        for subject in earlier(than: current, in: all).filter({ isSameNetwork(current, $0) }).flatMap(\.actions).flatMap(\.subjects)
+        where !subject.prints.contains(where: isTag) && met.insert(subject.prints).inserted && !isSeen(subject.prints) {
+            unseen.append(subject.prints)
+        }
+        return unseen
+    }
+
+    private static func isTag(_ print: String) -> Bool { print.hasPrefix("kind:") }
 
     private static func compare(_ block: CheckupBlock, _ current: Checkup, with base: Checkup, isSeen: ([String]) -> Bool,
                                 into result: inout CheckupComparison) {
