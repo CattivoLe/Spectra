@@ -1,0 +1,549 @@
+import Foundation
+import PDFKit
+import Testing
+@testable import Spectra
+
+/// In step with CheckupReportTest.kt.
+struct CheckupReportTests {
+    private typealias Sample = CheckupSample
+
+    // MARK: What to report about
+
+    private static func device(_ name: String?, _ last: Int, kind: DeviceArt? = nil, ports: [Int]? = nil) -> CheckupSubject {
+        let print = name.map { ["name:\($0.lowercased())"] } ?? []
+        return CheckupSubject(name: name, ip: "192.0.2.\(last)", kind: kind?.rawValue, ports: ports,
+                              prints: [String(format: "mac:AA:BB:CC:00:00:%02X", last)] + print + ["ip:192.0.2.\(last)"], weight: "soon")
+    }
+
+    private static func tag(_ print: String, name: String) -> CheckupSubject {
+        CheckupSubject(name: name, kind: "tag", prints: [print], weight: "soon")
+    }
+
+    private static func action(_ rule: CheckupRule, _ subjects: [CheckupSubject] = [], hidden: Bool? = nil, value: String? = nil) -> CheckupAction {
+        CheckupAction(rule: rule.rawValue, weight: rule.weight.rawValue, subjects: subjects, hidden: hidden, value: value)
+    }
+
+    private static func checkup(_ actions: [CheckupAction], except unchecked: [CheckupBlock: CheckupReason] = [:], at time: Int = 1_797_793_500_000,
+                                network: CheckupNetwork? = CheckupSample.home, place: CheckupPlace = .own) -> Checkup {
+        Checkup(id: "\(time)", startedAt: time, finishedAt: time + 72_000, rules: 1, place: place.rawValue, network: network,
+                blocks: Dictionary(uniqueKeysWithValues: Sample.done(except: unchecked).map { ($0.key.rawValue, $0.value) }), actions: actions)
+    }
+
+    private static func report(_ checkup: Checkup, after earlier: [Checkup] = [], names: Bool = false, isSeen: ([String]) -> Bool = { _ in true },
+                               locale: String = "en_US") -> CheckupReport {
+        let comparison = checkup.network?.isRecognisable == true ? CheckupRules.compare(checkup, with: [checkup] + earlier, isSeen: isSeen) : nil
+        return CheckupReport(checkup, comparison: comparison, showsNames: names, system: "OS 0", version: "0.0.0",
+                             locale: Locale(identifier: locale), timeZone: .gmt)
+    }
+
+    private static let camera = device("Porch Example", 20, kind: .camera)
+    private static let console = device("Example Console", 40, kind: .console)
+    private static let storage = device("Example NAS", 30, kind: .storage, ports: [445])
+    private static let laptop = device("Mara's Laptop", 21, kind: .laptop, ports: [445])
+    private static let nameless = device(nil, 31, ports: [1883])
+
+    /// Everything a report has a place for, and the checkup before it.
+    private static let full = checkup([
+        action(.internetDanger, [camera]),
+        action(.trackerFollows, [tag("kind:other:mara's keys", name: "Mara's Keys")], value: "14"),
+        action(.newDevice, [console]),
+        action(.dataServices, [storage, laptop, nameless]),
+        action(.telnet, [console], hidden: true),
+        action(.trackerNearby, [tag("kind:tile", name: "Mara's Bag"), tag("kind:other:x", name: "Mara's Car")], value: "tile"),
+    ], except: [.dns: .timedOut])
+    private static let before = checkup([
+        action(.adb, [device("Old Porch Name", 20, kind: .camera), device("Example TV", 60, kind: .tv)]),
+        action(.ftp, [device("Example Printer", 50, kind: .printer)]),
+    ], at: 1_795_201_500_000)
+
+    private nonisolated static func isSeen(_ prints: [String]) -> Bool { !prints.contains("ip:192.0.2.50") }
+
+    /// Every name and address of the checkups, as they are and as they could slip through.
+    private static func secrets(_ checkups: [Checkup]) -> [String] {
+        var all: Set<String> = []
+        for checkup in checkups {
+            if let network = checkup.network { all.formUnion([network.ssid, network.gateway, network.subnet].compactMap(\.self)) }
+            for subject in checkup.actions.flatMap(\.subjects) + (checkup.unseen ?? []).map({ CheckupSubject(prints: $0, weight: "") }) {
+                all.formUnion([subject.name, subject.ip].compactMap(\.self))
+                all.formUnion(subject.prints.filter { $0 != "kind:tile" && $0 != "kind:other:x" }.map { String($0.drop { $0 != ":" }.dropFirst()) })
+            }
+        }
+        return Array(all)
+    }
+
+    private static func leaks(_ secrets: [String], in texts: [String]) -> [String] {
+        func plain(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        return secrets.filter { secret in
+            texts.contains { $0.localizedCaseInsensitiveContains(secret) || plain($0).contains(plain(secret)) }
+        }
+    }
+
+    // MARK: Order
+
+    @Test func sectionsGoInOrder() {
+        let report = Self.report(Self.full, after: [Self.before], isSeen: Self.isSeen)
+        #expect(report.sections.map(\.kind) == [.header, .verdict, .fixes, .comparison, .checked, .unchecked, .hidden, .footer])
+        #expect(report.sections.compactMap(\.heading) == [
+            String(localized: "Network and phone checkup"), String(localized: "What to fix"), String(localized: "Since the last checkup"),
+            String(localized: "What was checked"), String(localized: "Not checked"),
+        ])
+        // The system puts a narrow space before "PM".
+        #expect(report.date.replacing("\u{202F}", with: " ") == "December 20, 2026 at 7:06 PM")
+        #expect(report.sections[0].lines == [.text(report.date), .text(String(localized: "Home network")), .text("OS 0 · Spectra 0.0.0")])
+        #expect(report.sections[1].lines == [.text(CheckupTexts.verdict(.act)), .text(String(localized: "Checked \(6) of \(7)"))])
+        let titles = report.sections[2].lines.compactMap { if case .action(let weight, _, _) = $0 { weight } else { nil } }
+        #expect(titles == [.now, .now, .soon, .soon, .tip])
+        let checked = report.sections[4].lines
+        #expect(checked.count { if case .item = $0 { true } else { false } } == 6)
+        #expect(checked.contains(.note(CheckupTexts.notes(.forwarding, isDone: true)[0])))
+        #expect(CheckupTexts.notes(.trackers, isDone: true).allSatisfy { checked.contains(.note($0)) })
+        #expect(report.sections[5].lines == [.item("\(CheckupTexts.block(.dns)): \(CheckupTexts.reason(.timedOut))")])
+        #expect(report.sections[6].lines == [.text(String(localized: "Hidden by you: \(1)"))])
+    }
+
+    @Test func anActionSaysWhatWhyAndHow() {
+        let lines = Self.report(Self.checkup([Self.action(.internetDanger, [Self.camera])])).sections[2].lines
+        var shown = Self.action(.internetDanger, [Self.camera])
+        shown.subjects[0].name = String(localized: "Camera \(1)")
+        #expect(lines == [
+            .action(.now, word: CheckupTexts.weight(.now), title: CheckupTexts.title(shown)),
+            .label(String(localized: "Why it matters")), .text(CheckupTexts.why(shown)), .label(String(localized: "How to fix")),
+        ] + CheckupTexts.steps(shown, place: .own).enumerated().map { .step($0.offset + 1, $0.element) })
+    }
+
+    @Test func everyActionIsThereNotOnlyFive() {
+        let rules: [CheckupRule] = [.internetDanger, .adb, .telnet, .guestShares, .redis, .newDevice, .ftp, .camera, .routerUpnp, .dnsInvents]
+        let report = Self.report(Self.checkup(rules.map { Self.action($0, $0.block == .devices ? [Self.camera] : []) }))
+        #expect(report.sections[2].lines.count { if case .action = $0 { true } else { false } } == 10)
+    }
+
+    @Test func emptySectionsAreLeftOut() {
+        let report = Self.report(Self.checkup([]))
+        #expect(report.sections.map(\.kind) == [.header, .verdict, .checked, .footer])
+        let nothing = Self.report(Self.checkup([], except: Dictionary(uniqueKeysWithValues: CheckupBlock.allCases.map { ($0, .stopped) })))
+        #expect(nothing.sections.map(\.kind) == [.header, .verdict, .unchecked, .footer])
+    }
+
+    // MARK: Names
+
+    @Test func withoutNamesNothingTellsWhoseItIs() {
+        let checkups = [Self.full, Self.before], secrets = Self.secrets(checkups)
+        #expect(secrets.count > 25)
+        let report = Self.report(Self.full, after: [Self.before], isSeen: Self.isSeen)
+        #expect(Self.leaks(secrets, in: report.texts) == [])
+        // The check itself finds what is there.
+        #expect(Self.leaks(secrets, in: Self.report(Self.full, names: true).texts).contains("Porch Example"))
+    }
+
+    @Test func withoutNamesDevicesAreToldByKindAndNumber() {
+        let text = Self.report(Self.full, after: [Self.before], isSeen: Self.isSeen).texts.joined(separator: "\n")
+        for label in [String(localized: "Camera \(1)"), String(localized: "Game console \(1)"), String(localized: "Storage \(1)"),
+                      String(localized: "Computer \(1)"), String(localized: "Device \(1)"), String(localized: "Printer \(1)"), String(localized: "TV \(1)")] {
+            #expect(text.contains(label))
+        }
+        // A camera of the last checkup under another name is the same camera.
+        #expect(!text.contains(String(localized: "Camera \(2)")))
+    }
+
+    @Test(arguments: [(DeviceArt.camera, "Camera 1"), (.router, "Router 1"), (.tv, "TV 1"), (.storage, "Storage 1"), (.printer, "Printer 1"),
+                      (.console, "Game console 1"), (.laptop, "Computer 1"), (.desktop, "Computer 1"), (.phone, "Phone or tablet 1"),
+                      (.tablet, "Phone or tablet 1"), (.watch, "Device 1"), (.hub, "Device 1"), (.unknown, "Device 1")])
+    func everyKindHasItsWord(kind: DeviceArt, english: String) {
+        var names = CheckupReportNames(showsNames: false)
+        let key = english.replacing(" 1", with: " %lld")
+        #expect(names.shown(Self.device("Example", 20, kind: kind)).name == String(format: Bundle.main.localizedString(forKey: key, value: key, table: nil), 1))
+    }
+
+    @Test func oneDeviceKeepsItsNumber() {
+        var names = CheckupReportNames(showsNames: false)
+        func name(_ subject: CheckupSubject) -> String { names.shown(subject).name ?? "" }
+        let first = Self.device("Example A", 20, kind: .camera), second = Self.device("Example B", 21, kind: .camera)
+        #expect([first, second, first].map(name) == [1, 2, 1].map { String(localized: "Camera \($0)") })
+        // Another name, address and kind, the same hardware address.
+        var moved = Self.device("Example C", 20)
+        moved.prints[2] = "ip:192.0.2.90"
+        #expect(name(moved) == String(localized: "Camera \(1)"))
+        // Known by its other name now, though the address is the second one's.
+        #expect(name(CheckupSubject(name: "Example C", ip: "192.0.2.21", prints: ["name:example c", "ip:192.0.2.21"], weight: "tip")) == String(localized: "Camera \(1)"))
+        // Nothing but an address: it is enough.
+        #expect(name(CheckupSubject(ip: "192.0.2.21", prints: ["ip:192.0.2.21"], weight: "tip")) == String(localized: "Camera \(2)"))
+        #expect(name(Self.device("Example D", 22, kind: .camera)) == String(localized: "Camera \(3)"))
+    }
+
+    @Test func tagsAreCalledByTheirKind() {
+        for showsNames in [false, true] {
+            var names = CheckupReportNames(showsNames: showsNames)
+            #expect(names.shown(Self.tag("kind:tile", name: "Mara's Bag")).name == "Tile")
+            #expect(names.shown(Self.tag("kind:findMy", name: "Mara's Bag")).name == TrackerAssessment.Kind.findMy.label)
+            #expect(names.shown(Self.tag("kind:other:mara's keys", name: "Mara's Keys")).name == String(localized: "Tag"))
+        }
+    }
+
+    @Test func withNamesDevicesHaveNamesAndAddresses() {
+        let report = Self.report(Self.full, after: [Self.before], names: true, isSeen: Self.isSeen)
+        #expect(report.sections[0].lines[1] == .text("Example Home"))
+        let device = String(localized: "Device \(1)")
+        #expect(report.texts.contains(String(localized: "Devices: \("Example NAS (192.0.2.30), Mara's Laptop (192.0.2.21), \(device) (192.0.2.31)")")))
+        #expect(report.texts.contains(String(localized: "Devices: \("Porch Example (192.0.2.20)")")))
+        #expect(!report.texts.contains { $0.contains("Mara's Keys") || $0.contains("192.0.2.0/24") })
+    }
+
+    @Test func devicesAreListedWithoutNamesOnlyWhenTheTitleIsShort() {
+        func list(_ count: Int) -> String? {
+            let subjects = (0..<count).map { Self.device("Example \($0)", 20 + $0, kind: .camera) }
+            return Self.report(Self.checkup([Self.action(.ftp, subjects)])).texts.first { $0.hasPrefix(String(localized: "Devices: \("")")) }
+        }
+        #expect(list(1) == nil)
+        #expect(list(2) == nil)
+        let all = (1...3).map { String(localized: "Camera \($0)") }.joined(separator: ", ")
+        #expect(list(3) == String(localized: "Devices: \(all)"))
+    }
+
+    /// Hardware addresses are never there, not even inside a name.
+    @Test(arguments: ["AA:BB:CC:00:00:02", "Cam aa-bb-cc-00-00-02", "AABB.CC00.0002", "camera_AABBCC000002", "xAA:BB:CC:00:00:02x"])
+    func addressInsideANameHidesTheName(name: String) {
+        let home = CheckupNetwork(ssid: name, gateway: "AA:BB:CC:00:00:01", subnet: "192.0.2.0/24")
+        let action = Self.action(.ftp, [Self.device(name, 2, kind: .camera), Self.device("Example", 3)])
+        let report = Self.report(Self.checkup([action], network: home), after: [Self.checkup([Self.action(.adb, action.subjects)], at: 1_000, network: home)],
+                                 names: true)
+        #expect(report.sections[0].lines[1] == .text(String(localized: "Home network")))
+        #expect(report.texts.contains { $0.contains(String(localized: "Camera \(1)")) })
+        #expect(Self.leaks(["AABBCC000002", "AABBCC000001", name], in: report.texts) == [])
+        #expect(report.texts.contains { $0.contains("Example") })
+    }
+
+    @Test(arguments: ["AA:BB:CC", "Example 192.0.2.200", "Camera 2026"])
+    func otherNamesAreKept(name: String) {
+        var names = CheckupReportNames(showsNames: true)
+        #expect(names.shown(Self.device(name, 2)).name == name)
+    }
+
+    @Test func networkIsNamedByWhoseItIs() {
+        func network(_ place: CheckupPlace, _ network: CheckupNetwork?, names: Bool) -> CheckupReport.Line {
+            Self.report(Self.checkup([], network: network, place: place), names: names).sections[0].lines[1]
+        }
+        #expect(network(.own, Sample.home, names: false) == .text(String(localized: "Home network")))
+        #expect(network(.foreign, Sample.home, names: false) == .text(String(localized: "Someone else's network")))
+        #expect(network(.none, nil, names: true) == .text(String(localized: "No network")))
+        #expect(network(.own, CheckupNetwork(gateway: "AA:BB:CC:00:00:01"), names: true) == .text(String(localized: "Home network")))
+    }
+
+    // MARK: Comparison
+
+    @Test func changesAreListed() throws {
+        let report = Self.report(Self.full, after: [Self.before], isSeen: Self.isSeen)
+        let lines = try #require(report.sections.first { $0.kind == .comparison }).lines
+        #expect(lines.first == .text(String(localized: "Since the last checkup (\("November 20, 2026")): \(2) fixed, \(5) new")))
+        #expect(lines.compactMap { if case .label(let text) = $0 { text } else { nil } } == [
+            String(localized: "Fixed"), String(localized: "checkup.compare.new", defaultValue: "New"), String(localized: "Not on the network then"),
+        ])
+        #expect(lines.last == .item(String(localized: "Replace FTP on “\(String(localized: "Printer \(1)"))”: its password is sent in the clear")))
+    }
+
+    @Test func nothingToCompareWithIsNoSection() {
+        #expect(!Self.report(Self.full).sections.contains { $0.kind == .comparison })
+        let unknown = Self.checkup([], network: CheckupNetwork(subnet: "192.0.2.0/24"))
+        #expect(!Self.report(unknown, after: [Self.before]).sections.contains { $0.kind == .comparison })
+    }
+
+    @Test func noChangesIsOneLine() {
+        let report = Self.report(Self.checkup([]), after: [Self.checkup([], at: 1_795_201_500_000)])
+        #expect(report.sections.first { $0.kind == .comparison }?.lines == [.text(String(localized: "No changes since \("November 20, 2026")"))])
+    }
+
+    @Test func firstCheckupOfANetworkSaysWhatChangedInThePhone() {
+        let elsewhere = Self.checkup([Self.action(.screenLockOff)], at: 1_000, network: CheckupNetwork(ssid: "Example Cafe"), place: .foreign)
+        let lines = Self.report(Self.checkup([]), after: [elsewhere]).sections.first { $0.kind == .comparison }?.lines
+        #expect(lines == [.text(String(localized: "First checkup of this network. Apart from it: \(1) fixed, \(0) new")),
+                          .label(String(localized: "Fixed")), .item(String(localized: "Set a passcode on this phone"))])
+    }
+
+    // MARK: Old and odd ones
+
+    @Test func anOldCheckupKeepsWhatWasHiddenThen() {
+        let old = Self.checkup([Self.action(.telnet, [Self.camera], hidden: true), Self.action(.routerHttp)])
+        let report = Self.report(old, after: [Self.full])
+        #expect(report.sections[1].lines[0] == .text(CheckupTexts.verdict(.clear)))
+        #expect(report.texts.contains(String(localized: "Hidden by you: \(1)")))
+        #expect(!report.texts.contains { $0.contains("Telnet") })
+    }
+
+    @Test func unknownCodesAreSkipped() {
+        var odd = Self.checkup([Self.action(.ftp, [Self.camera]), CheckupAction(rule: "alien", weight: "now", subjects: [Self.console])])
+        odd.actions.append(CheckupAction(rule: "telnet", weight: "huge", subjects: [Self.console], hidden: true))
+        odd.blocks["smell"] = .done
+        odd.blocks["dns"] = CheckupBlockState(state: "unchecked", reason: "mood")
+        odd.blocks["trackers"] = nil
+        let report = Self.report(odd)
+        #expect(report.sections.map(\.kind) == [.header, .verdict, .fixes, .checked, .unchecked, .footer])
+        #expect(report.sections[4].lines == [.item(CheckupTexts.block(.dns)), .item(CheckupTexts.block(.trackers))])
+        #expect(!report.texts.contains { $0.contains(String(localized: "Game console \(1)")) })
+    }
+
+    // MARK: File name
+
+    @Test(arguments: ["en_US", "ar_SA@calendar=islamic-umalqura;numbers=arab", "th_TH@calendar=buddhist;numbers=thai", "fa_IR@calendar=persian;numbers=arabext"])
+    func fileNameIsTheSameInEveryLanguage(locale: String) {
+        #expect(Self.report(Self.full, names: true, locale: locale).fileName == "spectra-checkup-20261220-1906.pdf")
+    }
+
+    // MARK: The dump for comparing with Android
+
+    /// `TEST_RUNNER_CHECKUP_DUMPS=<folder> xcodebuild test …`, once in each language.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CHECKUP_DUMPS"] != nil), arguments: ["3301", "3303"], [false, true])
+    func dump(id: String, names: Bool) throws {
+        let folder = URL(filePath: try #require(ProcessInfo.processInfo.environment["CHECKUP_DUMPS"]))
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        try Self.example(id, names: names).dump
+            .write(to: folder.appending(path: "ios-\(id)-\(language)-\(names ? "names" : "plain").txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// Of a checkup from the example both platforms share: its time is written with 24 hours.
+    static func example(_ id: String, names: Bool) throws -> CheckupReport {
+        let file = FileManager.default.temporaryDirectory.appending(path: "report-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(CheckupStoreTests.example.utf8).write(to: file)
+        let store = CheckupStore(file: file), checkup = try #require(store.checkups.first { $0.id.hasSuffix(id) })
+        var parts = Locale.Components(identifier: Bundle.main.preferredLocalizations.first == "ru" ? "ru_RU" : "en_US")
+        parts.hourCycle = .zeroToTwentyThree
+        return CheckupReport(checkup, comparison: store.comparison(of: checkup), showsNames: names, system: "OS 0", version: "0.0.0",
+                             locale: Locale(components: parts), timeZone: .gmt)
+    }
+}
+
+/// The finished file, opened as any other app would open it.
+struct CheckupPDFTests {
+    /// Ten actions, many devices, and a checkup before it.
+    private static func long(names: Bool, devices: Int = 24, rules: [CheckupRule] = [
+        .internetDanger, .adb, .telnet, .guestShares, .redis, .newDevice, .remoteAccess, .dataServices, .camera, .ftp,
+    ]) -> (report: CheckupReport, secrets: [String]) {
+        let kinds: [DeviceArt] = [.camera, .router, .tv, .storage, .printer, .console, .laptop, .phone, .hub]
+        let subjects = (0..<devices).map { index in
+            CheckupSubject(name: "Zu\(index)rich Device of Mara With a Rather Long Name", ip: "198.51.100.\(index + 1)", kind: kinds[index % kinds.count].rawValue,
+                           prints: [String(format: "mac:AA:BB:CC:00:01:%02X", index), "ip:198.51.100.\(index + 1)"], weight: "now")
+        }
+        func checkup(_ rules: [CheckupRule], at time: Int) -> Checkup {
+            Checkup(id: "\(time)", startedAt: time, finishedAt: time + 72_000, rules: 1, place: "own",
+                    network: CheckupNetwork(ssid: "Zurich Example", gateway: "AA:BB:CC:00:00:01", subnet: "198.51.100.0/24"),
+                    blocks: Dictionary(uniqueKeysWithValues: CheckupSample.done(except: [.trackers: .bluetoothOff]).map { ($0.key.rawValue, $0.value) }),
+                    actions: rules.map { CheckupAction(rule: $0.rawValue, weight: $0.weight.rawValue, subjects: subjects) })
+        }
+        let current = checkup(rules, at: 1_797_793_500_000), before = checkup([.suspiciousDevice, .adb], at: 1_795_201_500_000)
+        let report = CheckupReport(current, comparison: CheckupRules.compare(current, with: [before]) { _ in true }, showsNames: names,
+                                   system: "iOS 26.3", version: "2.1.0", timeZone: .gmt)
+        return (report, subjects.flatMap { [$0.name!, $0.ip!] } + ["Zurich Example", "198.51.100", "AA:BB:CC"])
+    }
+
+    private func open(_ report: CheckupReport) throws -> PDFDocument { try #require(PDFDocument(data: CheckupPDF(report).data())) }
+
+    private func plain(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+
+    /// The lines of a page from its top to its foot. PDFKit's own order puts a short last line of a paragraph first.
+    private func lines(_ page: PDFPage) throws -> [(text: String, bounds: CGRect)] {
+        try #require(page.selection(for: page.bounds(for: .mediaBox))).selectionsByLine()
+            .map { (plain($0.string ?? ""), $0.bounds(for: page)) }
+            .sorted { abs($0.1.midY - $1.1.midY) > 2 ? $0.1.midY > $1.1.midY : $0.1.minX < $1.1.minX }
+    }
+
+    /// The text of every page without its foot.
+    private func pages(_ document: PDFDocument, _ report: CheckupReport) throws -> [String] {
+        try (0..<document.pageCount).map { index in
+            let text = try lines(#require(document.page(at: index))).map(\.text).joined()
+            let foot = plain(report.date + String(localized: "Page \(index + 1) of \(document.pageCount)"))
+            #expect(text.hasSuffix(foot), "page \(index + 1)")
+            return String(text.dropLast(foot.count))
+        }
+    }
+
+    @Test func fileWithoutNamesHasNoneOfThem() throws {
+        let (report, secrets) = Self.long(names: false)
+        let document = try open(report)
+        let text = try #require(document.string), everything = plain(text).lowercased()
+        #expect(everything.count > 2_000)
+        for secret in secrets { #expect(!everything.contains(plain(secret).lowercased()), "\(secret)") }
+        let attributes = try #require(document.documentAttributes)
+        let properties = attributes.values.map { "\($0)" }.joined(separator: " ")
+        for secret in secrets { #expect(!properties.localizedCaseInsensitiveContains(secret), "\(secret)") }
+        #expect(attributes[PDFDocumentAttribute.titleAttribute] as? String == String(localized: "Network and phone checkup"))
+        #expect(attributes[PDFDocumentAttribute.creatorAttribute] as? String == "Spectra")
+        #expect(attributes[PDFDocumentAttribute.authorAttribute] == nil)
+        // Nor in what is not text: the raw bytes hold no name either.
+        let raw = String(decoding: CheckupPDF(report).data(), as: UTF8.self)
+        #expect(!raw.contains("Mara") && !raw.contains("198.51"))
+    }
+
+    @Test func fileWithNamesHasNoHardwareAddress() throws {
+        let (report, _) = Self.long(names: true)
+        let text = plain(try #require(open(report).string))
+        #expect(text.contains("198.51.100.24") && text.contains("ZurichExample"))
+        #expect(!text.contains("AA:BB:CC") && !text.contains("AABBCC") && !text.contains("198.51.100.0"))
+    }
+
+    @Test(arguments: [false, true])
+    func longReportLosesNothing(names: Bool) throws {
+        let (report, _) = Self.long(names: names)
+        let document = try open(report), pages = try pages(document, report)
+        #expect(pages.count >= 4)
+        #expect(!pages.contains(""))
+        // One after another, so nothing is out of its place either.
+        var rest = Substring(pages.joined())
+        for line in report.lines {
+            guard let range = rest.range(of: plain(line)) else {
+                Issue.record("lost: \(line)")
+                continue
+            }
+            rest = rest[range.upperBound...]
+        }
+        #expect(rest.isEmpty)
+    }
+
+    /// Nothing over the edge, nothing over another line.
+    @Test(arguments: [false, true])
+    func linesStayInsideThePage(names: Bool) throws {
+        let document = try open(Self.long(names: names).report)
+        for index in 0..<document.pageCount {
+            let page = try #require(document.page(at: index)), bounds = page.bounds(for: .mediaBox)
+            #expect(bounds.size == CheckupPDF.page || abs(bounds.width - 595.2) < 1 && abs(bounds.height - 841.8) < 1)
+            let lines = try lines(page).map(\.bounds)
+            let inside = bounds.insetBy(dx: CheckupPDF.margin - 1, dy: CheckupPDF.margin - 8)
+            for line in lines { #expect(inside.contains(line), "page \(index + 1): \(line)") }
+            for (above, below) in zip(lines, lines.dropFirst()) where below.minX < above.maxX && above.minX < below.maxX {
+                #expect(above.midY - below.midY > 9, "page \(index + 1): \(above), \(below)")
+            }
+        }
+    }
+
+    @Test func anActionStaysOnOnePageAndAHeadingIsNotLeftBehind() throws {
+        let (report, _) = Self.long(names: false)
+        let pages = try pages(open(report), report)
+        let fixes = try #require(report.sections.first { $0.kind == .fixes })
+        var action: [String] = []
+        func check() {
+            guard !action.isEmpty else { return }
+            #expect(pages.contains { page in action.allSatisfy { page.contains(plain($0)) } }, "\(action[0])")
+        }
+        for line in fixes.lines {
+            if case .action(_, _, let title) = line {
+                check()
+                action = [title]
+            } else {
+                action.append(line.text)
+            }
+        }
+        check()
+        let introductions = report.sections.compactMap(\.heading) + report.sections.flatMap(\.lines).compactMap { if case .label(let text) = $0 { text } else { nil } }
+        for page in pages { #expect(!introductions.contains { page.hasSuffix(plain($0)) }) }
+    }
+
+    @Test func anActionLongerThanAPageGoesOn() throws {
+        let (report, _) = Self.long(names: true, devices: 90, rules: [.telnet])
+        let document = try open(report), text = try pages(document, report).joined()
+        let action = try #require(report.sections.first { $0.kind == .fixes }).lines.map(\.text)
+        #expect(plain(action.joined()).count > 5_000)
+        #expect(report.lines.allSatisfy { text.contains(plain($0)) })
+    }
+
+    /// `TEST_RUNNER_CHECKUP_PDFS=<folder> xcodebuild test …`, once in each language: pages to look at.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CHECKUP_PDFS"] != nil), arguments: ["short", "long"], [false, true])
+    func pagesToLookAt(size: String, names: Bool) throws {
+        let folder = URL(filePath: try #require(ProcessInfo.processInfo.environment["CHECKUP_PDFS"]))
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        let report = try size == "long" ? Self.long(names: names).report : CheckupReportTests.example("3301", names: names)
+        try CheckupPDF(report).data().write(to: folder.appending(path: "\(size)-\(language)-\(names ? "names" : "plain").pdf"))
+    }
+
+    @Test func aShortReportIsOnePage() throws {
+        let checkup = CheckupSample.checkup(CheckupSample.facts(), hidden: [.routerUpnp])
+        let report = CheckupReport(checkup, comparison: nil, showsNames: false, system: "iOS 26.3", version: "2.1.0")
+        #expect(try open(report).pageCount == 1)
+    }
+}
+
+struct CheckupReportFileTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "report-\(UUID().uuidString)")
+    private var file: CheckupReportFile { CheckupReportFile(folder: folder.appending(path: "share")) }
+    private var names: [String] { (try? FileManager.default.contentsOfDirectory(atPath: file.folder.path)) ?? [] }
+
+    private func request(at time: Int = 1_797_793_500_000) -> CheckupReportRequest {
+        CheckupReportRequest(checkup: CheckupSample.checkup(CheckupSample.facts(), id: "\(time)", at: time), comparison: nil)
+    }
+
+    @Test func theNextReportTakesThePlaceOfTheLast() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try await request().make(showsNames: false, file: file, isAllowed: true)
+        #expect(PDFDocument(url: first) != nil)
+        let second = try await request(at: 1_795_201_500_000).make(showsNames: true, file: file, isAllowed: true)
+        #expect(first != second)
+        #expect(names == [second.lastPathComponent])
+    }
+
+    @Test func aLockedReportMakesNoFile() async {
+        await #expect(throws: CheckupReportRequest.Locked.self) { try await request().make(showsNames: false, file: file, isAllowed: false) }
+        #expect(names == [])
+    }
+
+    @Test func aFileThatCannotBeWrittenIsAFailure() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // A file where the folder should be.
+        try Data().write(to: folder)
+        await #expect(throws: (any Error).self) { try await request().make(showsNames: false, file: file, isAllowed: true) }
+    }
+
+    @Test func deletingAllCheckupsDeletesTheReport() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = CheckupStore(file: folder.appending(path: "spectra-checkups.json"), report: file)
+        let checkup = store.record(CheckupSample.facts(), startedAt: .now, finishedAt: .now)
+        _ = try await CheckupReportRequest(checkup: checkup).make(showsNames: false, file: store.report, isAllowed: true)
+        #expect(names.count == 1)
+        store.deleteAll()
+        #expect(names == [])
+        #expect(store.deleted == [checkup.id])
+    }
+
+    /// The sheet about a checkup closes when it is deleted, not when another one ends.
+    @Test func aCheckupThatGaveWayIsNotADeletedOne() {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = CheckupStore(file: folder.appending(path: "spectra-checkups.json"), report: file)
+        let onlyPhone = Dictionary(uniqueKeysWithValues: CheckupBlock.allCases.filter { $0 != .phone }.map { ($0, CheckupReason.stopped) })
+        let unsaved = store.record(CheckupSample.facts(except: onlyPhone), startedAt: .now, finishedAt: .now)
+        #expect(store.unsaved?.id == unsaved.id)
+        let next = store.record(CheckupSample.facts(), startedAt: .now, finishedAt: .now)
+        #expect(store.checkup(unsaved.id) == nil)
+        #expect(store.deleted == [])
+        store.delete(next.id)
+        #expect(store.deleted == [next.id])
+    }
+}
+
+private extension CheckupReport.Line {
+    var text: String {
+        switch self {
+        case .text(let text), .label(let text), .item(let text), .note(let text): text
+        case .action(_, let word, let title): "\(word)\n\(title)"
+        case .step(let number, let text): "\(number).\(text)"
+        }
+    }
+}
+
+private extension CheckupReport {
+    /// Every line in order, the headings too.
+    var lines: [String] {
+        sections.flatMap { [$0.heading].compactMap(\.self) + $0.lines.map { line in
+            if case .item(let text) = line { "•\(text)" } else { line.text }
+        } }
+    }
+    var texts: [String] { sections.flatMap { [$0.heading].compactMap(\.self) + $0.lines.map(\.text) } + [title, date, fileName] }
+
+    var dump: String {
+        sections.flatMap { section in
+            [section.heading.map { "# \($0)" }].compactMap(\.self) + section.lines.map { line in
+                switch line {
+                case .text(let text), .label(let text), .note(let text): text
+                case .action(_, let word, let title): "## \(word): \(title)"
+                case .step(_, let text): "- \(text)"
+                case .item(let text): "* \(text)"
+                }
+            }
+        }.joined(separator: "\n") + "\n"
+    }
+}

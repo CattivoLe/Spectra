@@ -19,6 +19,8 @@ connection, DNS, the tracking tags nearby and the phone itself.
 - Past checkups: the clock on the Assistant tab lists the last 100 by day, each opens with the
   verdict it had, and one or all of them can be deleted. In the App Store edition without Pro
   the list shows the last 7 days; older ones are kept.
+- A checkup, the last or a past one, can be shared as a PDF report; the names of devices and of the
+  network and their addresses are left out unless you turn them on (in the App Store edition, with Pro).
 - The app asks whose network it is. Someone else's is not scanned.
 - A checklist for what an app cannot see, such as the router's password.
 - It works without the assistant's model, and in the App Store edition without Pro. Opening

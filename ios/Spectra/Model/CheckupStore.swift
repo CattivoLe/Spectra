@@ -13,6 +13,9 @@ final class CheckupStore {
     private(set) var checklist: [String: CheckupMark] = [:]
     /// The last checkup, when nothing but the phone itself could be checked: shown, not kept.
     private(set) var unsaved: Checkup?
+    /// What was deleted since the app was opened. One that is gone for another reason is not here: a new checkup took the
+    /// place of one that was not kept, or pushed out the hundredth.
+    private(set) var deleted: Set<String> = []
 
     static let limit = 100
 
@@ -24,12 +27,15 @@ final class CheckupStore {
     /// What was changed meanwhile, to be done again on top of what the file holds. Not kept across launches.
     @ObservationIgnored private var missed: [(CheckupStore) -> Void] = []
     @ObservationIgnored private let file: URL
+    /// The PDF made for the share sheet: it says the same as the checkups, so it is deleted with them.
+    @ObservationIgnored let report: CheckupReportFile
     /// Is there while the checkups in the file are to be deleted, but the file could not be read yet.
     private var eraseMark: URL { file.deletingPathExtension().appendingPathExtension("erase") }
     @ObservationIgnored private let queue = DispatchQueue(label: "cattivole.checkups", qos: .utility)
 
-    init(file: URL = CheckupStore.standardFile) {
+    init(file: URL = CheckupStore.standardFile, report: CheckupReportFile = CheckupReportFile()) {
         self.file = file
+        self.report = report
         load()
     }
 
@@ -141,6 +147,7 @@ final class CheckupStore {
     /// Only this record goes: the networks and their devices stay, so nothing on them turns new.
     func delete(_ id: String) {
         checkups.removeAll { $0.id == id }
+        deleted.insert(id)
         save { $0.delete(id) }
     }
 
@@ -150,6 +157,8 @@ final class CheckupStore {
     /// The devices of the networks go too, so everything on them is looked at anew. The checklist and what was hidden stay.
     func deleteAll() {
         loadIfNeeded()
+        deleted.formUnion((checkups + [unsaved].compactMap(\.self)).map(\.id))
+        report.delete()
         checkups = []
         networks = []
         unsaved = nil
