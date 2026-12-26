@@ -249,8 +249,8 @@ private class CheckupReportCast(private val names: Boolean, private val words: C
     private companion object {
         val BREAKS = Regex("""[\s\p{Cc}\p{Zl}\p{Zp}]+""")
 
-        /** Twelve hexadecimal digits, together or with a sign between any of them. */
-        val MAC = Regex("""[0-9A-Fa-f](?:[^\p{L}\p{N}]?[0-9A-Fa-f]){11}""")
+        /** Twelve hexadecimal digits, together or with any signs between them. */
+        val MAC = Regex("""[0-9A-Fa-f](?:[^\p{L}\p{N}]*[0-9A-Fa-f]){11}""")
         val IPV4 = Regex("""\d{1,3}(?:\.\d{1,3}){3}""")
     }
 }

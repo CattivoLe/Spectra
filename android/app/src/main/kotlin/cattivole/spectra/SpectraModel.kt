@@ -34,6 +34,7 @@ import cattivole.spectra.core.WebLinkNetwork
 import cattivole.spectra.core.WifiProtection
 import cattivole.spectra.ui.AwaitedResult
 import cattivole.spectra.ui.awaitedResult
+import cattivole.spectra.ui.eraseCheckupReports
 import cattivole.spectra.ui.icon
 
 class SpectraModel(app: Application) : AndroidViewModel(app) {
@@ -187,7 +188,14 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     /** With the report made of one of them, which may have names in it. */
     fun deleteAllCheckups() {
         checkups.deleteAll()
-        viewModelScope.launch { cattivole.spectra.ui.eraseCheckupReports(getApplication()) }
+        viewModelScope.launch { eraseCheckupReports(getApplication()) }
+    }
+
+    /** With its report, if that is the one kept. */
+    fun deleteCheckup(id: String) {
+        val record = checkups.find(id)
+        checkups.delete(id)
+        if (record != null) viewModelScope.launch { eraseCheckupReports(getApplication(), record) }
     }
 
     fun answerCheckup(link: CheckupLink, own: Boolean) {

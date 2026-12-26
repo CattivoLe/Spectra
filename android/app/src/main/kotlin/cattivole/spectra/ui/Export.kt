@@ -145,8 +145,9 @@ internal fun shareCheckupReport(context: Context, report: File) {
     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-/** Erases the report left from the last time. */
-internal suspend fun eraseCheckupReports(context: Context) = eraseReports(exports(context))
+/** Erases the report left from the last time; with [record], only if it is of that checkup. */
+internal suspend fun eraseCheckupReports(context: Context, record: CheckupRecord? = null) =
+    eraseReports(exports(context), record?.let { CheckupReport.fileName(it) })
 
 private fun exports(context: Context) = File(context.cacheDir, "exports")
 
@@ -171,8 +172,8 @@ internal suspend fun writeReport(dir: File, name: String, write: (OutputStream) 
     }
 }
 
-internal suspend fun eraseReports(dir: File) = withContext(Dispatchers.IO) {
-    reports.withLock { oldReports(dir).forEach(File::delete) }
+internal suspend fun eraseReports(dir: File, name: String? = null) = withContext(Dispatchers.IO) {
+    reports.withLock { oldReports(dir).filter { name == null || it.name == name }.forEach(File::delete) }
 }
 
 private fun oldReports(dir: File): List<File> =

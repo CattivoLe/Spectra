@@ -326,7 +326,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
         DeleteCheckup(onDismiss = { deleting = null }) {
             deleted = record?.let { it to old }
             nav.leaveDeletedCheckup()
-            checkups.delete(asked)
+            model.deleteCheckup(asked)
         }
     }
     val network = record?.network

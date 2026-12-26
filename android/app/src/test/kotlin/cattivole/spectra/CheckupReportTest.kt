@@ -370,6 +370,7 @@ class CheckupReportTest {
         val written = listOf(
             "AA:BB:CC:00:00:02", "aa-bb-cc-00-00-02", "AABBCC000002", "aabb.cc00.0002", "AA.BB.CC.00.00.02", "aabbcc-000002",
             "AA_BB_CC_00_00_02", "AA BB CC 00 00 02", "aa\u2011bb\u2011cc\u201100\u201100\u201102",
+            "AA: BB: CC: 00: 00: 02", "AA:\u200BBB:\u200BCC:\u200B00:\u200B00:\u200B02",
         )
         for (address in written) {
             for (name in listOf(address, "Camera $address", "$address@Hall", "cam_${address}_2", "Hall\n$address")) {
@@ -444,6 +445,12 @@ class CheckupReportTest {
         File(dir, "spectra-20261220-1906.json").writeText("history")
         val second = writeReport(dir, "spectra-checkup-20261221-0900.pdf") { it.write(2) }
         assertEquals(setOf("spectra-20261220-1906.json", second.name), dir.list()!!.toSet())
+        // A checkup is deleted: only its own report goes with it.
+        eraseReports(dir, "spectra-checkup-20261220-1906.pdf")
+        assertTrue(second.exists())
+        eraseReports(dir, second.name)
+        assertFalse(second.exists())
+        writeReport(dir, second.name) { it.write(3) }
         eraseReports(dir)
         assertEquals(listOf("spectra-20261220-1906.json"), dir.list()!!.toList())
         // Nothing to erase is no trouble.

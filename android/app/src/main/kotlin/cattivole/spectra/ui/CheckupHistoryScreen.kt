@@ -44,7 +44,7 @@ fun CheckupHistoryScreen(model: SpectraModel, nav: Navigator) {
             onDismiss = { deletingAll = false },
         ) { model.deleteAllCheckups() }
     }
-    deleting?.let { id -> DeleteCheckup(onDismiss = { deleting = null }) { checkups.delete(id) } }
+    deleting?.let { id -> DeleteCheckup(onDismiss = { deleting = null }) { model.deleteCheckup(id) } }
 
     SpectraScreen(
         title = tr("Past checkups"),
