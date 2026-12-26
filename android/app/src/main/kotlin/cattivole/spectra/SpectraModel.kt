@@ -100,7 +100,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     /** The checkups made, and what is remembered between them. */
     var checkups = CheckupStore(
         checkupFiles,
-        disk = java.util.concurrent.Executors.newSingleThreadExecutor(),
+        disk = FileTextStore.disk,
         main = androidx.core.content.ContextCompat.getMainExecutor(app),
         eraseCopies = checkupFiles::erase,
     )
@@ -413,6 +413,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         usb.refresh()
         // The location may have been allowed in the system's settings meanwhile.
         if (wifiJoiner.currentSsid == null) wifiJoiner.restart()
+        checkups.readAgain()
     }
 
     /** The permission dialog closed, or the user came back from Settings. */

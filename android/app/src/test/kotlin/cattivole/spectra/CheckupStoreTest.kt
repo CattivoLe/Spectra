@@ -29,6 +29,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 
 /** The file of the checkups. Mirrors the iOS `CheckupStoreTests`; the sample is the same text on both platforms. */
 class CheckupStoreTest {
@@ -140,6 +142,129 @@ class CheckupStoreTest {
         store.mark(CheckupChecklist.THEFT, CheckupMark.DONE)
         assertEquals(CheckupMark.DONE, store.document.checklist["android.theft"]?.state)
         assertEquals(0, written)
+    }
+
+    /** A disk that can refuse to read the file for a while. */
+    private class Moody(text: String?) : TextStore {
+        val kept = HashMap<String, String>().apply { text?.let { put(CheckupStore.FILE, it) } }
+        var refuses = true
+        override fun read(key: String): String? = if (refuses && key == CheckupStore.FILE) throw IOException("busy") else kept[key]
+        override fun write(key: String, value: String) {
+            kept[key] = value
+        }
+        val file get() = CheckupCodec.decode(kept[CheckupStore.FILE]!!)!!
+    }
+
+    @Test
+    fun fileThatCouldNotBeReadIsReadAgain() {
+        val files = Moody(SAMPLE)
+        val saved = CheckupCodec.decode(SAMPLE)!!
+        val store = CheckupStore(files, clock = { 5 })
+        store.mark(CheckupChecklist.ROUTER_PASSWORD, CheckupMark.DONE)
+        store.add(record("new", 9_000_000_000_000).copy(actions = listOf(CheckupAction("routerHttp", "tip"))), emptyList())
+        store.hide(CheckupRule.ROUTER_HTTP)
+        store.readAgain()
+        // Nothing is written over what could not be read.
+        assertEquals(SAMPLE, files.kept[CheckupStore.FILE])
+        assertEquals("new", store.latest?.id)
+
+        files.refuses = false
+        store.readAgain()
+        assertEquals(listOf("new") + saved.checkups.map { it.id }, store.document.checkups.map { it.id })
+        assertTrue(store.latest!!.actions.single().hidden)
+        assertEquals(saved.hidden.size + 1, store.document.hidden.size)
+        assertEquals(saved.checklist + ("router.password" to CheckupMark("done", 5)), store.document.checklist)
+        assertEquals(store.document, files.file)
+        store.mark(CheckupChecklist.ROUTER_PASSWORD, null)
+        assertEquals(store.document, files.file)
+    }
+
+    @Test
+    fun deletingAllReachesAFileThatCouldNotBeRead() {
+        val saved = CheckupCodec.decode(SAMPLE)!!
+        // Readable again while the app is open, and only after a restart.
+        for (restart in listOf(false, true)) {
+            val files = Moody(SAMPLE)
+            var store = CheckupStore(files)
+            store.add(record("old", 100), emptyList())
+            store.deleteAll()
+            assertNull(store.latest)
+            assertEquals(SAMPLE, files.kept[CheckupStore.FILE])
+            if (!restart) store.add(record("new", 200), emptyList())
+            files.refuses = false
+            if (restart) store = CheckupStore(files) else store.readAgain()
+            assertEquals(if (restart) emptyList<String>() else listOf("new"), store.document.checkups.map { it.id })
+            assertEquals(saved.hidden, store.document.hidden)
+            assertEquals(saved.checklist, store.document.checklist)
+            assertEquals(store.document, files.file)
+            // Done once: what comes later stays.
+            store.add(record("later", 300), emptyList())
+            assertEquals("later", CheckupStore(files).latest?.id)
+        }
+    }
+
+    @Test
+    fun deletingAllAtOnceWhenTheFileIsReadableAgain() {
+        val files = Moody(SAMPLE)
+        val store = CheckupStore(files)
+        store.add(record("old", 100), emptyList())
+        files.refuses = false
+        store.deleteAll()
+        assertTrue(store.document.checkups.isEmpty() && files.file.checkups.isEmpty() && files.file.networks.isEmpty())
+        assertEquals(CheckupCodec.decode(SAMPLE)!!.checklist, files.file.checklist)
+    }
+
+    @Test
+    fun deletingAllDuringTheReadingDoesNotEraseWhatComesLater() {
+        val files = Moody(SAMPLE)
+        val tasks = ArrayDeque<Runnable>()
+        val answers = ArrayDeque<Runnable>()
+        fun run(queue: ArrayDeque<Runnable>) {
+            while (queue.isNotEmpty()) queue.removeFirst().run()
+        }
+        val store = CheckupStore(files, disk = { tasks.add(it) }, main = { answers.add(it) })
+        run(tasks)
+        run(answers)
+        store.add(record("old", 100), emptyList())
+        files.refuses = false
+        store.readAgain()
+        run(tasks)
+        store.deleteAll()
+        run(answers)
+        run(tasks)
+        assertTrue(store.document.checkups.isEmpty())
+        store.add(record("later", 300), emptyList())
+        run(tasks)
+        assertEquals("later", CheckupStore(files).latest?.id)
+        assertEquals(1, CheckupStore(files).document.checkups.size)
+    }
+
+    @Test
+    fun aNewStoreReadsWhatTheOldOneWasWriting() {
+        val folder = Files.createTempDirectory("checkups").toFile()
+        val main = Executors.newSingleThreadExecutor()
+        fun <T> onMain(work: () -> T): T = main.submit(Callable { work() }).get()
+        fun settle() = repeat(2) {
+            FileTextStore.disk.submit {}.get()
+            onMain {}
+        }
+        try {
+            repeat(30) { round ->
+                val files = FileTextStore(folder)
+                val old = onMain { CheckupStore(files, disk = FileTextStore.disk, main = main) }
+                settle()
+                val new = onMain {
+                    old.add(record("$round", 100L + round), emptyList())
+                    CheckupStore(FileTextStore(folder), disk = FileTextStore.disk, main = main)
+                }
+                settle()
+                assertEquals("$round", onMain { new.latest?.id })
+            }
+            assertEquals(listOf(CheckupStore.FILE), folder.list()!!.toList())
+        } finally {
+            main.shutdown()
+            folder.deleteRecursively()
+        }
     }
 
     @Test

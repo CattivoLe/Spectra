@@ -159,16 +159,43 @@ class CheckupStore(
     private val early = mutableListOf<() -> Unit>()
     private val listeners = mutableListOf<() -> Unit>()
 
-    /** The file on disk could not be read or set aside, so it is left alone. */
-    @Volatile private var frozen = false
+    /**
+     * The file could not be read or set aside, so nothing is written over it. What is changed until it can be waits in
+     * [unwritten], to be done again on top of what the file says.
+     */
+    private var unread = false
+    private var reading = false
+    private val unwritten = mutableListOf<() -> Unit>()
 
     init {
+        read {
+            loaded = true
+            early.toList().also { early.clear() }.forEach { it() }
+        }
+    }
+
+    /** The app is on the screen again: a file that could not be read may be readable now. */
+    fun readAgain() {
+        if (loaded && unread) read()
+    }
+
+    private fun read(then: () -> Unit = {}) {
+        if (reading) return
+        reading = true
         disk.execute {
             val found = load()
             main.execute {
-                document = found
-                loaded = true
-                early.toList().also { early.clear() }.forEach { it() }
+                reading = false
+                unread = found == null
+                if (found != null) {
+                    document = found
+                    if (unwritten.isNotEmpty()) {
+                        passing = null
+                        unwritten.toList().also { unwritten.clear() }.forEach { it() }
+                        write()
+                    }
+                }
+                then()
                 notifyListeners()
             }
         }
@@ -180,34 +207,52 @@ class CheckupStore(
 
     private fun notifyListeners() = listeners.forEach { it() }
 
-    private fun load(): CheckupDocument {
-        val text = runCatching { files.read(FILE) }.getOrElse {
-            frozen = true
-            return CheckupDocument()
-        } ?: return CheckupDocument()
-        CheckupCodec.decode(text)?.let { return it }
-        // Not ours to overwrite: a newer version's file, or one that broke.
-        runCatching {
-            val copy = "$COPY_START${clock()}$COPY_END"
-            files.write(copy, text)
-            check(files.read(copy) == text)
-            files.write(FILE, CheckupCodec.encode(CheckupDocument()))
-        }.onFailure { frozen = true }
-        return CheckupDocument()
+    /** Null when the file is there but cannot be dealt with now. */
+    private fun load(): CheckupDocument? = runCatching {
+        val text = files.read(FILE)
+        val found = if (text == null) CheckupDocument() else CheckupCodec.decode(text) ?: setAside(text)
+        if (files.read(ERASE).isNullOrEmpty()) return@runCatching found
+        // The user had everything deleted while the file could not be read.
+        val rest = found.copy(checkups = emptyList(), networks = emptyList())
+        files.write(FILE, CheckupCodec.encode(rest))
+        eraseCopies(COPY_START, COPY_END)
+        files.write(ERASE, "")
+        rest
+    }.getOrNull()
+
+    /** Not ours to overwrite: a newer version's file, or one that broke. */
+    private fun setAside(text: String): CheckupDocument {
+        val copy = "$COPY_START${clock()}$COPY_END"
+        files.write(copy, text)
+        check(files.read(copy) == text)
+        return CheckupDocument().also { files.write(FILE, CheckupCodec.encode(it)) }
     }
 
-    private fun change(edit: () -> Unit) {
+    /** [always] keeps an edit for later even when it changes nothing of what is known now. */
+    private fun change(always: Boolean = false, edit: () -> Unit) {
         if (!loaded) {
-            early.add { change(edit) }
+            early.add { change(always, edit) }
             return
         }
         val before = document
+        val shown = passing
         edit()
         notifyListeners()
+        if (unread) {
+            if (always || document != before || passing != shown) unwritten.add(edit)
+        } else if (document != before) {
+            write()
+        }
+    }
+
+    private fun write() {
         val now = document
-        if (now == before) return
         disk.execute {
-            if (!frozen) runCatching { files.write(FILE, CheckupCodec.encode(now)) }
+            runCatching {
+                files.write(FILE, CheckupCodec.encode(now))
+                // What was to be erased is gone with this: later checkups must not be.
+                if (!files.read(ERASE).isNullOrEmpty()) files.write(ERASE, "")
+            }
         }
     }
 
@@ -271,14 +316,16 @@ class CheckupStore(
     }
 
     /** Hides an action of the last checkup, here and, when the network can be recognised, from now on. */
-    fun hide(rule: CheckupRule) = change {
-        val record = latest ?: return@change
-        val action = record.actions.firstOrNull { it.rule == rule.code } ?: return@change
+    fun hide(rule: CheckupRule) = clock().let { at -> change { hide(rule, at) } }
+
+    private fun hide(rule: CheckupRule, at: Long) {
+        val record = latest ?: return
+        val action = record.actions.firstOrNull { it.rule == rule.code } ?: return
         setHidden(record, rule, true)
         val network = record.network?.takeIf { it.isRecognisable }
-        if (!rule.hiddenEverywhere && network == null) return@change
+        if (!rule.hiddenEverywhere && network == null) return
         val entry = CheckupHidden(
-            rule.code, action.weight, network.takeUnless { rule.hiddenEverywhere }, action.subjects.flatMap { it.prints }, clock(),
+            rule.code, action.weight, network.takeUnless { rule.hiddenEverywhere }, action.subjects.flatMap { it.prints }, at,
         )
         document = document.copy(hidden = CheckupRules.hiding(entry, document.hidden))
     }
@@ -299,23 +346,40 @@ class CheckupStore(
     }
 
     /** Sets or, with null, removes a mark of the checklist. */
-    fun mark(item: CheckupChecklist, state: String?) = change {
-        val rest = document.checklist - item.code
-        document = document.copy(checklist = if (state == null) rest else rest + (item.code to CheckupMark(state, clock())))
+    fun mark(item: CheckupChecklist, state: String?) = clock().let { at ->
+        change {
+            val rest = document.checklist - item.code
+            document = document.copy(checklist = if (state == null) rest else rest + (item.code to CheckupMark(state, at)))
+        }
     }
 
     /**
      * Erases the checkups and what is known of the networks, in the copies set aside too; the checklist and what is
-     * hidden stay.
+     * hidden stay. A file that cannot be read may hold those two, so it is not destroyed: that the user wants it erased
+     * is written beside it and done as soon as it can be read, at the latest on the next start.
      */
-    fun deleteAll() = change {
-        passing = null
-        disk.execute { runCatching { eraseCopies(COPY_START, COPY_END) } }
-        document = document.copy(checkups = emptyList(), networks = emptyList())
+    fun deleteAll() {
+        if (!loaded) {
+            early.add(::deleteAll)
+            return
+        }
+        change(always = true) {
+            passing = null
+            document = document.copy(checkups = emptyList(), networks = emptyList())
+        }
+        val waits = unread
+        disk.execute {
+            runCatching { eraseCopies(COPY_START, COPY_END) }
+            if (waits) runCatching { files.write(ERASE, "1") }
+        }
+        readAgain()
     }
 
     companion object {
         const val FILE = "spectra-checkups.json"
+
+        /** Holds something while the checkups in [FILE] are to be erased, but it could not be read. */
+        const val ERASE = "spectra-checkups.erase"
         private const val COPY_START = "spectra-checkups."
         private const val COPY_END = ".bak"
 
