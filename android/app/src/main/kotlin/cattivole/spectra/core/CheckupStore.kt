@@ -47,8 +47,9 @@ object CheckupCodec {
     private fun <T> JSONObject.items(key: String, read: (JSONObject) -> T): List<T> =
         getJSONArray(key).let { array -> (0 until array.length()).map { read(array.getJSONObject(it)) } }
 
-    private fun JSONObject.strings(key: String): List<String> =
-        getJSONArray(key).let { array -> (0 until array.length()).map(array::getString) }
+    private fun JSONArray.strings(): List<String> = (0 until length()).map(::getString)
+
+    private fun JSONObject.strings(key: String): List<String> = getJSONArray(key).strings()
 
     private fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
 
@@ -78,6 +79,9 @@ object CheckupCodec {
                     value = action.text("value"),
                 )
             },
+            unseen = if (json.isNull("unseen")) null else json.getJSONArray("unseen").let { all ->
+                (0 until all.length()).map { all.getJSONArray(it).strings() }
+            },
         )
     }
 
@@ -91,6 +95,7 @@ object CheckupCodec {
         .put("blocks", JSONObject().also { blocks ->
             for ((code, block) in record.blocks) blocks.put(code, JSONObject().put("state", block.state).putOpt("reason", block.reason))
         })
+        .putOpt("unseen", record.unseen?.let { all -> JSONArray(all.map(::JSONArray)) })
         .put("actions", record.actions.array { action ->
             JSONObject()
                 .put("rule", action.rule)
@@ -310,9 +315,16 @@ class CheckupStore(
             return@change
         }
         passing = null
-        document = document.copy(checkups = (listOf(record) + document.checkups).take(LIMIT))
-        val network = record.network ?: return@change
-        if (!network.isRecognisable || !record.isDone(CheckupBlock.DEVICES)) return@change
+        remember(record, hosts)
+        // After the devices are known, and again whenever this edit is done over on top of the file.
+        val kept = record.copy(unseen = CheckupRules.unseen(record, document.checkups, seenDuring(record)))
+        document = document.copy(checkups = (listOf(kept) + document.checkups).take(LIMIT))
+    }
+
+    /** The devices of the network of [record], when it looked for them. */
+    private fun remember(record: CheckupRecord, hosts: List<CheckupHost>) {
+        val network = record.network ?: return
+        if (!network.isRecognisable || !record.isDone(CheckupBlock.DEVICES)) return
         val old = known(network)
         val base = old ?: CheckupKnownNetwork(network, own = true)
         setKnown(
@@ -331,11 +343,16 @@ class CheckupStore(
      */
     fun comparison(record: CheckupRecord): CheckupComparison? {
         if (record.network?.isRecognisable != true) return null
+        return CheckupRules.compare(record, document.checkups, seenDuring(record))
+    }
+
+    /** Whether a device was on the network during [record], as far as is known now: later checkups move its last time on. */
+    private fun seenDuring(record: CheckupRecord): (List<String>) -> Boolean {
         val devices = known(record.network)?.devices.orEmpty()
-        return CheckupRules.compare(record, document.checkups) { prints ->
-            val index = CheckupRules.indexOf(prints, devices.map { it.prints })
+        val prints = devices.map { it.prints }
+        return { device ->
             // An unknown device is one that left.
-            index != null && devices[index].lastSeen >= record.startedAt
+            CheckupRules.indexOf(device, prints)?.let { devices[it].lastSeen >= record.startedAt } == true
         }
     }
 

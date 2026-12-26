@@ -546,6 +546,103 @@ class CheckupStoreTest {
         assertEquals(Triple(null, emptyList<CheckupRule>(), emptyList<CheckupRule>()), changes("3"))
     }
 
+    private val nas = CheckupHost("192.0.2.30", prints = listOf("mac:AA:BB:CC:00:00:03", "ip:192.0.2.30"))
+    private val camera = CheckupHost("192.0.2.20", prints = listOf("mac:AA:BB:CC:00:00:02", "ip:192.0.2.20"))
+
+    private fun ftp(vararg hosts: CheckupHost) =
+        CheckupAction(CheckupRule.FTP.code, "soon", hosts.map { CheckupSubject(ip = it.ip, prints = it.prints, weight = "soon") })
+
+    /** The devices that are fixed and those that are gone. */
+    private fun CheckupStore.leftBehind(id: String) =
+        comparison(find(id)!!)!!.let { change -> change.fixed.map { it.subject?.ip } to change.gone.map { it.subject?.ip } }
+
+    @Test
+    fun aDeviceThatCameBackDoesNotTurnGoneIntoFixed() {
+        val files = MemoryTextStore()
+        val store = CheckupStore(files)
+        store.add(record("1", 100).copy(actions = listOf(ftp(nas, camera))), listOf(nas, camera))
+        store.add(record("2", 200), listOf(camera))
+        val then = listOf("192.0.2.20") to listOf("192.0.2.30")
+        assertEquals(then, store.leftBehind("2"))
+        store.add(record("3", 300), listOf(nas, camera))
+        assertEquals(then, store.leftBehind("2"))
+        assertEquals(then, CheckupStore(files).leftBehind("2"))
+        assertEquals(listOf(emptyList(), listOf(nas.prints), emptyList()), store.document.checkups.map { it.unseen })
+    }
+
+    @Test
+    fun aDeviceThatCameBackStaysGoneAfterTheCheckupBetweenIsDeleted() {
+        val store = CheckupStore()
+        store.add(record("1", 100).copy(actions = listOf(ftp(nas))), listOf(nas))
+        store.add(record("2", 200), listOf(nas))
+        store.add(record("3", 300), listOf(camera))
+        store.add(record("4", 400), listOf(nas))
+        assertEquals(emptyList<String>() to emptyList<String>(), store.leftBehind("3"))
+        // Now it is compared with the first one, where the device had its problem.
+        store.delete("2")
+        assertEquals(emptyList<String>() to listOf("192.0.2.30"), store.leftBehind("3"))
+    }
+
+    @Test
+    fun aRecordWithoutUnseenIsComparedByLastSeen() {
+        val files = MemoryTextStore()
+        CheckupStore(files).apply {
+            add(record("1", 100).copy(actions = listOf(ftp(nas))), listOf(nas))
+            add(record("2", 200), listOf(camera))
+        }
+        val file = JSONObject(files.read(CheckupStore.FILE)!!)
+        for (at in 0..1) file.getJSONArray("checkups").getJSONObject(at).remove("unseen")
+        val (store, kept) = storeWith(file.toString())
+        assertNull(store.find("2")!!.unseen)
+        assertEquals(emptyList<String>() to listOf("192.0.2.30"), store.leftBehind("2"))
+        store.add(record("3", 300), listOf(nas))
+        assertEquals(listOf("192.0.2.30") to emptyList<String>(), store.leftBehind("2"))
+        // It stays without: what was not kept then is not made up now.
+        assertFalse(JSONObject(kept.read(CheckupStore.FILE)!!).getJSONArray("checkups").getJSONObject(1).has("unseen"))
+    }
+
+    @Test
+    fun anEmptyUnseenIsWrittenAndRead() {
+        val files = MemoryTextStore()
+        val store = CheckupStore(files)
+        store.add(record("1", 100), listOf(nas))
+        store.add(record("2", 200, CheckupNetwork(subnet = "192.0.2.0/24")), emptyList())
+        val written = JSONObject(files.read(CheckupStore.FILE)!!).getJSONArray("checkups")
+        assertEquals(0, written.getJSONObject(1).getJSONArray("unseen").length())
+        // The network cannot be recognised: nothing to say.
+        assertFalse(written.getJSONObject(0).has("unseen"))
+        assertEquals(listOf(null, emptyList<List<String>>()), CheckupStore(files).document.checkups.map { it.unseen })
+    }
+
+    @Test
+    fun unseenIsOfAllTheCheckupsOfThisNetworkAndOfNoTags() {
+        val store = CheckupStore()
+        val tag = CheckupAction(CheckupRule.TRACKER_NEARBY.code, "tip", listOf(CheckupSubject("Tile", kind = "tag", prints = listOf("kind:tile"), weight = "tip")))
+        val other = CheckupHost("192.0.2.50", prints = listOf("ip:192.0.2.50"))
+        store.add(record("1", 100).copy(actions = listOf(ftp(nas), tag)), listOf(nas))
+        store.add(record("2", 200, CheckupNetwork(ssid = "Example Office")).copy(actions = listOf(ftp(other))), listOf(other))
+        store.add(record("3", 300).copy(actions = listOf(ftp(nas, camera))), listOf(nas, camera))
+        store.add(record("4", 400), emptyList())
+        assertEquals(listOf(camera.prints, nas.prints), store.find("4")!!.unseen!!.sortedBy { it.first() })
+        // Not looked for: as before, that is not "fixed" either.
+        store.add(record("5", 500, blocks = CheckupBlock.entries.toSet() - CheckupBlock.DEVICES), emptyList())
+        assertEquals(2, store.find("5")!!.unseen!!.size)
+    }
+
+    @Test
+    fun unseenIsCountedAgainOnTopOfAFileThatWasRead() {
+        val saved = MemoryTextStore()
+        CheckupStore(saved).add(record("1", 100).copy(actions = listOf(ftp(nas))), listOf(nas))
+        val files = Moody(saved.read(CheckupStore.FILE)!!)
+        val store = CheckupStore(files)
+        store.add(record("2", 200), listOf(camera))
+        assertEquals(emptyList<List<String>>(), store.find("2")!!.unseen)
+        files.refuses = false
+        store.readAgain()
+        assertEquals(listOf(nas.prints), store.find("2")!!.unseen)
+        assertEquals(store.document, files.file)
+    }
+
     @Test
     fun aNetworkThatCannotBeRecognisedIsNotCompared() {
         val store = CheckupStore()
@@ -669,6 +766,7 @@ class CheckupStoreTest {
         "trackers": { "state": "unchecked", "reason": "bluetoothOff" },
         "phone": { "state": "done" }
       },
+      "unseen": [],
       "actions": [
         {
           "rule": "internetDanger",
@@ -791,6 +889,9 @@ class CheckupStoreTest {
         "trackers": { "state": "done" },
         "phone": { "state": "done" }
       },
+      "unseen": [
+        ["mac:AA:BB:CC:00:00:05", "name:example printer", "ip:192.0.2.50"]
+      ],
       "actions": [
         {
           "rule": "telnet",

@@ -158,6 +158,11 @@ data class CheckupRecord(
     val network: CheckupNetwork? = null,
     val blocks: Map<String, CheckupBlockState>,
     val actions: List<CheckupAction> = emptyList(),
+    /**
+     * The devices of the checkups before it that were not on the network then, each by its prints. Empty when all were
+     * there; null in a record made before this was kept, and where the network cannot be recognised.
+     */
+    val unseen: List<List<String>>? = null,
 ) {
     fun isDone(block: CheckupBlock): Boolean = blocks[block.code]?.isDone == true
 
