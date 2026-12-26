@@ -18,7 +18,9 @@ final class CheckupStore {
 
     /// The file is there, but could not be read: the phone has not been unlocked since it was turned on. Or it could be
     /// neither understood nor set aside. Until that is settled, nothing is written over it.
-    @ObservationIgnored private var isUnread = false
+    private var isUnread = false
+    /// There are files set aside: they hold names and addresses too.
+    private var hasCopies = false
     /// What was changed meanwhile, to be done again on top of what the file holds. Not kept across launches.
     @ObservationIgnored private var missed: [(CheckupStore) -> Void] = []
     @ObservationIgnored private let file: URL
@@ -48,9 +50,9 @@ final class CheckupStore {
     /// kept does not make the newest of those that were an old one.
     func isCurrent(_ checkup: Checkup) -> Bool { checkup.id == unsaved?.id || checkup.id == checkups.first?.id }
 
-    // MARK: Networks
-
     func isCurrent(_ id: String) -> Bool { checkup(id).map(isCurrent) ?? false }
+
+    // MARK: Networks
 
     func known(_ network: CheckupNetwork?) -> CheckupKnownNetwork? {
         index(of: network).map { networks[$0] }
@@ -142,8 +144,8 @@ final class CheckupStore {
         save { $0.delete(id) }
     }
 
-    /// The answers about networks outlive checkups deleted one by one.
-    var hasSomethingToDelete: Bool { latest != nil || !networks.isEmpty }
+    /// The answers about networks outlive checkups deleted one by one. A file that cannot be read may hold anything.
+    var hasSomethingToDelete: Bool { latest != nil || !networks.isEmpty || isUnread || hasCopies }
 
     /// The devices of the networks go too, so everything on them is looked at anew. The checklist and what was hidden stay.
     func deleteAll() {
@@ -156,13 +158,17 @@ final class CheckupStore {
         if isUnread { queue.async { [eraseMark] in try? Data().write(to: eraseMark, options: .noFileProtection) } }
         save { $0.deleteAll() }
         // The files set aside hold the same names and addresses.
+        hasCopies = false
         queue.async { [file] in
-            let folder = file.deletingLastPathComponent(), name = file.deletingPathExtension().lastPathComponent
-            for copy in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-            where copy.hasPrefix(name + ".") && copy.hasSuffix(".bak") {
-                try? FileManager.default.removeItem(at: folder.appending(path: copy))
-            }
+            for copy in Self.copies(of: file) { try? FileManager.default.removeItem(at: copy) }
         }
+    }
+
+    private nonisolated static func copies(of file: URL) -> [URL] {
+        let folder = file.deletingLastPathComponent(), name = file.deletingPathExtension().lastPathComponent
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasPrefix(name + ".") && $0.hasSuffix(".bak") }
+            .map { folder.appending(path: $0) }
     }
 
     // MARK: Hiding
@@ -260,7 +266,9 @@ final class CheckupStore {
 
     private func load() {
         let erases = FileManager.default.fileExists(atPath: eraseMark.path)
-        guard var document = read(erases: erases) else {
+        let found = read(erases: erases)
+        hasCopies = !Self.copies(of: file).isEmpty
+        guard var document = found else {
             isUnread = true
             return
         }

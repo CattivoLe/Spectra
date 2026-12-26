@@ -383,6 +383,34 @@ struct CheckupStoreTests {
         #expect(store.known(office.network)?.own == true)
     }
 
+    @Test func aFileThatCannotBeReadCanBeDeleted() async throws {
+        #expect(!CheckupStore(file: file).hasSomethingToDelete)
+        try seal()
+        let store = CheckupStore(file: file)
+        #expect(store.latest == nil)
+        #expect(store.hasSomethingToDelete)
+        store.deleteAll()
+        await store.flush()
+        try unseal(Self.example)
+        store.loadIfNeeded()
+        #expect(store.latest == nil)
+        #expect(!store.hasSomethingToDelete)
+    }
+
+    /// The file made no sense and only its copy is left, also after the app was started anew.
+    @Test func aCopySetAsideCanBeDeleted() async throws {
+        try write("not json")
+        #expect(CheckupStore(file: file).hasSomethingToDelete)
+        let store = CheckupStore(file: file)
+        #expect(store.latest == nil && store.networks == [])
+        #expect(store.hasSomethingToDelete)
+        store.deleteAll()
+        #expect(!store.hasSomethingToDelete)
+        await store.flush()
+        #expect(try backups == [])
+        #expect(!CheckupStore(file: file).hasSomethingToDelete)
+    }
+
     @Test func deletingAllKeepsTheChecklistAndTheHidden() async throws {
         try write(Self.example)
         let store = CheckupStore(file: file)
