@@ -2,9 +2,12 @@ import SwiftUI
 
 /// Where the checkup leads from the Assistant tab. A type of its own: a checkup's id is a UUID, and so is a summary's.
 enum CheckupRoute: Hashable {
-    case preparation, result
-    /// The devices an action is about, when there are several.
-    case devices(CheckupRule)
+    /// `result` is the last checkup, whichever that is by then.
+    case preparation, result, history
+    /// One of the list, by its id.
+    case checkup(String)
+    /// The devices an action of the checkup is about, when there are several.
+    case devices(CheckupRule, of: String)
     case device(ip: String)
     case tag(UUID)
     case connection

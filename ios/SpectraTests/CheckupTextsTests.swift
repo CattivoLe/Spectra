@@ -81,6 +81,30 @@ struct CheckupTextsTests {
         #expect(!CheckupChecklist.items(isPhone: false).map(\.id).contains("ios.stolenDevice"))
     }
 
+    @Test func pastDaysAreNamedAndTheYearIsOnlyOfAnotherOne() throws {
+        let calendar = Calendar.current, now = Date.now
+        #expect(CheckupTexts.day(now) == String(localized: "Today"))
+        #expect(CheckupTexts.day(try #require(calendar.date(byAdding: .day, value: -1, to: now))) == String(localized: "Yesterday"))
+        // The other end of this year, never today or yesterday.
+        let year = calendar.component(.year, from: now)
+        let day = calendar.component(.month, from: now) > 6 ? DateComponents(month: 3, day: 12) : DateComponents(month: 9, day: 12)
+        func date(_ year: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: year, month: day.month, day: day.day, hour: 12)))
+        }
+        let (this, last) = (try date(year), try date(year - 1))
+        #expect(!CheckupTexts.day(this).contains(String(year)))
+        #expect(CheckupTexts.day(this).contains("12"))
+        #expect(CheckupTexts.day(last).contains(String(year - 1)))
+        var old = CheckupSample.checkup(CheckupSample.facts(), at: this.milliseconds)
+        #expect(!CheckupTexts.note(old).contains(String(year)))
+        old.finishedAt = last.milliseconds
+        #expect(CheckupTexts.note(old).contains(String(year - 1)))
+        // "12 марта 2025 г." has a full stop of its own, and so has the sentence.
+        let russian = CheckupTexts.noteDay(last, locale: Locale(identifier: "ru_RU"))
+        #expect(russian.contains(String(year - 1)))
+        #expect(!russian.hasSuffix("."))
+    }
+
     /// Every text of the checkup in Russian, straight from the app's bundle.
     @Test func everythingIsTranslated() throws {
         let path = try #require(Bundle.main.path(forResource: "ru", ofType: "lproj"))
@@ -95,6 +119,10 @@ struct CheckupTextsTests {
                 texts += CheckupTexts.steps(action, place: .own) + CheckupTexts.steps(action, place: .foreign)
             }
         }
+        texts += ["Past checkups", "Your checkups will appear here", "Checkups stay on this phone, the last 100", "fixed %lld", "new %lld",
+                  "Home network", "No network", "Older checkups: %lld", "Delete this checkup", "Delete this checkup?",
+                  "Only this result is erased. The known devices and the answers about your networks stay.",
+                  "Checkup from %@. Things may be different now", "Check up now"]
         for text in Set(texts) {
             let translated = russian.localizedString(forKey: text, value: "", table: nil)
             #expect(translated.contains { ("а"..."я").contains($0.lowercased()) }, "\(text)")

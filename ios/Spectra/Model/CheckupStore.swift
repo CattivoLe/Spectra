@@ -38,6 +38,16 @@ final class CheckupStore {
 
     var latest: Checkup? { unsaved ?? checkups.first }
 
+    /// The one with this id; nil is the last one.
+    func checkup(_ id: String?) -> Checkup? {
+        guard let id else { return latest }
+        return unsaved?.id == id ? unsaved : checkups.first { $0.id == id }
+    }
+
+    /// The last one: its actions can still be hidden, and it is about now. The older ones are only read. One that was not
+    /// kept does not make the newest of those that were an old one.
+    func isCurrent(_ checkup: Checkup) -> Bool { checkup.id == unsaved?.id || checkup.id == checkups.first?.id }
+
     // MARK: Networks
 
     func known(_ network: CheckupNetwork?) -> CheckupKnownNetwork? {
@@ -113,6 +123,15 @@ final class CheckupStore {
         return CheckupRules.compare(checkup, with: checkups) { CheckupRules.index(of: $0, in: devices) != nil }
     }
 
+    /// Only this record goes: the networks and their devices stay, so nothing on them turns new.
+    func delete(_ id: String) {
+        checkups.removeAll { $0.id == id }
+        save { $0.delete(id) }
+    }
+
+    /// The answers about networks outlive checkups deleted one by one.
+    var hasSomethingToDelete: Bool { latest != nil || !networks.isEmpty }
+
     /// The devices of the networks go too, so everything on them is looked at anew. The checklist and what was hidden stay.
     func deleteAll() {
         loadIfNeeded()
@@ -135,10 +154,11 @@ final class CheckupStore {
 
     // MARK: Hiding
 
-    /// Only the last checkup's actions can be hidden: the older ones keep the verdict they had.
-    func hide(_ action: CheckupAction, at now: Date = .now) {
-        guard let checkup = latest, let rule = action.knownRule else { return }
-        mark(action.rule, hidden: true)
+    /// Only the last checkup's actions can be hidden: the older ones keep the verdict they had. `id` is the checkup on
+    /// the screen, the last one unless said otherwise.
+    func hide(_ action: CheckupAction, in id: String? = nil, at now: Date = .now) {
+        guard let checkup = checkup(id), isCurrent(checkup), let rule = action.knownRule else { return }
+        mark(action.rule, in: checkup, hidden: true)
         let everywhere = CheckupRules.isHiddenEverywhere(rule)
         if everywhere || checkup.network?.isRecognisable == true {
             let entry = CheckupHidden(rule: action.rule, weight: action.weight, network: everywhere ? nil : checkup.network,
@@ -152,23 +172,23 @@ final class CheckupStore {
             }
             hidden.append(entry)
         }
-        save { $0.hide(action, at: now) }
+        save { $0.hide(action, in: checkup.id, at: now) }
     }
 
-    func unhide(_ action: CheckupAction) {
-        guard let checkup = latest, let rule = action.knownRule else { return }
-        mark(action.rule, hidden: false)
+    func unhide(_ action: CheckupAction, in id: String? = nil) {
+        guard let checkup = checkup(id), isCurrent(checkup), let rule = action.knownRule else { return }
+        mark(action.rule, in: checkup, hidden: false)
         hidden.removeAll { $0.rule == action.rule && CheckupRules.isInScope($0, rule, on: checkup.network) }
-        save { $0.unhide(action) }
+        save { $0.unhide(action, in: checkup.id) }
     }
 
-    private func mark(_ rule: String, hidden: Bool) {
+    private func mark(_ rule: String, in checkup: Checkup, hidden: Bool) {
         func change(_ checkup: inout Checkup) {
             for index in checkup.actions.indices where checkup.actions[index].rule == rule {
                 checkup.actions[index].hidden = hidden ? true : nil
             }
         }
-        if unsaved != nil { change(&unsaved!) } else if !checkups.isEmpty { change(&checkups[0]) }
+        if unsaved?.id == checkup.id { change(&unsaved!) } else if checkups.first?.id == checkup.id { change(&checkups[0]) }
     }
 
     // MARK: Checklist

@@ -8,6 +8,7 @@ import LocalChatKit
 struct AssistantView: View {
     @Environment(AssistantModel.self) private var model
     @Environment(Edition.self) private var edition
+    @Environment(CheckupRunner.self) private var checkupRunner
     @State private var chats: [Chat] = []
     @State private var folders: [ChatFolder] = []
     /// Each saved card's worst finding, for the label of its row.
@@ -16,6 +17,8 @@ struct AssistantView: View {
     @State private var unfinished: Set<UUID> = []
     /// Summaries by their id, and the checkup's screens by `CheckupRoute`.
     @State private var path = NavigationPath()
+    /// The checkup that is running was started from an old one: its result opens by itself.
+    @State private var opensResult = false
     /// The folder shown; `nil` is every summary.
     @State private var shownFolder: UUID?
     @State private var showModels = false
@@ -57,9 +60,21 @@ struct AssistantView: View {
             }
             .navigationTitle("Assistant")
             .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
-            .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path) }
+            .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path, opensResult: $opensResult) }
+            .onChange(of: checkupRunner.isRunning) { _, isRunning in
+                guard !isRunning, opensResult else { return }
+                opensResult = false
+                // Whoever has opened something else meanwhile stays there.
+                if path.isEmpty { path.append(CheckupRoute.result) }
+            }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Past checkups", systemImage: "clock.arrow.circlepath") { path.append(CheckupRoute.history) }
+                }
                 if hasJournal {
+                    if #available(iOS 26, *) {
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
                     ToolbarItem(placement: .primaryAction) { menu }
                 }
             }

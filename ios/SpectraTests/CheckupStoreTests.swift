@@ -381,6 +381,181 @@ struct CheckupStoreTests {
         #expect(try backups == ["another.1.bak"])
     }
 
+    // MARK: Past checkups
+
+    private func telnetFacts() -> CheckupFacts { Sample.facts([Sample.host(trust: .unknown, risks: [.telnet: [23]])]) }
+
+    @Test func olderCheckupKeepsItsVerdictWhenAnActionIsHiddenLater() async throws {
+        let store = CheckupStore(file: file)
+        let first = store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        let second = store.record(telnetFacts(), startedAt: date(200), finishedAt: date(260))
+        let telnet = try #require(second.actions.first { $0.knownRule == .telnet })
+        store.hide(telnet, in: second.id)
+        #expect(store.checkups.map(CheckupRules.verdict) == [.clear, .act])
+        #expect(store.isCurrent(store.checkups[0]))
+        #expect(!store.isCurrent(store.checkups[1]))
+
+        // An old one is only read.
+        store.hide(telnet, in: first.id)
+        store.unhide(telnet, in: first.id)
+        #expect(store.checkups.map(CheckupRules.verdict) == [.clear, .act])
+        #expect(store.hidden.count == 1)
+        await store.flush()
+        #expect(CheckupStore(file: file).checkups.map(CheckupRules.verdict) == [.clear, .act])
+    }
+
+    /// The list opens the newest of those that were kept while the card shows one that was not.
+    @Test func newestKeptIsCurrentNextToOneThatWasNotKept() throws {
+        let store = CheckupStore(file: file)
+        let kept = store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        let nothing = Dictionary(uniqueKeysWithValues: CheckupBlock.allCases.filter { $0 != .phone }.map { ($0, CheckupReason.noWifi) })
+        let phone = store.record(Sample.facts(except: nothing), startedAt: date(200), finishedAt: date(201))
+        #expect(store.latest?.id == phone.id)
+        #expect(store.isCurrent(kept))
+        store.hide(try #require(kept.actions.first { $0.knownRule == .telnet }), in: kept.id)
+        #expect(store.checkup(kept.id).map(CheckupRules.verdict) == .clear)
+        #expect(store.unsaved == phone)
+        #expect(!CheckupHistory(store.checkups, cutoff: nil).days.flatMap(\.checkups).contains { $0.id == phone.id })
+    }
+
+    @Test func deletingOneErasesOnlyItsRecord() async throws {
+        try write(Self.example)
+        let store = CheckupStore(file: file)
+        let (networks, hidden, checklist, all) = (store.networks, store.hidden, store.checklist, store.checkups)
+        store.delete(all[1].id)
+        await store.flush()
+        let again = CheckupStore(file: file)
+        #expect(again.checkups == [all[0], all[2], all[3]])
+        #expect(again.networks == networks)
+        #expect(again.hidden == hidden)
+        #expect(again.checklist == checklist)
+        #expect(try object()["version"] as? Int == 1)
+    }
+
+    @Test func deletingTheNewestShowsTheNextOne() async throws {
+        let store = CheckupStore(file: file)
+        let first = store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(100), finishedAt: date(160))
+        let second = store.record(telnetFacts(), startedAt: date(200), finishedAt: date(260))
+        store.delete(second.id)
+        #expect(store.latest == first)
+        #expect(store.isCurrent(first))
+        store.delete(first.id)
+        #expect(store.latest == nil)
+        // The answers about networks are still there to be deleted.
+        #expect(store.hasSomethingToDelete)
+        await store.flush()
+        #expect(CheckupStore(file: file).latest == nil)
+        #expect(CheckupStore(file: file).networks.count == 1)
+
+        // Its devices are known ones still.
+        let third = store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(300), finishedAt: date(360))
+        #expect(!third.actions.contains { $0.knownRule == .newDevice || $0.knownRule == .reviewDevices })
+        store.deleteAll()
+        #expect(!store.hasSomethingToDelete)
+    }
+
+    @Test func deletingOneReachesTheSealedFile() async throws {
+        try seal()
+        let store = CheckupStore(file: file)
+        let made = [100.0, 200.0].map { store.record(Sample.facts(), startedAt: Date(milliseconds: 1_798_000_000_000 + Int($0)), finishedAt: Date(milliseconds: 1_798_000_060_000 + Int($0))) }
+        store.delete(made[0].id)
+        #expect(store.checkups.map(\.id) == [made[1].id])
+        await store.flush()
+
+        try unseal(Self.example)
+        let kept = try JSONDecoder().decode(Example.self, from: Data(Self.example.utf8)).checkups.map(\.id)
+        store.loadIfNeeded()
+        #expect(store.checkups.map(\.id) == [made[1].id] + kept)
+        await store.flush()
+        #expect(CheckupStore(file: file).checkups.map(\.id) == [made[1].id] + kept)
+    }
+
+    @Test func comparisonAfterDeletingUsesWhatIsLeft() throws {
+        let store = CheckupStore(file: file)
+        store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        let clean = store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(200), finishedAt: date(260))
+        let last = store.record(telnetFacts(), startedAt: date(300), finishedAt: date(360))
+        #expect(store.comparison(of: last)?.new.map(\.rule) == [.telnet])
+        #expect(store.comparison(of: last)?.since == 260_000)
+        store.delete(clean.id)
+        #expect(store.comparison(of: last)?.new == [])
+        #expect(store.comparison(of: last)?.since == 160_000)
+    }
+
+    @Test func rowAndResultCountTheSame() throws {
+        try write(Self.example)
+        let store = CheckupStore(file: file)
+        let newest = store.checkups[0], result = try #require(store.comparison(of: newest))
+        #expect((result.fixed.count, result.new.count) == (1, 2))
+        let checked = String(localized: "Checked \(6) of \(7)")
+        #expect(CheckupTexts.summary(newest, result) == "\(checked) · \(String(localized: "fixed \(1)")) · \(String(localized: "new \(2)"))")
+        // Nothing to compare with, and nothing that changed: no numbers.
+        #expect(CheckupTexts.summary(newest, nil) == checked)
+        #expect(CheckupTexts.summary(newest, CheckupComparison(since: 1)) == checked)
+        #expect(store.comparison(of: store.checkups[3]) == nil)
+        // An old one is compared with the one before it, not with today's.
+        #expect(store.comparison(of: store.checkups[2])?.since == nil)
+    }
+
+    @Test func rowSaysWhereItWasMade() throws {
+        try write(Self.example)
+        var checkup = CheckupStore(file: file).checkups[0]
+        #expect(CheckupTexts.network(checkup) == "Example Home")
+        checkup.network?.ssid = nil
+        #expect(CheckupTexts.network(checkup) == String(localized: "Home network"))
+        checkup.place = CheckupPlace.foreign.rawValue
+        #expect(CheckupTexts.network(checkup) == String(localized: "Someone else's network"))
+        (checkup.place, checkup.network) = (CheckupPlace.none.rawValue, nil)
+        #expect(CheckupTexts.network(checkup) == String(localized: "No network"))
+    }
+
+    private var moscow: Calendar {
+        get throws {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try #require(TimeZone(identifier: "Europe/Moscow"))
+            return calendar
+        }
+    }
+
+    /// Finished `minutes` after midnight of a day of December 2026; the runs are a minute long.
+    private func checkup(_ day: Int, _ minutes: Int = 600, in calendar: Calendar) throws -> Checkup {
+        let midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: day)))
+        return Sample.checkup(Sample.facts(), id: "\(day)-\(minutes)", at: midnight.addingTimeInterval(Double(minutes) * 60).milliseconds - 100)
+    }
+
+    @Test func listIsCutByWholeDays() throws {
+        let calendar = try moscow
+        let cutoff = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 20)))
+        // The run at the edge began the day before and ended right at midnight: what counts is when it ended.
+        let all = try [checkup(26, in: calendar), checkup(20, 0, in: calendar), checkup(19, 24 * 60 - 1, in: calendar), checkup(1, in: calendar)]
+        let free = CheckupHistory(all, cutoff: cutoff, calendar: calendar)
+        #expect(free.days.flatMap(\.checkups).map(\.id) == ["26-600", "20-0"])
+        #expect(free.older == 2)
+        let full = CheckupHistory(all, cutoff: nil, calendar: calendar)
+        #expect(full.days.flatMap(\.checkups) == all)
+        #expect(full.older == 0)
+        // Everything is older: the list has no days, but it is not empty.
+        let old = CheckupHistory(Array(all.suffix(2)), cutoff: cutoff, calendar: calendar)
+        #expect(old.days.isEmpty)
+        #expect(old.older == 2)
+    }
+
+    @Test func listGroupsByDayNewestFirst() throws {
+        let calendar = try moscow
+        let all = try [checkup(26, 1200, in: calendar), checkup(26, 1, in: calendar), checkup(25, 1439, in: calendar), checkup(12, in: calendar)]
+        let days = CheckupHistory(all, cutoff: nil, calendar: calendar).days
+        #expect(days.map { $0.checkups.map(\.id) } == [["26-1200", "26-1"], ["25-1439"], ["12-600"]])
+        #expect(days.map { calendar.component(.day, from: $0.id) } == [26, 25, 12])
+        #expect(CheckupHistory([], cutoff: nil, calendar: calendar) == CheckupHistory([], cutoff: .now, calendar: calendar))
+    }
+
+    /// Made before the list appeared: the format is the same, so they are in it.
+    @Test func checkupsMadeBeforeTheListAreInIt() throws {
+        try write(Self.example)
+        let store = CheckupStore(file: file)
+        #expect(CheckupHistory(store.checkups, cutoff: nil).days.flatMap(\.checkups).map(\.id) == store.checkups.map(\.id))
+    }
+
     // MARK: -
 
     /// From the spec, word for word; CheckupStoreTest.kt has the same text.

@@ -401,8 +401,7 @@ enum CheckupTexts {
             return String(localized: "First checkup of this network. Apart from it: \(comparison.fixed.count) fixed, \(comparison.new.count) new")
         }
         let day = Date(milliseconds: since)
-        let isThisYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
-        let date = isThisYear ? day.formatted(.dateTime.day().month(.abbreviated)) : day.formatted(date: .abbreviated, time: .omitted)
+        let date = isThisYear(day) ? day.formatted(.dateTime.day().month(.abbreviated)) : day.formatted(date: .abbreviated, time: .omitted)
         if comparison.fixed.isEmpty, comparison.new.isEmpty, comparison.gone.isEmpty { return String(localized: "No changes since \(date)") }
         return String(localized: "Since the last checkup (\(date)): \(comparison.fixed.count) fixed, \(comparison.new.count) new")
     }
@@ -412,10 +411,57 @@ enum CheckupTexts {
         title(change.rule, change.subject.map { [$0] } ?? [], value: nil)
     }
 
+    private static func isThisYear(_ day: Date) -> Bool { Calendar.current.isDate(day, equalTo: .now, toGranularity: .year) }
+
+    // MARK: Past checkups
+
+    /// "Today", "Yesterday", "Saturday, December 12".
+    static func day(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return String(localized: "Today") }
+        if Calendar.current.isDateInYesterday(day) { return String(localized: "Yesterday") }
+        let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
+        return day.formatted(isThisYear(day) ? format : format.year())
+    }
+
+    /// "Checkup from December 12. Things may be different now".
+    static func note(_ old: Checkup) -> String {
+        String(localized: "Checkup from \(noteDay(old.finished)). Things may be different now")
+    }
+
+    /// Without the full stop that ends "12 декабря 2025 г.": the sentence has its own.
+    static func noteDay(_ day: Date, locale: Locale = .autoupdatingCurrent) -> String {
+        let format = Date.FormatStyle.dateTime.day().month(.wide).locale(locale)
+        let text = day.formatted(isThisYear(day) ? format : format.year())
+        return text.hasSuffix(".") ? String(text.dropLast()) : text
+    }
+
+    /// Where it was made.
+    static func network(_ checkup: Checkup) -> String {
+        if let name = checkup.network?.ssid { return name }
+        return switch checkup.knownPlace {
+        case .own: String(localized: "Home network")
+        case .foreign: String(localized: "Someone else's network")
+        case .none: String(localized: "No network")
+        }
+    }
+
+    /// "Checked 6 of 7 · fixed 2 · new 1". The numbers are those of the result: `comparison` is the same one.
+    static func summary(_ checkup: Checkup, _ comparison: CheckupComparison?) -> String {
+        var parts = [String(localized: "Checked \(checkup.checkedCount) of \(CheckupBlock.allCases.count)")]
+        if let fixed = comparison?.fixed.count, fixed > 0 { parts.append(String(localized: "fixed \(fixed)")) }
+        if let new = comparison?.new.count, new > 0 { parts.append(String(localized: "new \(new)")) }
+        return parts.joined(separator: " · ")
+    }
+
     /// "Today, 7:05 PM".
-    static func time(_ checkup: Checkup) -> String {
+    static func time(_ checkup: Checkup) -> String { time(checkup, day: .medium) }
+
+    /// "7:05 PM", written as in `time`.
+    static func clock(_ checkup: Checkup) -> String { time(checkup, day: .none) }
+
+    private static func time(_ checkup: Checkup, day: DateFormatter.Style) -> String {
         let formatter = DateFormatter()
-        formatter.dateStyle = .medium
+        formatter.dateStyle = day
         formatter.timeStyle = .short
         formatter.doesRelativeDateFormatting = true
         return formatter.string(from: checkup.finished)
