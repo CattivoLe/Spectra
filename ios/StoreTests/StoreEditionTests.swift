@@ -9,6 +9,8 @@ struct StoreEditionTests {
     @Test func dataKeepsTheNamesOf12() {
         #expect(Bundle.main.bundleIdentifier == "cattivole.probelab")
         #expect(Edition.storage.history == "probelab-history.json")
+        // New since then, and the same in both editions.
+        #expect(Edition.storage.checkups == "spectra-checkups.json")
         #expect(Edition.storage.assistant == "Assistant")
         #expect(Edition.storage.webSecrets == "cattivole.probelab.assistant.web")
         #expect(Edition.storage.modelDownloads == "cattivole.probelab.assistant.models")

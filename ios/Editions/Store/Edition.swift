@@ -12,6 +12,7 @@ final class Edition {
     /// The app was published as Probe Lab, and an update finds its data by these names. Never change them.
     nonisolated static let storage = StorageNames(
         history: "probelab-history.json",
+        checkups: "spectra-checkups.json",
         assistant: "Assistant",
         webSecrets: "cattivole.probelab.assistant.web",
         modelDownloads: "cattivole.probelab.assistant.models",

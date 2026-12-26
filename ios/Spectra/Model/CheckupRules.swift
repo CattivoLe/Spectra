@@ -1,0 +1,428 @@
+import Foundation
+
+/// A host of the network, as the rules see it.
+nonisolated struct CheckupHost: Equatable, Sendable {
+    var ip: String
+    /// Nil when the host is known by its address alone.
+    var name: String?
+    var kind: DeviceArt = .unknown
+    var prints: [String]
+    var trust: DeviceTrust = .unknown
+    var isRouter = false
+    var isPhone = false
+    /// What the port scan says, with the ports behind it.
+    var risks: [RiskCode: [Int]] = [:]
+    var openPorts: Set<Int> = []
+    var portsScanned = false
+    /// It answered as a video camera.
+    var hasRTSP = false
+    /// Ports a web page was found on.
+    var webPorts: Set<Int> = []
+    var port5000: Port5000 = .web
+    /// The router's rules that are on and lead here.
+    var inbound: [PortMapping] = []
+}
+
+/// A Bluetooth tag nearby.
+nonisolated struct CheckupTag: Equatable, Sendable {
+    /// `findMy`, `findMyDevice`, `tile`, `smartTag`, `chipolo`, `pebblebee` or `other`.
+    var kind: String
+    /// In English: the file is the same in every language.
+    var name: String
+    var level: TrackerAssessment.Level
+    var separated: Bool?
+    var minutes: Int
+
+    /// Its address changes, so the kind is all it can be recognised by.
+    var fingerprint: String { kind == "other" ? "kind:other:\(name.lowercased())" : "kind:\(kind)" }
+}
+
+/// Everything one run has learned. Only what a finished block found counts.
+nonisolated struct CheckupFacts: Equatable, Sendable {
+    var place: CheckupPlace = .own
+    var network: CheckupNetwork?
+    var blocks: [CheckupBlock: CheckupBlockState] = [:]
+    var security: WiFiInfo.Security?
+    var hosts: [CheckupHost] = []
+    /// The router's forwardings that are on, wherever they lead.
+    var forwardings: [PortMapping] = []
+    var intercepted = false
+    /// DNS gave someone else's public address for a site.
+    var substitutesOutside = false
+    /// DNS gave an address of a local network for a site.
+    var substitutesLocally = false
+    var inventsNames = false
+    var tags: [CheckupTag] = []
+    var hasScreenLock = true
+
+    func isDone(_ block: CheckupBlock) -> Bool { blocks[block]?.isDone == true }
+}
+
+/// What the checkup says, from what the checks found: actions, their order, the verdict, what changed. Pure, and in step
+/// with CheckupRules.kt: the same facts give the same codes on both platforms.
+nonisolated enum CheckupRules {
+    // MARK: Actions
+
+    /// What a port finding becomes in the checkup.
+    enum PortOutcome: Equatable {
+        case action(CheckupRule)
+        /// Judged by the forwardings themselves.
+        case forwarding
+        /// Stays in the device's card.
+        case nothing
+    }
+
+    static func outcome(of code: RiskCode) -> PortOutcome {
+        switch code {
+        case .telnet: .action(.telnet)
+        case .adb: .action(.adb)
+        case .redis: .action(.redis)
+        case .guestShares: .action(.guestShares)
+        case .rdp, .vnc, .appleRemote, .webmin: .action(.remoteAccess)
+        case .smb, .nfs, .mqtt, .database: .action(.dataServices)
+        case .rtsp: .action(.camera)
+        case .ftp: .action(.ftp)
+        case .tr069: .action(.tr069)
+        case .routerWebPage: .action(.routerHttp)
+        case .inbound, .forwardingOn, .upnpControl: .forwarding
+        case .rpc, .upnp, .mail, .webPage, .devServer, .print, .ssh: .nothing
+        }
+    }
+
+    /// The rules whose text names a device. "Trusted" makes these milder; the router's own settings it does not touch.
+    static let aboutDevices: Set<CheckupRule> = [
+        .internetDanger, .adb, .telnet, .guestShares, .redis, .suspiciousDevice, .newDevice, .internetOpen, .remoteAccess,
+        .dataServices, .camera, .ftp,
+    ]
+
+    /// Every action, sorted, before anything is hidden. `known` is the network as it was before this run.
+    static func actions(_ facts: CheckupFacts, known: CheckupKnownNetwork?) -> [CheckupAction] {
+        var found: [CheckupAction] = []
+        func add(_ rule: CheckupRule, value: String? = nil) {
+            guard !found.contains(where: { $0.rule == rule.rawValue }) else { return }
+            found.append(CheckupAction(rule: rule.rawValue, weight: rule.weight.rawValue, subjects: [], value: value))
+        }
+
+        if facts.isDone(.wifi) {
+            switch (facts.security, facts.place) {
+            case (.open, .own): add(.wifiOpen)
+            case (.wep, .own): add(.wifiWep)
+            case (.open, .foreign), (.wep, .foreign): add(.wifiOpenForeign)
+            default: break
+            }
+        }
+
+        var hosts: [CheckupRule: [CheckupHost]] = [:]
+        var ports: [String: Set<Int>] = [:]
+        if facts.isDone(.devices) {
+            for host in facts.hosts {
+                for code in RiskCode.allCases {
+                    guard let found = host.risks[code], case .action(let rule) = outcome(of: code) else { continue }
+                    if rule == .remoteAccess || rule == .dataServices { ports[rule.rawValue + host.ip, default: []].formUnion(found) }
+                    if aboutDevices.contains(rule) {
+                        if hosts[rule]?.contains(where: { $0.ip == host.ip }) != true { hosts[rule, default: []].append(host) }
+                    } else {
+                        add(rule)
+                    }
+                }
+                guard !host.isRouter, !host.isPhone else { continue }
+                if host.trust == .suspicious { hosts[.suspiciousDevice, default: []].append(host) }
+                if host.trust == .unknown, isNew(host, on: known) { hosts[.newDevice, default: []].append(host) }
+            }
+            if known?.baselineAt == nil { add(.reviewDevices) }
+        }
+
+        if facts.isDone(.forwarding) {
+            add(.routerUpnp)
+            let reached = facts.hosts.filter { !$0.inbound.isEmpty }
+            for host in reached {
+                if let rule = reach(host) { hosts[rule, default: []].append(host) }
+            }
+            if reached.isEmpty, !facts.forwardings.isEmpty { add(.portForwards) }
+        }
+
+        for (rule, hosts) in hosts {
+            if let action = grouped(rule, hosts, ports: { ports[rule.rawValue + $0.ip] }) { found.append(action) }
+        }
+
+        if facts.isDone(.connection), facts.intercepted { add(.httpsIntercepted) }
+        if facts.isDone(.dns) {
+            if facts.substitutesOutside { add(.dnsSubstituted) }
+            if facts.substitutesLocally { add(.dnsLocal) }
+            if facts.inventsNames { add(.dnsInvents) }
+        }
+        if facts.isDone(.phone), !facts.hasScreenLock { add(.screenLockOff) }
+        if facts.isDone(.trackers) { found += tagActions(facts.tags) }
+
+        return found.sorted(by: goesFirst)
+    }
+
+    private static func grouped(_ rule: CheckupRule, _ hosts: [CheckupHost], ports: (CheckupHost) -> Set<Int>?) -> CheckupAction? {
+        let subjects = hosts.compactMap { host -> (host: CheckupHost, weight: CheckupWeight)? in
+            let weight = host.trust == .trusted ? rule.weight.lowered : rule.weight
+            return weight.map { (host, $0) }
+        }.sorted { a, b in
+            if a.weight != b.weight { return a.weight > b.weight }
+            let (left, right) = ((a.host.name ?? a.host.ip).lowercased(), (b.host.name ?? b.host.ip).lowercased())
+            if left != right { return left < right }
+            return (parseIP(a.host.ip) ?? 0) < (parseIP(b.host.ip) ?? 0)
+        }
+        guard let worst = subjects.first?.weight else { return nil }
+        return CheckupAction(rule: rule.rawValue, weight: worst.rawValue, subjects: subjects.map { host, weight in
+            CheckupSubject(name: host.name, ip: host.ip, kind: host.kind == .unknown ? nil : host.kind.rawValue.lowercased(),
+                           ports: ports(host)?.sorted(), prints: host.prints, weight: weight.rawValue)
+        })
+    }
+
+    private static func tagActions(_ tags: [CheckupTag]) -> [CheckupAction] {
+        func action(_ rule: CheckupRule, _ tags: [CheckupTag], value: (CheckupTag) -> String? = { _ in nil }) -> CheckupAction? {
+            guard let first = tags.first else { return nil }
+            var seen: Set<String> = []
+            let subjects = tags.filter { seen.insert($0.fingerprint).inserted }.map { tag in
+                CheckupSubject(name: tag.name, kind: DeviceArt.tag.rawValue, prints: [tag.fingerprint], weight: rule.weight.rawValue)
+            }
+            return CheckupAction(rule: rule.rawValue, weight: rule.weight.rawValue, subjects: subjects, value: value(first))
+        }
+        let following = tags.filter { $0.level == .alert }.sorted { $0.minutes > $1.minutes }
+        let watched = tags.filter { $0.level == .watch }
+        return [
+            action(.trackerFollows, following) { String($0.minutes) },
+            action(.trackerLost, watched.filter { $0.separated == true }),
+            action(.trackerNearby, watched.filter { $0.separated == nil }) { $0.kind },
+        ].compactMap { $0 }
+    }
+
+    private static func goesFirst(_ a: CheckupAction, _ b: CheckupAction) -> Bool {
+        let (left, right) = (a.knownWeight ?? .tip, b.knownWeight ?? .tip)
+        if left != right { return left > right }
+        return (a.knownRule?.order ?? .max) < (b.knownRule?.order ?? .max)
+    }
+
+    /// Not there when this network was first looked at. Without a baseline nothing is new.
+    private static func isNew(_ host: CheckupHost, on known: CheckupKnownNetwork?) -> Bool {
+        guard let known, let baseline = known.baselineAt else { return false }
+        guard let index = index(of: host.prints, in: known.devices.map(\.prints)) else { return true }
+        return known.devices[index].firstSeen > baseline
+    }
+
+    // MARK: Forwardings
+
+    /// Ports that must not be reachable from the internet. 5000 counts only when it is a web page.
+    static let dangerousPorts: Set<Int> = [
+        22, 23, 3283, 3389, 5555, 5900, 7547, 10000,
+        21, 139, 445, 548, 2049,
+        1883, 3306, 5432, 6379,
+        554, 8554,
+        80, 81, 443, 3000, 5000, 5001, 8000, 8001, 8008, 8080, 8081, 8123, 8443, 8888, 9000, 9090,
+    ]
+    /// The other ports `PortRisk` knows: open to the internet they are worth a question, not an alarm.
+    static let ordinaryPorts: Set<Int> = [25, 110, 143, 111, 135, 1900, 49152, 515, 9100]
+    /// Plex is made to be reached from outside.
+    static let plexPort = 32400
+
+    /// The worse of what the rules leading to this host mean; nil when none does.
+    static func reach(_ host: CheckupHost) -> CheckupRule? {
+        let outcomes = host.inbound.map { judge($0, to: host) }
+        return outcomes.contains(.internetDanger) ? .internetDanger : outcomes.first
+    }
+
+    /// The first row of the table that fits. What the port inside is for says more than its number outside.
+    static func judge(_ rule: PortMapping, to host: CheckupHost) -> CheckupRule {
+        let inside = rule.internalPort
+        func isDangerous(_ port: Int) -> Bool {
+            port == 5000 ? host.port5000 == .web : dangerousPorts.contains(port)
+        }
+        if let only = rule.remoteHost, !["", "*", "0.0.0.0"].contains(only) { return .internetOpen }
+        if host.kind == .camera || host.hasRTSP { return .internetDanger }
+        if rule.proto.uppercased() != "TCP" { return .internetOpen }
+        if inside == plexPort { return .internetOpen }
+        let isUsuallyChecked = DiscoveredPort.commonPorts.contains { $0.port == inside }
+        if isUsuallyChecked, host.portsScanned, !host.openPorts.contains(inside) { return .internetOpen }
+        if isDangerous(inside) { return .internetDanger }
+        if host.webPorts.contains(inside), inside != 5000 || host.port5000 == .web { return .internetDanger }
+        if isDangerous(rule.externalPort) { return .internetDanger }
+        return .internetOpen
+    }
+
+    // MARK: Verdict and list
+
+    /// What is judged and shown: known rules that are not hidden, in order.
+    static func visible(_ checkup: Checkup) -> [CheckupAction] {
+        checkup.actions.filter { !$0.isHidden && $0.knownRule != nil && $0.knownWeight != nil }.sorted(by: goesFirst)
+    }
+
+    static func hidden(_ checkup: Checkup) -> [CheckupAction] {
+        checkup.actions.filter { $0.isHidden && $0.knownRule != nil && $0.knownWeight != nil }.sorted(by: goesFirst)
+    }
+
+    /// What there is to fix: tips are not counted.
+    static func fixes(_ checkup: Checkup) -> [CheckupAction] {
+        visible(checkup).filter { $0.knownWeight != .tip }
+    }
+
+    static func verdict(_ checkup: Checkup) -> CheckupVerdict {
+        let weights = visible(checkup).compactMap(\.knownWeight)
+        if weights.contains(.now) { return .act }
+        if weights.contains(.soon) { return .improve }
+        let missed = CheckupBlock.essential.contains { block in
+            !checkup.isDone(block) && !(block == .wifi && checkup.state(block)?.why == .wired)
+        }
+        return missed ? .incomplete : .clear
+    }
+
+    static let listLimit = 5
+    /// Tips only keep a short list company.
+    static let tipLimit = 3
+
+    /// What the list shows at once and what waits under "N more". `actions` are the visible ones, in order.
+    static func pick(_ actions: [CheckupAction]) -> (shown: [CheckupAction], more: [CheckupAction]) {
+        var shown: [CheckupAction] = [], more: [CheckupAction] = []
+        for action in actions {
+            let limit = action.knownWeight == .tip ? tipLimit : listLimit
+            if shown.count < limit { shown.append(action) } else { more.append(action) }
+        }
+        return (shown, more)
+    }
+
+    // MARK: Recognising
+
+    /// Whether two sets of prints are of one device: any hardware address, name or tag kind in common. The IP address
+    /// is enough only when one of the two has nothing else.
+    static func isSameDevice(_ a: [String], _ b: [String]) -> Bool {
+        let common = Set(a).intersection(b)
+        if common.contains(where: isStrong) { return true }
+        return !common.isEmpty && (!a.contains(where: isStrong) || !b.contains(where: isStrong))
+    }
+
+    private static func isStrong(_ print: String) -> Bool { !print.hasPrefix("ip:") }
+
+    /// The one of `all` that is this device; a match by more than the address wins.
+    static func index(of prints: [String], in all: [[String]]) -> Int? {
+        let strong = Set(prints.filter(isStrong))
+        return all.firstIndex { !strong.isDisjoint(with: $0) } ?? all.firstIndex { isSameDevice(prints, $0) }
+    }
+
+    /// The network's devices after a run that saw `hosts`.
+    static func devices(_ known: [CheckupKnownDevice], seeing hosts: [CheckupHost], at now: Int) -> [CheckupKnownDevice] {
+        var known = known
+        for host in hosts {
+            if let index = index(of: host.prints, in: known.map(\.prints)) {
+                // Names add up; of the addresses only the last one is the device's.
+                let kept = known[index].prints.filter { isStrong($0) && !host.prints.contains($0) }
+                known[index].prints = host.prints.filter(isStrong) + kept + host.prints.filter { !isStrong($0) }
+                known[index].lastSeen = now
+            } else {
+                known.append(CheckupKnownDevice(prints: host.prints, firstSeen: now, lastSeen: now))
+            }
+        }
+        guard known.count > deviceLimit else { return known }
+        return Array(known.sorted { $0.lastSeen > $1.lastSeen }.prefix(deviceLimit))
+    }
+
+    static let deviceLimit = 500
+
+    // MARK: Hiding
+
+    /// Whether what the person hid covers this action: no worse than it was, and about no device that was not there.
+    /// Devices hidden on different days add up.
+    static func isCovered(_ action: CheckupAction, on network: CheckupNetwork?, by hidden: [CheckupHidden]) -> Bool {
+        guard let rule = action.knownRule else { return false }
+        let entries = hidden.filter { $0.rule == action.rule && isInScope($0, rule, on: network) }
+        func isEnough(_ entry: CheckupHidden, _ weight: String) -> Bool {
+            guard let kept = CheckupWeight(rawValue: entry.weight), let weight = CheckupWeight(rawValue: weight) else { return false }
+            return weight <= kept
+        }
+        if action.subjects.isEmpty { return entries.contains { isEnough($0, action.weight) } }
+        return action.subjects.allSatisfy { subject in
+            entries.contains { isEnough($0, subject.weight) && isSameDevice(subject.prints, $0.prints) }
+        }
+    }
+
+    static func isInScope(_ entry: CheckupHidden, _ rule: CheckupRule, on network: CheckupNetwork?) -> Bool {
+        if isHiddenEverywhere(rule) { return true }
+        guard let network, let theirs = entry.network else { return false }
+        return network.isSame(as: theirs)
+    }
+
+    /// The phone and the tags around it do not depend on the network.
+    static func isHiddenEverywhere(_ rule: CheckupRule) -> Bool { rule.block == .phone || rule.block == .trackers }
+
+    // MARK: Comparison
+
+    /// What changed since the checkups before `current`. For every block it is the last one of this network where the
+    /// block was checked. `isSeen` tells whether a device was on the network during `current`.
+    static func compare(_ current: Checkup, with all: [Checkup], isSeen: ([String]) -> Bool) -> CheckupComparison {
+        let earlier = all.filter { $0.id != current.id && $0.startedAt < current.startedAt }.sorted { $0.startedAt > $1.startedAt }
+        var result = CheckupComparison()
+        for block in CheckupBlock.allCases where block != .trackers && current.isDone(block) {
+            let base = earlier.first { old in
+                guard old.isDone(block) else { return false }
+                if block == .phone { return true }
+                guard let now = current.network, let then = old.network else { return false }
+                return now.isSame(as: then)
+            }
+            guard let base else { continue }
+            if block != .phone { result.since = max(result.since ?? 0, base.finishedAt) }
+            compare(block, current, with: base, isSeen: isSeen, into: &result)
+        }
+        for list in [\CheckupComparison.fixed, \.new, \.gone] { result[keyPath: list].sort { $0.rule.order < $1.rule.order } }
+        return result
+    }
+
+    private static func compare(_ block: CheckupBlock, _ current: Checkup, with base: Checkup, isSeen: ([String]) -> Bool,
+                                into result: inout CheckupComparison) {
+        // Hidden ones still exist: a pair hidden on one side is neither fixed nor new.
+        let now = pairs(block, current), then = pairs(block, base)
+        for pair in then where !pair.isHidden && !now.contains(where: pair.isSame) {
+            if let subject = pair.subject, !isSeen(subject.prints) {
+                result.gone.append(pair.change)
+            } else if pair.rule == .internetOpen, now.contains(where: { $0.rule == .internetDanger && pair.isSameDevice(as: $0) }) {
+                continue // It got worse: only new.
+            } else {
+                result.fixed.append(pair.change)
+            }
+        }
+        for pair in now where !pair.isHidden && pair.rule.since <= base.rules && !then.contains(where: pair.isSame) {
+            // A dangerous port gave way to an ordinary one: only fixed.
+            if pair.rule == .internetOpen, then.contains(where: { $0.rule == .internetDanger && pair.isSameDevice(as: $0) }) { continue }
+            result.new.append(pair.change)
+        }
+    }
+
+    private struct Pair {
+        var rule: CheckupRule
+        var subject: CheckupSubject?
+        var isHidden: Bool
+        var change: CheckupChange { CheckupChange(rule: rule, subject: subject) }
+
+        func isSameDevice(as other: Pair) -> Bool {
+            guard let subject, let theirs = other.subject else { return subject == nil && other.subject == nil }
+            return CheckupRules.isSameDevice(subject.prints, theirs.prints)
+        }
+
+        func isSame(_ other: Pair) -> Bool { rule == other.rule && isSameDevice(as: other) }
+    }
+
+    private static func pairs(_ block: CheckupBlock, _ checkup: Checkup) -> [Pair] {
+        checkup.actions.flatMap { action -> [Pair] in
+            guard let rule = action.knownRule, rule.block == block, rule != .reviewDevices else { return [] }
+            if action.subjects.isEmpty { return [Pair(rule: rule, subject: nil, isHidden: action.isHidden)] }
+            return action.subjects.map { Pair(rule: rule, subject: $0, isHidden: action.isHidden) }
+        }
+    }
+}
+
+/// One thing that was there and is not, or the other way round.
+nonisolated struct CheckupChange: Equatable, Sendable {
+    var rule: CheckupRule
+    var subject: CheckupSubject?
+}
+
+nonisolated struct CheckupComparison: Equatable, Sendable {
+    /// When the network was last compared with; nil on its first checkup.
+    var since: Int?
+    var fixed: [CheckupChange] = []
+    var new: [CheckupChange] = []
+    /// Devices with a problem that are not on the network any more: not fixed, just away.
+    var gone: [CheckupChange] = []
+}

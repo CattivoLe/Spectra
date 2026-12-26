@@ -8,16 +8,51 @@ import Observation
 /// scanner tells networks apart by the router's address alone.
 @Observable
 final class WiFiInfo: NSObject, CLLocationManagerDelegate {
+    /// How the network is protected, as far as iOS says: WPA and WPA2 with a password are one kind to it.
+    nonisolated enum Security: Equatable, Sendable {
+        case open, wep, personal, enterprise, unknown
+
+        /// Unknown counts as secure: no warning without proof.
+        init(_ type: NEHotspotNetworkSecurityType) {
+            self = switch type {
+            case .open: .open
+            case .WEP: .wep
+            case .personal: .personal
+            case .enterprise: .enterprise
+            default: .unknown
+            }
+        }
+    }
+
     struct Network: Equatable {
         var ssid: String
         var bssid: String?
+        var security: Security
         /// False on a network without a password.
-        var isSecure: Bool
+        var isSecure: Bool { security != .open }
+
+        init(ssid: String, bssid: String?, security: Security) {
+            self.ssid = ssid
+            self.bssid = bssid
+            self.security = security
+        }
+
+        init(ssid: String, bssid: String?, isSecure: Bool) {
+            self.init(ssid: ssid, bssid: bssid, security: isSecure ? .unknown : .open)
+        }
 
         /// Whether to warn about it. iOS's word is not enough: a password kept for the network, or the sensor hearing
         /// it protected, says otherwise, and a false warning is worse than none.
         func isOpen(savedPassword: String?, heard: [AuthMode.Strength]) -> Bool {
             !isSecure && (savedPassword ?? "").isEmpty && heard.allSatisfy { $0 == .none }
+        }
+
+        /// The same, from the lists that know.
+        func isOpen(networks: NetworkStore, sensor: SensorLink) -> Bool {
+            let heard = networks.networks.values
+                .filter { ($0.revealedSSID ?? $0.latest.ssid) == ssid }
+                .map(\.latest.auth.strength)
+            return isOpen(savedPassword: sensor.knownPassword(for: ssid), heard: heard)
         }
     }
 
@@ -41,6 +76,9 @@ final class WiFiInfo: NSObject, CLLocationManagerDelegate {
     var isAuthorized: Bool {
         authorization == .authorizedWhenInUse || authorization == .authorizedAlways
     }
+
+    /// The person has answered the system's question, one way or the other.
+    var isDecided: Bool { authorization != .notDetermined }
 
     /// Turned on, but iOS will not hand over the name until location access is granted.
     var needsLocationAccess: Bool {
@@ -83,7 +121,7 @@ final class WiFiInfo: NSObject, CLLocationManagerDelegate {
             NEHotspotNetwork.fetchCurrent { network in
                 continuation.resume(returning: network.map {
                     Network(ssid: $0.ssid, bssid: $0.bssid.isEmpty ? nil : $0.bssid,
-                            isSecure: Self.isSecure($0.securityType))
+                            security: Security($0.securityType))
                 })
             }
         }
@@ -92,10 +130,9 @@ final class WiFiInfo: NSObject, CLLocationManagerDelegate {
 
     /// `NEHotspotNetwork.isSecure` is filled in only for a hotspot helper; from
     /// `fetchCurrent` it is always false, so every network looked open. The
-    /// security type is what `fetchCurrent` really reports. Unknown counts as
-    /// secure: no warning without proof.
+    /// security type is what `fetchCurrent` really reports.
     nonisolated static func isSecure(_ type: NEHotspotNetworkSecurityType) -> Bool {
-        type != .open
+        Security(type) != .open
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

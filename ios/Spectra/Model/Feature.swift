@@ -26,6 +26,8 @@ extension View {
 nonisolated struct StorageNames: Sendable {
     /// In Application Support.
     var history: String
+    /// The checkups, in Application Support too. New in both editions, so the name is the same.
+    var checkups: String
     /// The folder in Application Support with the assistant's models and `summaries.sqlite`.
     var assistant: String
     /// The keychain service of the web search keys.
