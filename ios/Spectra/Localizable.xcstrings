@@ -1,6 +1,126 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ and %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ и %@"
+          }
+        }
+      }
+    },
+    "%@ · %lld more": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ещё %lld"
+          }
+        }
+      }
+    },
+    "%@ · checked %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · проверено %lld из %lld"
+          }
+        }
+      }
+    },
+    "%@ · to fix: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · действий: %lld"
+          }
+        }
+      }
+    },
+    "%@, %@ and %lld more": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@ и ещё %lld"
+          }
+        }
+      }
+    },
+    "%@. %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. %@"
+          }
+        }
+      }
+    },
+    "%@: checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: проверено"
+          }
+        }
+      }
+    },
+    "%@: not checked. %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: не проверено. %@"
+          }
+        }
+      }
+    },
+    "%lld more": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё %lld"
+          }
+        }
+      }
+    },
+    "A few things are worth fixing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кое-что стоит исправить"
+          }
+        }
+      }
+    },
+    "A tag away from its owner is nearby: listen for 10 more minutes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рядом метка без хозяина: послушайте ещё 10 минут"
+          }
+        }
+      }
+    },
+    "A VPN is in the way": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мешает VPN"
+          }
+        }
+      }
+    },
     "About": {
       "localizations": {
         "ru": {
@@ -17,6 +137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "О Spectra"
+          }
+        }
+      }
+    },
+    "AirTags are not recognized on iPhone: iOS hides them from apps. iOS itself warns about an unknown AirTag that travels with you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AirTag на iPhone не распознаются: iOS скрывает их от приложений. О чужом AirTag, который едет с вами, предупреждает сама iOS."
           }
         }
       }
@@ -41,12 +171,72 @@
         }
       }
     },
+    "Allow Bluetooth in the app's settings: without it tags cannot be heard.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите Bluetooth в настройках приложения: без него меток не слышно."
+          }
+        }
+      }
+    },
+    "Allow Local Network in the app's settings: without it devices cannot be found.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите «Локальную сеть» в настройках приложения: без неё устройства не найти."
+          }
+        }
+      }
+    },
+    "Allow precise location in the app's settings: without it the system does not share Wi‑Fi details.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите точную геопозицию в настройках приложения: без неё система не сообщает данные о Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Allowed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешено"
+          }
+        }
+      }
+    },
     "Any number of sites": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Сайтов сколько угодно"
+          }
+        }
+      }
+    },
+    "Anyone on the internet can try to open this device, not only people at home. Doors like this one are where passwords get guessed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К этому устройству может обратиться любой в интернете, а не только те, кто дома. К таким входам часто подбирают пароли."
+          }
+        }
+      }
+    },
+    "Apple Account uses two-factor authentication": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У Аккаунта Apple двухфакторная аутентификация"
           }
         }
       }
@@ -171,12 +361,82 @@
         }
       }
     },
+    "Ask your provider whether port 7547 has to be open inside your home network and whether they can close it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросите провайдера, должен ли порт 7547 быть открыт внутри домашней сети и может ли он его закрыть."
+          }
+        }
+      }
+    },
+    "Ask your provider why remote router management is open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросите провайдера, зачем открыто удалённое управление роутером"
+          }
+        }
+      }
+    },
+    "Asking the router": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваем роутер"
+          }
+        }
+      }
+    },
+    "At home, look for a filter in the router. On this phone, remove a profile you did not install: Settings → General → VPN & Device Management.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дома поищите фильтр в роутере. На телефоне удалите профиль, который вы не ставили: «Настройки» → «Основные» → «VPN и управление устройством»."
+          }
+        }
+      }
+    },
+    "At home, open your router's page and look for the DNS server setting. If there is an address you did not set, switch it back to automatic and change the router's password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дома откройте страницу роутера и найдите настройку DNS-сервера. Если там адрес, который вы не задавали, верните автоматический и смените пароль роутера."
+          }
+        }
+      }
+    },
+    "Automatic updates are on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включены автоматические обновления"
+          }
+        }
+      }
+    },
     "Autosave is off. Use the save button on a scan or a check to keep it here.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Автосохранение выключено. Чтобы запись попала сюда, нажмите кнопку сохранения на экране скана или проверки."
+          }
+        }
+      }
+    },
+    "Before the checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед осмотром"
           }
         }
       }
@@ -231,6 +491,46 @@
         }
       }
     },
+    "Change": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить"
+          }
+        }
+      }
+    },
+    "Change the factory password of the camera “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смените заводской пароль камеры «%@»"
+          }
+        }
+      }
+    },
+    "Change Wi‑Fi security: WEP has long been broken": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смените защиту Wi‑Fi: WEP давно взламывают"
+          }
+        }
+      }
+    },
+    "Change your DNS: site addresses are being replaced": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смените DNS: адреса сайтов подменяются"
+          }
+        }
+      }
+    },
     "Check for new firmware": {
       "localizations": {
         "ru": {
@@ -241,12 +541,257 @@
         }
       }
     },
+    "Check for yourself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте сами"
+          }
+        }
+      }
+    },
+    "Check the new device “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте новое устройство «%@»"
+          }
+        }
+      }
+    },
+    "Check the remote access password on “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте пароль удалённого доступа на «%@»"
+          }
+        }
+      }
+    },
+    "Check whether “%@” needs to be reachable from the internet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте, нужен ли доступ к «%@» из интернета"
+          }
+        }
+      }
+    },
+    "Check your belongings: a tag has been near you for %lld min": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте вещи: метка рядом с вами уже %lld мин"
+          }
+        }
+      }
+    },
+    "Check your DNS: some sites lead to an address on your network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте DNS: часть сайтов ведёт на адрес в вашей сети"
+          }
+        }
+      }
+    },
+    "Checked %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверено %lld из %lld"
+          }
+        }
+      }
+    },
+    "Checking the connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем соединение"
+          }
+        }
+      }
+    },
+    "Checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотр"
+          }
+        }
+      }
+    },
+    "Checkup menu": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Меню осмотра"
+          }
+        }
+      }
+    },
+    "checkup.block.wifi.inline": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "защита Wi‑Fi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi protection"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "checkup.card.start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотреть"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "checkup.compare.new": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появилось"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "checkup.reason.ipv6Only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть работает только по IPv6"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPv6-only network"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "checkup.running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осматриваем…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Choose a DNS service you know and set it in your router: then it works for the whole home.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите известный вам сервис DNS и укажите его в роутере: тогда он заработает для всего дома."
+          }
+        }
+      }
+    },
+    "Close internet access to “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закройте доступ к «%@» из интернета"
+          }
+        }
+      }
+    },
+    "Close the Redis database on “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закройте базу Redis на «%@»"
+          }
+        }
+      }
+    },
+    "Comparing DNS": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверяем DNS"
+          }
+        }
+      }
+    },
     "Connect the board to a computer over USB and open %@ in Chrome or Edge: the page puts the firmware on it. Then come back and press Find sensor.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Подключите плату к компьютеру по USB и откройте %@ в Chrome или Edge: страница запишет на неё прошивку. Потом вернитесь сюда и нажмите «Найти сенсор»."
+          }
+        }
+      }
+    },
+    "connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "соединение"
+          }
+        }
+      }
+    },
+    "Connection check and checkup: a secure connection shows whether the site's certificate is genuine. No page is loaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка соединения и осмотр: по защищённому соединению видно, настоящий ли сертификат сайта. Страницы не загружаются"
           }
         }
       }
@@ -292,6 +837,26 @@
         }
       }
     },
+    "Delete all checkups": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все осмотры"
+          }
+        }
+      }
+    },
+    "Delete all checkups?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все осмотры?"
+          }
+        }
+      }
+    },
     "device.wake": {
       "extractionState": "manual",
       "localizations": {
@@ -309,12 +874,62 @@
         }
       }
     },
+    "devices": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "устройства"
+          }
+        }
+      }
+    },
+    "Devices on the network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства в сети"
+          }
+        }
+      }
+    },
     "Devices on your network and their open ports, Bluetooth tags around you, links checked for phishing, and what really happens to your connection: whether the internet is open, filtered or allow-list only, and the route on a map. With Pro, an assistant on this iPhone explains it all in plain words.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Устройства в вашей сети и их открытые порты, Bluetooth-метки вокруг, проверка ссылок на фишинг и то, что на самом деле происходит с соединением: открыт ли интернет, фильтруется или работает только по белому списку, и маршрут на карте. С Pro ассистент на этом iPhone объяснит всё простыми словами."
+          }
+        }
+      }
+    },
+    "Disconnect “%@” from the network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключите «%@» от сети"
+          }
+        }
+      }
+    },
+    "DNS finds a site by its name. Here it sends some sites to someone else's address, so a page may turn out to be a fake.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS находит сайт по имени. Здесь он ведёт часть сайтов на чужой адрес, и вместо сайта может открыться подделка."
+          }
+        }
+      }
+    },
+    "Do not enter passwords on this network: secure connections are being opened": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вводите пароли в этой сети: защищённые соединения вскрываются"
           }
         }
       }
@@ -345,6 +960,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Возраст домена проверяемой ссылки"
+          }
+        }
+      }
+    },
+    "Done · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделано · %@"
           }
         }
       }
@@ -389,6 +1014,16 @@
         }
       }
     },
+    "Each forward is a door from the internet into your network. These lead to a device that was not found now.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый проброс — дверь из интернета в вашу сеть. Эти ведут на устройство, которое сейчас не нашлось."
+          }
+        }
+      }
+    },
     "Engine": {
       "localizations": {
         "ru": {
@@ -429,12 +1064,12 @@
         }
       }
     },
-    "Everything else stays free: device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.": {
+    "Everything else stays free: the checkup, device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Всё остальное бесплатно: устройства сети и риски портов, оповещения о новых устройствах, Bluetooth и предупреждения о трекерах, проверка ссылок и QR, проверка соединения со светофором доступа и тест скорости."
+            "value": "Всё остальное бесплатно: осмотр, устройства сети и риски портов, оповещения о новых устройствах, Bluetooth и предупреждения о трекерах, проверка ссылок и QR, проверка соединения со светофором доступа и тест скорости."
           }
         }
       }
@@ -459,6 +1094,26 @@
         }
       }
     },
+    "Find My is on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включён «Локатор»"
+          }
+        }
+      }
+    },
+    "Finding devices": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищем устройства"
+          }
+        }
+      }
+    },
     "Firmware for a Wi‑Fi sensor, only when you check for it": {
       "extractionState": "manual",
       "localizations": {
@@ -470,12 +1125,422 @@
         }
       }
     },
+    "First checkup of this network: nothing to compare yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый осмотр этой сети: сравнивать пока не с чем"
+          }
+        }
+      }
+    },
     "First time": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Первый запуск"
+          }
+        }
+      }
+    },
+    "Fixed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправлено"
+          }
+        }
+      }
+    },
+    "Folders on this device opened without a password. Anyone on the Wi‑Fi can read them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папки на этом устройстве открылись без пароля. Их может прочитать любой в этом Wi‑Fi."
+          }
+        }
+      }
+    },
+    "For some sites, this network answers with an address inside your own home. Ad filters do this, and so does a wrong setting.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для части сайтов эта сеть отвечает адресом внутри вашего дома. Так работают фильтры рекламы, но так же выглядит и ошибка в настройках."
+          }
+        }
+      }
+    },
+    "For the rest, turn off guest access and turn on the password for shared folders.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для остальных выключите гостевой доступ и включите вход по паролю."
+          }
+        }
+      }
+    },
+    "For the rest, turn on sign-in with a password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для остального включите вход по паролю."
+          }
+        }
+      }
+    },
+    "Hidden by you: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыто вами: %lld"
+          }
+        }
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть"
+          }
+        }
+      }
+    },
+    "Hide this action?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть это действие?"
+          }
+        }
+      }
+    },
+    "How to fix": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как исправить"
+          }
+        }
+      }
+    },
+    "If games or calls get worse after that, turn it back on and hide this action.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если после этого игры или звонки станут работать хуже, включите обратно и скройте это действие."
+          }
+        }
+      }
+    },
+    "If it cannot be turned off, install updates or keep the device on a separate guest network.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если выключить нельзя, установите обновления или держите устройство в отдельной гостевой сети."
+          }
+        }
+      }
+    },
+    "If nobody at home recognizes it, change the Wi‑Fi password. Your own devices will need the new one to join again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если дома его никто не узнаёт, смените пароль Wi‑Fi. Своим устройствам понадобится новый пароль, чтобы подключиться снова."
+          }
+        }
+      }
+    },
+    "If nobody uses FTP, turn it off in the device's settings. On printers and cameras it is often on from the factory.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если FTP никто не пользуется, выключите его в настройках устройства. На принтерах и камерах он часто включён с завода."
+          }
+        }
+      }
+    },
+    "If only this device uses it, let Redis accept connections from the device itself only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если базой пользуется только само устройство, разрешите Redis подключения только с него."
+          }
+        }
+      }
+    },
+    "If other devices need it, set a password for it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если она нужна другим устройствам, задайте для неё пароль."
+          }
+        }
+      }
+    },
+    "If the page does not open, look in the router for a setting that turns https on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если страница не открылась, поищите в роутере настройку, которая включает https."
+          }
+        }
+      }
+    },
+    "If the router is your own, look for remote management by the provider (TR-069 or CWMP) and turn it off.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если роутер ваш собственный, найдите удалённое управление провайдером (TR-069 или CWMP) и выключите его."
+          }
+        }
+      }
+    },
+    "If the router offers nothing but WEP, update it. If that does not help, it is time to replace it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если роутер предлагает только WEP, обновите его. Если не помогло, роутер пора заменить."
+          }
+        }
+      }
+    },
+    "If the rule comes back, the device adds it by itself: turn off remote access in its settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если правило появляется снова, его добавляет само устройство: выключите удалённый доступ в его настройках."
+          }
+        }
+      }
+    },
+    "If the tag is still with you, look through your bag, pockets and car. Find on the tag's screen shows when you are getting closer.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если метка всё ещё с вами, осмотрите сумку, карманы и машину. «Найти» на экране метки показывает, когда вы ближе."
+          }
+        }
+      }
+    },
+    "If the tag is yours, hide this action.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если метка ваша, скройте это действие."
+          }
+        }
+      }
+    },
+    "If there is no such setting, look for a router update. If the router belongs to your provider, ask them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если такой настройки нет, поищите обновление роутера. Если роутер принадлежит провайдеру, спросите у него."
+          }
+        }
+      }
+    },
+    "If you did not install Redis, find out which program on this device brought it along.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если вы не ставили Redis сами, выясните, с какой программой он появился."
+          }
+        }
+      }
+    },
+    "If you did not turn it on, look through the installed apps and remove the ones you do not know.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если вы её не включали, просмотрите установленные приложения и удалите незнакомые."
+          }
+        }
+      }
+    },
+    "If you do not use remote access, turn it off in the device's settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если вы не пользуетесь удалённым доступом, выключите его в настройках устройства."
+          }
+        }
+      }
+    },
+    "If you do, set a strong password of your own for it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если пользуетесь, задайте для него свой надёжный пароль."
+          }
+        }
+      }
+    },
+    "If you find a tag that is not yours and feel uneasy, stay where there are people and contact the police.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если нашли чужую метку и вам тревожно, оставайтесь среди людей и обратитесь в полицию."
+          }
+        }
+      }
+    },
+    "If you have a VPN you trust, turn it on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если у вас есть VPN, которому вы доверяете, включите его."
+          }
+        }
+      }
+    },
+    "If you know it now, change the mark on the device's screen to Trusted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если теперь вы его узнали, смените отметку на экране устройства на «Доверенное»."
+          }
+        }
+      }
+    },
+    "If you know it, mark it as Trusted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если вы его знаете, отметьте его как «Доверенное»."
+          }
+        }
+      }
+    },
+    "If you need it to move files, look for SFTP or shared folders with a password instead.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если он нужен для передачи файлов, поищите вместо него SFTP или общие папки с паролем."
+          }
+        }
+      }
+    },
+    "If you run an ad filter such as Pi-hole or AdGuard Home, this is expected: hide this action.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если у вас стоит фильтр рекламы, например Pi-hole или AdGuard Home, так и должно быть: скройте это действие."
+          }
+        }
+      }
+    },
+    "If you use something like that on this device, leave it as it is and hide this action.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если вы пользуетесь чем-то подобным на этом устройстве, оставьте как есть и скройте это действие."
+          }
+        }
+      }
+    },
+    "In that device's settings, find the developer options. On a TV box they are usually near the system section.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В настройках этого устройства найдите раздел для разработчиков. На ТВ-приставке он обычно рядом с разделом о системе."
+          }
+        }
+      }
+    },
+    "In the device's settings, open sharing and see which folders are shared.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В настройках устройства откройте общий доступ и посмотрите, какие папки открыты."
+          }
+        }
+      }
+    },
+    "In the device's settings, see what it shares: folders, a database or smart home messages.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В настройках устройства посмотрите, чем оно делится: папками, базой данных или сообщениями умного дома."
+          }
+        }
+      }
+    },
+    "In your own network Spectra looks for devices and open ports. Other people's networks are not scanned.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В своей сети Spectra ищет устройства и открытые порты. Чужие сети не сканируются."
+          }
+        }
+      }
+    },
+    "Install updates if the device's page or app offers them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установите обновления, если их предлагает страница или приложение устройства."
+          }
+        }
+      }
+    },
+    "Internet connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соединение с интернетом"
+          }
+        }
+      }
+    },
+    "iOS gives apps the network's name and protection only with precise location. The checkup does not store where you are.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS сообщает приложениям имя сети и её защиту только с точной геопозицией. Где вы находитесь, осмотр не сохраняет."
           }
         }
       }
@@ -497,6 +1562,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone сам не показывает список сетей Wi‑Fi вокруг. Spectra слышит их через плату-сенсор."
+          }
+        }
+      }
+    },
+    "Is this your network?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это ваша сеть?"
+          }
+        }
+      }
+    },
+    "It will not affect the result on any network. It returns by itself if it becomes more urgent.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оно не будет влиять на итог ни в какой сети. Вернётся само, если станет важнее."
+          }
+        }
+      }
+    },
+    "It will not affect the result on this network. It returns by itself if it becomes more urgent or another device gets the same problem.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оно не будет влиять на итог в этой сети. Вернётся само, если станет важнее или та же проблема появится у другого устройства."
+          }
+        }
+      }
+    },
+    "Join your devices again with the new password. For guests, turn on a separate guest network if the router has one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключите свои устройства заново с новым паролем. Для гостей включите отдельную гостевую сеть, если роутер умеет."
+          }
+        }
+      }
+    },
+    "Keep only the rules you set up yourself and still need.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставьте только те правила, которые вы настроили сами и которые ещё нужны."
+          }
+        }
+      }
+    },
+    "Keep sensitive things off this network: it is poorly protected": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отправляйте важное через эту сеть: она плохо защищена"
+          }
+        }
+      }
+    },
+    "Keep Spectra open until the checkup ends: it stops when the app goes to the background.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сворачивайте Spectra до конца осмотра: в фоне он прервётся."
           }
         }
       }
@@ -533,6 +1668,96 @@
         }
       }
     },
+    "Listening for Bluetooth": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слушаем Bluetooth"
+          }
+        }
+      }
+    },
+    "Location": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Геопозиция"
+          }
+        }
+      }
+    },
+    "Look for management or remote access and turn Telnet off.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдите управление или удалённый доступ и выключите Telnet."
+          }
+        }
+      }
+    },
+    "Look for the list of port forwards. It may also be called virtual servers or NAT.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдите список пробросов портов. Он может называться и «виртуальные серверы» или NAT."
+          }
+        }
+      }
+    },
+    "Look for the list of port forwards. It may also be called virtual servers or NAT. Remove the rule that leads to this device if you do not need it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдите список пробросов портов. Он может называться и «виртуальные серверы» или NAT. Удалите правило, которое ведёт на это устройство, если оно вам не нужно."
+          }
+        }
+      }
+    },
+    "Look for UPnP and turn it off. It is usually in the network or advanced settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдите UPnP и выключите. Обычно он в настройках сети или в расширенных."
+          }
+        }
+      }
+    },
+    "Look for wireless security. Choose WPA3, or WPA2 if some devices do not support it, and set a password of at least 12 characters.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдите настройку защиты Wi‑Fi. Выберите WPA3, а если её поддерживают не все устройства — WPA2, и задайте пароль не короче 12 знаков."
+          }
+        }
+      }
+    },
+    "Look through the devices: are they all yours?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посмотрите список устройств: все ли ваши?"
+          }
+        }
+      }
+    },
+    "Looking at the Wi‑Fi": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смотрим на Wi‑Fi"
+          }
+        }
+      }
+    },
     "Looking for a sensor": {
       "localizations": {
         "ru": {
@@ -556,12 +1781,52 @@
     "M%lld": {
       "shouldTranslate": false
     },
+    "Make sure “%@” asks for a password before sharing data": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте, что «%@» не отдаёт данные без пароля"
+          }
+        }
+      }
+    },
+    "Mark as done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметить: сделано"
+          }
+        }
+      }
+    },
+    "Mark your own as Trusted and strange ones as Suspicious.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои отметьте как «Доверенное», чужие — как «Подозрительное»."
+          }
+        }
+      }
+    },
     "Ministral when it is downloaded, else Apple Intelligence": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Ministral, если скачана, иначе Apple Intelligence"
+          }
+        }
+      }
+    },
+    "Nearby: %@. If it is not yours, listen for 10 minutes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рядом: %@. Если она не ваша, послушайте 10 минут"
           }
         }
       }
@@ -586,6 +1851,36 @@
         }
       }
     },
+    "No changes since %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без изменений с %@"
+          }
+        }
+      }
+    },
+    "No checkup yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотра ещё не было"
+          }
+        }
+      }
+    },
+    "No internet. The network may be waiting for a sign-in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет интернета. Возможно, сеть ждёт входа на своей странице"
+          }
+        }
+      }
+    },
     "No link found": {
       "localizations": {
         "ru": {
@@ -596,12 +1891,132 @@
         }
       }
     },
+    "No permission": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет доступа"
+          }
+        }
+      }
+    },
+    "No problems found, but not everything was checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проблем не нашли, но проверили не всё"
+          }
+        }
+      }
+    },
     "No Spectra Pro purchase was found for this Apple Account.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Для этого Apple Account покупка Spectra Pro не найдена."
+          }
+        }
+      }
+    },
+    "No usable answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось получить ответ"
+          }
+        }
+      }
+    },
+    "No, someone else's": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет, чужая"
+          }
+        }
+      }
+    },
+    "Not allowed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не разрешено"
+          }
+        }
+      }
+    },
+    "Not asked yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не спрашивали"
+          }
+        }
+      }
+    },
+    "Not checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не проверено"
+          }
+        }
+      }
+    },
+    "Not checked: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не проверено: %@"
+          }
+        }
+      }
+    },
+    "Not connected to Wi‑Fi": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет подключения к Wi‑Fi"
+          }
+        }
+      }
+    },
+    "Not for me": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не для меня"
+          }
+        }
+      }
+    },
+    "Not marked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отмечено"
+          }
+        }
+      }
+    },
+    "Not on the network now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас не видно в сети"
           }
         }
       }
@@ -626,6 +2041,46 @@
         }
       }
     },
+    "Not supported on this phone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон этого не умеет"
+          }
+        }
+      }
+    },
+    "Nothing could be checked except the phone itself, so this checkup was not saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кроме самого телефона, ничего проверить не удалось, поэтому осмотр не сохранён."
+          }
+        }
+      }
+    },
+    "Nothing to fix": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправлять нечего"
+          }
+        }
+      }
+    },
+    "Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас"
+          }
+        }
+      }
+    },
     "Older sessions stay on this iPhone.": {
       "extractionState": "manual",
       "localizations": {
@@ -643,6 +2098,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Более старые сессии: %lld"
+          }
+        }
+      }
+    },
+    "On a network like this, people nearby can overhear whatever is sent without encryption.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В такой сети люди поблизости могут подслушать всё, что передаётся без шифрования."
+          }
+        }
+      }
+    },
+    "On a work or school network, ask whoever runs it whether this is intended.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В рабочей или учебной сети спросите того, кто за неё отвечает, так ли задумано."
+          }
+        }
+      }
+    },
+    "On someone else's network only your connection, Bluetooth and the phone itself are checked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В чужой сети проверяем только ваше соединение, Bluetooth и сам телефон."
           }
         }
       }
@@ -677,6 +2162,36 @@
         }
       }
     },
+    "Only mobile data is on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включена только мобильная сеть"
+          }
+        }
+      }
+    },
+    "Only tags heard during the checkup are visible.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видны только метки, которые были слышны во время осмотра."
+          }
+        }
+      }
+    },
+    "Only the forwards the router reports by itself are visible. Ones added by hand may be missing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видны только пробросы, о которых роутер сообщает сам; сделанные вручную могут не попасть."
+          }
+        }
+      }
+    },
     "Only when picked as the speed-test server; publishes results with the IP address": {
       "localizations": {
         "ru": {
@@ -697,6 +2212,186 @@
         }
       }
     },
+    "Open Bluetooth": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть Bluetooth"
+          }
+        }
+      }
+    },
+    "Open Bluetooth in Spectra and keep the app on screen for 10 minutes. It is best to walk around meanwhile.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте Bluetooth в Spectra и не сворачивайте приложение 10 минут. Лучше в это время пройтись."
+          }
+        }
+      }
+    },
+    "Open Connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть «Подключение»"
+          }
+        }
+      }
+    },
+    "Open LAN": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть LAN"
+          }
+        }
+      }
+    },
+    "Open Settings → Face ID & Passcode. On a phone with a Home button: Touch ID & Passcode.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте «Настройки» → «Face ID и код-пароль». На телефоне с кнопкой «Домой» — «Touch ID и код-пароль»."
+          }
+        }
+      }
+    },
+    "Open the camera's app or page and find its account or password settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте приложение или страницу камеры и найдите настройки учётной записи или пароля."
+          }
+        }
+      }
+    },
+    "Open the device": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть устройство"
+          }
+        }
+      }
+    },
+    "Open the device and look at its name and maker. It may be a new phone, a TV or a guest.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте устройство и посмотрите имя и производителя. Это может быть новый телефон, телевизор или гость."
+          }
+        }
+      }
+    },
+    "Open the device's page or app and look for Telnet in the network or access settings. Turn it off.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте страницу или приложение устройства и найдите Telnet в настройках сети или доступа. Выключите его."
+          }
+        }
+      }
+    },
+    "Open the list and look at the names and makers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте список и посмотрите имена и производителей."
+          }
+        }
+      }
+    },
+    "Open the router": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть карточку роутера"
+          }
+        }
+      }
+    },
+    "Open the router page over https": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заходите в роутер по https"
+          }
+        }
+      }
+    },
+    "Open the tag": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть метку"
+          }
+        }
+      }
+    },
+    "Open your router's page or app. The address and password are often on a sticker on the router itself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте страницу роутера или его приложение. Адрес и пароль часто указаны на наклейке на самом роутере."
+          }
+        }
+      }
+    },
+    "Opens the last result": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает последний итог"
+          }
+        }
+      }
+    },
+    "Opens the preparation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает подготовку"
+          }
+        }
+      }
+    },
+    "Or change DNS on this phone only: Settings → Wi‑Fi → the “i” next to the network → Configure DNS.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Или смените DNS только на этом телефоне: «Настройки» → Wi‑Fi → значок «i» рядом с сетью → «Настройка DNS»."
+          }
+        }
+      }
+    },
+    "Other people's networks are not scanned": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чужую сеть не сканируем"
+          }
+        }
+      }
+    },
     "Part of Spectra Pro": {
       "localizations": {
         "ru": {
@@ -707,12 +2402,42 @@
         }
       }
     },
+    "Passwords recommendations reviewed, passkeys on for important sites": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотрены рекомендации в «Паролях», для важных сайтов включены ключи доступа"
+          }
+        }
+      }
+    },
     "Pings, traceroutes and port checks from other countries": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Пинг, трассировка и проверка портов из других стран"
+          }
+        }
+      }
+    },
+    "Ports open to the internet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порты, открытые из интернета"
+          }
+        }
+      }
+    },
+    "ports open to the internet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "порты, открытые из интернета"
           }
         }
       }
@@ -777,6 +2502,26 @@
         }
       }
     },
+    "Put a password on the shared folders of “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закройте паролем общие папки на «%@»"
+          }
+        }
+      }
+    },
+    "Ran out of time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не успели"
+          }
+        }
+      }
+    },
     "Remove sensor": {
       "localizations": {
         "ru": {
@@ -787,12 +2532,42 @@
         }
       }
     },
+    "Remove the mark": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снять отметку"
+          }
+        }
+      }
+    },
     "Remove this sensor?": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Убрать этот сенсор?"
+          }
+        }
+      }
+    },
+    "Repeat the checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить осмотр"
+          }
+        }
+      }
+    },
+    "Replace FTP on “%@”: its password is sent in the clear": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замените FTP на «%@»: пароль идёт открытым текстом"
           }
         }
       }
@@ -828,6 +2603,46 @@
         }
       }
     },
+    "Review port forwards in the router": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте пробросы портов в роутере"
+          }
+        }
+      }
+    },
+    "Run the checkup again to see whether it is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторите осмотр и проверьте, исчезло ли это."
+          }
+        }
+      }
+    },
+    "Screen lock is off": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Блокировка экрана выключена"
+          }
+        }
+      }
+    },
+    "Screen lock is on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Блокировка экрана включена"
+          }
+        }
+      }
+    },
     "Send the flasher page to a computer": {
       "localizations": {
         "ru": {
@@ -858,6 +2673,76 @@
         }
       }
     },
+    "Set a passcode on this phone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включите код-пароль на телефоне"
+          }
+        }
+      }
+    },
+    "Set a password of your own that you do not use anywhere else.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задайте свой пароль, который больше нигде не используете."
+          }
+        }
+      }
+    },
+    "Set a Wi‑Fi password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставьте пароль на Wi‑Fi"
+          }
+        }
+      }
+    },
+    "Settings → Face ID & Passcode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки → Face ID и код-пароль"
+          }
+        }
+      }
+    },
+    "Settings → General → Software Update": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки → Основные → Обновление ПО"
+          }
+        }
+      }
+    },
+    "Settings → your name → Find My": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки → ваше имя → Локатор"
+          }
+        }
+      }
+    },
+    "Settings → your name → Sign-In & Security": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки → ваше имя → Вход и безопасность"
+          }
+        }
+      }
+    },
     "Share a link, or a message that contains one.": {
       "localizations": {
         "ru": {
@@ -879,12 +2764,72 @@
         }
       }
     },
+    "Show again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть"
+          }
+        }
+      }
+    },
+    "Show devices": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать устройства"
+          }
+        }
+      }
+    },
+    "Show fewer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свернуть"
+          }
+        }
+      }
+    },
     "Show the path on a map": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Показать путь на карте"
+          }
+        }
+      }
+    },
+    "Since the last checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С прошлого осмотра"
+          }
+        }
+      }
+    },
+    "Since the last checkup (%@): %lld fixed, %lld new": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С прошлого осмотра (%@): исправлено %lld, новых %lld"
+          }
+        }
+      }
+    },
+    "Site addresses (DNS)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адреса сайтов (DNS)"
           }
         }
       }
@@ -900,12 +2845,62 @@
         }
       }
     },
+    "Some routers can also block one device: look at their list of connected devices.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некоторые роутеры умеют отключать одно устройство: посмотрите их список подключённых."
+          }
+        }
+      }
+    },
+    "Someone else's network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чужая сеть"
+          }
+        }
+      }
+    },
+    "Something needs fixing now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть что исправить сейчас"
+          }
+        }
+      }
+    },
+    "Soon": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скоро"
+          }
+        }
+      }
+    },
     "Spectra has no servers, accounts, analytics or ads. Scans, history and device names stay on this iPhone until you export them.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "У Spectra нет серверов, учётных записей, аналитики и рекламы. Сканы, история и имена устройств хранятся на этом iPhone, пока вы сами их не экспортируете."
+          }
+        }
+      }
+    },
+    "Spectra needs access to a few things. The phone will ask about them. Whatever you do not allow stays unchecked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra нужен доступ к нескольким вещам. Телефон спросит о них сам. Что не разрешите, останется непроверенным."
           }
         }
       }
@@ -926,6 +2921,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spectra Pro"
+          }
+        }
+      }
+    },
+    "Stolen Device Protection is on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включена защита украденного устройства"
+          }
+        }
+      }
+    },
+    "Stop sharing the folders nobody needs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закройте доступ к папкам, которые никому не нужны."
+          }
+        }
+      }
+    },
+    "Stop the checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить осмотр"
           }
         }
       }
@@ -970,12 +2995,42 @@
         }
       }
     },
+    "Tags like this usually hang on someone's keys or bag. Time will tell: a neighbour's tag stays behind when you leave.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Такие метки обычно висят на чьих-то ключах или сумке. Покажет время: чужая метка останется на месте, когда вы уйдёте."
+          }
+        }
+      }
+    },
     "Tap ✨ on the network list, a device, a Bluetooth device, an internet check or a link: the findings show at once, and a language model on this iPhone explains them in plain words. Nothing you check leaves the phone.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Нажмите ✨ в списке сети, на устройстве, Bluetooth-устройстве, проверке интернета или ссылке: выводы появятся сразу, а языковая модель на этом iPhone объяснит их простыми словами. Ничего из проверенного не покидает телефон."
+          }
+        }
+      }
+    },
+    "Tell whoever runs this network. You cannot fix it from your phone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщите тому, кто отвечает за эту сеть. С телефона это не исправить."
+          }
+        }
+      }
+    },
+    "The app cannot see these. You set the marks yourself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этого приложение увидеть не может. Отметки ставите вы."
           }
         }
       }
@@ -996,6 +3051,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "App Store сейчас недоступен."
+          }
+        }
+      }
+    },
+    "The app was in the background": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение было свёрнуто"
           }
         }
       }
@@ -1026,6 +3091,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Модель ассистента, только когда вы нажмёте «Скачать»"
+          }
+        }
+      }
+    },
+    "The browser may warn about the certificate, because routers usually make their own. Go on only if this is your home network and your router's address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузер может предупредить о сертификате: роутеры обычно делают его сами. Продолжайте, только если это ваша домашняя сеть и адрес вашего роутера."
+          }
+        }
+      }
+    },
+    "The certificates of well-known sites were replaced: something between this phone and the sites can read what you send. This also happens with a filter on a work or school network.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификаты известных сайтов подменены: кто-то между телефоном и сайтами может читать то, что вы отправляете. Так бывает и при фильтре в рабочей или учебной сети."
           }
         }
       }
@@ -1076,6 +3161,136 @@
           "stringUnit": {
             "state": "translated",
             "value": "Модели нужен iPhone с 6 ГБ памяти и больше (например, iPhone 12 Pro, 13 Pro, 14 и новее). У этого iPhone %@: сводки покажут выводы, но без пересказа моделью."
+          }
+        }
+      }
+    },
+    "The network changed during the checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть сменилась во время осмотра"
+          }
+        }
+      }
+    },
+    "The network wants a sign-in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть просит войти"
+          }
+        }
+      }
+    },
+    "The new answer applies from the next checkup.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый ответ подействует со следующего осмотра."
+          }
+        }
+      }
+    },
+    "The Passwords app → Security": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение «Пароли» → Безопасность"
+          }
+        }
+      }
+    },
+    "The phone itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сам телефон"
+          }
+        }
+      }
+    },
+    "the phone itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сам телефон"
+          }
+        }
+      }
+    },
+    "The phone knows by itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон знает сам"
+          }
+        }
+      }
+    },
+    "The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сотрутся итоги, список знакомых устройств и ответы о сетях. Чек-лист и скрытые действия останутся."
+          }
+        }
+      }
+    },
+    "The router does not report port forwards": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роутер не сообщает о пробросах"
+          }
+        }
+      }
+    },
+    "The router has its own password and current firmware": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль роутера не заводской, прошивка обновлена"
+          }
+        }
+      }
+    },
+    "The router lets connections from the internet through to this console. Online games often need this.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роутер пропускает к этой приставке подключения из интернета. Для сетевых игр это часто нужно."
+          }
+        }
+      }
+    },
+    "The router lets connections from the internet through to this device. Games, torrents and home servers often open such a door by themselves.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роутер пропускает к этому устройству подключения из интернета. Игры, торренты и домашние серверы часто открывают такой вход сами."
+          }
+        }
+      }
+    },
+    "The router's page or app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница или приложение роутера"
           }
         }
       }
@@ -1141,12 +3356,42 @@
         }
       }
     },
+    "The system did not name this network, so Spectra will ask again next time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Система не назвала эту сеть, поэтому в следующий раз Spectra спросит снова."
+          }
+        }
+      }
+    },
+    "The system did not share Wi‑Fi details": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Система не сообщила данные о Wi‑Fi"
+          }
+        }
+      }
+    },
     "The system is busy and asked to wait. Try again in a moment, with Spectra on screen.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Система занята и просит подождать. Попробуйте чуть позже, не уходя из Spectra."
+          }
+        }
+      }
+    },
+    "The tag says it is away from its owner. Whether it is moving with you becomes clear in about 10 minutes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метка сообщает, что она далеко от хозяина. Движется ли она с вами, станет понятно минут через десять."
           }
         }
       }
@@ -1181,12 +3426,52 @@
         }
       }
     },
+    "There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас нет Wi‑Fi, поэтому проверим только Bluetooth и сам телефон."
+          }
+        }
+      }
+    },
     "There is too much data for Apple's model even after shortening it. Ministral reads more: Assistant tab → ⋯ → Engine and model.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Данных слишком много для модели Apple даже после сокращения. Ministral читает больше: вкладка «Ассистент» → ⋯ → Движок и модель."
+          }
+        }
+      }
+    },
+    "This device can be controlled over the network. That is fine if you set it up and the password is strong.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этим устройством можно управлять по сети. Это нормально, если вы сами так настроили и пароль надёжный."
+          }
+        }
+      }
+    },
+    "This device gives out files or data over the network. Without a password, anyone on the Wi‑Fi can get them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это устройство отдаёт по сети файлы или данные. Без пароля их получит любой в этом Wi‑Fi."
+          }
+        }
+      }
+    },
+    "This device was not here at the first checkup, and you have not said yet whether you know it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При первом осмотре этого устройства не было, и вы ещё не отметили, знакомо ли оно."
           }
         }
       }
@@ -1211,12 +3496,162 @@
         }
       }
     },
+    "This is the first checkup of this network. The devices found now will count as known, so make sure none of them is a stranger's.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это первый осмотр этой сети. Найденные сейчас устройства будут считаться знакомыми, поэтому проверьте, нет ли среди них чужих."
+          }
+        }
+      }
+    },
+    "This tag is away from its owner and has stayed near you. It may be here by accident, or someone may have left it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта метка далеко от хозяина и всё это время рядом с вами. Она могла попасть к вам случайно, а могла быть оставлена намеренно."
+          }
+        }
+      }
+    },
+    "Tip": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Совет"
+          }
+        }
+      }
+    },
+    "To find the devices on your network and ask the router which ports are open. Only on a network you call your own.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы найти устройства в вашей сети и спросить роутер, какие порты открыты. Только в сети, которую вы назвали своей."
+          }
+        }
+      }
+    },
+    "To notice tracking tags near you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы заметить метки-трекеры рядом с вами."
+          }
+        }
+      }
+    },
+    "To reach your files from outside, use the maker's remote access or a VPN to your home, with a strong password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы открывать файлы не из дома, пользуйтесь удалённым доступом от производителя или VPN до дома и задайте надёжный пароль."
+          }
+        }
+      }
+    },
+    "To watch the camera from outside, use its maker's app with a password of your own instead of an open port.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы смотреть камеру не из дома, пользуйтесь приложением производителя со своим паролем, а не открытым портом."
+          }
+        }
+      }
+    },
     "Traceroute on a map": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Трассировка на карте"
+          }
+        }
+      }
+    },
+    "Tracking tags": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метки-трекеры"
+          }
+        }
+      }
+    },
+    "tracking tags": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "метки-трекеры"
+          }
+        }
+      }
+    },
+    "Turn off debugging over the network. If there is no separate switch, turn off the developer options altogether.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключите отладку по сети. Если отдельного переключателя нет, выключите весь раздел для разработчиков."
+          }
+        }
+      }
+    },
+    "Turn off network debugging on “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключите отладку по сети на «%@»"
+          }
+        }
+      }
+    },
+    "Turn off Telnet on “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключите Telnet на «%@»"
+          }
+        }
+      }
+    },
+    "Turn off the guest account and give access only to users with a password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключите гостевую учётную запись и дайте доступ только пользователям с паролем."
+          }
+        }
+      }
+    },
+    "Turn off UPnP in the router unless a console needs it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключите UPnP в роутере, если он не нужен приставке"
+          }
+        }
+      }
+    },
+    "Turn off what you do not use.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключите то, чем не пользуетесь."
           }
         }
       }
@@ -1231,12 +3666,52 @@
         }
       }
     },
+    "Turn the passcode on and choose at least six digits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включите код-пароль и выберите не меньше шести цифр."
+          }
+        }
+      }
+    },
+    "Type https:// before the router's address in the browser.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наберите в браузере https:// перед адресом роутера."
+          }
+        }
+      }
+    },
     "Unlock Pro for %@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Открыть Pro за %@"
+          }
+        }
+      }
+    },
+    "Until this is sorted out, use mobile data for passwords and card details, not this Wi‑Fi.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока не разобрались, вводите пароли и данные карт через мобильную сеть, а не через этот Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Use mobile data for passwords, payments and work.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для паролей, платежей и работы включайте мобильную сеть."
           }
         }
       }
@@ -1562,6 +4037,26 @@
         }
       }
     },
+    "Walk to another place and check in Spectra whether the tag is still near. In a crowd it may be in someone else's bag.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейдите в другое место и проверьте в Spectra, осталась ли метка рядом. Среди людей она может быть в чужой сумке."
+          }
+        }
+      }
+    },
+    "WEP is an old kind of protection. Its password can be worked out in minutes with ordinary tools.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WEP — старая защита. Её пароль подбирают за минуты обычными программами."
+          }
+        }
+      }
+    },
     "What a search found is kept for 24 hours: a query worded almost the same is answered from it, and nothing is sent again. The pages are kept on the phone, protected like the summaries.": {
       "localizations": {
         "ru": {
@@ -1582,12 +4077,72 @@
         }
       }
     },
+    "What to fix": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что исправить"
+          }
+        }
+      }
+    },
+    "What was checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что проверено"
+          }
+        }
+      }
+    },
+    "When you leave, tell the phone to forget this network so that it does not join by itself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда уйдёте, попросите телефон забыть эту сеть, чтобы он не подключался к ней сам."
+          }
+        }
+      }
+    },
+    "When you mistype an address, you get your provider's page, often with ads, instead of an error.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При опечатке в адресе вместо ошибки открывается страница провайдера, часто с рекламой."
+          }
+        }
+      }
+    },
     "Where each hop of the route to a site stands, on a map.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Где на карте находится каждый узел маршрута до сайта."
+          }
+        }
+      }
+    },
+    "Why it matters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почему это важно"
+          }
+        }
+      }
+    },
+    "Wired connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключение по кабелю"
           }
         }
       }
@@ -14440,12 +16995,42 @@
         }
       }
     },
+    "Without a password, anyone nearby can join your network and see your devices.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без пароля к вашей сети может подключиться любой поблизости и увидеть ваши устройства."
+          }
+        }
+      }
+    },
+    "Without a screen lock, whoever picks up this phone can open your mail, photos and accounts.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без блокировки экрана любой, кто возьмёт телефон, откроет вашу почту, фото и учётные записи."
+          }
+        }
+      }
+    },
     "Without Pro, History shows the last %lld days. Older sessions are kept and come back with Pro.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Без Pro история показывает последние %lld дней. Старые сессии сохраняются и вернутся с Pro."
+          }
+        }
+      }
+    },
+    "Wi‑Fi protection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защита Wi‑Fi"
           }
         }
       }
@@ -14467,6 +17052,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сенсор Wi‑Fi…"
+          }
+        }
+      }
+    },
+    "Wi‑Fi “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi «%@»"
           }
         }
       }
@@ -14837,6 +17432,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Да"
+          }
+        }
+      }
+    },
+    "Yes, it is mine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Да, моя"
           }
         }
       }
@@ -15326,6 +17931,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "вверх"
+          }
+        }
+      }
+    },
+    "You marked this device as suspicious, and it is on your network again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы отметили это устройство как подозрительное, и оно снова в вашей сети."
+          }
+        }
+      }
+    },
+    "You stopped the checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы остановили осмотр"
+          }
+        }
+      }
+    },
+    "Your network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваша сеть"
+          }
+        }
+      }
+    },
+    "Your network, connection, Bluetooth and this phone in one go": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть, соединение, Bluetooth и сам телефон за один раз"
+          }
+        }
+      }
+    },
+    "Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своя — та, за которую отвечаете вы: дома или в своём офисе. В отеле, кафе или у друзей — чужая."
+          }
+        }
+      }
+    },
+    "Your provider inserts its own pages; another DNS helps": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдер подставляет свои страницы; помогает другой DNS"
           }
         }
       }
