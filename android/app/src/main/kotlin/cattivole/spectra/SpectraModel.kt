@@ -105,6 +105,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         disk = FileTextStore.disk,
         main = androidx.core.content.ContextCompat.getMainExecutor(app),
         eraseCopies = checkupFiles::erase,
+        findCopies = checkupFiles::has,
     )
         private set
     private var checkupProbes: CheckupProbes = PhoneCheckupProbes(app, lan, connection, ble, wifiJoiner) { wifiProtection }

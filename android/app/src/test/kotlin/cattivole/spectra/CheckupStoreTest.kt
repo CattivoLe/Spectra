@@ -502,6 +502,46 @@ class CheckupStoreTest {
         }
     }
 
+    @Test
+    fun aCopySetAsideCanBeDeleted() {
+        val directory = Files.createTempDirectory("checkups").toFile()
+        try {
+            val files = FileTextStore(directory)
+            fun open() = CheckupStore(files, clock = { 5 }, eraseCopies = files::erase, findCopies = files::has)
+            assertFalse(open().hasSomethingToDelete)
+            files.write(CheckupStore.FILE, "not json")
+            assertTrue(open().hasSomethingToDelete)
+            // Only the copy is left, also after a restart.
+            val store = open()
+            assertNull(store.latest)
+            assertTrue(store.document.networks.isEmpty())
+            assertTrue(store.hasSomethingToDelete)
+            var told = 0
+            store.observe { told += 1 }
+            store.deleteAll()
+            assertFalse(store.hasSomethingToDelete)
+            assertTrue(told > 0)
+            assertEquals(listOf(CheckupStore.FILE), directory.list()!!.toList())
+            assertFalse(open().hasSomethingToDelete)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aFileThatCannotBeReadCanBeDeleted() {
+        val files = Moody(SAMPLE)
+        val store = CheckupStore(files)
+        assertNull(store.latest)
+        assertTrue(store.hasSomethingToDelete)
+        store.deleteAll()
+        files.refuses = false
+        store.readAgain()
+        assertNull(store.latest)
+        assertFalse(store.hasSomethingToDelete)
+        assertTrue(files.file.checkups.isEmpty() && files.file.networks.isEmpty())
+    }
+
     // Past checkups
 
     private val http = CheckupAction(CheckupRule.ROUTER_HTTP.code, "soon")

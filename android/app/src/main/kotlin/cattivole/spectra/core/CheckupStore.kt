@@ -155,6 +155,8 @@ class CheckupStore(
     private val main: Executor = Executor(Runnable::run),
     /** Erases the copies of the file that were set aside, by their names' start and end. */
     private val eraseCopies: (String, String) -> Unit = { _, _ -> },
+    /** Whether there are such copies. */
+    private val findCopies: (String, String) -> Boolean = { _, _ -> false },
 ) {
     var document = CheckupDocument()
         private set
@@ -174,6 +176,9 @@ class CheckupStore(
      * [unwritten], to be done again on top of what the file says.
      */
     private var unread = false
+
+    /** There are copies set aside: they hold names and addresses too. */
+    private var hasCopies = false
     private var reading = false
     private val unwritten = mutableListOf<() -> Unit>()
 
@@ -194,8 +199,10 @@ class CheckupStore(
         reading = true
         disk.execute {
             val found = load()
+            val copies = copiesAreLeft()
             main.execute {
                 reading = false
+                hasCopies = copies
                 unread = found == null
                 if (found != null) {
                     document = found
@@ -216,6 +223,8 @@ class CheckupStore(
     }
 
     private fun notifyListeners() = listeners.forEach { it() }
+
+    private fun copiesAreLeft(): Boolean = runCatching { findCopies(COPY_START, COPY_END) }.getOrDefault(false)
 
     /** Null when the file is there but cannot be dealt with now. */
     private fun load(): CheckupDocument? = runCatching {
@@ -399,8 +408,8 @@ class CheckupStore(
         }
     }
 
-    /** Whether [deleteAll] has something to erase. A file that cannot be read may hold anything. */
-    val hasSomethingToDelete: Boolean get() = latest != null || document.networks.isNotEmpty() || unread
+    /** Whether [deleteAll] has something to erase. A file that cannot be read, or a copy of one, may hold anything. */
+    val hasSomethingToDelete: Boolean get() = latest != null || document.networks.isNotEmpty() || unread || hasCopies
 
     /** Erases one saved checkup and nothing else: the known devices, the answers about networks and the rest stay. */
     fun delete(id: String) = change {
@@ -425,6 +434,12 @@ class CheckupStore(
         disk.execute {
             runCatching { eraseCopies(COPY_START, COPY_END) }
             if (waits) runCatching { files.write(ERASE, "1") }
+            // Told by what is left: a copy the disk did not let go can be erased again.
+            val copies = copiesAreLeft()
+            main.execute {
+                hasCopies = copies
+                notifyListeners()
+            }
         }
         readAgain()
     }
