@@ -98,6 +98,14 @@ class CheckupAdviceTest {
         assertEquals(CheckupAdvice.why(telnet, action(telnet)), CheckupAdvice.why(telnet, action(telnet, "router" to null, "camera" to null)))
     }
 
+    /** Android 9 to 11 calls the setting by one Russian name, later versions by the other, and a maker may keep either. */
+    @Test
+    fun privateDnsIsCalledByBothItsRussianNames() {
+        val rule = CheckupRule.DNS_SUBSTITUTED
+        val step = CheckupAdvice.steps(rule, action(rule), CheckupPlace.OWN).single { "Private DNS" in it }
+        assertTrue("«Частный DNS-сервер» или «Персональный DNS-сервер»" in russian.getValue(step))
+    }
+
     @Test
     fun foreignNetworkIsNotYoursToFix() {
         val rule = CheckupRule.DNS_SUBSTITUTED
