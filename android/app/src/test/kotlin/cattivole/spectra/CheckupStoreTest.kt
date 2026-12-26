@@ -21,6 +21,7 @@ import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.MemoryTextStore
 import cattivole.spectra.core.TextStore
 import cattivole.spectra.platform.FileTextStore
+import cattivole.spectra.ui.HideQuestion
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -426,6 +427,42 @@ class CheckupStoreTest {
         store.hide(CheckupRule.FTP)
         assertTrue(found(action("soon", 30)))
         assertFalse(found(action("soon", 31)))
+    }
+
+    @Test
+    fun hidingIsOfTheCheckupThatWasAskedAbout() {
+        val store = CheckupStore()
+        store.add(record("1", 100).copy(actions = listOf(http)), emptyList())
+        val question = HideQuestion("1", CheckupRule.ROUTER_HTTP.code)
+        assertEquals(CheckupRule.ROUTER_HTTP, question.rule(store))
+        // Another one ends while the question is open: it closes, and a late "Hide" does not reach the new one.
+        store.add(record("2", 200).copy(actions = listOf(http)), emptyList())
+        val before = store.document
+        assertNull(question.rule(store))
+        store.hide(CheckupRule.ROUTER_HTTP, question.id)
+        assertEquals(before, store.document)
+        assertFalse(store.latest!!.actions.single().hidden)
+    }
+
+    @Test
+    fun theAnswerIsOfTheNetworkThatWasAskedAbout() {
+        val office = CheckupNetwork("Example Office", "AA:BB:CC:00:00:09", "198.51.100.0/24")
+        val store = CheckupStore()
+        store.add(record("1", 100), emptyList())
+        val asked = store.latest!!.network!!
+        // The next one ends in another network while the question is open.
+        store.add(record("2", 200, office), emptyList())
+        store.answer(asked, own = false)
+        assertFalse(store.known(home)!!.own)
+        assertTrue(store.known(office)!!.own)
+    }
+
+    @Test
+    fun theQuestionsAreSavedWithTheScreen() {
+        for (question in listOf(HideQuestion("1", "telnet"), home, CheckupNetwork())) {
+            val bytes = java.io.ByteArrayOutputStream().also { java.io.ObjectOutputStream(it).writeObject(question) }.toByteArray()
+            assertEquals(question, java.io.ObjectInputStream(bytes.inputStream()).readObject())
+        }
     }
 
     @Test

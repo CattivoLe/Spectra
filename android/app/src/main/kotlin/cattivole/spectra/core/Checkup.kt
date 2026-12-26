@@ -87,7 +87,7 @@ data class CheckupNetwork(
     /** The router's hardware address. */
     val gateway: String? = null,
     val subnet: String? = null,
-) {
+) : java.io.Serializable {
     /** The subnet alone says nothing: `192.168.1.0/24` is found at home and in a café. */
     val isRecognisable: Boolean get() = ssid != null || gateway != null
 

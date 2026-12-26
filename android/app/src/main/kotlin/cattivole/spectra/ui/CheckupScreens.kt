@@ -80,6 +80,7 @@ import cattivole.spectra.core.CheckupReason
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupRules
+import cattivole.spectra.core.CheckupStore
 import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupTarget
 import cattivole.spectra.core.CheckupWeight
@@ -286,12 +287,18 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
     var showsHidden by rememberSaveable { mutableStateOf(false) }
     var showsChanges by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    var hiding by rememberSaveable { mutableStateOf<String?>(null) }
-    /** The checkup asked about: another may end and take its place on the screen meanwhile. */
+    // What each question is about: another checkup may end and take the place of this one on the screen meanwhile.
+    var hiding by rememberSaveable { mutableStateOf<HideQuestion?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    var answering by rememberSaveable { mutableStateOf(false) }
+    var answering by rememberSaveable { mutableStateOf<CheckupNetwork?>(null) }
 
-    if (record != null && !old) hiding?.let(CheckupRule::of)?.let { rule ->
+    hiding?.let { asked ->
+        val rule = asked.rule(checkups)
+        if (rule == null) {
+            // Not to come back if this checkup becomes the newest again.
+            LaunchedEffect(asked, checkups.loaded) { if (checkups.loaded) hiding = null }
+            return@let
+        }
         Confirm(
             title = tr("Hide this action?"),
             text = if (rule.hiddenEverywhere) {
@@ -301,7 +308,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
             },
             yes = tr("Hide"),
             onDismiss = { hiding = null },
-        ) { checkups.hide(rule, record.id) }
+        ) { checkups.hide(rule, asked.id) }
     }
     deleting?.let { asked ->
         DeleteCheckup(onDismiss = { deleting = null }) {
@@ -311,21 +318,21 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
         }
     }
     val network = record?.network
-    if (answering && network != null && !old) {
+    answering?.let { asked ->
         AlertDialog(
-            onDismissRequest = { answering = false },
+            onDismissRequest = { answering = null },
             title = { Text(tr("Is this your network?")) },
             text = { Text(tr(OWN_HINT)) },
             confirmButton = {
                 TextButton(onClick = {
-                    answering = false
-                    checkups.answer(network, own = true)
+                    answering = null
+                    checkups.answer(asked, own = true)
                 }) { Text(tr("Yes, it is mine")) }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    answering = false
-                    checkups.answer(network, own = false)
+                    answering = null
+                    checkups.answer(asked, own = false)
                 }) { Text(tr("No, someone else's")) }
             },
         )
@@ -385,7 +392,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
             key = "actions",
             rows = buildList {
                 for (action in if (all) pick.shown + pick.more else pick.shown) {
-                    add { ActionCell(model, nav, record, action, onHide = if (old) null else ({ hiding = action.rule })) }
+                    add { ActionCell(model, nav, record, action, onHide = if (old) null else ({ hiding = HideQuestion(record.id, action.rule) })) }
                 }
                 if (pick.more.isNotEmpty()) add {
                     ActionRow(
@@ -434,7 +441,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                 }
             },
         )
-        if (network != null) network(model, record, network, old) { answering = true }
+        if (network != null) network(model, record, network, old) { answering = network }
         // From the list, "Back" leads there.
         if (id == null) card(
             key = "past",
@@ -449,6 +456,12 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
             },
         )
     }
+}
+
+/** "Hide this action?" about the checkup [id]. Saved with the screen. */
+internal data class HideQuestion(val id: String, val rule: String) : java.io.Serializable {
+    /** What to hide; null, and the question closes, once that checkup is old: nothing can be hidden in it any more. */
+    fun rule(checkups: CheckupStore): CheckupRule? = CheckupRule.of(rule)?.takeIf { checkups.isCurrent(id) }
 }
 
 /** Asks before one checkup is erased. */
