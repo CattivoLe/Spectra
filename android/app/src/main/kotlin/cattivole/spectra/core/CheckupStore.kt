@@ -351,12 +351,9 @@ class CheckupStore(
 
     /** Whether a device was on the network during [record], as far as is known now: later checkups move its last time on. */
     private fun seenDuring(record: CheckupRecord): (List<String>) -> Boolean {
-        val devices = known(record.network)?.devices.orEmpty()
-        val prints = devices.map { it.prints }
-        return { device ->
-            // An unknown device is one that left.
-            CheckupRules.indexOf(device, prints)?.let { devices[it].lastSeen >= record.startedAt } == true
-        }
+        // Only then looked for: a device that left long ago does not stand in for the one that has its address now.
+        val there = known(record.network)?.devices.orEmpty().filter { it.lastSeen >= record.startedAt }.map { it.prints }
+        return { device -> CheckupRules.indexOf(device, there) != null }
     }
 
     /**

@@ -561,9 +561,10 @@ object CheckupRules {
         if (current.network?.isRecognisable != true) return null
         return all.filter { it.isBefore(current) && it.isOfNetwork(current) }
             .flatMap { it.actions }
-            .filter { CheckupRule.of(it.rule)?.block != CheckupBlock.TRACKERS }
             .flatMap { it.subjects }
             .map { it.prints }
+            // Tags are not of the network. Told by the print: the rule may be a newer version's.
+            .filter { prints -> prints.none { it.startsWith("kind:") } }
             .distinct()
             .filterNot(isSeen)
     }

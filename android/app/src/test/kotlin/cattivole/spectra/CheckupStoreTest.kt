@@ -661,9 +661,54 @@ class CheckupStoreTest {
         store.add(record("3", 300).copy(actions = listOf(ftp(nas, camera))), listOf(nas, camera))
         store.add(record("4", 400), emptyList())
         assertEquals(listOf(camera.prints, nas.prints), store.find("4")!!.unseen!!.sortedBy { it.first() })
-        // Not looked for: as before, that is not "fixed" either.
-        store.add(record("5", 500, blocks = CheckupBlock.entries.toSet() - CheckupBlock.DEVICES), emptyList())
-        assertEquals(2, store.find("5")!!.unseen!!.size)
+        // A tag is told by its print, also under a rule that is not known here.
+        val later = CheckupStore()
+        later.add(record("1", 100).copy(actions = listOf(tag.copy(rule = "fromTheFuture"), ftp(nas).copy(rule = "fromTheFuture"))), emptyList())
+        later.add(record("2", 200), emptyList())
+        assertEquals(listOf(nas.prints), later.find("2")!!.unseen)
+    }
+
+    @Test
+    fun anAddressTakenByAnotherDeviceCountsAsSeen() {
+        val address = "192.0.2.31"
+        val store = CheckupStore()
+        val tv = CheckupHost(address, prints = listOf("name:example tv", "ip:$address"))
+        // Found by its address alone in the action, by its name on the network.
+        store.add(record("1", 100).copy(actions = listOf(ftp(CheckupHost(address)))), listOf(tv))
+        store.add(record("2", 200), listOf(CheckupHost(address, prints = listOf("name:example lamp", "ip:$address"))))
+        val now = store.find("2")!!
+        assertEquals(emptyList<List<String>>(), now.unseen)
+        assertEquals(listOf(address) to emptyList<String>(), store.leftBehind("2"))
+        // The same for a record that does not keep who was away.
+        assertEquals(listOf(CheckupRule.FTP), store.comparison(now.copy(unseen = null))!!.fixed.map { it.rule })
+    }
+
+    @Test
+    fun whoWasNotLookedForIsNotFixed() {
+        val store = CheckupStore()
+        val open = ftp(nas).copy(rule = CheckupRule.INTERNET_DANGER.code, weight = "now")
+        store.add(record("1", 100).copy(actions = listOf(open)), listOf(nas))
+        store.add(record("2", 200, blocks = CheckupBlock.entries.toSet() - CheckupBlock.DEVICES), emptyList())
+        assertEquals(listOf(nas.prints), store.find("2")!!.unseen)
+        val before = store.comparison(store.find("2")!!)!!
+        assertEquals(listOf(CheckupRule.INTERNET_DANGER), before.gone.map { it.rule })
+        assertTrue(before.fixed.isEmpty())
+        store.add(record("3", 300), listOf(nas))
+        assertEquals(before, store.comparison(store.find("2")!!))
+    }
+
+    @Test
+    fun aClockSetBackKeepsTheLastCheckupCurrent() {
+        val files = MemoryTextStore()
+        CheckupStore(files).apply {
+            add(record("1", 9_000), emptyList())
+            add(record("2", 100), emptyList())
+        }
+        val store = CheckupStore(files)
+        assertEquals(listOf("2", "1"), store.document.checkups.map { it.id })
+        assertEquals("2", store.latest?.id)
+        assertTrue(store.isCurrent("2"))
+        assertFalse(store.isCurrent("1"))
     }
 
     @Test
