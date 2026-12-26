@@ -144,10 +144,10 @@ struct AssistantView: View {
 
     /// Whoever has gone to another tab or opened something else meanwhile finds the result on the card.
     private func settleAwaitedResult() {
-        let hasSheet = showModels || showPrivacy || showWeb || moving != nil
+        let hasWindow = showModels || showPrivacy || showWeb || moving != nil || naming != nil || confirmErase || errorText != nil || notice != nil
         let next = AwaitedResult(
             after: resultAwaitedAfter, isUnderway: checkupRunner.isRunning,
-            isWatched: tabs.shown == .assistant && path.isEmpty && !hasSheet, latest: checkups.latest?.id)
+            isWatched: tabs.shown == .assistant && path.isEmpty && !hasWindow, latest: checkups.latest?.id)
         if next != .wait { resultAwaitedAfter = nil }
         if next == .open { path.append(CheckupRoute.result) }
     }
