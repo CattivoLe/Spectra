@@ -156,6 +156,45 @@ class CheckupStoreTest {
     }
 
     @Test
+    fun failedTriesToSetTheFileAsideLeaveNoCopies() {
+        val folder = Files.createTempDirectory("checkups").toFile()
+        try {
+            val files = FileTextStore(folder)
+            files.write(CheckupStore.FILE, "not json")
+            var full = true
+            val disk = object : TextStore {
+                override fun read(key: String) = files.read(key)
+                override fun write(key: String, value: String) =
+                    if (full && key == CheckupStore.FILE) throw IOException("full") else files.write(key, value)
+            }
+            var now = 0L
+            val store = CheckupStore(disk, clock = { ++now }, eraseCopies = files::erase)
+            repeat(3) { store.readAgain() }
+            assertEquals(listOf(CheckupStore.FILE), folder.list()!!.toList())
+            assertEquals("not json", files.read(CheckupStore.FILE))
+            full = false
+            store.readAgain()
+            assertEquals(2, folder.list()!!.size)
+            assertEquals("not json", folder.listFiles()!!.single { it.name.endsWith(".bak") }.readText())
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failedWriteLeavesNothingBehind() {
+        val folder = Files.createTempDirectory("checkups").toFile()
+        try {
+            // A folder of that name cannot be replaced by a file.
+            java.io.File(folder, "a.json/inside").mkdirs()
+            assertTrue(runCatching { FileTextStore(folder).write("a.json", "text") }.isFailure)
+            assertEquals(listOf("a.json"), folder.list()!!.toList())
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
     fun fileThatCouldNotBeReadIsReadAgain() {
         val files = Moody(SAMPLE)
         val saved = CheckupCodec.decode(SAMPLE)!!

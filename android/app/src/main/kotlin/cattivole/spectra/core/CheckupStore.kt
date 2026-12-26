@@ -225,7 +225,13 @@ class CheckupStore(
         val copy = "$COPY_START${clock()}$COPY_END"
         files.write(copy, text)
         check(files.read(copy) == text)
-        return CheckupDocument().also { files.write(FILE, CheckupCodec.encode(it)) }
+        try {
+            return CheckupDocument().also { files.write(FILE, CheckupCodec.encode(it)) }
+        } catch (e: Exception) {
+            // Still in its place, so the next try makes a copy of its own.
+            if (files.read(FILE) == text) eraseCopies(copy, "")
+            throw e
+        }
     }
 
     /** [always] keeps an edit for later even when it changes nothing of what is known now. */

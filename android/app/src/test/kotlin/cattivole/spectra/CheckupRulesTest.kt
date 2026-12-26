@@ -16,6 +16,7 @@ import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupTag
+import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupVerdict
 import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.DeviceArt
@@ -429,7 +430,7 @@ class CheckupRulesTest {
         assertTrue(covered(CheckupAction("ftp", "soon", listOf(subject(*nas)))))
         assertTrue(covered(CheckupAction("ftp", "tip", listOf(subject(*nas), subject("ip:192.0.2.31")))))
         // It got more urgent.
-        assertFalse(covered(CheckupAction("ftp", "now", listOf(subject(*nas)))))
+        assertFalse(covered(CheckupAction("ftp", "now", listOf(subject(*nas).copy(weight = "now")))))
         // Another device has it now.
         assertFalse(covered(CheckupAction("ftp", "soon", listOf(subject(*nas), subject("mac:AA:BB:CC:00:00:09", "ip:192.0.2.32")))))
         // Another device took over the address.
@@ -440,10 +441,39 @@ class CheckupRulesTest {
     }
 
     @Test
+    fun hiddenIsComparedDeviceByDevice() {
+        val a = listOf("mac:AA:BB:CC:00:00:0A", "ip:192.0.2.10")
+        val b = listOf("mac:AA:BB:CC:00:00:0B", "ip:192.0.2.11")
+        fun subject(prints: List<String>, weight: String) = CheckupSubject(prints = prints, weight = weight)
+        fun covered(hidden: List<CheckupHidden>, vararg subjects: CheckupSubject) =
+            CheckupRules.isCovered(CheckupAction("telnet", subjects.minBy { CheckupWeight.of(it.weight)!! }.weight, subjects.toList()), home, hidden)
+        val both = CheckupRules.hiding(CheckupHidden("telnet", "soon", home, b, 2), listOf(CheckupHidden("telnet", "now", home, a, 1)))
+        assertEquals(2, both.size)
+        assertTrue(covered(both, subject(a, "now"), subject(b, "soon")))
+        // The other one got more urgent, whatever is hidden of the first.
+        assertFalse(covered(both, subject(a, "now"), subject(b, "now")))
+    }
+
+    @Test
+    fun hidingAgainLosesNothing() {
+        val a = listOf("mac:AA:BB:CC:00:00:0A", "ip:192.0.2.10")
+        fun kept(old: CheckupHidden, new: CheckupHidden) = old in CheckupRules.hiding(new, listOf(old))
+        val old = CheckupHidden("ftp", "soon", home, a, 1)
+        assertFalse(kept(old, old.copy(at = 2)))
+        assertFalse(kept(old, old.copy(weight = "now", prints = listOf("ip:192.0.2.9") + a, at = 2)))
+        assertTrue(kept(old, old.copy(weight = "tip", at = 2)))
+        // Only the address was seen this time: the older one still knows the device under another.
+        assertTrue(kept(old, old.copy(prints = listOf("ip:192.0.2.10"), at = 2)))
+        assertTrue(kept(old, old.copy(rule = "telnet", at = 2)))
+        assertTrue(kept(old, old.copy(network = CheckupNetwork("Example Cafe"), at = 2)))
+    }
+
+    @Test
     fun tagsAndPhoneAreHiddenEverywhere() {
         val hidden = listOf(CheckupHidden("trackerNearby", "tip", null, listOf("kind:tile"), 1), CheckupHidden("usbDebugging", "tip", null, emptyList(), 1))
-        assertTrue(CheckupRules.isCovered(CheckupAction("trackerNearby", "tip", listOf(subject("kind:tile"))), null, hidden))
-        assertFalse(CheckupRules.isCovered(CheckupAction("trackerNearby", "tip", listOf(subject("kind:tile"), subject("kind:chipolo"))), null, hidden))
+        val tile = subject("kind:tile").copy(weight = "tip")
+        assertTrue(CheckupRules.isCovered(CheckupAction("trackerNearby", "tip", listOf(tile)), null, hidden))
+        assertFalse(CheckupRules.isCovered(CheckupAction("trackerNearby", "tip", listOf(tile, subject("kind:chipolo").copy(weight = "tip"))), null, hidden))
         assertFalse(CheckupRules.isCovered(CheckupAction("trackerLost", "soon", listOf(subject("kind:tile"))), null, hidden))
         assertTrue(CheckupRules.isCovered(CheckupAction("usbDebugging", "tip"), CheckupNetwork("Example Cafe"), hidden))
     }

@@ -500,25 +500,37 @@ object CheckupRules {
     // Hiding
 
     /**
-     * Whether what the user hid covers this action: no more urgent than it was, and about no device that was not there.
-     * Devices hidden on different days add up.
+     * Whether what the user hid covers this action: every device of it was hidden, and is no more urgent than it was
+     * then. Devices hidden on different days add up.
      */
     fun isCovered(action: CheckupAction, network: CheckupNetwork?, hidden: List<CheckupHidden>): Boolean {
         val rule = CheckupRule.of(action.rule) ?: return false
-        val weight = CheckupWeight.of(action.weight) ?: return false
-        val entries = hidden.filter { entry ->
-            val kept = CheckupWeight.of(entry.weight)
-            entry.rule == action.rule && kept != null && weight >= kept && isInScope(entry, rule, network)
+        val entries = hidden.filter { it.rule == action.rule && isInScope(it, rule, network) }
+        if (action.subjects.isEmpty()) return entries.any { isEnough(it, action.weight) }
+        val devices = entries.map { it to split(it.prints) }
+        return action.subjects.all { subject ->
+            devices.any { (entry, all) -> isEnough(entry, subject.weight) && all.any { isSameDevice(subject.prints, it) } }
         }
-        val devices = entries.flatMap { split(it.prints) }
-        return entries.isNotEmpty() && action.subjects.all { subject -> devices.any { isSameDevice(subject.prints, it) } }
     }
 
-    /** What was hidden before, with [entry] added; only what it covers whole gives way to it. */
-    fun hiding(entry: CheckupHidden, before: List<CheckupHidden>): List<CheckupHidden> = before.filterNot { old ->
-        val devices = split(old.prints).map { CheckupSubject(prints = it, weight = old.weight) }
-        isCovered(CheckupAction(old.rule, old.weight, devices), old.network, listOf(entry))
-    } + entry
+    /** Whether [entry] hides what is as urgent as [weight]. */
+    private fun isEnough(entry: CheckupHidden, weight: String): Boolean {
+        val kept = CheckupWeight.of(entry.weight) ?: return false
+        return CheckupWeight.of(weight)?.let { it >= kept } == true
+    }
+
+    /**
+     * What was hidden before, with [entry] added. An older one gives way only when [entry] says all it does: the same
+     * devices by all they are known by, hidden while no less urgent.
+     */
+    fun hiding(entry: CheckupHidden, before: List<CheckupHidden>): List<CheckupHidden> {
+        val rule = CheckupRule.of(entry.rule)
+        val devices = split(entry.prints)
+        return before.filterNot { old ->
+            old.rule == entry.rule && rule != null && isInScope(old, rule, entry.network) && isEnough(entry, old.weight) &&
+                split(old.prints).all { device -> devices.any { it.containsAll(device) } }
+        } + entry
+    }
 
     fun isInScope(entry: CheckupHidden, rule: CheckupRule, network: CheckupNetwork?): Boolean =
         rule.hiddenEverywhere || (network != null && entry.network?.isSame(network) == true)

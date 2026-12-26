@@ -16,11 +16,16 @@ class FileTextStore(private val directory: File) : TextStore {
 
     override fun write(key: String, value: String) {
         val fresh = File(directory, "$key.tmp")
-        FileOutputStream(fresh).use {
-            it.write(value.encodeToByteArray())
-            it.fd.sync()
+        try {
+            FileOutputStream(fresh).use {
+                it.write(value.encodeToByteArray())
+                it.fd.sync()
+            }
+            if (!fresh.renameTo(File(directory, key))) throw IOException("Could not replace $key")
+        } catch (e: IOException) {
+            fresh.delete()
+            throw e
         }
-        if (!fresh.renameTo(File(directory, key))) throw IOException("Could not replace $key")
     }
 
     /** Erases the files whose names start and end so. */
