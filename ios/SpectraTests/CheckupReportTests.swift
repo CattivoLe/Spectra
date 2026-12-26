@@ -233,7 +233,8 @@ struct CheckupReportTests {
 
     /// Hardware addresses are never there, not even inside a name.
     @Test(arguments: ["AA:BB:CC:00:00:02", "Cam aa-bb-cc-00-00-02", "AABB.CC00.0002", "camera_AABBCC000002", "xAA:BB:CC:00:00:02x",
-                      "AA_BB_CC_00_00_02", "Cam AA BB CC 00 00 02", "AA‑BB‑CC‑00‑00‑02", "AA:BB:CC\n00:00:02"])
+                      "AA_BB_CC_00_00_02", "Cam AA BB CC 00 00 02", "AA‑BB‑CC‑00‑00‑02", "AA:BB:CC\n00:00:02",
+                      "AA: BB: CC: 00: 00: 02", "Cam AA - BB - CC - 00 - 00 - 02"])
     func addressInsideANameHidesTheName(name: String) {
         let home = CheckupNetwork(ssid: name, gateway: "AA:BB:CC:00:00:01", subnet: "192.0.2.0/24")
         let action = Self.action(.ftp, [Self.device(name, 2, kind: .camera), Self.device("Example", 3)])
@@ -271,6 +272,18 @@ struct CheckupReportTests {
             String(localized: "Fixed"), String(localized: "checkup.compare.new", defaultValue: "New"), String(localized: "Not on the network then"),
         ])
         #expect(lines.last == .item(String(localized: "Replace FTP on “\(String(localized: "Printer \(1)"))”: its password is sent in the clear")))
+    }
+
+    /// Not in what there is to fix, so the comparison is the first to number them.
+    @Test func twoDevicesOfOneChangeAreTwo() {
+        let twins = [20, 21].map { last in
+            var camera = Self.device(nil, last, kind: .camera)
+            camera.prints.insert("name:ipcam", at: 1)
+            return camera
+        }
+        let lines = Self.report(Self.checkup([]), after: [Self.checkup([Self.action(.telnet, twins)], at: 1_000)])
+            .sections.first { $0.kind == .comparison }?.lines
+        #expect(lines?.suffix(2) == [1, 2].map { .item(String(localized: "Turn off Telnet on “\(String(localized: "Camera \($0)"))”")) })
     }
 
     @Test func nothingToCompareWithIsNoSection() {
@@ -520,6 +533,26 @@ struct CheckupReportFileTests {
         // A file where the folder should be.
         try Data().write(to: folder)
         await #expect(throws: (any Error).self) { try await request().make(showsNames: false, file: file, isAllowed: true) }
+    }
+
+    /// Closing the sheet cancels it.
+    @Test func aReportNobodyWaitsForLeavesNoFile() async {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let request = request(), file = file
+        let making = Task { try await request.make(showsNames: true, file: file, isAllowed: true) }
+        making.cancel()
+        await #expect(throws: CancellationError.self) { try await making.value }
+        #expect(names == [])
+    }
+
+    @Test func deletingACheckupDeletesTheReport() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = CheckupStore(file: folder.appending(path: "spectra-checkups.json"), report: file)
+        let checkup = store.record(CheckupSample.facts(), startedAt: .now, finishedAt: .now)
+        _ = try await CheckupReportRequest(checkup: checkup).make(showsNames: true, file: store.report, isAllowed: true)
+        #expect(names.count == 1)
+        store.delete(checkup.id)
+        #expect(names == [])
     }
 
     @Test func deletingAllCheckupsDeletesTheReport() async throws {

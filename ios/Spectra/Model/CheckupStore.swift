@@ -148,6 +148,8 @@ final class CheckupStore {
     func delete(_ id: String) {
         checkups.removeAll { $0.id == id }
         deleted.insert(id)
+        // Whichever checkup it is of: the next one is made anew anyway.
+        report.delete()
         save { $0.delete(id) }
     }
 

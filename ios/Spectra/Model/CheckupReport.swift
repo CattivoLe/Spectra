@@ -94,9 +94,11 @@ extension CheckupReport {
         var lines: [Line] = [.text(CheckupTexts.comparison(comparison, day: day))]
         for (label, changes) in lists {
             lines.append(.label(label))
-            for var change in changes {
-                change.subject = change.subject.flatMap { names.shown([$0]).first }
-                lines.append(.item(CheckupTexts.title(change)))
+            // Those of one rule together, as in its action: two devices of it are two.
+            for rule in CheckupRule.allCases {
+                let same = changes.filter { $0.rule == rule }
+                lines += same.filter { $0.subject == nil }.map { .item(CheckupTexts.title($0)) }
+                lines += names.shown(same.compactMap(\.subject)).map { .item(CheckupTexts.title(CheckupChange(rule: rule, subject: $0))) }
             }
         }
         return lines
@@ -172,11 +174,11 @@ struct CheckupReportNames {
     }
 
     /// In one line. Nil when there is no name, or a hardware address is in it: twelve hexadecimal digits, one after
-    /// another or with one sign between any two.
+    /// another or with any signs between them.
     private static func allowed(_ name: String?) -> String? {
         let words = name?.components(separatedBy: .whitespacesAndNewlines.union(.controlCharacters)).filter { !$0.isEmpty } ?? []
         let name = words.joined(separator: " ")
-        let address = "[0-9A-Fa-f](?:[^\\p{L}\\p{N}]?[0-9A-Fa-f]){11}"
+        let address = "[0-9A-Fa-f](?:[^\\p{L}\\p{N}]*[0-9A-Fa-f]){11}"
         return name.isEmpty || name.range(of: address, options: .regularExpression) != nil ? nil : name
     }
 
