@@ -333,7 +333,7 @@ class CheckupReportTest {
 
     @Test
     fun aDeviceOfTheLastCheckupDoesNotTakeTheNameOfAnother() {
-        // By now one has another address: it is told only by what the two have in common, and the other one exactly.
+        // By now one is told only by what the two have in common, and the other one exactly.
         val moved = hall.copy(name = "Old camera", prints = listOf("name:ipcam", "ip:192.0.2.99"))
         val record = record(action(CheckupRule.CAMERA, hall, yard))
         for (last in listOf(listOf(moved, yard), listOf(yard, moved))) {
@@ -346,6 +346,47 @@ class CheckupReportTest {
         // What is new is of this checkup: a name in common is not enough.
         val new = CheckupComparison(1, new = listOf(CheckupChange(CheckupRule.FTP, yard)))
         assertEquals(listOf("Yard camera"), report(record(action(CheckupRule.TELNET, hall)), new, names = true).changes())
+    }
+
+    /** What [last] is called in the comparison when [now] are in the checkup, with names and without. */
+    private fun called(now: List<CheckupSubject>, vararg last: CheckupSubject): List<List<String>> = listOf(true, false).map { names ->
+        val changes = last.map { CheckupChange(CheckupRule.FTP, it) }
+        report(record(action(CheckupRule.CAMERA, *now.toTypedArray())), CheckupComparison(1, fixed = changes), names).changes()
+    }
+
+    @Test
+    fun aDeviceOfTheLastCheckupIsKnownByItsHardware() {
+        val both = listOf(hall, yard)
+        // The second one had another address and name; what the maker called them is the same.
+        val moved = yard.copy(name = "Old yard", prints = listOf("mac:AA:BB:CC:00:00:15", "name:ipcam", "ip:192.0.2.99"))
+        assertEquals(listOf(listOf("Yard camera"), listOf("Camera 2")), called(both, moved))
+        // One that can only be guessed does not take it first.
+        val guessed = hall.copy(name = "Old hall", prints = listOf("name:ipcam", "ip:192.0.2.98"))
+        assertEquals(listOf(listOf("Hall camera", "Yard camera"), listOf("Camera 1", "Camera 2")), called(both, guessed, moved))
+        assertEquals(listOf(listOf("Yard camera", "Hall camera"), listOf("Camera 2", "Camera 1")), called(both, moved, guessed))
+    }
+
+    @Test
+    fun otherHardwareIsAnotherDevice() {
+        val third = hall.copy(name = "Attic camera", prints = listOf("mac:AA:BB:CC:00:00:16", "name:ipcam", "ip:192.0.2.20"))
+        assertEquals(listOf(listOf("Attic camera"), listOf("Camera 2")), called(listOf(hall), third))
+        // One of the two without hardware: only one can be meant.
+        val bare = hall.copy(name = "Old hall", prints = listOf("name:ipcam", "ip:192.0.2.98"))
+        assertEquals(listOf(listOf("Hall camera"), listOf("Camera 1")), called(listOf(hall), bare))
+        assertEquals(listOf(listOf("Old hall"), listOf("Camera 1")), called(listOf(bare), third))
+    }
+
+    @Test
+    fun aDeviceThatMayBeOneOfTwoIsNeither() {
+        val bare = hall.copy(name = "Old camera", prints = listOf("name:ipcam", "ip:192.0.2.98"))
+        for (now in listOf(listOf(hall, yard), listOf(yard, hall))) {
+            assertEquals(listOf(listOf("Old camera"), listOf("Camera 3")), called(now, bare))
+        }
+        // Next to it, one that can only be the second.
+        val second = yard.copy(name = "Old yard", prints = listOf("name:yard", "ip:192.0.2.97"))
+        val now = listOf(hall, yard.copy(prints = yard.prints + "name:yard"))
+        assertEquals(listOf("Old camera", "Yard camera"), called(now, bare, second)[0])
+        assertEquals(listOf("Yard camera", "Old camera"), called(now, second, bare)[0])
     }
 
     @Test
@@ -449,7 +490,7 @@ class CheckupReportTest {
             "AA: BB: CC: 00: 00: 02", "AA:\u200BBB:\u200BCC:\u200B00:\u200B00:\u200B02",
             // Wide letters and signs, Arabic and Adlam digits, letters like a colon, and zeros left out.
             "ＡＡ：ＢＢ：ＣＣ：００：００：０２", "AA:BB:CC:٠٠:٠٠:٠٢", "AA:BB:CC:\uD83A\uDD50\uD83A\uDD50:00:02", "AAꞏBBꞏCCꞏ00ꞏ00ꞏ02", "AAːBBːCCː00ː00ː02",
-            "AA:BB:CC:0:0:2", "aa-bb-cc-0-0-2", "AAꞏBBꞏCCꞏ0ꞏ0ꞏ2",
+            "AA:BB:CC:0:0:2", "aa-bb-cc-0-0-2", "AAꞏBBꞏCCꞏ0ꞏ0ꞏ2", "AA: BB: CC: 0: 0: 2",
         )
         for (address in written) {
             for (name in listOf(address, "Camera $address", "$address@Hall", "cam_${address}_2", "Hall\n$address")) {
@@ -479,7 +520,7 @@ class CheckupReportTest {
             "\u200B" to null, " \u2060\n\u200D" to null, "\uFEFF" to null,
             // Turns the rest of the line round.
             "Hall\u202Ecamera" to "Hallcamera", "\u200F\u2067Hall\u2069" to "Hall",
-            "Hall \u200B camera\u2028two\u0007" to "Hall camera two", "Ｈａｌｌ" to "Hall",
+            "Hall \u200B camera\u2028two\u0007" to "Hall camera two", "Ｈａｌｌ" to "Ｈａｌｌ", "Example™  №½" to "Example™ №½",
             // One picture made of several stays one; between letters there is nothing to join.
             "👩\u200D💻" to "👩\u200D💻", "👩🏽\u200D💻 Mac" to "👩🏽\u200D💻 Mac", "❤\uFE0F\u200D🔥" to "❤\uFE0F\u200D🔥", "a\u200Db👩\u200D" to "ab👩",
             "Камера у двери й" to "Камера у двери й", "كاميرا" to "كاميرا",

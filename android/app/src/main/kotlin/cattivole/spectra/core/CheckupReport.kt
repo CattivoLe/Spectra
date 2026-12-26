@@ -210,18 +210,28 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
      * two, even when both came with the maker's name.
      *
      * Within one checkup a device has the same prints everywhere, and a name in common proves nothing. One of an [earlier]
-     * checkup may have another address by now, so it is also looked for as in a comparison, but only after every device
-     * that is surely known has been found: it must not get the name of the one beside it.
+     * checkup may have others by now, so it is also looked for by its hardware, and then as in a comparison, if only one
+     * device can be meant. A number too many is better than the name of another device. All of them go through each step
+     * before the next one, or the first would take the name of the one beside it.
      */
     fun shown(subjects: List<CheckupSubject>, earlier: Boolean = false): List<CheckupSubject> {
         val found = arrayOfNulls<Device>(subjects.size)
-        fun find(index: (List<String>, List<List<String>>) -> Int?) = subjects.forEachIndexed { at, subject ->
-            if (found[at] != null || subject.isTag) return@forEachIndexed
-            val free = met.filter { it.second !in found }
-            found[at] = index(subject.prints, free.map { it.first })?.let { free[it].second }
+        fun find(device: (List<String>, Map<Device, List<List<String>>>) -> Device?) {
+            val free = met.filter { it.second !in found }.groupBy({ it.second }, { it.first })
+            subjects.forEachIndexed { at, subject ->
+                if (found[at] == null && !subject.isTag) found[at] = device(subject.prints, free)?.takeIf { it !in found }
+            }
         }
-        find { prints, all -> all.indexOf(prints).takeIf { it >= 0 } }
-        if (earlier) find(CheckupRules::indexOf)
+        find { prints, all -> all.entries.firstOrNull { (device, sets) -> device !in found && prints in sets }?.key }
+        if (earlier) {
+            find { prints, all -> all.entries.firstOrNull { (device, sets) -> device !in found && sets.any { it.sharesHardware(prints) } }?.key }
+            find { prints, all ->
+                all.entries.filter { (_, sets) -> CheckupRules.indexOf(prints, sets) != null }.singleOrNull()
+                    // One with the same hardware is found by now: any other is another device.
+                    ?.takeUnless { (_, sets) -> prints.any { it.startsWith(HARDWARE) } && sets.any { set -> set.any { it.startsWith(HARDWARE) } } }
+                    ?.key
+            }
+        }
         return subjects.mapIndexed { at, subject ->
             if (subject.isTag) return@mapIndexed tag(subject)
             val device = found[at] ?: Device(subject.name?.let(::shown), number(subject.kind))
@@ -268,7 +278,10 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
     /** A name on one line; null when it may not be shown. */
     fun shown(name: String): String? = if (names) ReportName.of(name) else null
 
+    private fun List<String>.sharesHardware(other: List<String>) = any { it.startsWith(HARDWARE) && it in other }
+
     private companion object {
+        const val HARDWARE = "mac:"
         val IPV4 = Regex("""\d{1,3}(?:\.\d{1,3}){3}""")
     }
 }
@@ -280,15 +293,15 @@ internal object ReportName {
     /** Twelve hexadecimal digits, together or with any signs between them. */
     private val DIGITS = Regex("""[0-9A-Fa-f](?:[^\p{L}\p{N}]*[0-9A-Fa-f]){11}""")
 
-    /** Six groups of one or two with the same sign between: some systems leave a leading zero out. */
-    private val GROUPS = Regex("""[0-9A-Fa-f]{1,2}([^\p{L}\p{N}])[0-9A-Fa-f]{1,2}(?:\1[0-9A-Fa-f]{1,2}){4}""")
+    /** Six groups of one or two with the same signs between: some systems leave a leading zero out. */
+    private val GROUPS = Regex("""[0-9A-Fa-f]{1,2}([^\p{L}\p{N}]+)[0-9A-Fa-f]{1,2}(?:\1[0-9A-Fa-f]{1,2}){4}""")
 
     /** Null when nothing can be seen of it, or a hardware address is in it. */
     fun of(name: String): String? {
-        val seen = visible(Normalizer.normalize(name, Normalizer.Form.NFKC))
-        // Its edges may be spaces only now.
-        val line = seen.replace(BREAKS, " ").trim()
-        val plain = plain(line)
+        // What is not seen goes first: there may be spaces at the edges only then.
+        val line = visible(name).replace(BREAKS, " ").trim()
+        // Only to look for an address: the name is shown as it was written.
+        val plain = plain(Normalizer.normalize(line, Normalizer.Form.NFKC))
         return line.takeUnless { it.isEmpty() || DIGITS.containsMatchIn(plain) || GROUPS.containsMatchIn(plain) }
     }
 
