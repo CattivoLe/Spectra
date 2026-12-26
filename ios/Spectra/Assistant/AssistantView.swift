@@ -9,6 +9,8 @@ struct AssistantView: View {
     @Environment(AssistantModel.self) private var model
     @Environment(Edition.self) private var edition
     @Environment(CheckupRunner.self) private var checkupRunner
+    @Environment(CheckupStore.self) private var checkups
+    @Environment(TabOpener.self) private var tabs
     @State private var chats: [Chat] = []
     @State private var folders: [ChatFolder] = []
     /// Each saved card's worst finding, for the label of its row.
@@ -17,8 +19,8 @@ struct AssistantView: View {
     @State private var unfinished: Set<UUID> = []
     /// Summaries by their id, and the checkup's screens by `CheckupRoute`.
     @State private var path = NavigationPath()
-    /// The checkup that is running was started from an old one: its result opens by itself.
-    @State private var opensResult = false
+    /// The checkups there were when a new one was asked for from an old one: its result opens by itself.
+    @State private var resultAwaitedAfter: Set<String>?
     /// The folder shown; `nil` is every summary.
     @State private var shownFolder: UUID?
     @State private var showModels = false
@@ -60,12 +62,12 @@ struct AssistantView: View {
             }
             .navigationTitle("Assistant")
             .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
-            .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path, opensResult: $opensResult) }
-            .onChange(of: checkupRunner.isRunning) { _, isRunning in
-                guard !isRunning, opensResult else { return }
-                opensResult = false
-                // Whoever has opened something else meanwhile stays there.
-                if path.isEmpty { path.append(CheckupRoute.result) }
+            .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path, resultAwaitedAfter: $resultAwaitedAfter) }
+            // Not by watching the runner: under another tab this view may learn of the end only when it is back.
+            .onAppear { checkupRunner.onFinished = settleAwaitedResult }
+            // Gone back from the preparation.
+            .onChange(of: path.isEmpty) { _, isEmpty in
+                if isEmpty { settleAwaitedResult() }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -138,6 +140,16 @@ struct AssistantView: View {
                 } catch {}
             }
         }
+    }
+
+    /// Whoever has gone to another tab or opened something else meanwhile finds the result on the card.
+    private func settleAwaitedResult() {
+        let hasSheet = showModels || showPrivacy || showWeb || moving != nil
+        let next = AwaitedResult(
+            after: resultAwaitedAfter, isUnderway: checkupRunner.isRunning,
+            isWatched: tabs.shown == .assistant && path.isEmpty && !hasSheet, latest: checkups.latest?.id)
+        if next != .wait { resultAwaitedAfter = nil }
+        if next == .open { path.append(CheckupRoute.result) }
     }
 
     // MARK: - Pieces

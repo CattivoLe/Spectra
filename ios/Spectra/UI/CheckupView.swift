@@ -5,15 +5,15 @@ import UIKit
 struct CheckupDestination: View {
     var route: CheckupRoute
     @Binding var path: NavigationPath
-    /// The run was started from an old checkup, so the new result opens when it ends.
-    @Binding var opensResult: Bool
+    /// The checkups there were when a new one was asked for from an old one: its result opens when it ends.
+    @Binding var resultAwaitedAfter: Set<String>?
 
     var body: some View {
         switch route {
-        case .preparation: CheckupPreparationView(path: $path, opensResult: $opensResult)
-        case .result: CheckupResultView(id: nil, path: $path, opensResult: $opensResult)
+        case .preparation: CheckupPreparationView(path: $path)
+        case .result: CheckupResultView(id: nil, path: $path, resultAwaitedAfter: $resultAwaitedAfter)
         case .history: CheckupHistoryView(path: $path)
-        case .checkup(let id): CheckupResultView(id: id, path: $path, opensResult: $opensResult)
+        case .checkup(let id): CheckupResultView(id: id, path: $path, resultAwaitedAfter: $resultAwaitedAfter)
         case .devices(let rule, let id): CheckupDevicesView(rule: rule, id: id, path: $path)
         case .device(let ip): DeviceDetailView(ip: ip)
         case .tag(let id): BLEDeviceDetailView(id: id)
@@ -27,7 +27,6 @@ struct CheckupDestination: View {
 /// What the checkup needs and whose network this is. Shown only while something of it is not settled.
 struct CheckupPreparationView: View {
     @Binding var path: NavigationPath
-    @Binding var opensResult: Bool
     @Environment(CheckupRunner.self) private var runner
 
     var body: some View {
@@ -41,11 +40,7 @@ struct CheckupPreparationView: View {
         .navigationTitle("Before the checkup")
         .navigationBarTitleDisplayMode(.inline)
         .task { await runner.prepare() }
-        .onDisappear {
-            runner.leavePreparation()
-            // Gone back, not to another tab: there the preparation still waits in the stack.
-            if path.isEmpty, !runner.isRunning { opensResult = false }
-        }
+        .onDisappear { runner.leavePreparation() }
         // The checkup shows itself at the top of the tab.
         .onChange(of: runner.isRunning, initial: true) { _, running in
             if running { path = NavigationPath() }
@@ -129,7 +124,7 @@ struct CheckupResultView: View {
     /// The one opened from the list; nil is the last one.
     var id: String?
     @Binding var path: NavigationPath
-    @Binding var opensResult: Bool
+    @Binding var resultAwaitedAfter: Set<String>?
     @Environment(CheckupStore.self) private var store
     @Environment(CheckupRunner.self) private var runner
     @Environment(\.openURL) private var openURL
@@ -356,7 +351,6 @@ struct CheckupResultView: View {
         Task {
             var way = NavigationPath()
             if await !runner.startIfReady() { way.append(CheckupRoute.preparation) }
-            self.opensResult = opensResult
             path = way
         }
     }
@@ -372,6 +366,7 @@ struct CheckupResultView: View {
                             Text(CheckupTexts.block(block))
                                 .accessibilityLabel(Text("\(CheckupTexts.block(block)): checked"))
                             ForEach(CheckupTexts.notes(block, isDone: true), id: \.self) { note in
+        resultAwaitedAfter = opensResult ? Set((store.checkups + [store.unsaved].compactMap(\.self)).map(\.id)) : nil
                                 Text(note).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
