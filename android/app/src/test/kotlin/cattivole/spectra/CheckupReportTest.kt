@@ -1,0 +1,507 @@
+package cattivole.spectra
+
+import cattivole.spectra.core.CheckupAction
+import cattivole.spectra.core.CheckupBlock
+import cattivole.spectra.core.CheckupBlockState
+import cattivole.spectra.core.CheckupChange
+import cattivole.spectra.core.CheckupCodec
+import cattivole.spectra.core.CheckupComparison
+import cattivole.spectra.core.CheckupHost
+import cattivole.spectra.core.CheckupNetwork
+import cattivole.spectra.core.CheckupReason
+import cattivole.spectra.core.CheckupRecord
+import cattivole.spectra.core.CheckupReport
+import cattivole.spectra.core.CheckupReport.Style
+import cattivole.spectra.core.CheckupRule
+import cattivole.spectra.core.CheckupStore
+import cattivole.spectra.core.CheckupSubject
+import cattivole.spectra.core.MemoryTextStore
+import cattivole.spectra.ui.ReportWords
+import cattivole.spectra.ui.eraseReports
+import cattivole.spectra.ui.reported
+import cattivole.spectra.ui.writeReport
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/** What the report of a checkup says, before it is drawn. Mirrors the iOS `CheckupReportTests`. */
+class CheckupReportTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val usual = Locale.getDefault()
+
+    @Before
+    fun english() = Locale.setDefault(Locale.US)
+
+    @After
+    fun restore() = Locale.setDefault(usual)
+
+    private fun russian() = Locale.setDefault(Locale.forLanguageTag("ru-RU"))
+
+    private val words
+        get() = if (Locale.getDefault().language == "ru") words("d MMMM y 'г.'", " 'в' HH:mm") else words("MMMM d, y", " 'at' HH:mm")
+
+    private fun words(day: String, time: String): ReportWords {
+        fun format(pattern: String) = { millis: Long ->
+            SimpleDateFormat(pattern, Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(millis))
+        }
+        return ReportWords(format(day), format(day + time))
+    }
+
+    private val sample = CheckupStore(MemoryTextStore().apply { write(CheckupStore.FILE, CheckupStoreTest.SAMPLE) })
+
+    private fun CheckupStore.report(id: String, names: Boolean): CheckupReport =
+        document.checkups.first { it.id.endsWith(id) }.let { CheckupReport.of(it, comparison(it), names, ABOUT, words) }
+
+    /** One line of the report a line, marked by what it is: the same text on both platforms. */
+    private val CheckupReport.lines: List<String>
+        get() = sections.flatMap { section -> listOfNotNull(section.heading) + section.blocks.flatten() }.map {
+            when (it.style) {
+                Style.TITLE, Style.HEADING -> "# ${it.text}"
+                Style.ACTION -> "## ${it.lead} ${it.text}"
+                Style.STEP -> "- ${it.text}"
+                Style.ITEM -> "* ${it.text}"
+                else -> it.text
+            }
+        }
+
+    /** Everything that may be read in the file, its name too. */
+    private fun CheckupReport.everything() = title + "\n" + day + "\n" + lines.joinToString("\n")
+
+    private val home = CheckupNetwork("Example Home", "AA:BB:CC:00:00:01", "192.0.2.0/24")
+
+    private fun device(last: Int, name: String? = null, kind: String? = null, prints: List<String>? = null) = CheckupSubject(
+        name, "192.0.2.$last", kind, prints = prints ?: listOfNotNull("mac:AA:BB:CC:00:00:%02X".format(last), name?.let { "name:${it.lowercase()}" }, "ip:192.0.2.$last"),
+        weight = "soon",
+    )
+
+    private fun action(rule: CheckupRule, vararg devices: CheckupSubject, hidden: Boolean = false, value: String? = null) =
+        CheckupAction(rule.code, rule.weight.code, devices.toList(), hidden, value)
+
+    private fun record(vararg actions: CheckupAction, missed: Map<CheckupBlock, CheckupReason> = emptyMap(), network: CheckupNetwork? = home, place: String = "own") =
+        CheckupRecord(
+            "1", 1_797_793_500_000, 1_797_793_572_000, 1, place, network,
+            CheckupBlock.entries.associate { it.code to (missed[it]?.let(CheckupBlockState::missed) ?: CheckupBlockState.done) },
+            actions.toList(),
+        )
+
+    private fun report(record: CheckupRecord, comparison: CheckupComparison? = null, names: Boolean = false) =
+        CheckupReport.of(record, comparison, names, ABOUT, words)
+
+    private fun CheckupReport.titles() = lines.filter { it.startsWith("## ") }
+
+    private fun CheckupReport.headings() = lines.filter { it.startsWith("# ") }.map { it.drop(2) }
+
+    // Order and composition
+
+    @Test
+    fun sectionsGoInOrder() {
+        val change = CheckupChange(CheckupRule.USB_DEBUGGING)
+        val record = record(
+            action(CheckupRule.WIFI_OPEN), action(CheckupRule.ROUTER_UPNP, hidden = true),
+            missed = mapOf(CheckupBlock.TRACKERS to CheckupReason.BLUETOOTH_OFF, CheckupBlock.DNS to CheckupReason.TIMED_OUT),
+        )
+        val lines = report(record, CheckupComparison(since = 1_795_201_580_000, fixed = listOf(change))).lines
+        assertEquals(
+            listOf(
+                "# Network and phone checkup", "December 20, 2026 at 19:06", "Home network", ABOUT,
+                "Something needs fixing now", "Checked 5 of 7",
+                "# What to fix", "## Now: Set a Wi‑Fi password", "Why it matters",
+            ),
+            lines.take(9),
+        )
+        assertEquals("How to fix", lines[10])
+        assertEquals(
+            listOf(
+                "# Since the last checkup", "Since the last checkup (November 20, 2026): 1 fixed, 0 new",
+                "Fixed", "* Turn off USB debugging if you do not use it",
+                "# What was checked", "* Wi‑Fi protection", "* Devices on the network", "* Ports open to the internet",
+                "Only the forwards the router reports by itself are visible. Ones added by hand may be missing.",
+                "* Internet connection", "* The phone itself",
+                "# Not checked", "* Site addresses (DNS): Ran out of time", "* Tracking tags: Bluetooth is off",
+                "Hidden by you: 1",
+                "Made by the app on this phone from what it can see. It is not a professional assessment.",
+            ),
+            lines.dropWhile { it != "# Since the last checkup" },
+        )
+    }
+
+    @Test
+    fun emptySectionsAreNotWritten() {
+        val clear = report(record())
+        assertEquals(listOf("Network and phone checkup", "What was checked"), clear.headings())
+        assertFalse(clear.lines.any { "Hidden" in it })
+        assertTrue(clear.sections.all { section -> section.blocks.isNotEmpty() && section.blocks.all { it.isNotEmpty() } })
+        val nothing = record(missed = CheckupBlock.entries.associateWith { CheckupReason.STOPPED })
+        assertEquals(listOf("Network and phone checkup", "Not checked"), report(nothing).headings())
+    }
+
+    @Test
+    fun allVisibleActionsAreThereAndNotOnlyFive() {
+        val rules = listOf(
+            CheckupRule.HTTPS_INTERCEPTED, CheckupRule.DNS_SUBSTITUTED, CheckupRule.WIFI_OPEN, CheckupRule.SCREEN_LOCK_OFF, CheckupRule.PORT_FORWARDS,
+            CheckupRule.TR069, CheckupRule.USB_DEBUGGING, CheckupRule.ROUTER_UPNP,
+        )
+        val report = report(record(*rules.reversed().map { action(it) }.toTypedArray()))
+        // Most urgent first, as on the screen, and each says how urgent in a word.
+        assertEquals(rules.map { it.title }, report.titles().map { it.substringAfter(": ") })
+        assertEquals(List(4) { "Now" } + List(2) { "Soon" } + List(2) { "Tip" }, report.titles().map { it.drop(3).substringBefore(":") })
+        // An action is one block: a page has to know what not to tear.
+        assertEquals(rules.size, report.sections.first { it.heading?.text == "What to fix" }.blocks.size)
+    }
+
+    @Test
+    fun unknownCodesAreLeftOut() {
+        val known = record(action(CheckupRule.WIFI_OPEN), missed = mapOf(CheckupBlock.DNS to CheckupReason.TIMED_OUT))
+        val record = known.copy(
+            actions = known.actions + CheckupAction("fromTheFuture", "now") + CheckupAction("ftp", "someday"),
+            blocks = known.blocks + ("dns" to CheckupBlockState("unchecked", "solarStorm")) + ("aura" to CheckupBlockState.done),
+        )
+        val report = report(record)
+        assertEquals(1, report.titles().size)
+        assertTrue("* Site addresses (DNS)" in report.lines)
+        assertFalse(listOf("fromTheFuture", "solarStorm", "aura", "someday").any { it in report.everything() })
+    }
+
+    // Comparison
+
+    @Test
+    fun nothingToCompareWith() {
+        assertFalse("Since the last checkup" in report(record(), CheckupComparison()).headings())
+        // A network that cannot be recognised.
+        assertFalse("Since the last checkup" in report(record(), null).headings())
+        // The first checkup of a network, but the phone has changed.
+        val phone = report(record(), CheckupComparison(new = listOf(CheckupChange(CheckupRule.SCREEN_LOCK_OFF)))).lines
+        val at = phone.indexOf("# Since the last checkup")
+        assertEquals(
+            listOf("First checkup of this network. Apart from it: 0 fixed, 1 new", "New", "* Set a passcode on this phone"),
+            phone.subList(at + 1, at + 4),
+        )
+    }
+
+    @Test
+    fun noChangesIsOneLine() {
+        val section = report(record(), CheckupComparison(since = 1_795_201_580_000)).sections.single { it.heading?.text == "Since the last checkup" }
+        assertEquals(listOf("No changes since November 20, 2026"), section.blocks.flatten().map { it.text })
+    }
+
+    @Test
+    fun whatWasAwayIsToldOfThatDay() {
+        val gone = CheckupChange(CheckupRule.TELNET, device(20, "Hall camera", "camera"))
+        val lines = report(record(), CheckupComparison(since = 1, gone = listOf(gone))).lines
+        assertEquals("* Turn off Telnet on “Camera 1”", lines[lines.indexOf("Not on the network then") + 1])
+        assertFalse("Fixed" in lines || "New" in lines)
+    }
+
+    // Without names
+
+    /** Every name and address there is in [record] and [comparison], and in what they are recognised by. */
+    private fun secrets(document: List<CheckupRecord>, networks: List<List<String>> = emptyList()): Set<String> = buildSet {
+        for (record in document) {
+            record.network?.let { addAll(listOfNotNull(it.ssid, it.gateway, it.subnet)) }
+            // What a tag is called is its kind, and not anybody's name.
+            val devices = record.actions.flatMap { it.subjects }.filter { device -> device.prints.none { it.startsWith("kind:") } }
+            for (device in devices) {
+                addAll(listOfNotNull(device.name, device.ip))
+                addAll(device.prints.map { it.substringAfter(':') })
+            }
+            addAll(record.unseen.orEmpty().flatten().map { it.substringAfter(':') })
+        }
+        addAll(networks.flatten().map { it.substringAfter(':') })
+    }
+
+    private fun hex(text: String) = text.filter { it.isLetterOrDigit() }.lowercase()
+
+    @Test
+    fun withoutNamesNothingOfTheDataIsThere() {
+        val document = sample.document
+        val secrets = secrets(document.checkups, document.networks.flatMap { known -> known.devices.map { it.prints } })
+        assertTrue(secrets.containsAll(listOf("Example Home", "Example Cafe", "Камера у двери", "Example NAS", "example-nas", "192.0.2.31", "AA:BB:CC:00:00:02", "192.0.2.0/24", "example printer")))
+        for (language in listOf(Locale.US, Locale.forLanguageTag("ru-RU"))) {
+            Locale.setDefault(language)
+            for (record in document.checkups) {
+                val text = sample.report(record.id, names = false).everything()
+                assertEquals(emptyList<String>(), secrets.filter { text.contains(it, ignoreCase = true) })
+                assertFalse(hex("AA:BB:CC:00") in hex(text))
+                assertFalse(text, Regex("""\d+\.\d+\.\d+\.\d+""").containsMatchIn(text.replace("Spectra 0.0.0", "")))
+            }
+        }
+    }
+
+    /** Every rule, with every kind of device, now and in the comparison. */
+    @Test
+    fun withoutNamesNoRuleGivesADeviceAway() {
+        val devices = listOf("camera", "router", "tv", "storage", "printer", "console", "laptop", "desktop", "phone", "tablet", "speaker", null)
+            .mapIndexed { index, kind -> device(100 + index, "Secret$index", kind).copy(ports = listOf(445)) }.toTypedArray()
+        val old = devices.map { it.copy(name = "Former${it.name}") }
+        val actions = CheckupRule.entries.map { action(it, *devices, value = "2026-01-05") }
+        val changes = CheckupRule.entries.flatMap { rule -> old.map { CheckupChange(rule, it, "2026-01-05") } }
+        val record = record(*actions.toTypedArray(), network = CheckupNetwork("SecretNet", "AA:BB:CC:00:00:01", "192.0.2.0/24")).copy(unseen = old.map { it.prints })
+        val text = report(record, CheckupComparison(1, changes, changes, changes)).everything()
+        assertFalse(text, text.contains("secret", ignoreCase = true) || text.contains("former", ignoreCase = true))
+        assertFalse(text, "192.0" in text || "AA:BB" in text || "445" in text)
+        // The same twelve all the way: every kind counts for itself.
+        assertEquals(setOf(1, 2), Regex("""(?:Camera|Computer|Phone or tablet|Device|Router) (\d+)""").findAll(text).map { it.groupValues[1].toInt() }.toSet())
+    }
+
+    @Test
+    fun aDeviceHasOneNumberThroughout() {
+        val camera = device(20, "Hall camera", "camera")
+        val second = device(21, "Yard camera", "camera")
+        val nas = device(30, "Example NAS", "storage")
+        // Another address and name by then, and not known to be a camera: the hardware is the same.
+        val before = camera.copy(name = "ipcam", ip = "192.0.2.77", kind = null, prints = listOf(camera.prints[0], "name:ipcam", "ip:192.0.2.77"))
+        val report = report(
+            record(action(CheckupRule.TELNET, second), action(CheckupRule.CAMERA, camera, second), action(CheckupRule.DATA_SERVICES, nas)),
+            CheckupComparison(1, fixed = listOf(CheckupChange(CheckupRule.FTP, before)), new = listOf(CheckupChange(CheckupRule.TELNET, second)), gone = listOf(CheckupChange(CheckupRule.FTP, device(40)))),
+        )
+        assertEquals(
+            listOf(
+                "## Now: Turn off Telnet on “Camera 1”",
+                "## Soon: Make sure “Storage 1” asks for a password before sharing data",
+                "## Soon: Change the factory password of the camera “Camera 2 and Camera 1”",
+            ),
+            report.titles(),
+        )
+        assertEquals(
+            listOf("* Replace FTP on “Camera 2”: its password is sent in the clear", "* Turn off Telnet on “Camera 1”", "* Replace FTP on “Device 1”: its password is sent in the clear"),
+            report.lines.dropWhile { it != "Fixed" }.filter { it.startsWith("* ") }.take(3),
+        )
+    }
+
+    @Test
+    fun twoDevicesOfOneActionAreTwo() {
+        // Both came with the maker's name.
+        val one = device(20, "IPCamera", "camera")
+        val two = device(21, "IPCamera", "camera")
+        val report = report(record(action(CheckupRule.TELNET, one, two), action(CheckupRule.CAMERA, two)))
+        assertEquals(
+            listOf("## Now: Turn off Telnet on “Camera 1 and Camera 2”", "## Soon: Change the factory password of the camera “Camera 2”"),
+            report.titles(),
+        )
+    }
+
+    @Test
+    fun theListOfDevicesIsWrittenOnlyWhenTheTitleCutsIt() {
+        val devices = listOf(device(20, "A", "camera"), device(30, "B", "storage"), device(40, "C"))
+        val rule = CheckupRule.FTP
+        assertFalse(report(record(action(rule, devices[0], devices[1]))).lines.any { it.startsWith("Devices:") })
+        val three = report(record(action(rule, *devices.toTypedArray()))).lines
+        assertTrue("## Soon: Replace FTP on “Camera 1, Storage 1 and 1 more”: its password is sent in the clear" in three)
+        assertTrue("Devices: Camera 1, Storage 1, Device 1" in three)
+        val named = report(record(action(rule, devices[0])), names = true).lines
+        assertTrue("Devices: A (192.0.2.20)" in named)
+        // Neither a rule without devices nor a tag has such a line.
+        val tile = CheckupSubject("Tile", kind = "tag", prints = listOf("kind:tile"), weight = "tip")
+        val others = report(record(action(CheckupRule.WIFI_OPEN), action(CheckupRule.TRACKER_NEARBY, tile, tile, tile)), names = true)
+        assertFalse(others.lines.any { it.startsWith("Devices:") })
+    }
+
+    @Test
+    fun aTagIsCalledByItsKind() {
+        fun title(vararg tags: Pair<String, String>, names: Boolean = false) = report(
+            record(action(CheckupRule.TRACKER_NEARBY, *tags.map { (print, name) -> CheckupSubject(name, "192.0.2.9", "tag", prints = listOf(print), weight = "tip") }.toTypedArray())),
+            names = names,
+        ).titles().single()
+        assertEquals("## Tip: Nearby: Tile and Samsung SmartTag. If it is not yours, listen for 10 minutes", title("kind:tile" to "Anna's keys", "kind:smartTag" to "x"))
+        assertEquals("## Tip: Nearby: Tag. If it is not yours, listen for 10 minutes", title("kind:fromTheFuture" to "Anna's keys", names = true))
+        russian()
+        assertEquals("## Совет: Рядом: Метка. Если она не ваша, послушайте 10 минут", title("kind:fromTheFuture" to "Anna's keys"))
+        assertEquals("## Совет: Рядом: Метка Find My. Если она не ваша, послушайте 10 минут", title("kind:findMy" to "Anna's keys"))
+    }
+
+    @Test
+    fun theNetworkIsCalledByItsPlace() {
+        fun network(place: String, network: CheckupNetwork?, names: Boolean = false) = report(record(place = place, network = network), names = names).lines[2]
+        assertEquals("Home network", network("own", home))
+        assertEquals("Example Home", network("own", home, names = true))
+        assertEquals("Someone else's network", network("foreign", CheckupNetwork("Example Cafe")))
+        assertEquals("Someone else's network", network("foreign", CheckupNetwork(gateway = "AA:BB:CC:00:00:01"), names = true))
+        assertEquals("No network", network("none", null, names = true))
+        // A place this version does not know: the line is left out.
+        assertEquals(ABOUT, network("somewhere", null))
+    }
+
+    // With names
+
+    @Test
+    fun withNamesTheyAreThere() {
+        val lines = sample.report("3301", names = true).lines
+        assertEquals("Example Home", lines[2])
+        assertTrue("## Now: Close internet access to “Камера у двери”" in lines)
+        assertTrue("Devices: Камера у двери (192.0.2.20)" in lines)
+        assertTrue("Devices: Example NAS (192.0.2.30), Device 1 (192.0.2.31)" in lines)
+        // What nobody asked about stays out.
+        val text = lines.joinToString("\n")
+        assertFalse("192.0.2.0/24" in text || "445" in text || "1883" in text || "example-nas" in text)
+    }
+
+    @Test
+    fun aDeviceKeepsItsNumberWhenAnotherOneIsNamed() {
+        val report = record(action(CheckupRule.FTP, device(20, "Example Box"), device(21)))
+        assertTrue(report(report).titles().single().contains("“Device 1 and Device 2”"))
+        assertTrue(report(report, names = true).titles().single().contains("“Example Box and Device 2”"))
+        // Blank is no name.
+        val blank = record(action(CheckupRule.FTP, device(20, " \n")))
+        assertTrue(report(blank, names = true).titles().single().contains("“Device 1”"))
+    }
+
+    @Test
+    fun aHardwareAddressIsNeverThere() {
+        val written = listOf(
+            "AA:BB:CC:00:00:02", "aa-bb-cc-00-00-02", "AABBCC000002", "aabb.cc00.0002", "AA.BB.CC.00.00.02", "aabbcc-000002",
+            "AA_BB_CC_00_00_02", "AA BB CC 00 00 02", "aa\u2011bb\u2011cc\u201100\u201100\u201102",
+        )
+        for (address in written) {
+            for (name in listOf(address, "Camera $address", "$address@Hall", "cam_${address}_2", "Hall\n$address")) {
+                val device = device(20, name, "camera")
+                val record = record(action(CheckupRule.TELNET, device), network = CheckupNetwork(name, "AA:BB:CC:00:00:01"))
+                val change = CheckupChange(CheckupRule.FTP, device(20, name, "camera"))
+                for (names in listOf(true, false)) {
+                    val report = report(record, CheckupComparison(1, listOf(change), listOf(change), listOf(change)), names)
+                    assertFalse(name, "aabbcc0000" in hex(report.everything()))
+                    assertEquals("Home network", report.lines[2])
+                    assertEquals(listOf("## Now: Turn off Telnet on “Camera 1”"), report.titles())
+                }
+            }
+        }
+        // The address of the device may have it inside too.
+        val sixth = device(20, "Hall camera", "camera").copy(ip = "fe80::a8bb:ccff:fe00:2")
+        assertTrue("Devices: Hall camera" in report(record(action(CheckupRule.TELNET, sixth)), names = true).lines)
+        // Not every long word is one.
+        for (name in listOf("Decade", "Example NAS 2026", "AA:BB:CC:00:00", "192.0.2.20")) {
+            assertTrue(name, "Devices: $name (192.0.2.20)" in report(record(action(CheckupRule.TELNET, device(20, name))), names = true).lines)
+        }
+    }
+
+    // An old checkup
+
+    @Test
+    fun anOldCheckupKeepsWhatWasHiddenInIt() {
+        val lines = sample.report("3303", names = false).lines
+        assertTrue("Something needs fixing now" in lines)
+        assertTrue("Hidden by you: 1" in lines)
+        // What was hidden is only counted.
+        assertFalse(lines.any { "Tile" in it })
+        assertFalse("# Since the last checkup" in lines)
+    }
+
+    @Test
+    fun theReportIsWrittenInBothLanguages() {
+        val rule = CheckupRule.entries.map { rule -> action(rule, device(20, null, "camera"), value = "2026-01-05") }.toTypedArray()
+        val everything = { report(record(*rule, action(CheckupRule.ROUTER_HTTP, hidden = true)), CheckupComparison(since = 1, fixed = listOf(CheckupChange(CheckupRule.WIFI_OPEN)))) }
+        val english = everything().lines
+        russian()
+        val translated = everything().lines
+        assertEquals(english.size, translated.size)
+        // Only what has no words in it is the same.
+        assertEquals(listOf(ABOUT), english.filter { it in translated })
+        assertEquals("Отчёт составлен приложением на телефоне по видимым ему признакам. Это не заключение специалиста.", translated.last())
+        assertEquals("Осмотр сети и телефона", everything().title)
+    }
+
+    @Test
+    fun noPromisesOfSafety() {
+        val said = sample.document.checkups.flatMap { sample.report(it.id, names = false).lines }.joinToString("\n")
+        assertFalse(Regex("""\b(you are safe|fully protected|100 ?%|guarantee)""", RegexOption.IGNORE_CASE).containsMatchIn(said))
+    }
+
+    // The file
+
+    @Test
+    fun theFileNameIsTheSameInAnyLanguage() {
+        val record = record()
+        for (tag in listOf("en-US", "ru-RU", "ar-EG-u-nu-arab", "ar-SA-u-ca-islamic-umalqura-nu-arab", "th-TH-u-ca-buddhist-nu-thai", "fa-IR-u-nu-arabext")) {
+            Locale.setDefault(Locale.forLanguageTag(tag))
+            assertEquals(tag, "spectra-checkup-20261220-1906.pdf", CheckupReport.fileName(record, ZoneId.of("UTC")))
+        }
+    }
+
+    @Test
+    fun onlyTheLastReportIsKept() = runBlocking {
+        val dir = File(folder.root, "exports")
+        val first = writeReport(dir, "spectra-checkup-20261220-1906.pdf") { it.write(1) }
+        assertTrue(first.exists())
+        File(dir, "spectra-20261220-1906.json").writeText("history")
+        val second = writeReport(dir, "spectra-checkup-20261221-0900.pdf") { it.write(2) }
+        assertEquals(setOf("spectra-20261220-1906.json", second.name), dir.list()!!.toSet())
+        eraseReports(dir)
+        assertEquals(listOf("spectra-20261220-1906.json"), dir.list()!!.toList())
+        // Nothing to erase is no trouble.
+        eraseReports(File(dir, "none"))
+    }
+
+    @Test
+    fun aReportThatFailedLeavesNothing() = runBlocking {
+        val failure = runCatching {
+            writeReport(folder.root, "spectra-checkup-20261220-1906.pdf") {
+                it.write(1)
+                throw IOException("full")
+            }
+        }
+        assertTrue(failure.exceptionOrNull() is IOException)
+        assertEquals(0, folder.root.list()!!.size)
+    }
+
+    @Test
+    fun aReportNobodyWaitsForIsErased() = runBlocking {
+        val begun = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.Default) {
+            writeReport(folder.root, "spectra-checkup-20261220-1906.pdf") { out ->
+                out.write(1)
+                begun.complete(Unit)
+                runBlocking { goOn.await() }
+            }
+        }
+        begun.await()
+        job.cancel()
+        goOn.complete(Unit)
+        job.join()
+        assertEquals(0, folder.root.list()!!.size)
+    }
+
+    @Test
+    fun theSheetIsOfTheCheckupThatWasAskedAbout() {
+        val store = CheckupStore()
+        val saved = record(network = CheckupNetwork("Example Home")).copy(id = "saved")
+        store.add(saved, emptyList<CheckupHost>())
+        val asked = store.find("saved")
+        // A newer one does not take its place.
+        store.add(saved.copy(id = "next", startedAt = saved.startedAt + 1), emptyList<CheckupHost>())
+        assertEquals("saved", store.reported("saved", asked)?.id)
+        store.delete("saved")
+        assertNull(store.reported("saved", asked))
+        // One that was not saved gives way in the store, but not on the sheet.
+        val passing = record(missed = CheckupBlock.entries.filter { it != CheckupBlock.PHONE }.associateWith { CheckupReason.NO_WIFI }).copy(id = "passing")
+        store.add(passing, emptyList<CheckupHost>())
+        val kept = store.latest
+        store.add(saved.copy(id = "last", startedAt = saved.startedAt + 2), emptyList<CheckupHost>())
+        assertNull(store.find("passing"))
+        assertNotNull(store.reported("passing", kept))
+        assertNull(store.reported("other", kept))
+    }
+
+    companion object {
+        private const val ABOUT = "OS 0 · Spectra 0.0.0"
+    }
+}

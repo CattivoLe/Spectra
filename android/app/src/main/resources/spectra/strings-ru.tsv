@@ -1603,6 +1603,25 @@ Only this result is erased. The known devices and the answers about your network
 Checkup from %s. Things may be different now	Осмотр от %s. Сейчас всё может быть иначе
 Check up now	Осмотреть сейчас
 Not on the network then	Тогда не было видно в сети
+Share report	Поделиться отчётом
+Checkup report	Отчёт об осмотре
+Show network and device names	Показать имена сети и устройств
+Without names you can send the report to a technician or your provider	Без имён отчёт можно отправить мастеру или провайдеру
+Create report	Создать отчёт
+Could not create the report	Не удалось создать отчёт
+Network and phone checkup	Осмотр сети и телефона
+Devices: %s##report	Устройства: %s
+Page %d of %d	Страница %d из %d
+Made by the app on this phone from what it can see. It is not a professional assessment.	Отчёт составлен приложением на телефоне по видимым ему признакам. Это не заключение специалиста.
+Camera %d	Камера %d
+Router %d	Роутер %d
+TV %d	Телевизор %d
+Storage %d	Хранилище %d
+Printer %d	Принтер %d
+Game console %d	Приставка %d
+Computer %d	Компьютер %d
+Phone or tablet %d	Телефон или планшет %d
+Device %d	Устройство %d
 # End of the checkup
 Tap ✨ on a Wi‑Fi network, the LAN list, a device or recorded traffic: the findings show at once, and the model on this phone puts them into plain words.	Нажмите ✨ на Wi‑Fi-сети, списке LAN, устройстве или записанном трафике: находки появятся сразу, а модель на телефоне объяснит их простыми словами.
 Summaries	Сводки

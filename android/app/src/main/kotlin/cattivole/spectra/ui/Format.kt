@@ -56,6 +56,12 @@ fun dayTime(millis: Long): String = when {
 /** "26 Dec 2026". */
 fun date(millis: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis))
 
+/** "December 26, 2026": always with the year. */
+fun longDate(millis: Long): String = DateFormat.getDateInstance(DateFormat.LONG).format(Date(millis))
+
+/** "December 26, 2026 at 19:05". */
+fun longDateTime(millis: Long): String = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date(millis))
+
 /** "26 Dec", with the year when it is not the current one. */
 fun shortDate(
     millis: Long,

@@ -1,0 +1,57 @@
+package cattivole.spectra.core
+
+/** A row of a report: text already wrapped to the width of the page. */
+data class PageRow<T>(
+    val content: T,
+    val height: Float,
+    /** The space above, except at the top of a page. */
+    val gap: Float = 0f,
+    /** Not left at the foot of a page without the row after it. */
+    val leads: Boolean = false,
+)
+
+data class PlacedRow<T>(val content: T, val top: Float)
+
+/**
+ * Lays rows out on pages of [height]. A block stays on one page when a page has room for it. A longer one goes on to the
+ * next page between rows; a row is never cut, and none is lost.
+ */
+fun <T> pages(blocks: List<List<PageRow<T>>>, height: Float): List<List<PlacedRow<T>>> {
+    val pages = mutableListOf(mutableListOf<PlacedRow<T>>())
+    var bottom = 0f
+
+    fun end(rows: List<PageRow<T>>, from: Float): Float =
+        rows.fold(from) { at, row -> at + (if (at == 0f) 0f else row.gap) + row.height }
+
+    fun fits(rows: List<PageRow<T>>, from: Float = bottom) = end(rows, from) <= height
+
+    fun turn() {
+        if (pages.last().isNotEmpty()) pages.add(mutableListOf())
+        bottom = 0f
+    }
+
+    for (block in blocks) {
+        if (!fits(block) && fits(block, from = 0f)) turn()
+        for (piece in block.pieces()) {
+            if (!fits(piece)) turn()
+            // One row at a time: a heading may be longer than a page.
+            for (row in piece) {
+                if (!fits(listOf(row))) turn()
+                val next = end(listOf(row), bottom)
+                pages.last().add(PlacedRow(row.content, next - row.height))
+                bottom = next
+            }
+        }
+    }
+    return pages.filter { it.isNotEmpty() }
+}
+
+/** The rows that go together: each heading with the first row under it. */
+private fun <T> List<PageRow<T>>.pieces(): List<List<PageRow<T>>> {
+    val pieces = mutableListOf(mutableListOf<PageRow<T>>())
+    for (row in this) {
+        pieces.last().add(row)
+        if (!row.leads) pieces.add(mutableListOf())
+    }
+    return pieces.filter { it.isNotEmpty() }
+}
