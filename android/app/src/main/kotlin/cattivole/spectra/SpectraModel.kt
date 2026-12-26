@@ -311,6 +311,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         radio.onAdapterChange { ble.availabilityChanged() }
         lan.helper = link
         lan.wifiName = { wifiJoiner.currentSsid }
+        lan.wifiNameOf = wifiJoiner::ssid
         // Rows that leave the live lists stay in History.
         store.onEvict = { gone -> if (autosaveHistory) history.upsertNetworks(gone, PHONE_SOURCE) }
         ble.onEvict = { gone -> if (autosaveHistory) history.upsertBluetooth(gone, PHONE_SOURCE) }

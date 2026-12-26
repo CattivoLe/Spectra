@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.Miio
 import cattivole.spectra.core.DiscoveredPort
 import cattivole.spectra.core.HttpBanner
@@ -205,9 +206,17 @@ class LanScanner(
     var lastScanDate: Long? = null
         private set
 
-    /** The subnet of the scan that ended then. [subnet] changes as soon as the next one begins. */
-    var lastScanned: String? = null
+    /** The network of the scan that ended then. */
+    var lastScanned: CheckupNetwork? = null
         private set
+
+    /** The network [devices] are of. [subnet] changes as soon as the next scan begins. */
+    var listed: CheckupNetwork? = null
+        private set
+
+    /** The Wi-Fi name of one connection. Set by the model. */
+    var wifiNameOf: (Network) -> String? = { null }
+
     /** The last attempt found no Wi-Fi or Ethernet to walk. */
     var noNetwork: Boolean = false
         private set
@@ -307,7 +316,8 @@ class LanScanner(
         fraction = 1f
         progress = "${hosts.size} devices"
         lastScanDate = System.currentTimeMillis()
-        lastScanned = info.networkLabel
+        listed = CheckupNetwork(subnet = info.networkLabel)
+        lastScanned = listed
         publish()
     }
 
@@ -347,6 +357,7 @@ class LanScanner(
                 publish()
                 return@launch
             }
+            val name = wifiNameOf(route.network)
             val hosts = hostAddresses(info)
             progress = "Looking for ${hosts.size} addresses"
             fraction = 0.05f
@@ -394,13 +405,14 @@ class LanScanner(
                 // A VPN that came up halfway leaves nothing but silence behind: keep the list as it was.
                 if (!aim(route)) return@launch
                 apply(info, found)
+                listed = CheckupNetwork(name ?: wifiNameOf(route.network), subnet = info.networkLabel)
                 askForAddresses(info)
                 progress = "Asking the router"
                 publish()
                 refreshPortForwarding()
                 progress = "${devices.size} devices"
                 lastScanDate = System.currentTimeMillis()
-                lastScanned = info.networkLabel
+                lastScanned = listed
             } finally {
                 lock?.release()
                 // A scan that was stopped winds down while the next one may be on already.
@@ -427,6 +439,7 @@ class LanScanner(
         subnet = null
         lastScanDate = null
         lastScanned = null
+        listed = null
         progress = ""
         publish()
     }

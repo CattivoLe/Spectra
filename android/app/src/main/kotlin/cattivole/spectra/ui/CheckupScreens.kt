@@ -105,6 +105,10 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
     /** The accesses have been asked for, or none was missing: what is left is the question about the network. */
     var asked by rememberSaveable { mutableStateOf(model.checkupAccessSettled || Permissions.missing(context).isEmpty()) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    /** "Continue" was pressed here: only then the checkup may begin by itself. */
+    var agreed by rememberSaveable { mutableStateOf(false) }
+    /** What is remembered about the network of [link]. */
+    var owned by remember { mutableStateOf<Boolean?>(null) }
     /** The question has been on the screen: losing the network then is the user's to answer too. */
     var questioned by rememberSaveable { mutableStateOf(false) }
     val start = { found: CheckupLink, own: Boolean? ->
@@ -120,9 +124,11 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
             while (!model.checkup.running) {
                 val (found, own) = model.checkupNetwork()
                 link = found
-                if (asked) {
-                    if (if (found.isLocal) own != null else !questioned) return@repeatOnLifecycle start(found, own)
-                    questioned = true
+                owned = own
+                when (preparation(asked, agreed, questioned, found, own)) {
+                    Preparation.START -> return@repeatOnLifecycle start(found, own)
+                    Preparation.QUESTION -> questioned = true
+                    else -> Unit
                 }
                 delay(1000)
             }
@@ -138,25 +144,53 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
     }
     val now = link
     SpectraScreen(title = tr("Before the checkup"), onBack = nav::back) {
-        if (!asked) {
-            access(context, now) {
+        when (preparation(asked, agreed, questioned, now, owned)) {
+            Preparation.ACCESS -> access(context, now) {
+                agreed = true
                 // Nothing may be missing any more. The system then has nothing to ask, and the screen would not come back.
                 if (goesOn(asking = false, Permissions.missing(context))) asked = true
                 asking = true
                 request()
             }
-        } else if (now != null && now.isLocal) {
-            question(now.network) { own ->
-                model.answerCheckup(now, own)
-                start(now, own)
+            Preparation.QUESTION -> question(now?.network) { own ->
+                if (now != null) {
+                    model.answerCheckup(now, own)
+                    start(now, own)
+                }
             }
-        } else if (now != null && questioned) {
-            freeCard(key = "no-network") {
-                Text(tr(NO_NETWORK), style = MaterialTheme.typography.bodyMedium)
+            Preparation.READY -> {
+                if (now?.isLocal == false) freeCard(key = "no-network") {
+                    Text(tr(NO_NETWORK), style = MaterialTheme.typography.bodyMedium)
+                }
+                proceed { now?.let { start(it, owned) } }
+                keepOpen()
             }
-            proceed { start(now, null) }
+            Preparation.START, Preparation.WAIT -> Unit
         }
     }
+}
+
+/** What the screen before a checkup shows. */
+internal enum class Preparation {
+    ACCESS, QUESTION,
+
+    /** Nothing is missing: only "Continue" is left. */
+    READY,
+
+    /** Nothing is left to ask, and "Continue" was pressed already. */
+    START,
+
+    /** The network is not known yet. */
+    WAIT,
+}
+
+/** [own] is what is remembered about the network of [link]. */
+internal fun preparation(asked: Boolean, agreed: Boolean, questioned: Boolean, link: CheckupLink?, own: Boolean?): Preparation = when {
+    !asked -> Preparation.ACCESS
+    link == null -> Preparation.WAIT
+    link.isLocal && own == null -> Preparation.QUESTION
+    agreed && (link.isLocal || !questioned) -> Preparation.START
+    else -> Preparation.READY
 }
 
 /** Whether the accesses are done with: they have been asked for, or none is [missing]. */
@@ -181,9 +215,11 @@ private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinu
         },
     )
     proceed(onContinue)
-    item(key = "keep-open") {
-        SectionFooter(tr("Keep Spectra open until the checkup ends: it stops when the app goes to the background."))
-    }
+    keepOpen()
+}
+
+private fun LazyListScope.keepOpen() = item(key = "keep-open") {
+    SectionFooter(tr("Keep Spectra open until the checkup ends: it stops when the app goes to the background."))
 }
 
 private const val NO_NETWORK = "There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked."
@@ -570,14 +606,13 @@ private fun Context.openSettings(rule: CheckupRule) {
 
 /** The list may be of another network by now: the same address there is another device. */
 private fun LanScanner.isStillOn(network: CheckupNetwork?): Boolean {
-    val was = network?.gateway
-    val now = devices.firstOrNull { it.isGateway }?.macAddress?.text
-    return if (was != null && now != null) was == now else network?.subnet != null && network.subnet == subnet?.networkLabel
+    val router = devices.firstOrNull { it.isGateway }?.macAddress?.text
+    return network != null && listed?.copy(gateway = router)?.mayBe(network) == true
 }
 
 /** A scan of [network] has ended since the app was opened. */
 private fun LanScanner.hasScanned(network: CheckupNetwork?): Boolean =
-    lastScanned != null && lastScanned == network?.subnet && isStillOn(network)
+    network != null && lastScanned?.mayBe(network) == true && isStillOn(network)
 
 private fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? =
     if (isStillOn(network)) devices.firstOrNull { CheckupRules.isSameDevice(it.fingerprints, subject.prints) } else null
