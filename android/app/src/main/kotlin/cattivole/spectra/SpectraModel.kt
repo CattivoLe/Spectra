@@ -184,6 +184,12 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         checkup.start(if (own == true) CheckupPlace.OWN else CheckupPlace.FOREIGN, link)
     }
 
+    /** With the report made of one of them, which may have names in it. */
+    fun deleteAllCheckups() {
+        checkups.deleteAll()
+        viewModelScope.launch { cattivole.spectra.ui.eraseCheckupReports(getApplication()) }
+    }
+
     fun answerCheckup(link: CheckupLink, own: Boolean) {
         link.network?.let { checkups.answer(it, own) }
     }
