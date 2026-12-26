@@ -256,7 +256,7 @@ struct CheckupResultView: View {
                     DisclosureGroup {
                         changes(String(localized: "Fixed"), comparison.fixed)
                         changes(String(localized: "checkup.compare.new", defaultValue: "New"), comparison.new)
-                        changes(String(localized: "Not on the network now"), comparison.gone)
+                        changes(CheckupTexts.gone(isCurrent: isCurrent), comparison.gone)
                     } label: {
                         Text(CheckupTexts.comparison(comparison))
                     }

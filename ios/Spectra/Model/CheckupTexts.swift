@@ -453,14 +453,26 @@ enum CheckupTexts {
         return parts.joined(separator: " · ")
     }
 
-    /// "Today, 7:05 PM".
-    static func time(_ checkup: Checkup) -> String { time(checkup, day: .medium) }
+    /// What is over the devices that were away: an old checkup says nothing about now.
+    static func gone(isCurrent: Bool) -> String {
+        isCurrent ? String(localized: "Not on the network now") : String(localized: "Not on the network then")
+    }
+
+    /// "Today, 7:05 PM", "Dec 12 at 7:05 PM"; the year is only of another one.
+    static func time(_ checkup: Checkup, locale: Locale = .autoupdatingCurrent) -> String {
+        let day = checkup.finished, calendar = Calendar.current
+        if isThisYear(day), !calendar.isDateInToday(day), !calendar.isDateInYesterday(day) {
+            return day.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(locale))
+        }
+        return time(checkup, day: .medium, locale: locale)
+    }
 
     /// "7:05 PM", written as in `time`.
-    static func clock(_ checkup: Checkup) -> String { time(checkup, day: .none) }
+    static func clock(_ checkup: Checkup) -> String { time(checkup, day: .none, locale: .autoupdatingCurrent) }
 
-    private static func time(_ checkup: Checkup, day: DateFormatter.Style) -> String {
+    private static func time(_ checkup: Checkup, day: DateFormatter.Style, locale: Locale) -> String {
         let formatter = DateFormatter()
+        formatter.locale = locale
         formatter.dateStyle = day
         formatter.timeStyle = .short
         formatter.doesRelativeDateFormatting = true

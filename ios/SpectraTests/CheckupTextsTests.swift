@@ -105,6 +105,25 @@ struct CheckupTextsTests {
         #expect(!russian.hasSuffix("."))
     }
 
+    @Test func timeHasTheYearOnlyOfAnotherOne() throws {
+        let calendar = Calendar.current, now = Date.now, year = calendar.component(.year, from: now)
+        let month = calendar.component(.month, from: now) > 6 ? 3 : 9
+        for (of, hasYear) in [(year, false), (year - 1, true)] {
+            let day = try #require(calendar.date(from: DateComponents(year: of, month: month, day: 12, hour: 8, minute: 5)))
+            var checkup = CheckupSample.checkup(CheckupSample.facts())
+            checkup.finishedAt = day.milliseconds
+            for locale in ["en_US", "ru_RU"] {
+                let text = CheckupTexts.time(checkup, locale: Locale(identifier: locale))
+                #expect(text.contains(String(of)) == hasYear, "\(text)")
+                #expect(text.contains("12") && text.contains("8:05"), "\(text)")
+                #expect(!text.contains(".."), "\(text)")
+            }
+        }
+        var checkup = CheckupSample.checkup(CheckupSample.facts())
+        checkup.finishedAt = now.milliseconds
+        #expect(CheckupTexts.time(checkup, locale: Locale(identifier: "ru_RU")).hasPrefix("Сегодня"))
+    }
+
     /// Every text of the checkup in Russian, straight from the app's bundle.
     @Test func everythingIsTranslated() throws {
         let path = try #require(Bundle.main.path(forResource: "ru", ofType: "lproj"))
@@ -122,7 +141,7 @@ struct CheckupTextsTests {
         texts += ["Past checkups", "Your checkups will appear here", "Checkups stay on this phone, the last 100", "fixed %lld", "new %lld",
                   "Home network", "No network", "Older checkups: %lld", "Delete this checkup", "Delete this checkup?",
                   "Only this result is erased. The known devices and the answers about your networks stay.",
-                  "Checkup from %@. Things may be different now", "Check up now"]
+                  "Checkup from %@. Things may be different now", "Check up now", "Not on the network then"]
         for text in Set(texts) {
             let translated = russian.localizedString(forKey: text, value: "", table: nil)
             #expect(translated.contains { ("а"..."я").contains($0.lowercased()) }, "\(text)")

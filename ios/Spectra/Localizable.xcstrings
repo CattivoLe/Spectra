@@ -2131,6 +2131,16 @@
         }
       }
     },
+    "Not on the network then": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тогда не было видно в сети"
+          }
+        }
+      }
+    },
     "Not part of the app: downloaded from Hugging Face only when you ask for it in the assistant.": {
       "localizations": {
         "ru": {
