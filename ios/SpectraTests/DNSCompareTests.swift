@@ -96,4 +96,52 @@ struct DNSCompareTests {
         let old = try JSONDecoder().decode(DNSReport.self, from: Data(#"{"configured":["192.168.1.1"]}"#.utf8))
         #expect(old.compared == nil && old.substituted == nil)
     }
+
+    // MARK: Side by side
+
+    /// Counts those who are waiting, and lets them go once all are there.
+    private actor Gate {
+        private var count = 0
+        private(set) var most = 0
+        func pass(_ expected: Int) async {
+            count += 1
+            most = max(most, count)
+            for _ in 0..<200 where most < expected { try? await Task.sleep(for: .milliseconds(10)) }
+            count -= 1
+        }
+    }
+
+    /// A stand-in server that keeps silent takes the whole time allowed, so four in a row would not fit into the checkup's limit.
+    @Test func certificatesAreAskedForAtOnce() async throws {
+        let gate = Gate()
+        let result = await DNSInspector.compare(DNSCompare.names, judge: { _ in .differs("203.0.113.9") },
+                                                isGenuine: { _, _ in await gate.pass(DNSCompare.names.count); return false }, each: { _ in })
+        #expect(await gate.most == DNSCompare.names.count)
+        let found = try #require(result)
+        #expect(found.compared == 4)
+        #expect(found.substituted.map(\.name) == DNSCompare.names.sorted())
+        #expect(found.substituted.allSatisfy { !$0.local && $0.got == "203.0.113.9" })
+    }
+
+    @MainActor
+    @Test func eachNameIsToldAsSoonAsItIsCompared() async throws {
+        var told: [String] = []
+        let names = ["a.example", "b.example", "c.example", "d.example"]
+        let result = await DNSInspector.compare(names, judge: { name in
+            switch name {
+            case "a.example": .differs("203.0.113.9")
+            case "b.example": .local("192.0.2.1")
+            case "c.example": .same
+            default: .unknown
+            }
+        }, isGenuine: { _, _ in try? await Task.sleep(for: .milliseconds(300)); return false }, each: { told.append($0.name) })
+        #expect(Set(told) == ["a.example", "b.example", "c.example"])
+        #expect(told.last == "a.example")
+        let found = try #require(result)
+        // The whole answer is the same whatever came first.
+        #expect(found.compared == 3)
+        #expect(found.substituted == [DNSSubstitution(name: "a.example", got: "203.0.113.9", local: false),
+                                      DNSSubstitution(name: "b.example", got: "192.0.2.1", local: true)])
+        #expect(await DNSInspector.compare(["d.example"], judge: { _ in .unknown }, isGenuine: { _, _ in true }, each: { _ in }) == nil)
+    }
 }

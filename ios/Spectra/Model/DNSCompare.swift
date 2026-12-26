@@ -31,6 +31,12 @@ nonisolated enum DNSCompare {
         case unknown
     }
 
+    /// A name that could be compared; no substitution is an honest answer.
+    struct Answer: Equatable, Sendable {
+        var name: String
+        var substitution: DNSSubstitution?
+    }
+
     static func judge(system: [String], independent: [String]) -> Verdict {
         let mine = system.filter { ipv4($0) != nil }
         let theirs = independent.filter { ipv4($0) != nil }
