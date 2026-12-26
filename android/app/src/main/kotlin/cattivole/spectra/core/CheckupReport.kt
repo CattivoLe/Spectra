@@ -210,9 +210,10 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
      * two, even when both came with the maker's name.
      *
      * Within one checkup a device has the same prints everywhere, and a name in common proves nothing. One of an [earlier]
-     * checkup may have others by now, so it is also looked for by its hardware, and then as in a comparison, if only one
-     * device can be meant. A number too many is better than the name of another device. All of them go through each step
-     * before the next one, or the first would take the name of the one beside it.
+     * checkup may have others by now, so it is also looked for by its hardware, and then as in a comparison but at the
+     * same address, each time only if one device can be meant. What was fixed is often not in the report by itself: with
+     * the maker's name alone it would be taken for its neighbour, and a number too many is better than that. All of them
+     * go through each step before the next one, or the first would take the name of the one beside it.
      */
     fun shown(subjects: List<CheckupSubject>, earlier: Boolean = false): List<CheckupSubject> {
         val found = arrayOfNulls<Device>(subjects.size)
@@ -224,12 +225,11 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
         }
         find { prints, all -> all.entries.firstOrNull { (device, sets) -> device !in found && prints in sets }?.key }
         if (earlier) {
-            find { prints, all -> all.entries.firstOrNull { (device, sets) -> device !in found && sets.any { it.sharesHardware(prints) } }?.key }
+            find { prints, all -> all.entries.singleOrNull { (_, sets) -> sets.any { it.shares(HARDWARE, prints) } }?.key }
             find { prints, all ->
-                all.entries.filter { (_, sets) -> CheckupRules.indexOf(prints, sets) != null }.singleOrNull()
-                    // One with the same hardware is found by now: any other is another device.
-                    ?.takeUnless { (_, sets) -> prints.any { it.startsWith(HARDWARE) } && sets.any { set -> set.any { it.startsWith(HARDWARE) } } }
-                    ?.key
+                all.entries.singleOrNull { (_, sets) ->
+                    sets.any { it.shares(ADDRESS, prints) && CheckupRules.isSameDevice(prints, it) } && !isOtherHardware(prints, sets.flatten())
+                }?.key
             }
         }
         return subjects.mapIndexed { at, subject ->
@@ -278,10 +278,14 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
     /** A name on one line; null when it may not be shown. */
     fun shown(name: String): String? = if (names) ReportName.of(name) else null
 
-    private fun List<String>.sharesHardware(other: List<String>) = any { it.startsWith(HARDWARE) && it in other }
+    private fun List<String>.shares(start: String, other: List<String>) = any { it.startsWith(start) && it in other }
+
+    private fun isOtherHardware(one: List<String>, other: List<String>) =
+        one.any { it.startsWith(HARDWARE) } && other.any { it.startsWith(HARDWARE) } && !one.shares(HARDWARE, other)
 
     private companion object {
         const val HARDWARE = "mac:"
+        const val ADDRESS = "ip:"
         val IPV4 = Regex("""\d{1,3}(?:\.\d{1,3}){3}""")
     }
 }

@@ -334,9 +334,9 @@ class CheckupReportTest {
     @Test
     fun aDeviceOfTheLastCheckupDoesNotTakeTheNameOfAnother() {
         // By now one is told only by what the two have in common, and the other one exactly.
-        val moved = hall.copy(name = "Old camera", prints = listOf("name:ipcam", "ip:192.0.2.99"))
+        val before = hall.copy(name = "Old camera", prints = listOf("name:ipcam", "ip:192.0.2.20"))
         val record = record(action(CheckupRule.CAMERA, hall, yard))
-        for (last in listOf(listOf(moved, yard), listOf(yard, moved))) {
+        for (last in listOf(listOf(before, yard), listOf(yard, before))) {
             val changes = last.map { CheckupChange(CheckupRule.FTP, it) }
             for (comparison in listOf(CheckupComparison(1, fixed = changes), CheckupComparison(1, gone = changes))) {
                 assertEquals(last.map { if (it == yard) "Yard camera" else "Hall camera" }, report(record, comparison, names = true).changes())
@@ -354,6 +354,24 @@ class CheckupReportTest {
         report(record(action(CheckupRule.CAMERA, *now.toTypedArray())), CheckupComparison(1, fixed = changes), names).changes()
     }
 
+    /** The maker's name in common, no hardware address, and the one that was fixed is not in the report by itself. */
+    @Test
+    fun aFixedDeviceIsNotTakenForItsNeighbour() {
+        val fixed = hall.copy(prints = listOf("name:ipcam", "ip:192.0.2.20"))
+        val left = yard.copy(prints = listOf("name:ipcam", "ip:192.0.2.21"))
+        assertEquals(listOf(listOf("Hall camera"), listOf("Camera 2")), called(listOf(left), fixed))
+        // The same whichever comes first, and next to one that is known.
+        assertEquals(listOf(listOf("Hall camera", "Yard camera"), listOf("Camera 2", "Camera 1")), called(listOf(left), fixed, left))
+        assertEquals(listOf(listOf("Yard camera", "Hall camera"), listOf("Camera 1", "Camera 2")), called(listOf(left), left, fixed))
+        // At another address it is not guessed even when there is only one to choose.
+        val moved = left.copy(name = "Old camera", prints = listOf("name:ipcam", "ip:192.0.2.99"))
+        assertEquals(listOf(listOf("Old camera"), listOf("Camera 2")), called(listOf(left), moved))
+        // Its hardware was not known then: the name and the address together are enough.
+        assertEquals(listOf(listOf("Yard camera"), listOf("Camera 1")), called(listOf(yard), left.copy(name = "Old camera")))
+        // The address alone is, when the other one has nothing else, as in the comparison.
+        assertEquals(listOf(listOf("Yard camera"), listOf("Camera 1")), called(listOf(yard), left.copy(name = null, prints = listOf("ip:192.0.2.21"))))
+    }
+
     @Test
     fun aDeviceOfTheLastCheckupIsKnownByItsHardware() {
         val both = listOf(hall, yard)
@@ -361,9 +379,13 @@ class CheckupReportTest {
         val moved = yard.copy(name = "Old yard", prints = listOf("mac:AA:BB:CC:00:00:15", "name:ipcam", "ip:192.0.2.99"))
         assertEquals(listOf(listOf("Yard camera"), listOf("Camera 2")), called(both, moved))
         // One that can only be guessed does not take it first.
-        val guessed = hall.copy(name = "Old hall", prints = listOf("name:ipcam", "ip:192.0.2.98"))
+        val guessed = hall.copy(name = "Old hall", prints = listOf("name:ipcam", "ip:192.0.2.20"))
         assertEquals(listOf(listOf("Hall camera", "Yard camera"), listOf("Camera 1", "Camera 2")), called(both, guessed, moved))
         assertEquals(listOf(listOf("Yard camera", "Hall camera"), listOf("Camera 2", "Camera 1")), called(both, moved, guessed))
+        // Two that answer with one hardware address: it does not tell which.
+        val twins = listOf(hall, yard.copy(prints = listOf(hall.prints[0], "name:twin", "ip:192.0.2.21")))
+        val old = hall.copy(name = "Old camera", prints = listOf(hall.prints[0], "name:old", "ip:192.0.2.99"))
+        assertEquals(listOf(listOf("Old camera"), listOf("Camera 3")), called(twins, old))
     }
 
     @Test
@@ -371,20 +393,22 @@ class CheckupReportTest {
         val third = hall.copy(name = "Attic camera", prints = listOf("mac:AA:BB:CC:00:00:16", "name:ipcam", "ip:192.0.2.20"))
         assertEquals(listOf(listOf("Attic camera"), listOf("Camera 2")), called(listOf(hall), third))
         // One of the two without hardware: only one can be meant.
-        val bare = hall.copy(name = "Old hall", prints = listOf("name:ipcam", "ip:192.0.2.98"))
+        val bare = hall.copy(name = "Old hall", prints = listOf("name:ipcam", "ip:192.0.2.20"))
         assertEquals(listOf(listOf("Hall camera"), listOf("Camera 1")), called(listOf(hall), bare))
         assertEquals(listOf(listOf("Old hall"), listOf("Camera 1")), called(listOf(bare), third))
     }
 
     @Test
     fun aDeviceThatMayBeOneOfTwoIsNeither() {
-        val bare = hall.copy(name = "Old camera", prints = listOf("name:ipcam", "ip:192.0.2.98"))
-        for (now in listOf(listOf(hall, yard), listOf(yard, hall))) {
+        val bare = hall.copy(name = "Old camera", prints = listOf("name:ipcam", "ip:192.0.2.20"))
+        // Two behind one address.
+        val beside = yard.copy(prints = listOf("mac:AA:BB:CC:00:00:15", "name:ipcam", "ip:192.0.2.20"))
+        for (now in listOf(listOf(hall, beside), listOf(beside, hall))) {
             assertEquals(listOf(listOf("Old camera"), listOf("Camera 3")), called(now, bare))
         }
         // Next to it, one that can only be the second.
-        val second = yard.copy(name = "Old yard", prints = listOf("name:yard", "ip:192.0.2.97"))
-        val now = listOf(hall, yard.copy(prints = yard.prints + "name:yard"))
+        val second = yard.copy(name = "Old yard", prints = listOf("name:yard", "ip:192.0.2.20"))
+        val now = listOf(hall, beside.copy(prints = beside.prints + "name:yard"))
         assertEquals(listOf("Old camera", "Yard camera"), called(now, bare, second)[0])
         assertEquals(listOf("Yard camera", "Old camera"), called(now, second, bare)[0])
     }
