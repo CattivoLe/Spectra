@@ -43,7 +43,8 @@ struct CheckupPreparationView: View {
         .task { await runner.prepare() }
         .onDisappear {
             runner.leavePreparation()
-            if !runner.isRunning { opensResult = false }
+            // Gone back, not to another tab: there the preparation still waits in the stack.
+            if path.isEmpty, !runner.isRunning { opensResult = false }
         }
         // The checkup shows itself at the top of the tab.
         .onChange(of: runner.isRunning, initial: true) { _, running in
