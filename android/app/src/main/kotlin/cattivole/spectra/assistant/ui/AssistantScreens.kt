@@ -201,7 +201,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
     /** The folder dialog: a new one (null id) or renaming one. */
     var naming by remember { mutableStateOf<Pair<ChatFolder?, UUID?>?>(null) }
     var moving by remember { mutableStateOf<Chat?>(null) }
-    OpenAwaitedResult(model, nav, covered = moving != null)
+    OpenAwaitedResult(model, nav, covered = moving != null || naming != null || confirmErase)
     if (confirmErase) {
         AlertDialog(
             onDismissRequest = { confirmErase = false },
