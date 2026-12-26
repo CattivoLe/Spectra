@@ -161,12 +161,12 @@
         }
       }
     },
-    "All of History": {
+    "All of History and past checkups": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вся история"
+            "value": "Вся история и все прошлые осмотры"
           }
         }
       }
@@ -3893,6 +3893,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Разбудить устройство"
+          }
+        }
+      }
+    },
+    "Without Pro, History and past checkups show the last %lld days. Older ones are kept and come back with Pro.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без Pro история и прошлые осмотры показывают последние %lld дней. Старые записи сохраняются и вернутся с Pro."
           }
         }
       }
@@ -17171,16 +17181,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Без блокировки экрана любой, кто возьмёт телефон, откроет вашу почту, фото и учётные записи."
-          }
-        }
-      }
-    },
-    "Without Pro, History shows the last %lld days. Older sessions are kept and come back with Pro.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Без Pro история показывает последние %lld дней. Старые сессии сохраняются и вернутся с Pro."
           }
         }
       }

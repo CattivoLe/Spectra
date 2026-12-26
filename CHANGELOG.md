@@ -16,6 +16,9 @@ connection, DNS, the tracking tags nearby and the phone itself.
   the same problem.
 - What was not checked is named together with the reason, and the next checkup of the same
   network says what was fixed and what is new.
+- Past checkups: the clock on the Assistant tab lists the last 100 by day, each opens with the
+  verdict it had, and one or all of them can be deleted. In the App Store edition without Pro
+  the list shows the last 7 days; older ones are kept.
 - The app asks whose network it is. Someone else's is not scanned.
 - A checklist for what an app cannot see, such as the router's password.
 - It works without the assistant's model, and in the App Store edition without Pro. Opening
