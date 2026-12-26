@@ -71,12 +71,15 @@ database.
   name lookups and compares the answers for a few well-known sites with an
   independent resolver, to catch substituted ones. Wi‑Fi, the mobile network
   and a VPN are measured apart; when a VPN lets no app around it, the Android
-  app says so instead of passing the VPN off as Wi‑Fi.
+  app says so instead of passing the VPN off as Wi‑Fi. On Android and in the
+  full iPhone edition, **Value decoder** opens a pasted JWT, Base64 or
+  URL-encoded value on the phone.
 - **Traffic.** A recording of the phone's own traffic, like Charles on the
   phone: HTTP/1.1, HTTP/2 and WebSocket, bodies of any type with JSON coloured
   and searchable, timing and sizes. Requests as a list or grouped by endpoint,
   filters by method, errors and protocol, repeat and edit, Map Local,
-  throttling, HAR and cURL export, and a list of hosts to decrypt. HTTPS is
+  throttling, HAR and cURL export, and a list of hosts to decrypt. JWT and
+  Base64 values open in place, down to what is inside them. HTTPS is
   read only after you install the app's own certificate; pinned apps pass
   through unread. ([More](#recording-traffic))
 - **Bluetooth.** Nearby devices drawn around the phone, the louder the nearer,
@@ -398,6 +401,14 @@ with a search over all of it. The ✨ summaries look for passwords, tokens and
 keys, unencrypted HTTP, errors, slow answers, needless repeats and weak
 cookies. They name the kind and place of a secret, never its value. An ordinary
 word in a path, such as a user name, is not recognised as private and is shown.
+
+A **JWT** or **Base64** label under a header, a cookie or a parameter opens what is
+inside: a token's header and payload with its dates and whether it has expired, text,
+JSON, a picture, unpacked gzip or deflate, or the bytes. A value inside a value opens
+further, with the steps shown on top. A body only says how many encoded values it has,
+until you tap. The rules are strict, so a value that merely looks like Base64 has no
+label; paste it into **Value decoder** to try anyway. A token's signature is
+never checked, and what you open is neither saved nor given to the ✨ summaries.
 
 ## Protocol
 

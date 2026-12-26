@@ -14,6 +14,23 @@ not pass is stopped before any request is sent, and the recording says why. The 
 go through unread until the recording is started again, so the app checks the certificate
 itself. Android has always checked it.
 
+Traffic, on iPhone (the full edition) and Android: JWT and Base64 values open in place.
+
+- Headers, cookies, parameters of the address and of forms, and text fields of a JSON body
+  that hold a JWT or Base64 have a grey label. A tap shows what is inside: JSON, text, a
+  picture, or the size and the bytes. gzip and deflate inside are unpacked.
+- A JWT shows its header and payload, its dates, and whether it has expired. A token with
+  no signature (`alg: none`) is marked. The app says that it did not check the signature.
+- A value inside a value opens further, with the steps shown on top.
+- A body says only how many encoded values it has, until you tap.
+- "Value decoder", a new tool on the Internet tab and on the Traffic screen, does the same
+  for text you paste, URL encoding included.
+- Everything stays on the phone: what you open is not saved, and the ✨ summaries still
+  never get the value of a secret.
+
+Traffic on Android: a body with very deeply nested JSON no longer closes the app. It is
+shown as it came.
+
 ## 2.1.0 (2026-12-25)
 
 Computers and Samsung TVs can be woken from the app, the traffic light is back, and

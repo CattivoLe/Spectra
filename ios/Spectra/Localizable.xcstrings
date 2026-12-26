@@ -22146,6 +22146,246 @@
           }
         }
       }
+    },
+    "Value decoder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Декодер"
+          }
+        }
+      }
+    },
+    "JWT, Base64 or URL encoding": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JWT, Base64 или URL-кодирование"
+          }
+        }
+      }
+    },
+    "Show what is inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать, что внутри"
+          }
+        }
+      }
+    },
+    "Encoded values: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закодированные значения: %lld"
+          }
+        }
+      }
+    },
+    "The whole body": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тело целиком"
+          }
+        }
+      }
+    },
+    "Encoded value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закодированное значение"
+          }
+        }
+      }
+    },
+    "There is nothing to open in this text.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом тексте нечего раскрывать."
+          }
+        }
+      }
+    },
+    "Decoded on this phone. Nothing is saved or sent.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раскрыто на этом телефоне. Ничего не сохраняется и не отправляется."
+          }
+        }
+      }
+    },
+    "Steps": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаги"
+          }
+        }
+      }
+    },
+    "Only the start is shown: the packed data is too long or damaged.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показано только начало: сжатые данные слишком длинные или повреждены."
+          }
+        }
+      }
+    },
+    "Token header": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заголовок токена"
+          }
+        }
+      }
+    },
+    "Token contents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Содержимое токена"
+          }
+        }
+      }
+    },
+    "Contents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Содержимое"
+          }
+        }
+      }
+    },
+    "no end date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без срока"
+          }
+        }
+      }
+    },
+    "Not valid before": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начало действия"
+          }
+        }
+      }
+    },
+    "Issued": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выдан"
+          }
+        }
+      }
+    },
+    "The algorithm is “none”: this token has no signature.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Алгоритм «none»: у этого токена нет подписи."
+          }
+        }
+      }
+    },
+    "This token has no signature.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У этого токена нет подписи."
+          }
+        }
+      }
+    },
+    "The signature was not checked: anyone could have written what is inside.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подпись не проверялась: написать такое содержимое мог кто угодно."
+          }
+        }
+      }
+    },
+    "URL encoding": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL-кодирование"
+          }
+        }
+      }
+    },
+    "text": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "текст"
+          }
+        }
+      }
+    },
+    "image": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "картинка"
+          }
+        }
+      }
+    },
+    "bytes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "байты"
+          }
+        }
+      }
+    },
+    "Only the first %lld characters were taken.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взяты только первые %lld символов."
+          }
+        }
+      }
     }
   },
   "version": "1.1"

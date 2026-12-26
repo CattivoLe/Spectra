@@ -83,6 +83,12 @@ struct SnifferView: View {
                         Text(mapLocalSummary(sniffer)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                NavigationLink { DecodeTextView() } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Value decoder")
+                        Text("JWT, Base64 or URL encoding").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .navigationTitle("Traffic")
@@ -637,6 +643,8 @@ struct ExchangeDetailView: View {
     let sessionID: String?
     @Environment(TrafficSniffer.self) private var sniffer
     @State private var copied = 0
+    @State private var spots = ValueDecoder.Found()
+    @State private var opened: OpenedValue?
 
     private var exchange: HttpExchange { flow.exchanges[index] }
 
@@ -658,15 +666,15 @@ struct ExchangeDetailView: View {
                     }
                 }
             }
-            if !exchange.query.isEmpty { fields("Query", exchange.query) }
-            if !exchange.parameters.isEmpty { fields("Parameters", exchange.parameters) }
-            if !exchange.requestHeaders.isEmpty { fields("Request headers", exchange.requestHeaders) }
+            if !exchange.query.isEmpty { fields("Query", exchange.query, spots.query) }
+            if !exchange.parameters.isEmpty { fields("Parameters", exchange.parameters, spots.parameters) }
+            if !exchange.requestHeaders.isEmpty { fields("Request headers", exchange.requestHeaders, spots.requestHeaders) }
             if exchange.requestBodyStored || (exchange.requestBodyBytes ?? 0) > 0 {
                 Section("Request body") {
                     BodySection(flow: flow, index: index, sessionID: sessionID, request: true)
                 }
             }
-            if !exchange.responseHeaders.isEmpty { fields("Response headers", exchange.responseHeaders) }
+            if !exchange.responseHeaders.isEmpty { fields("Response headers", exchange.responseHeaders, spots.responseHeaders) }
             Section("Response") {
                 BodySection(flow: flow, index: index, sessionID: sessionID, request: false)
             }
@@ -711,15 +719,17 @@ struct ExchangeDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .summaryButton(subject: { .request(TrafficRef(session: sessionID, flow: flow, index: index)) })
         .sensoryFeedback(.success, trigger: copied)
+        .navigationDestination(item: $opened) { DecodedValueView(value: $0) }
+        .task(id: exchange) {
+            let exchange = exchange
+            spots = await Task.detached(priority: .userInitiated) { ValueDecoder.inExchange(exchange) }.value
+        }
     }
 
-    private func fields(_ title: LocalizedStringKey, _ fields: [HttpField]) -> some View {
+    private func fields(_ title: LocalizedStringKey, _ fields: [HttpField], _ spots: [[ValueDecoder.Spot]]) -> some View {
         Section(title) {
-            ForEach(Array(fields.enumerated()), id: \.offset) { _, field in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(field.name).font(.caption).foregroundStyle(.secondary)
-                    Text(field.value).font(.callout).textSelection(.enabled)
-                }
+            ForEach(Array(fields.enumerated()), id: \.offset) { number, field in
+                FieldRow(field: field, spots: number < spots.count ? spots[number] : [], opened: $opened)
             }
         }
     }
@@ -739,6 +749,7 @@ private struct BodySection: View {
     private struct Loaded {
         var bytes: [UInt8]?
         var view: BodyView?
+        var spots: [ValueDecoder.Spot] = []
     }
 
     private var exchange: HttpExchange { flow.exchanges[index] }
@@ -765,6 +776,7 @@ private struct BodySection: View {
             } else if let loaded {
                 if let bytes = loaded.bytes {
                     content(loaded.view ?? .empty, bytes: bytes)
+                    BodySpots(spots: loaded.spots)
                 } else {
                     Text("The stored body could not be read.").foregroundStyle(.secondary)
                 }
@@ -784,7 +796,7 @@ private struct BodySection: View {
                 return Loaded(bytes: nil, view: nil)
             }
             let bytes = [UInt8](data)
-            return Loaded(bytes: bytes, view: BodyPreview.of(bytes, contentType: type))
+            return Loaded(bytes: bytes, view: BodyPreview.of(bytes, contentType: type), spots: ValueDecoder.inBody(bytes, contentType: type))
         }.value
     }
 

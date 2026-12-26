@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.GppBad
@@ -92,6 +93,12 @@ fun LazyListScope.toolsEntry(model: cattivole.spectra.SpectraModel, nav: Navigat
             },
             { ToolRow(tr("Traceroute"), tr("The path to a site, hop by hop, on a map"), Icons.Rounded.Route) { nav.traceRoute() } },
             { TrafficRow(model, nav) },
+            {
+                ToolRow(tr("Value decoder"), tr("JWT, Base64 or URL encoding"), Icons.Rounded.DataObject) {
+                    model.traffic.openedValues.draft = ""
+                    nav.trafficDecode()
+                }
+            },
         ),
     )
 }

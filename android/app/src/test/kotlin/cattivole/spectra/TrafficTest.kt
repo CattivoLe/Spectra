@@ -529,6 +529,18 @@ class TrafficTest {
     }
 
     @Test
+    fun deeplyNestedJsonIsShownAsItCame() {
+        val open = "[".repeat(200_000)
+        val whole = "{\"a\":".repeat(3_000) + "1" + "}".repeat(3_000)
+        for (text in listOf(open, whole, "[".repeat(3_000) + "]".repeat(3_000))) {
+            val view = BodyPreview.of(text.toByteArray(), "application/json")
+            assertEquals(text, (view as BodyView.Json).text)
+        }
+        val shallow = "[".repeat(20) + "1,2" + "]".repeat(20)
+        assertTrue((BodyPreview.of(shallow.toByteArray(), "application/json") as BodyView.Json).text.contains("\n"))
+    }
+
+    @Test
     fun chunkedSizeCountsFramingAndUnkeptBodiesAreFlagged() {
         val assembler = HttpAssembler(sink = { _, _, _ -> false })
         assembler.client("GET /c HTTP/1.1\r\nHost: h\r\n\r\n".toByteArray())

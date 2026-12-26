@@ -99,6 +99,9 @@ final class Edition {
             NavigationLink { SnifferView() } label: {
                 ToolRow(title: "Traffic", detail: "Where this phone connects", systemImage: "waveform.path.ecg")
             }
+            NavigationLink { DecodeTextView() } label: {
+                ToolRow(title: "Value decoder", detail: "JWT, Base64 or URL encoding", systemImage: "curlybraces")
+            }
         }
     }
 

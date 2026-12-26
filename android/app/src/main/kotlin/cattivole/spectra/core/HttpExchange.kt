@@ -698,6 +698,8 @@ internal fun prettyJson(body: ByteArray): Pair<String, Boolean>? {
     if (text.startsWith(")]}',")) text = text.removePrefix(")]}',").trim()
     if (text.startsWith("while(1);")) text = text.removePrefix("while(1);").trim()
     if (!text.startsWith("{") && !text.startsWith("[")) return null
+    // org.json calls itself at every level: a deeply nested body would overflow the stack.
+    if (!JsonScan.read(text).complete) return text to false
     val pretty = try {
         if (text.startsWith("{")) JSONObject(text).toString(2) else JSONArray(text).toString(2)
     } catch (_: Exception) {

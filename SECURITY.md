@@ -69,5 +69,8 @@ for how you use this software.
   web search. What a path says in ordinary words, such as a user name, is not
   hidden. The real server's certificate is checked on both platforms before
   any request is sent to it (iPhone up to 2.1.0 did not check it).
+- A JWT or Base64 value opened in a recorded request is decoded in memory: it is not
+  saved, logged or passed to the ✨ summaries. A token's signature is not checked, so
+  its contents may be forged.
 - Exported `.pcap` and HAR files, copied cURL commands and history exports are
   not encrypted and hold everything they were made from.
