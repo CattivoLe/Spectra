@@ -133,6 +133,12 @@ nonisolated final class TrafficProxy {
         DispatchQueue.global().async { try? group.syncShutdownGracefully() }
     }
 
+    /// Runs a link's `work` on the loop and stays alive until it is done: links hold their proxy unowned, and after
+    /// `stop()` nobody else may be holding it.
+    func onLoop(_ work: @escaping @Sendable () -> Void) {
+        loop.execute { withExtendedLifetime(self) { work() } }
+    }
+
     // MARK: Dispatch
 
     /// Holds `link` until the next throttle tick, about 10 ms away.
