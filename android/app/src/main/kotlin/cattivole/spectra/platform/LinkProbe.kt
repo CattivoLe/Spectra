@@ -526,30 +526,17 @@ class LinkProbe(context: Context, private val lan: LanScanner) {
         network: Network,
         found: (DnsSubstitution?) -> Unit = {},
     ): Pair<Int, List<DnsSubstitution>>? = withContext(Dispatchers.IO) {
-        val verdicts = DnsCompare.NAMES.map { name ->
-            async {
+        DnsCompare.compare(
+            DnsCompare.NAMES,
+            ask = { name ->
                 val mine = runCatching { network.getAllByName(name).filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
                 val theirs = httpText(network, "https://cloudflare-dns.com/dns-query?name=${encode(name)}&type=A", accept = "application/dns-json")
                     ?.let(DnsCompare::addresses).orEmpty()
-                name to DnsCompare.judge(mine, theirs)
-            }
-        }.map { it.await() }
-        var compared = 0
-        val substituted = mutableListOf<DnsSubstitution>()
-        for ((name, verdict) in verdicts) {
-            val wrong = when (verdict) {
-                DnsCompare.Verdict.Unknown -> continue
-                DnsCompare.Verdict.Same -> null
-                is DnsCompare.Verdict.Local -> DnsSubstitution(name, verdict.address, local = true)
-                // Two honest resolvers may point at different servers of one site; the certificate tells them apart.
-                is DnsCompare.Verdict.Differs ->
-                    if (showsCertificate(network, name, verdict.address)) null else DnsSubstitution(name, verdict.address, local = false)
-            }
-            wrong?.let(substituted::add)
-            found(wrong)
-            compared += 1
-        }
-        if (compared == 0) null else compared to substituted
+                DnsCompare.judge(mine, theirs)
+            },
+            isGenuine = { name, address -> showsCertificate(network, name, address) },
+            found = found,
+        )
     }
 
     /**

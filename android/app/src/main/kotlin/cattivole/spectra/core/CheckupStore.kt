@@ -9,11 +9,16 @@ object CheckupCodec {
     const val FORMAT = "spectra-checkups"
     const val VERSION = 1
 
-    /** Null when the text is not such a file, or is one of a newer version. A broken entry is skipped alone. */
+    /**
+     * Null when the text is not such a file, is one of a newer version, or has something else in place of a whole list:
+     * reading that as an empty one would lose it with the next write. A broken entry is skipped alone.
+     */
     fun decode(text: String): CheckupDocument? {
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
         if (root.optString("format") != FORMAT || root.optInt("version", Int.MAX_VALUE) !in 1..VERSION) return null
+        if (listOf("checkups", "networks", "hidden").any { root.has(it) && root.optJSONArray(it) == null }) return null
         val marks = root.optJSONObject("checklist")
+        if (marks == null && root.has("checklist")) return null
         return CheckupDocument(
             checkups = root.optJSONArray("checkups").readable(::record),
             networks = root.optJSONArray("networks").readable(::knownNetwork),

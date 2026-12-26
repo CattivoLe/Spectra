@@ -10,6 +10,10 @@ import cattivole.spectra.core.DnsCompare
 import cattivole.spectra.core.DnsReport
 import cattivole.spectra.core.DnsSubstitution
 import cattivole.spectra.core.InspectJson
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,5 +122,46 @@ class DnsCompareTest {
         val old = InspectJson.dns(InspectJson.dns(DnsReport(configured = listOf("192.168.1.1"))))
         assertNull(old.compared)
         assertNull(old.substituted)
+    }
+
+    private val differs = DnsCompare.Verdict.Differs("203.0.113.9")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun certificatesAreAskedForTogether() = runTest {
+        val ready = mutableListOf<String?>()
+        val result = DnsCompare.compare(
+            DnsCompare.NAMES,
+            ask = { delay(1_000); differs },
+            // Every server is slow to refuse.
+            isGenuine = { name, _ -> delay(5_000); name == DnsCompare.NAMES[1] },
+            found = { ready += it?.name },
+        )
+        assertEquals(6_000L, testScheduler.currentTime)
+        assertEquals(4, ready.size)
+        assertEquals(4 to DnsCompare.NAMES.filterIndexed { index, _ -> index != 1 }.map { DnsSubstitution(it, "203.0.113.9", local = false) }, result)
+    }
+
+    @Test
+    fun slowNameHoldsUpNoOther() = runTest {
+        val ready = mutableListOf<DnsSubstitution?>()
+        val limited = withTimeoutOrNull(15_000) {
+            DnsCompare.compare(
+                listOf("slow", "same", "local", "unknown"),
+                ask = {
+                    when (it) {
+                        "slow" -> { delay(60_000); DnsCompare.Verdict.Same }
+                        "same" -> DnsCompare.Verdict.Same
+                        "local" -> DnsCompare.Verdict.Local("192.168.0.2")
+                        else -> DnsCompare.Verdict.Unknown
+                    }
+                },
+                isGenuine = { _, _ -> true },
+                found = { ready += it },
+            )
+        }
+        assertNull(limited)
+        assertEquals(listOf(null, DnsSubstitution("local", "192.168.0.2", local = true)), ready)
+        assertNull(DnsCompare.compare(listOf("a"), { DnsCompare.Verdict.Unknown }, { _, _ -> true }) { })
     }
 }

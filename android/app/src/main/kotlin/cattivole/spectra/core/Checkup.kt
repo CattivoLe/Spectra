@@ -96,6 +96,16 @@ data class CheckupNetwork(
         return gateway != null && gateway == other.gateway
     }
 
+    /**
+     * Whether a list of devices found on [other] can be taken for this network's. Unlike [isSame], the subnet will do
+     * when one of the two has neither a name nor a router to compare.
+     */
+    fun mayBe(other: CheckupNetwork): Boolean {
+        if (subnet != null && other.subnet != null && subnet != other.subnet) return false
+        val comparable = (ssid != null && other.ssid != null) || (gateway != null && other.gateway != null)
+        return if (comparable) isSame(other) else subnet != null && subnet == other.subnet
+    }
+
     /** This network with what [older] knew and it does not. */
     fun filled(older: CheckupNetwork) = CheckupNetwork(ssid ?: older.ssid, gateway ?: older.gateway, subnet ?: older.subnet)
 }

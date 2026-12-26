@@ -1,5 +1,8 @@
 package cattivole.spectra.core
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 
 /** One name the phone's resolver answered with an address an independent resolver does not give. */
@@ -41,6 +44,34 @@ object DnsCompare {
 
         /** One side gave no IPv4 address: nothing to compare. */
         data object Unknown : Verdict
+    }
+
+    /**
+     * Compares every name on its own, so a slow one holds up no other. [ask] gives the verdict on a name, [isGenuine]
+     * tells by the certificate whether an address is the site's own. [found] gets each compared name as it is ready:
+     * the wrong answer, or null when it is right. Null when nothing could be compared, otherwise how many were and the
+     * wrong answers in the order of [names].
+     */
+    suspend fun compare(
+        names: List<String>,
+        ask: suspend (name: String) -> Verdict,
+        isGenuine: suspend (name: String, address: String) -> Boolean,
+        found: (DnsSubstitution?) -> Unit,
+    ): Pair<Int, List<DnsSubstitution>>? = coroutineScope {
+        val compared = names.map { name ->
+            async {
+                val wrong = when (val verdict = ask(name)) {
+                    Verdict.Unknown -> return@async null
+                    Verdict.Same -> null
+                    is Verdict.Local -> DnsSubstitution(name, verdict.address, local = true)
+                    // Two honest resolvers may point at different servers of one site; the certificate tells them apart.
+                    is Verdict.Differs -> if (isGenuine(name, verdict.address)) null else DnsSubstitution(name, verdict.address, local = false)
+                }
+                found(wrong)
+                listOf(wrong)
+            }
+        }.awaitAll().filterNotNull()
+        if (compared.isEmpty()) null else compared.size to compared.flatten().filterNotNull()
     }
 
     fun judge(system: List<String>, independent: List<String>): Verdict {

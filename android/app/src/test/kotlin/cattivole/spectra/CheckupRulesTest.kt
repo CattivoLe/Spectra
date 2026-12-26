@@ -441,6 +441,33 @@ class CheckupRulesTest {
     }
 
     @Test
+    fun comparisonFollowsTheTable() {
+        fun record(id: String, at: Long, vararg rules: String) = CheckupRecord(
+            id, at, at, 1, "own", home,
+            CheckupBlock.entries.associate { it.code to CheckupBlockState.done },
+            rules.map { CheckupAction(it, CheckupRule.of(it)!!.weight.code) },
+        )
+        // By the blocks the Wi‑Fi comes first and the phone last.
+        val table = listOf("httpsIntercepted", "dnsSubstituted", "wifiOpen", "screenLockOff", "portForwards")
+        val before = record("1", 1)
+        val after = record("2", 2, *table.reversed().toTypedArray())
+        assertEquals(table, CheckupRules.compare(after, listOf(before)) { true }.new.map { it.rule.code })
+        assertEquals(table, CheckupRules.compare(before.copy(startedAt = 3), listOf(after)) { true }.fixed.map { it.rule.code })
+    }
+
+    @Test
+    fun listOfDevicesBelongsToItsNetwork() {
+        val list = CheckupNetwork("Example Cafe", subnet = "192.0.2.0/24")
+        assertFalse(list.mayBe(home.copy(subnet = "192.0.2.0/24")))
+        assertTrue(list.mayBe(list.copy(gateway = "AA:BB:CC:00:00:01")))
+        assertFalse(list.mayBe(list.copy(subnet = "198.51.100.0/24")))
+        // One of the two has no name.
+        assertTrue(list.copy(ssid = null).mayBe(list))
+        assertFalse(CheckupNetwork(gateway = "AA:BB:CC:00:00:02", subnet = "192.0.2.0/24").mayBe(list.copy(gateway = "AA:BB:CC:00:00:01")))
+        assertFalse(CheckupNetwork().mayBe(CheckupNetwork()))
+    }
+
+    @Test
     fun hiddenIsComparedDeviceByDevice() {
         val a = listOf("mac:AA:BB:CC:00:00:0A", "ip:192.0.2.10")
         val b = listOf("mac:AA:BB:CC:00:00:0B", "ip:192.0.2.11")

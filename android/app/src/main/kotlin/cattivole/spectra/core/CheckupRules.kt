@@ -565,7 +565,9 @@ object CheckupRules {
             if (block != CheckupBlock.PHONE) result = result.copy(since = maxOf(result.since ?: 0, base.finishedAt))
             result = compare(block, current, base, isSeen, result)
         }
-        return result
+        // By the table of the rules, not by the blocks.
+        fun List<CheckupChange>.ordered() = sortedBy { it.rule.ordinal }
+        return result.copy(fixed = result.fixed.ordered(), new = result.new.ordered(), gone = result.gone.ordered())
     }
 
     private fun compare(

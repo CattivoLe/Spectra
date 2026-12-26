@@ -5,6 +5,7 @@ import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupBlockState
 import cattivole.spectra.core.CheckupChecklist
 import cattivole.spectra.core.CheckupCodec
+import cattivole.spectra.core.CheckupDocument
 import cattivole.spectra.core.CheckupHost
 import cattivole.spectra.core.CheckupKnownDevice
 import cattivole.spectra.core.CheckupMark
@@ -153,6 +154,22 @@ class CheckupStoreTest {
             kept[key] = value
         }
         val file get() = CheckupCodec.decode(kept[CheckupStore.FILE]!!)!!
+    }
+
+    @Test
+    fun fileWithSomethingElseInPlaceOfAListIsBroken() {
+        val head = """"format": "spectra-checkups", "version": 1"""
+        for (bad in listOf(""""checkups": {}""", """"networks": "none"""", """"hidden": 5""", """"checklist": []""")) {
+            val text = "{$head, $bad}"
+            assertNull(bad, CheckupCodec.decode(text))
+            val files = MemoryTextStore().apply { write(CheckupStore.FILE, text) }
+            val store = CheckupStore(files, clock = { 7 })
+            assertEquals(CheckupDocument(), store.document)
+            assertEquals(text, files.read("spectra-checkups.7.bak"))
+        }
+        // What is absent is empty, and a broken entry is skipped alone.
+        assertEquals(CheckupDocument(), CheckupCodec.decode("{$head}"))
+        assertEquals(CheckupDocument(), CheckupCodec.decode("""{$head, "checkups": [5], "checklist": {"a": 1}}"""))
     }
 
     @Test
