@@ -24,7 +24,9 @@ import cattivole.spectra.platform.CheckupStep
 import cattivole.spectra.platform.DeviceBleScanner
 import cattivole.spectra.platform.PhoneSelfCheck
 import cattivole.spectra.platform.silence
+import cattivole.spectra.ui.AwaitedResult
 import cattivole.spectra.ui.Preparation
+import cattivole.spectra.ui.awaitedResult
 import cattivole.spectra.ui.goesOn
 import cattivole.spectra.ui.preparation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -730,6 +732,39 @@ class CheckupRunnerTest {
         assertEquals(Preparation.START, step(none, own = null, agreed = true))
         // The network was lost while the question about it was on the screen.
         assertEquals(Preparation.READY, step(none, own = null, agreed = true, questioned = true))
+    }
+
+    @Test
+    fun aResultSeenToEndOpens() {
+        val before = setOf("2", "1")
+        assertEquals(AwaitedResult.WAIT, awaitedResult(before, underway = true, watched = true, latest = "2"))
+        assertEquals(AwaitedResult.OPEN, awaitedResult(before, underway = false, watched = true, latest = "3"))
+        // One started from the card was not asked for from an old result.
+        assertEquals(AwaitedResult.WAIT, awaitedResult(null, underway = false, watched = true, latest = "3"))
+    }
+
+    @Test
+    fun aResultThatCameWhileTheUserWasElsewhereDoesNotOpen() {
+        assertEquals(AwaitedResult.DROP, awaitedResult(setOf("2", "1"), underway = false, watched = false, latest = "3"))
+    }
+
+    @Test
+    fun goingBackFromThePreparationEndsTheWait() {
+        val before = setOf("2", "1")
+        // About to begin: the network is being looked at.
+        assertEquals(AwaitedResult.WAIT, awaitedResult(before, underway = true, watched = false, latest = "2"))
+        assertEquals(AwaitedResult.DROP, awaitedResult(before, underway = false, watched = false, latest = "2"))
+        // The checkups were all deleted after that.
+        assertEquals(AwaitedResult.DROP, awaitedResult(before, underway = false, watched = false, latest = null))
+    }
+
+    @Test
+    fun theNewResultOpensWhenTheNewestWasDeletedMeanwhile() {
+        val before = setOf("2", "1")
+        assertEquals(AwaitedResult.WAIT, awaitedResult(before, underway = true, watched = true, latest = "1"))
+        assertEquals(AwaitedResult.OPEN, awaitedResult(before, underway = false, watched = true, latest = "3"))
+        // The one that is now on top is an old one, not what was asked for.
+        assertEquals(AwaitedResult.DROP, awaitedResult(before, underway = false, watched = true, latest = "1"))
     }
 
     @Test

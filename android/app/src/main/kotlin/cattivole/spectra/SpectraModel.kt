@@ -32,6 +32,8 @@ import cattivole.spectra.core.NetworkStore
 import cattivole.spectra.core.SavedConnection
 import cattivole.spectra.core.WebLinkNetwork
 import cattivole.spectra.core.WifiProtection
+import cattivole.spectra.ui.AwaitedResult
+import cattivole.spectra.ui.awaitedResult
 import cattivole.spectra.ui.icon
 
 class SpectraModel(app: Application) : AndroidViewModel(app) {
@@ -150,15 +152,15 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     private var beginning: kotlinx.coroutines.Job? = null
 
-    /** The last checkup when a new one was asked for from an old result: what comes after it opens by itself. */
-    private var resultAwaitedAfter: String? = null
+    /** The checkups there were when a new one was asked for from an old result: what comes after them opens by itself. */
+    private var resultAwaitedAfter: Set<String>? = null
 
-    /** The new result asked for from an old one is here. True once. */
-    fun takeAwaitedResult(): Boolean {
-        val before = resultAwaitedAfter ?: return false
-        if (checkup.running || checkups.latest.let { it == null || it.id == before }) return false
-        resultAwaitedAfter = null
-        return true
+    /** The checkup's tab is in front, and has [watched] it run or not. Whether the result asked for from an old one opens now. */
+    fun settleAwaitedResult(watched: Boolean): Boolean {
+        val underway = checkup.running || beginning?.isActive == true
+        val next = awaitedResult(resultAwaitedAfter, underway, watched, checkups.latest?.id)
+        if (next != AwaitedResult.WAIT) resultAwaitedAfter = null
+        return next == AwaitedResult.OPEN
     }
 
     /**
@@ -167,7 +169,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
      */
     fun beginCheckup(opensResult: Boolean = false, prepare: () -> Unit) {
         if (checkup.running || beginning?.isActive == true) return
-        resultAwaitedAfter = if (opensResult) checkups.latest?.id else null
+        resultAwaitedAfter = if (opensResult) checkups.ids else null
         beginning = viewModelScope.launch {
             val (link, own) = checkupNetwork()
             val settled = checkupAccessSettled || demo || cattivole.spectra.platform.Permissions.missing(getApplication()).isEmpty()

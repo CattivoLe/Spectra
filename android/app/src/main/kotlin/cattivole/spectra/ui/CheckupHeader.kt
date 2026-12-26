@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.assistant.ui.AssistantNav
 import cattivole.spectra.core.CheckupBlock
@@ -92,10 +94,38 @@ fun PastCheckupsButton(nav: AssistantNav) {
 @Composable
 fun OpenAwaitedResult(model: SpectraModel, nav: AssistantNav) {
     val running = model.checkup.running
-    var seen by remember { mutableStateOf(false) }
-    LaunchedEffect(running, model.checkups.latest?.id) {
-        if (running) seen = true else if (model.takeAwaitedResult() && seen) nav.checkupResult()
+    var watched by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(running, model.checkups.latest?.id, lifecycle) {
+        if (running) watched = true
+        // Only once the tab is in front: under the preparation, or on the way to it, nothing is decided.
+        lifecycle.withResumed { if (model.settleAwaitedResult(watched)) nav.checkupResult() }
     }
+}
+
+/** What becomes of the wait for a result that was asked for from an old one. */
+internal enum class AwaitedResult {
+    /** Nothing was asked for, or it is still on its way. */
+    WAIT,
+
+    /** It is here and opens. */
+    OPEN,
+
+    /** It will not open any more: it came while the user was elsewhere, or it will not come. */
+    DROP,
+}
+
+/**
+ * Asked while the tab is in front. [before] are the checkups there were when the new one was asked for, null when none
+ * was: by them the new one is told even if the newest was deleted meanwhile. [underway] is a checkup that runs or is
+ * about to; [watched] is that the tab has shown it running.
+ */
+internal fun awaitedResult(before: Set<String>?, underway: Boolean, watched: Boolean, latest: String?): AwaitedResult = when {
+    before == null || underway -> AwaitedResult.WAIT
+    // Back from the preparation, or nothing came of it.
+    latest == null || latest in before -> AwaitedResult.DROP
+    watched -> AwaitedResult.OPEN
+    else -> AwaitedResult.DROP
 }
 
 /** The screen stays on while a checkup runs, whatever tab is open: a dark one would end the checkup. */

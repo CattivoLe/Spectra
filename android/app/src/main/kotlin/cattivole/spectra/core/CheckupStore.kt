@@ -275,6 +275,9 @@ class CheckupStore(
     /** The checkup to show: the last one, saved or not. */
     val latest: CheckupRecord? get() = passing ?: document.checkups.firstOrNull()
 
+    /** Every checkup there is to show. */
+    val ids: Set<String> get() = (listOfNotNull(passing) + document.checkups).mapTo(HashSet()) { it.id }
+
     /** The checkup with this [id], saved or the one shown until the app closes; null once it is deleted. */
     fun find(id: String): CheckupRecord? = passing?.takeIf { it.id == id } ?: document.checkups.firstOrNull { it.id == id }
 
