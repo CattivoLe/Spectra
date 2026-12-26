@@ -79,7 +79,7 @@ struct CheckupPreparationView: View {
                 Text(title).font(.body.weight(.semibold))
                 Text(text).font(.footnote).foregroundStyle(.secondary)
                 switch access {
-                case .allowed: Label("Allowed", systemImage: "checkmark").font(.footnote).foregroundStyle(SpectraStyle.accentText)
+                case .allowed: MarkedText(text: Text("Allowed"), symbol: "checkmark").font(.footnote).foregroundStyle(SpectraStyle.accentText)
                 case .notAsked: Text("Not asked yet").font(.footnote).foregroundStyle(.secondary)
                 case .denied: Text("Not allowed").font(.footnote).foregroundStyle(SpectraStyle.caution)
                 }
@@ -212,10 +212,18 @@ struct CheckupResultView: View {
     @ViewBuilder private func comparison(_ checkup: Checkup) -> some View {
         if let comparison = store.comparison(of: checkup) {
             Section("Since the last checkup") {
-                Text(CheckupTexts.comparison(comparison))
-                changes(String(localized: "Fixed"), comparison.fixed)
-                changes(String(localized: "checkup.compare.new", defaultValue: "New"), comparison.new)
-                changes(String(localized: "Not on the network now"), comparison.gone)
+                if comparison.fixed.isEmpty, comparison.new.isEmpty, comparison.gone.isEmpty {
+                    Text(CheckupTexts.comparison(comparison))
+                } else {
+                    // Closed: a long list would push what there is to do off the screen.
+                    DisclosureGroup {
+                        changes(String(localized: "Fixed"), comparison.fixed)
+                        changes(String(localized: "checkup.compare.new", defaultValue: "New"), comparison.new)
+                        changes(String(localized: "Not on the network now"), comparison.gone)
+                    } label: {
+                        Text(CheckupTexts.comparison(comparison))
+                    }
+                }
             }
         }
     }
@@ -282,7 +290,8 @@ struct CheckupResultView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(CheckupTexts.block(block))
                         Text(why).font(.footnote).foregroundStyle(.secondary)
-                        if reason == .noPermission, let hint = CheckupTexts.hint(block) {
+                        // The devices and the ports open to the internet need the same access: it is asked for once.
+                        if reason == .noPermission, block != .forwarding || checkup.state(.devices)?.why != .noPermission, let hint = CheckupTexts.hint(block) {
                             Text(hint).font(.footnote).foregroundStyle(.secondary)
                         }
                         ForEach(CheckupTexts.notes(block, isDone: false), id: \.self) { note in
@@ -400,7 +409,7 @@ private struct CheckupActionRow: View {
             let weight = action.knownWeight ?? .tip
             let title = CheckupTexts.title(action)
             VStack(alignment: .leading, spacing: 3) {
-                Label(CheckupTexts.weight(weight), systemImage: weight.symbol)
+                MarkedText(text: Text(CheckupTexts.weight(weight)), symbol: weight.symbol)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(weight.color)
                 Text(title).foregroundStyle(Color.primary)
@@ -477,15 +486,15 @@ private struct CheckupDevicesView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(subject.title).font(.body.weight(.semibold)).foregroundStyle(Color.primary)
                                 if device == nil {
-                                    Text("Not on the network now").font(.footnote).foregroundStyle(.secondary)
+                                    Text("Not on the network now").font(.footnote).foregroundStyle(Color.secondary)
                                 } else if subject.name != nil, let ip = subject.ip {
-                                    Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                                    Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(Color.secondary)
                                 }
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
                                 .font(.caption2.weight(.bold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                                 .accessibilityHidden(true)
                         }
                         .contentShape(.rect)
@@ -499,6 +508,19 @@ private struct CheckupDevicesView: View {
 }
 
 // MARK: - Pieces
+
+/// A sign and a word close together: a `Label` in a list keeps the sign in a wide column.
+private struct MarkedText: View {
+    var text: Text
+    var symbol: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            text
+        }
+    }
+}
 
 private extension CheckupWeight {
     var symbol: String {

@@ -145,6 +145,7 @@ struct RootView: View {
     @Environment(BLEScanner.self) private var bleScanner
     @Environment(AssistantModel.self) private var assistant
     @Environment(CheckupRunner.self) private var checkupRunner
+    @Environment(CheckupStore.self) private var checkups
     @Environment(TabOpener.self) private var tabs
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("autosaveHistory") private var autosave = true
@@ -255,6 +256,7 @@ struct RootView: View {
             if phase != .active { autosaveNow() }
             // Scans do not work out of sight: what is half done would look like an answer.
             if phase == .background { checkupRunner.interrupt() }
+            if phase == .active { checkups.loadIfNeeded() }
         }
         .onChange(of: store.scanCount) { _, _ in autosaveNow() }
         .onChange(of: lanScanner.scanCount) { _, _ in

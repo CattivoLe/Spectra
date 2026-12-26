@@ -16,6 +16,9 @@ final class CheckupStore {
 
     static let limit = 100
 
+    /// The file is there, but could not be read: the phone has not been unlocked since it was turned on. Until it is
+    /// read, nothing is written over it.
+    @ObservationIgnored private var isUnread = false
     @ObservationIgnored private let file: URL
     @ObservationIgnored private let queue = DispatchQueue(label: "cattivole.checkups", qos: .utility)
 
@@ -108,6 +111,14 @@ final class CheckupStore {
         networks = []
         unsaved = nil
         save()
+        // The files set aside hold the same names and addresses.
+        queue.async { [file] in
+            let folder = file.deletingLastPathComponent(), name = file.deletingPathExtension().lastPathComponent
+            for copy in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            where copy.hasPrefix(name + ".") && copy.hasSuffix(".bak") {
+                try? FileManager.default.removeItem(at: folder.appending(path: copy))
+            }
+        }
     }
 
     // MARK: Hiding
@@ -189,10 +200,20 @@ final class CheckupStore {
         init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
     }
 
+    /// The app is on the screen, so the phone is unlocked.
+    func loadIfNeeded() {
+        if isUnread { load() }
+    }
+
     private func load() {
+        isUnread = false
         guard FileManager.default.fileExists(atPath: file.path) else { return }
+        guard let data = try? Data(contentsOf: file) else {
+            isUnread = true
+            return
+        }
         do {
-            let document = try JSONDecoder().decode(Document.self, from: Data(contentsOf: file))
+            let document = try JSONDecoder().decode(Document.self, from: data)
             checkups = document.checkups.sorted { $0.startedAt > $1.startedAt }
             networks = document.networks
             hidden = document.hidden
@@ -205,6 +226,7 @@ final class CheckupStore {
     }
 
     private func save() {
+        guard !isUnread else { return }
         var document = Document()
         document.checkups = checkups
         document.networks = networks

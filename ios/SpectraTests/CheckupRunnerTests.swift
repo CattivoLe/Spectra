@@ -230,6 +230,33 @@ struct CheckupRunnerTests {
         #expect(phone.store.latest == nil)
     }
 
+    @Test func screenClosedAtOnceLeavesNoQuestion() async {
+        let phone = FakePhone()
+        let opening = Task { await phone.runner.prepare() }
+        opening.cancel()
+        await opening.value
+        #expect(phone.runner.preparation == nil)
+        phone.link.ssid = "Example Cafe"
+        await phone.runner.prepare()
+        #expect(phone.runner.preparation == .question(CheckupNetwork(ssid: "Example Cafe", subnet: "192.0.2.0/24")))
+    }
+
+    @Test func leavingTheAppHoldsThePreparation() async {
+        let phone = FakePhone().own
+        phone.location = .notAsked
+        await phone.runner.prepare()
+        phone.runner.proceed()
+        phone.runner.interrupt()
+        await phone.time.settle()
+        #expect(!phone.runner.isRunning)
+        #expect(phone.runner.preparation == .access)
+        #expect(phone.store.latest == nil)
+        phone.runner.proceed()
+        await phone.time.settle()
+        #expect(phone.runner.isRunning)
+        phone.runner.stop()
+    }
+
     @Test func refusedAccessDoesNotEndTheRun() async throws {
         let phone = FakePhone().own
         phone.link.security = nil
@@ -388,5 +415,12 @@ struct CheckupRunnerTests {
         await phone.time.pass { !phone.runner.isRunning }
         #expect(phone.runner.keepsQuiet(aboutScan: 7))
         #expect(!phone.runner.keepsQuiet(aboutScan: 8))
+    }
+
+    @Test func scanOfThePersonIsAnnouncedDuringACheckupOfSomeoneElsesNetwork() async {
+        let phone = FakePhone().foreign
+        await phone.run { phone.log.contains("certificates") }
+        #expect(!phone.runner.keepsQuiet(aboutScan: 7))
+        phone.runner.stop()
     }
 }

@@ -84,7 +84,8 @@ final class CheckupRunner {
     }
 
     /// The scan that has just ended belongs to the checkup: its new devices are in the result, not in a notification.
-    func keepsQuiet(aboutScan number: Int) -> Bool { isRunning || quietScan == number }
+    /// On someone else's network the checkup looks for no devices, so a scan that ends meanwhile is the person's own.
+    func keepsQuiet(aboutScan number: Int) -> Bool { (isRunning && facts.place != .foreign) || quietScan == number }
 
     // MARK: Preparation
 
@@ -116,8 +117,9 @@ final class CheckupRunner {
     func prepare() async {
         guard !isRunning, preparation == nil else { return }
         let link = await checks.link()
+        // Closed meanwhile: a question left behind would be about a network the phone may have left by the next time.
+        guard !Task.isCancelled, !isRunning, preparation == nil else { return }
         self.link = link
-        guard !isRunning, preparation == nil else { return }
         if !needsAccess(link), needsAnswer(link), let network = link.network {
             preparation = .question(network)
         } else {
@@ -192,7 +194,15 @@ final class CheckupRunner {
     func stop() { end(.stopped) }
 
     /// The app left the screen: scans do not work there.
-    func interrupt() { end(.interrupted) }
+    func interrupt() {
+        // Otherwise the answers would start a run out of sight.
+        if preparation == .asking {
+            preparing?.cancel()
+            preparing = nil
+            preparation = .access
+        }
+        end(.interrupted)
+    }
 
     private func end(_ reason: CheckupReason) {
         guard isRunning else { return }

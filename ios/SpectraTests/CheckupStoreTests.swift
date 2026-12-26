@@ -115,6 +115,27 @@ struct CheckupStoreTests {
         #expect(CheckupStore(file: file).checklist["ios.findMy"]?.known == .done)
     }
 
+    /// Before the first unlock the file is there, but sealed. A folder in its place cannot be read either.
+    @Test func sealedFileIsLeftAloneAndReadLater() async throws {
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let store = CheckupStore(file: file)
+        store.mark("ios.findMy", .done)
+        await store.flush()
+        #expect(try backups == [])
+        var isFolder: ObjCBool = false
+        #expect(FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) && isFolder.boolValue)
+
+        try FileManager.default.removeItem(at: file)
+        try write(Self.example)
+        store.loadIfNeeded()
+        #expect(store.checkups == CheckupStore(file: file).checkups)
+        #expect(!store.checkups.isEmpty)
+        // Once read, it is not read again over what has changed since.
+        store.deleteAll()
+        store.loadIfNeeded()
+        #expect(store.checkups.isEmpty)
+    }
+
     // MARK: Recording
 
     @Test func recordSurvivesARestart() async throws {
@@ -236,6 +257,17 @@ struct CheckupStoreTests {
         #expect(again.networks == [])
         #expect(again.hidden.count == 2)
         #expect(again.checklist.count == 2)
+    }
+
+    @Test func deletingAllErasesTheFilesSetAside() async throws {
+        try write("not json")
+        let store = CheckupStore(file: file)
+        #expect(try backups.count == 1)
+        let other = folder.appending(path: "another.1.bak")
+        try Data().write(to: other)
+        store.deleteAll()
+        await store.flush()
+        #expect(try backups == ["another.1.bak"])
     }
 
     // MARK: -
