@@ -126,6 +126,9 @@ extension CheckupChecks {
                 scan.isOurs = !lan.isScanning
                 let finished = await lan.finishedScan()
                 scan.isOurs = false
+                // The scan knows better than what was answered once: the switch in Settings may have been flipped since.
+                if finished { defaults.set("allowed", forKey: localNetworkKey) }
+                if lan.state == .localNetworkDenied { defaults.set("denied", forKey: localNetworkKey) }
                 guard finished else {
                     let trouble: CheckupReason = switch lan.state {
                     case .noNetwork: .noWifi

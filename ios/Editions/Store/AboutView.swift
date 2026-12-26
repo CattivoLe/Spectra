@@ -54,6 +54,7 @@ struct AboutView: View {
 
                 Section {
                     serviceRow("Cloudflare", "Connection check, speed test and a second opinion on your DNS")
+                    serviceRow("Apple, Google, Wikipedia", "Connection check and checkup: a secure connection shows whether the site's certificate is genuine. No page is loaded")
                     serviceRow("ipwho.is", "Provider and city of your public address, and where the hops of a traceroute are")
                     serviceRow("check-host.net", "Pings, traceroutes and port checks from other countries")
                     VStack(alignment: .leading, spacing: 2) {

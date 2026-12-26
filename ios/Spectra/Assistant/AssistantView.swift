@@ -2,8 +2,9 @@ import SwiftUI
 import LocalChatEngine
 import LocalChatKit
 
-/// The Assistant tab: the journal of summary cards (✨ on a screen makes one), in folders, and the way to the model,
-/// internet search and privacy settings. Mirrors AssistantHomeScreen in AssistantScreens.kt.
+/// The Assistant tab: the checkup on top, for everybody, and under it the journal of summary cards (✨ on a screen makes
+/// one), in folders, and the way to the model, internet search and privacy settings. Mirrors AssistantHomeScreen in
+/// AssistantScreens.kt.
 struct AssistantView: View {
     @Environment(AssistantModel.self) private var model
     @Environment(Edition.self) private var edition
@@ -13,7 +14,8 @@ struct AssistantView: View {
     @State private var risks: [UUID: CardRisk] = [:]
     /// Summaries whose last text was cut short: they get "Continue".
     @State private var unfinished: Set<UUID> = []
-    @State private var path: [UUID] = []
+    /// Summaries by their id, and the checkup's screens by `CheckupRoute`.
+    @State private var path = NavigationPath()
     /// The folder shown; `nil` is every summary.
     @State private var shownFolder: UUID?
     @State private var showModels = false
@@ -47,49 +49,23 @@ struct AssistantView: View {
     private var shown: [Chat] { folder.map { folder in chats.filter { $0.folderID == folder.id } } ?? chats }
 
     var body: some View {
-        if edition.allows(.assistant) { journal } else { Edition.AssistantIntro() }
-    }
-
-    private var journal: some View {
+        let hasJournal = edition.allows(.assistant)
         NavigationStack(path: $path) {
             SpectraList {
-                if let warning = model.storageWarning {
-                    Text(warning).font(.footnote).foregroundStyle(SpectraStyle.alertText)
-                }
-                if let error = model.loadError, model.selection.engine == .ministral {
-                    Text("Could not load the model: \(error)").font(.footnote).foregroundStyle(SpectraStyle.caution)
-                }
-                if let blocker, !chats.isEmpty {
-                    // Saved summaries stay readable; the reason sits above them.
-                    Text(blocker.message).font(.footnote).foregroundStyle(SpectraStyle.caution)
-                }
-                if !noModel {
-                    Section {
-                        folderStrip
-                    } footer: {
-                        if !folders.isEmpty {
-                            Text("Tap a folder to show its summaries. New summaries go to the highlighted folder; hold another one to save there.")
-                        }
-                    }
-                }
-                if !shown.isEmpty {
-                    Section {
-                        ForEach(shown) { chat in row(chat) }
-                            .onDelete { offsets in delete(offsets.map { shown[$0].id }) }
-                    } header: {
-                        Text(folder?.name ?? String(localized: "Summaries"))
-                    } footer: {
-                        Text("Hold a row to move it to a folder or delete it.")
-                    }
-                }
+                CheckupHeader(path: $path)
+                if hasJournal { journal } else { Edition.AssistantIntro() }
             }
-            .overlay { emptyState }
             .navigationTitle("Assistant")
             .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
+            .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path) }
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { menu }
+                if hasJournal {
+                    ToolbarItem(placement: .primaryAction) { menu }
+                }
             }
-            .safeAreaInset(edge: .bottom) { modelStatus }
+            .safeAreaInset(edge: .bottom) {
+                if hasJournal { modelStatus }
+            }
             .alert("Error", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
                 Button("OK") { errorText = nil }
             } message: { Text(errorText ?? "") }
@@ -127,8 +103,9 @@ struct AssistantView: View {
             .sheet(isPresented: $showWeb) { AssistantWebSheet().environment(model) }
             .refreshable { model.refreshModels() }
             .task {
-                // The model is loaded when the tab is first opened, not at launch: it takes gigabytes of memory.
-                await model.ensureStarted()
+                // The model takes gigabytes of memory, and the tab is opened for the checkup too: only a summary loads it.
+                model.reopenStore()
+                model.refreshModels()
             }
             .task(id: model.storeGeneration) {
                 do {
@@ -149,6 +126,40 @@ struct AssistantView: View {
     }
 
     // MARK: - Pieces
+
+    @ViewBuilder private var journal: some View {
+        if let warning = model.storageWarning {
+            Text(warning).font(.footnote).foregroundStyle(SpectraStyle.alertText)
+        }
+        if let error = model.loadError, model.selection.engine == .ministral {
+            Text("Could not load the model: \(error)").font(.footnote).foregroundStyle(SpectraStyle.caution)
+        }
+        if let blocker, !chats.isEmpty {
+            // Saved summaries stay readable; the reason sits above them.
+            Text(blocker.message).font(.footnote).foregroundStyle(SpectraStyle.caution)
+        }
+        if !noModel {
+            Section {
+                folderStrip
+            } footer: {
+                if !folders.isEmpty {
+                    Text("Tap a folder to show its summaries. New summaries go to the highlighted folder; hold another one to save there.")
+                }
+            }
+        }
+        if shown.isEmpty {
+            Section { emptyState }
+        } else {
+            Section {
+                ForEach(shown) { chat in row(chat) }
+                    .onDelete { offsets in delete(offsets.map { shown[$0].id }) }
+            } header: {
+                Text(folder?.name ?? String(localized: "Summaries"))
+            } footer: {
+                Text("Hold a row to move it to a folder or delete it.")
+            }
+        }
+    }
 
     /// The folders as chips above the summaries, with the count in each and a way to add one. The folder new
     /// summaries go to is filled; the one shown below has an outline.

@@ -3,6 +3,32 @@ import Testing
 @testable import Spectra
 
 struct BLEScannerTests {
+    /// The demo devices stand in for the radio the simulator lacks. No awaits: the switch is one for the whole app.
+    @MainActor
+    @Test func checkupGivesThePauseBack() {
+        UserDefaults.standard.set(true, forKey: "screenshotDemo")
+        defer { UserDefaults.standard.removeObject(forKey: "screenshotDemo") }
+        let scanner = BLEScanner()
+        scanner.start()
+        scanner.stop()
+        scanner.listenForCheckup()
+        #expect(scanner.isScanning)
+        // Leaving the Bluetooth tab does not end the checkup's listening.
+        scanner.leave()
+        #expect(scanner.isScanning)
+        scanner.endCheckupListening()
+        #expect(!scanner.isScanning)
+        scanner.resumeUnlessPaused()
+        #expect(!scanner.isScanning)
+
+        // Somebody listening on the tab goes on listening after the checkup.
+        scanner.start()
+        scanner.listenForCheckup()
+        scanner.endCheckupListening()
+        #expect(scanner.isScanning)
+        scanner.stop()
+    }
+
     @Test func companyAndServiceNames() {
         #expect(BLENumbers.company(id: 0x004C) == "Apple, Inc.")
         #expect(BLENumbers.company(id: 0x00E0) == "Google")

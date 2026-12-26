@@ -58,12 +58,12 @@ final class Edition {
         var body: some View { PaywallView(feature: feature) }
     }
 
-    /// The Assistant tab without Pro: what the assistant does and the way to it.
+    /// Under the checkup on the Assistant tab without Pro: what the assistant does and the way to it.
     struct AssistantIntro: View {
         @State private var locked: Feature?
 
         var body: some View {
-            NavigationStack {
+            Section {
                 ContentUnavailableView {
                     Label("Assistant", systemImage: "sparkles")
                 } description: {
@@ -77,8 +77,6 @@ final class Edition {
                     }
                     .buttonStyle(.spectraPill)
                 }
-                .background { SpectraBackground() }
-                .navigationTitle("Assistant")
                 .unlockSheet($locked)
             }
         }
