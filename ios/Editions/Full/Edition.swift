@@ -16,6 +16,7 @@ final class Edition {
 
     nonisolated static let storage = StorageNames(
         history: "spectra-history.json",
+        checkups: "spectra-checkups.json",
         assistant: "Spectra",
         webSecrets: "cattivole.Spectra.assistant.web",
         modelDownloads: "cattivole.Spectra.assistant.models",

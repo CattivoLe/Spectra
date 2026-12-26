@@ -1,0 +1,210 @@
+import SwiftUI
+
+/// Where the checkup leads from the Assistant tab. A type of its own: a checkup's id is a UUID, and so is a summary's.
+enum CheckupRoute: Hashable {
+    case preparation, result
+    /// The devices an action is about, when there are several.
+    case devices(CheckupRule)
+    case device(ip: String)
+    case tag(UUID)
+    case connection
+}
+
+/// The checkup at the top of the Assistant tab: the scene and the card under it, as the first sections of the list.
+struct CheckupHeader: View {
+    @Binding var path: NavigationPath
+
+    @Environment(CheckupStore.self) private var store
+    @Environment(CheckupRunner.self) private var runner
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var isStarting = false
+
+    /// While a run goes on, what it has found so far.
+    private var shown: Checkup? { runner.isRunning ? store.judge(runner.facts) : store.latest }
+
+    var body: some View {
+        let shown = shown
+        Section {
+            Button(action: openScene) {
+                CheckupSceneView(layout: CheckupSceneLayout(shown, running: runner.isRunning), running: runner.isRunning)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(Text("Checkup"))
+            .accessibilityValue(Text(store.latest.map { CheckupTexts.verdict(CheckupRules.verdict($0)) } ?? String(localized: "No checkup yet")))
+            .accessibilityHint(store.latest == nil ? Text("Opens the preparation") : Text("Opens the last result"))
+            .accessibilityAction(.default, openScene)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+        .listSectionSpacing(6)
+
+        Section {
+            card
+            if runner.isRunning {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: runner.progress)
+                        .tint(SpectraStyle.accentText)
+                    Text(CheckupTexts.step(runner.step))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            } else if let checkup = store.latest, let line = lastLine(checkup) {
+                Button { path.append(CheckupRoute.result) } label: {
+                    Text(line)
+                        .font(.footnote)
+                        .foregroundStyle(Color.primary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    /// Before the first checkup there is no result to open.
+    private func openScene() {
+        guard !runner.isRunning || store.latest != nil else { return }
+        path.append(store.latest == nil ? CheckupRoute.preparation : .result)
+    }
+
+    // MARK: The card
+
+    private var card: some View {
+        let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        return row {
+            HStack(spacing: 12) {
+                sign
+                    .font(.title2)
+                    .frame(width: 30)
+                    .accessibilityHidden(true)
+                words
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            button
+        }
+        .padding(.vertical, 4)
+        // The line under the row starts at the sign, not at the text after it.
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+
+    @ViewBuilder private var sign: some View {
+        if !runner.isRunning, let checkup = store.latest {
+            CheckupVerdictSign(verdict: CheckupRules.verdict(checkup))
+        } else {
+            Image(systemName: "magnifyingglass").foregroundStyle(SpectraStyle.accentText)
+        }
+    }
+
+    @ViewBuilder private var words: some View {
+        if runner.isRunning {
+            Text(String(localized: "checkup.running", defaultValue: "Checking…")).font(.body.weight(.semibold))
+        } else if let checkup = store.latest {
+            Button { path.append(CheckupRoute.result) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(CheckupTexts.verdict(CheckupRules.verdict(checkup)))
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.primary)
+                            .multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color.secondary)
+                    }
+                    Text(detail(checkup))
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("No checkup yet").font(.body.weight(.semibold))
+                Text("Your network, connection, Bluetooth and this phone in one go")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func detail(_ checkup: Checkup) -> String {
+        let time = CheckupTexts.time(checkup)
+        switch CheckupRules.verdict(checkup) {
+        case .act, .improve:
+            return String(localized: "\(time) · to fix: \(CheckupRules.fixes(checkup).count)")
+        case .incomplete, .clear:
+            return String(localized: "\(time) · checked \(checkup.checkedCount) of \(CheckupBlock.allCases.count)")
+        }
+    }
+
+    /// The first thing to do, or what was not checked.
+    private func lastLine(_ checkup: Checkup) -> String? {
+        switch CheckupRules.verdict(checkup) {
+        case .act, .improve:
+            let actions = CheckupRules.fixes(checkup)
+            guard let first = actions.first else { return nil }
+            let title = CheckupTexts.title(first)
+            return actions.count == 1 ? title : String(localized: "\(title) · \(actions.count - 1) more")
+        case .incomplete: return String(localized: "Not checked: \(CheckupTexts.inline(checkup.unchecked))")
+        case .clear: return nil
+        }
+    }
+
+    private var button: some View {
+        Button {
+            if runner.isRunning { runner.stop() } else { start() }
+        } label: {
+            Group {
+                if runner.isRunning {
+                    Text("Stop")
+                        .padding(.horizontal, 16)
+                        .accessibilityLabel(Text("Stop the checkup"))
+                } else if store.latest == nil {
+                    Text(String(localized: "checkup.card.start", defaultValue: "Start"))
+                        .padding(.horizontal, 16)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(minWidth: 44)
+                        .accessibilityLabel(Text("Repeat the checkup"))
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(SpectraStyle.accentText)
+            .frame(minHeight: 44)
+            .background(.fill.tertiary, in: .capsule)
+        }
+        // Borderless: in a List row any other style fires together with the words next to it.
+        .buttonStyle(.borderless)
+        .fixedSize()
+    }
+
+    private func start() {
+        guard !isStarting else { return }
+        isStarting = true
+        Task {
+            defer { isStarting = false }
+            if await !runner.startIfReady() { path.append(CheckupRoute.preparation) }
+        }
+    }
+}
+
+/// The verdict's sign: a shape as well as a colour, and never green.
+struct CheckupVerdictSign: View {
+    var verdict: CheckupVerdict
+
+    var body: some View {
+        switch verdict {
+        case .act: Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(SpectraStyle.alertText)
+        case .improve: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SpectraStyle.caution)
+        case .incomplete: Image(systemName: "questionmark.circle.fill").foregroundStyle(.secondary)
+        case .clear: Image(systemName: "checkmark.circle.fill").foregroundStyle(SpectraStyle.accentText)
+        }
+    }
+}

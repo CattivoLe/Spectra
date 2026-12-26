@@ -203,7 +203,8 @@ final class AssistantModel {
     static let databaseURL = directory.appending(path: "summaries.sqlite")
 
     private var startup: Task<Void, Never>?
-    /// Loads the model the first time anything needs the assistant: its tab, or a summary opened from another screen.
+    /// Loads the model the first time anything needs the assistant: the first summary, on whichever screen it is
+    /// opened. The tab itself does not need it.
     /// The load runs in a task of its own: a caller that goes away (a screen closed mid-load) does not cancel it,
     /// and every caller waits for the same load instead of finding the engine busy.
     func ensureStarted() async {

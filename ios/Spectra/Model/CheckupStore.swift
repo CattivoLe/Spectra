@@ -1,0 +1,298 @@
+import Foundation
+import Observation
+
+/// The checkups this phone has made, the networks it was asked about, what was hidden and the marks in the checklist.
+/// They live in a file of their own: an older version reads the whole history at once and would drop all of it over one
+/// kind of entry it does not know.
+@Observable
+final class CheckupStore {
+    /// Newest first.
+    private(set) var checkups: [Checkup] = []
+    private(set) var networks: [CheckupKnownNetwork] = []
+    private(set) var hidden: [CheckupHidden] = []
+    private(set) var checklist: [String: CheckupMark] = [:]
+    /// The last checkup, when nothing but the phone itself could be checked: shown, not kept.
+    private(set) var unsaved: Checkup?
+
+    static let limit = 100
+
+    /// The file is there, but could not be read: the phone has not been unlocked since it was turned on. Or it could be
+    /// neither understood nor set aside. Until that is settled, nothing is written over it.
+    @ObservationIgnored private var isUnread = false
+    /// What was changed meanwhile, to be done again on top of what the file holds. Not kept across launches.
+    @ObservationIgnored private var missed: [(CheckupStore) -> Void] = []
+    @ObservationIgnored private let file: URL
+    /// Is there while the checkups in the file are to be deleted, but the file could not be read yet.
+    private var eraseMark: URL { file.deletingPathExtension().appendingPathExtension("erase") }
+    @ObservationIgnored private let queue = DispatchQueue(label: "cattivole.checkups", qos: .utility)
+
+    init(file: URL = CheckupStore.standardFile) {
+        self.file = file
+        load()
+    }
+
+    nonisolated static var standardFile: URL {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return folder.appending(path: Edition.storage.checkups)
+    }
+
+    var latest: Checkup? { unsaved ?? checkups.first }
+
+    // MARK: Networks
+
+    func known(_ network: CheckupNetwork?) -> CheckupKnownNetwork? {
+        index(of: network).map { networks[$0] }
+    }
+
+    private func index(of network: CheckupNetwork?) -> Int? {
+        guard let network, network.isRecognisable else { return nil }
+        // One that was met without its name may have the same router; the one of this name is the closer match.
+        let named = network.ssid.flatMap { ssid in networks.firstIndex { $0.ssid == ssid } }
+        return named ?? networks.firstIndex { network.isSame(as: $0.network) }
+    }
+
+    /// Remembers whose network this is. One that cannot be recognised is asked about every time.
+    func answer(own: Bool, for network: CheckupNetwork) {
+        guard network.isRecognisable else { return }
+        keep(network, own: own)
+        save { $0.answer(own: own, for: network) }
+    }
+
+    @discardableResult
+    private func keep(_ network: CheckupNetwork, own: Bool) -> Int {
+        if let index = index(of: network) {
+            networks[index].network = network.filled(from: networks[index].network)
+            networks[index].own = own
+            return index
+        }
+        networks.append(CheckupKnownNetwork(network, own: own))
+        return networks.count - 1
+    }
+
+    // MARK: Checkups
+
+    /// Judges what a run has found, keeps it and remembers the devices it saw.
+    @discardableResult
+    func record(_ facts: CheckupFacts, id: UUID = UUID(), startedAt: Date, finishedAt: Date) -> Checkup {
+        let finished = finishedAt.milliseconds
+        let checkup = judge(facts, id: id, startedAt: startedAt, finishedAt: finishedAt)
+        let again = { (store: CheckupStore) in _ = store.record(facts, id: id, startedAt: startedAt, finishedAt: finishedAt) }
+        guard checkup.isWorthSaving else {
+            unsaved = checkup
+            if isUnread { missed.append(again) }
+            return checkup
+        }
+        unsaved = nil
+        if facts.place == .own, facts.isDone(.devices), let network = facts.network, network.isRecognisable {
+            let index = keep(network, own: known(network)?.own ?? true)
+            networks[index].devices = CheckupRules.devices(networks[index].devices, seeing: facts.hosts, at: finished)
+            networks[index].baselineAt = networks[index].baselineAt ?? finished
+        }
+        checkups.insert(checkup, at: 0)
+        checkups = Array(checkups.prefix(Self.limit))
+        save(again)
+        return checkup
+    }
+
+    /// What the facts say, against what was known of the network before. Changes nothing: the scene uses it during a run.
+    func judge(_ facts: CheckupFacts, id: UUID = UUID(), startedAt: Date = .now, finishedAt: Date = .now) -> Checkup {
+        var actions = CheckupRules.actions(facts, known: known(facts.network))
+        for index in actions.indices where CheckupRules.isCovered(actions[index], on: facts.network, by: hidden) {
+            actions[index].hidden = true
+        }
+        return Checkup(
+            id: id.uuidString, startedAt: startedAt.milliseconds, finishedAt: finishedAt.milliseconds, rules: CheckupRule.version,
+            place: facts.place.rawValue, network: facts.network,
+            blocks: Dictionary(uniqueKeysWithValues: facts.blocks.map { ($0.key.rawValue, $0.value) }), actions: actions)
+    }
+
+    /// What changed since the checkups before this one. Nil when the network cannot be told from another.
+    func comparison(of checkup: Checkup) -> CheckupComparison? {
+        guard let network = checkup.network, network.isRecognisable else { return nil }
+        let devices = known(network)?.devices.filter { $0.lastSeen >= checkup.startedAt }.map(\.prints) ?? []
+        return CheckupRules.compare(checkup, with: checkups) { CheckupRules.index(of: $0, in: devices) != nil }
+    }
+
+    /// The devices of the networks go too, so everything on them is looked at anew. The checklist and what was hidden stay.
+    func deleteAll() {
+        loadIfNeeded()
+        checkups = []
+        networks = []
+        unsaved = nil
+        // The checklist and the hidden in a file that cannot be read are not to be lost, so it is only marked. The mark
+        // says nothing about anyone, and before the first unlock no other kind of file can be made.
+        if isUnread { queue.async { [eraseMark] in try? Data().write(to: eraseMark, options: .noFileProtection) } }
+        save { $0.deleteAll() }
+        // The files set aside hold the same names and addresses.
+        queue.async { [file] in
+            let folder = file.deletingLastPathComponent(), name = file.deletingPathExtension().lastPathComponent
+            for copy in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            where copy.hasPrefix(name + ".") && copy.hasSuffix(".bak") {
+                try? FileManager.default.removeItem(at: folder.appending(path: copy))
+            }
+        }
+    }
+
+    // MARK: Hiding
+
+    /// Only the last checkup's actions can be hidden: the older ones keep the verdict they had.
+    func hide(_ action: CheckupAction, at now: Date = .now) {
+        guard let checkup = latest, let rule = action.knownRule else { return }
+        mark(action.rule, hidden: true)
+        let everywhere = CheckupRules.isHiddenEverywhere(rule)
+        if everywhere || checkup.network?.isRecognisable == true {
+            let entry = CheckupHidden(rule: action.rule, weight: action.weight, network: everywhere ? nil : checkup.network,
+                                      prints: action.subjects.flatMap(\.prints), at: now.milliseconds)
+            hidden.removeAll { old in
+                old.rule == entry.rule && CheckupRules.isInScope(old, rule, on: checkup.network)
+                    && (CheckupWeight(rawValue: old.weight) ?? .now) <= (action.knownWeight ?? .tip)
+                    && CheckupRules.devices(in: old).allSatisfy { was in
+                        CheckupRules.devices(in: entry).contains { Set(was).isSubset(of: $0) }
+                    }
+            }
+            hidden.append(entry)
+        }
+        save { $0.hide(action, at: now) }
+    }
+
+    func unhide(_ action: CheckupAction) {
+        guard let checkup = latest, let rule = action.knownRule else { return }
+        mark(action.rule, hidden: false)
+        hidden.removeAll { $0.rule == action.rule && CheckupRules.isInScope($0, rule, on: checkup.network) }
+        save { $0.unhide(action) }
+    }
+
+    private func mark(_ rule: String, hidden: Bool) {
+        func change(_ checkup: inout Checkup) {
+            for index in checkup.actions.indices where checkup.actions[index].rule == rule {
+                checkup.actions[index].hidden = hidden ? true : nil
+            }
+        }
+        if unsaved != nil { change(&unsaved!) } else if !checkups.isEmpty { change(&checkups[0]) }
+    }
+
+    // MARK: Checklist
+
+    /// `nil` takes the mark off.
+    func mark(_ item: String, _ state: CheckupMark.State?, at now: Date = .now) {
+        checklist[item] = state.map { CheckupMark(state: $0.rawValue, at: now.milliseconds) }
+        save { $0.mark(item, state, at: now) }
+    }
+
+    // MARK: File
+
+    private nonisolated struct Document: Codable, Sendable {
+        static let format = "spectra-checkups"
+        static let version = 1
+
+        var format = Document.format
+        var version = Document.version
+        var checkups: [Checkup] = []
+        var networks: [CheckupKnownNetwork] = []
+        var hidden: [CheckupHidden] = []
+        var checklist: [String: CheckupMark] = [:]
+
+        init() {}
+
+        /// One record that cannot be read is left out, not the file.
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            format = try values.decode(String.self, forKey: .format)
+            version = try values.decode(Int.self, forKey: .version)
+            guard format == Self.format, version <= Self.version else {
+                throw DecodingError.dataCorruptedError(forKey: .version, in: values, debugDescription: "Made by a newer version")
+            }
+            // A list that may be missing, but not be something else, `null` included: then the whole file makes no sense.
+            func list<Value>(_ key: CodingKeys) throws -> [Value] where Value: Decodable {
+                try values.contains(key) ? values.decode([Readable<Value>].self, forKey: key).compactMap(\.value) : []
+            }
+            checkups = try list(.checkups)
+            networks = try list(.networks)
+            hidden = try list(.hidden)
+            if values.contains(.checklist) {
+                checklist = try values.decode([String: Readable<CheckupMark>].self, forKey: .checklist).compactMapValues(\.value)
+            }
+        }
+    }
+
+    private nonisolated struct Readable<Value: Decodable>: Decodable {
+        var value: Value?
+        init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
+    }
+
+    /// The app is on the screen, so the phone is unlocked.
+    func loadIfNeeded() {
+        if isUnread { load() }
+    }
+
+    private func load() {
+        let erases = FileManager.default.fileExists(atPath: eraseMark.path)
+        guard var document = read(erases: erases) else {
+            isUnread = true
+            return
+        }
+        isUnread = false
+        if erases {
+            document.checkups = []
+            document.networks = []
+        }
+        checkups = document.checkups.sorted { $0.startedAt > $1.startedAt }
+        networks = document.networks
+        hidden = document.hidden
+        checklist = document.checklist
+        unsaved = nil
+        let changes = missed
+        missed = []
+        for change in changes { change(self) }
+        if erases { save() }
+    }
+
+    /// What the file holds, empty when there is none. Nil: it is there, but can be neither read nor set aside.
+    private func read(erases: Bool) -> Document? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return Document() }
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        if let document = try? JSONDecoder().decode(Document.self, from: data) { return document }
+        do {
+            if erases {
+                // A copy set aside would keep what was to be deleted.
+                try FileManager.default.removeItem(at: file)
+            } else {
+                // Not ours to overwrite: a newer version may have written it.
+                let backup = file.deletingPathExtension().appendingPathExtension("\(Date.now.milliseconds).bak")
+                try FileManager.default.moveItem(at: file, to: backup)
+            }
+            return Document()
+        } catch {
+            return nil
+        }
+    }
+
+    /// `change` is what has just been done, in case the file is still to be read.
+    private func save(_ change: @escaping (CheckupStore) -> Void) {
+        if isUnread { missed.append(change) } else { save() }
+    }
+
+    private func save() {
+        var document = Document()
+        document.checkups = checkups
+        document.networks = networks
+        document.hidden = hidden
+        document.checklist = checklist
+        // One after another, so an older state never lands on top of a newer one.
+        queue.async { [document, file, eraseMark] in
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try encoder.encode(document).write(to: file, options: .atomic)
+                // Whatever was to be deleted is gone with this, and what is there now is to stay.
+                try? FileManager.default.removeItem(at: eraseMark)
+            } catch {}
+        }
+    }
+
+    /// Returns once everything changed so far is on disk.
+    func flush() async {
+        await withCheckedContinuation { done in queue.async { done.resume() } }
+    }
+}

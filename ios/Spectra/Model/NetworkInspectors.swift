@@ -147,36 +147,45 @@ nonisolated enum DNSInspector {
     }
 
     /// Asks the phone's resolver and Cloudflare's, over HTTPS, for the same few names. Nil when the independent side
-    /// answered for none of them (blocked, or offline): then nothing was compared.
-    static func compare(interface: NWInterface.InterfaceType?) async -> (compared: Int, substituted: [DNSSubstitution])? {
-        let verdicts = await withTaskGroup(of: (String, DNSCompare.Verdict).self) { group in
-            for name in DNSCompare.names {
+    /// answered for none of them (blocked, or offline): then nothing was compared. `each` hears of every compared name at
+    /// once, for those who cannot wait for all.
+    @discardableResult
+    static func compare(interface: NWInterface.InterfaceType?,
+                        each: @MainActor (DNSCompare.Answer) -> Void = { _ in }) async -> (compared: Int, substituted: [DNSSubstitution])? {
+        await compare(DNSCompare.names, judge: { name in
+            async let mine = addresses(of: name)
+            async let theirs = independentAddresses(of: name, interface: interface)
+            return DNSCompare.judge(system: await mine, independent: await theirs)
+        }, isGenuine: { await showsCertificate(of: $0, at: $1) }, each: each)
+    }
+
+    /// The names go side by side, each with its certificate: a server that keeps silent holds up nobody but itself.
+    static func compare(_ names: [String], judge: @escaping @Sendable (String) async -> DNSCompare.Verdict,
+                        isGenuine: @escaping @Sendable (_ name: String, _ address: String) async -> Bool,
+                        each: @MainActor (DNSCompare.Answer) -> Void) async -> (compared: Int, substituted: [DNSSubstitution])? {
+        let answers = await withTaskGroup(of: DNSCompare.Answer?.self) { group in
+            for name in names {
                 group.addTask {
-                    async let mine = addresses(of: name)
-                    async let theirs = independentAddresses(of: name, interface: interface)
-                    return (name, DNSCompare.judge(system: await mine, independent: await theirs))
+                    switch await judge(name) {
+                    case .unknown: return nil
+                    case .same: return DNSCompare.Answer(name: name)
+                    case .local(let address):
+                        return DNSCompare.Answer(name: name, substitution: DNSSubstitution(name: name, got: address, local: true))
+                    case .differs(let address):
+                        // Two honest resolvers may point at different servers of one site; the certificate tells them apart.
+                        if await isGenuine(name, address) { return DNSCompare.Answer(name: name) }
+                        return DNSCompare.Answer(name: name, substitution: DNSSubstitution(name: name, got: address, local: false))
+                    }
                 }
             }
-            var all: [(String, DNSCompare.Verdict)] = []
-            for await verdict in group { all.append(verdict) }
-            return all
-        }
-        var compared = 0
-        var substituted: [DNSSubstitution] = []
-        for (name, verdict) in verdicts.sorted(by: { $0.0 < $1.0 }) {
-            switch verdict {
-            case .unknown: continue
-            case .same: break
-            case .local(let address): substituted.append(DNSSubstitution(name: name, got: address, local: true))
-            case .differs(let address):
-                // Two honest resolvers may point at different servers of one site; the certificate tells them apart.
-                if await !showsCertificate(of: name, at: address) {
-                    substituted.append(DNSSubstitution(name: name, got: address, local: false))
-                }
+            var all: [DNSCompare.Answer] = []
+            for await case let answer? in group {
+                all.append(answer)
+                await each(answer)
             }
-            compared += 1
+            return all.sorted { $0.name < $1.name }
         }
-        return compared == 0 ? nil : (compared, substituted)
+        return answers.isEmpty ? nil : (answers.count, answers.compactMap(\.substitution))
     }
 
     private static func independentAddresses(of name: String, interface: NWInterface.InterfaceType?) async -> [String] {

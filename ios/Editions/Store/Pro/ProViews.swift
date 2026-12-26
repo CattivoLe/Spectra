@@ -118,7 +118,7 @@ struct PaywallView: View {
                 } header: {
                     Text("What Pro adds")
                 } footer: {
-                    Text("Everything else stays free: device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.")
+                    Text("Everything else stays free: the checkup, device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.")
                 }
 
                 if !pro.isPro {

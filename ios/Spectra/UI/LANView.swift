@@ -23,11 +23,7 @@ struct LANView: View {
     private struct OpenedHost: Hashable { var ip: String }
 
     private var isOpenWiFi: Bool {
-        guard let current = wifi.current else { return false }
-        let heard = store.networks.values
-            .filter { ($0.revealedSSID ?? $0.latest.ssid) == current.ssid }
-            .map(\.latest.auth.strength)
-        return current.isOpen(savedPassword: link.knownPassword(for: current.ssid), heard: heard)
+        wifi.current?.isOpen(networks: store, sensor: link) == true
     }
 
     private var visible: [LANDevice] {

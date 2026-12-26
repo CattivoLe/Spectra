@@ -25,11 +25,11 @@ final class KnownHosts {
 
     private(set) var networks: [String: Network]
     private let defaults: UserDefaults
-    private let storageKey = "knownHosts"
+    static let storageKey = "knownHosts"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: storageKey),
+        if let data = defaults.data(forKey: Self.storageKey),
            let decoded = try? JSONDecoder().decode([String: Network].self, from: data) {
             networks = decoded
         } else {
@@ -81,7 +81,7 @@ final class KnownHosts {
 
     private func persist() {
         guard let data = try? JSONEncoder().encode(networks) else { return }
-        defaults.set(data, forKey: storageKey)
+        defaults.set(data, forKey: Self.storageKey)
     }
 }
 

@@ -20,11 +20,16 @@ struct SpectraApp: App {
     @State private var routeTracer = RouteTracer()
     @State private var linkShelf = LinkShelf()
     @State private var vulnerabilities = VulnerabilityShelf()
-    @State private var assistant = AssistantModel()
+    @State private var assistant: AssistantModel
+    @State private var checkups: CheckupStore
+    @State private var checkupRunner: CheckupRunner
+    @State private var tabs = TabOpener()
     /// The capture last decoded, for the assistant to talk about.
     @State private var captures = CaptureShelf()
 
     init() {
+        // Before the others leave their first files.
+        RootView.Tab.greetNewInstall()
         let store = NetworkStore()
         let history = HistoryStore()
         let lanScanner = LANScanner()
@@ -43,6 +48,10 @@ struct SpectraApp: App {
         let link = SensorLink(store: store, history: history)
         lanScanner.helper = link
         _link = State(initialValue: link)
+        _assistant = State(initialValue: AssistantModel())
+        let checkups = CheckupStore()
+        _checkups = State(initialValue: checkups)
+        _checkupRunner = State(initialValue: CheckupRunner(store: checkups, checks: .app(lan: lanScanner, ble: bleScanner, networks: store, sensor: link)))
         UNUserNotificationCenter.current().delegate = NewDeviceNotifier.presenter
     }
 
@@ -69,6 +78,9 @@ struct SpectraApp: App {
                 .environment(watchList)
                 .environment(webLinks)
                 .environment(wifi)
+                .environment(checkups)
+                .environment(checkupRunner)
+                .environment(tabs)
                 .onChange(of: watchList.ids, initial: true) { _, ids in
                     link.setWatched(ids)
                 }
@@ -87,6 +99,12 @@ struct SpectraApp: App {
     }
 }
 
+/// Lets a screen inside one tab open another tab.
+@Observable
+final class TabOpener {
+    var wanted: RootView.Tab?
+}
+
 struct RootView: View {
     /// No shared History tab: each tab with saved scans opens its own history (the clock in its top bar).
     enum Tab: String, Hashable {
@@ -95,13 +113,22 @@ struct RootView: View {
         private static let key = "lastTab"
 
         /// The tab the app was left on; the app opens on it again.
-        static func last(showsWiFi: Bool) -> Tab {
+        static func last(showsWiFi: Bool, defaults: UserDefaults = .standard) -> Tab {
             let first: Tab = showsWiFi ? .networks : .lan
-            let last = UserDefaults.standard.string(forKey: key).flatMap(Tab.init) ?? first
+            let last = defaults.string(forKey: key).flatMap(Tab.init) ?? first
             return last == .networks ? first : last
         }
 
-        func remember() { UserDefaults.standard.set(rawValue, forKey: Self.key) }
+        func remember(in defaults: UserDefaults = .standard) { defaults.set(rawValue, forKey: Self.key) }
+
+        /// A new installation opens on the checkup. The tab alone does not tell a new one: it is written only when
+        /// somebody switches tabs, so an update may come without it. What the app has saved tells the rest.
+        static func greetNewInstall(defaults: UserDefaults = .standard, support: URL = .applicationSupportDirectory) {
+            let kept = [Edition.storage.history, Edition.storage.assistant].map { support.appending(path: $0).path }
+            guard defaults.string(forKey: key) == nil, defaults.data(forKey: KnownHosts.storageKey) == nil,
+                  !kept.contains(where: FileManager.default.fileExists) else { return }
+            Tab.assistant.remember(in: defaults)
+        }
     }
 
     /// iOS lists no networks by itself: without a sensor the tab has nothing to show.
@@ -117,6 +144,9 @@ struct RootView: View {
     @Environment(WebLinks.self) private var webLinks
     @Environment(BLEScanner.self) private var bleScanner
     @Environment(AssistantModel.self) private var assistant
+    @Environment(CheckupRunner.self) private var checkupRunner
+    @Environment(CheckupStore.self) private var checkups
+    @Environment(TabOpener.self) private var tabs
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("autosaveHistory") private var autosave = true
     @AppStorage("notifyNewDevices") private var notifyNewDevices = true
@@ -147,7 +177,7 @@ struct RootView: View {
 
     /// One notice per finished scan, for the hosts that scan marked new.
     private func announceNewDevices() {
-        guard notifyNewDevices, let verdict = lanScanner.lastVerdict, !verdict.newIPs.isEmpty else { return }
+        guard notifyNewDevices, !checkupRunner.keepsQuiet(aboutScan: lanScanner.lastFinish?.number ?? 0), let verdict = lanScanner.lastVerdict, !verdict.newIPs.isEmpty else { return }
         let found = verdict.newIPs.compactMap { lanScanner.devices[$0] }
         let label = lanScanner.networkLabel
         Task { await NewDeviceNotifier.notify(found, networkLabel: label) }
@@ -189,6 +219,11 @@ struct RootView: View {
                 .tag(Tab.assistant)
         }
         .onChange(of: tab) { _, tab in tab.remember() }
+        .onChange(of: tabs.wanted) { _, wanted in
+            guard let wanted else { return }
+            tab = wanted
+            tabs.wanted = nil
+        }
         .onChange(of: showsWiFi) { _, shown in
             // The first connection opens the new tab; removing the sensor leaves it.
             if shown { tab = .networks } else if tab == .networks { tab = .lan }
@@ -219,6 +254,9 @@ struct RootView: View {
         .onAppear { linkProbe.onFinished = keepConnection }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { autosaveNow() }
+            // Scans do not work out of sight: what is half done would look like an answer.
+            if phase == .background { checkupRunner.interrupt() }
+            if phase == .active { checkups.loadIfNeeded() }
         }
         .onChange(of: store.scanCount) { _, _ in autosaveNow() }
         .onChange(of: lanScanner.scanCount) { _, _ in

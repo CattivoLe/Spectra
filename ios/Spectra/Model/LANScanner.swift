@@ -599,6 +599,46 @@ nonisolated private func discoverBonjourHosts(timeout: TimeInterval) async -> Bo
 
 // MARK: - Scanner
 
+/// A network by what the phone says of it.
+nonisolated struct LANNetwork: Equatable, Sendable {
+    enum Likeness: Sendable { case same, other, unclear }
+
+    var ssid: String?
+    var subnet: String?
+
+    /// Whether this is the network of `earlier`. The system may stop telling the name at any moment, and the subnet alone
+    /// does not stand in for it: the café's may be the same as at home.
+    func likeness(to earlier: LANNetwork) -> Likeness {
+        guard agrees(with: earlier) else { return .other }
+        guard ssid == earlier.ssid else { return .unclear }
+        return ssid != nil || (subnet != nil && earlier.subnet != nil) ? .same : .unclear
+    }
+
+    /// Nothing known on both sides speaks against it.
+    func agrees(with other: LANNetwork) -> Bool {
+        func agree(_ a: String?, _ b: String?) -> Bool { a == nil || b == nil || a == b }
+        return agree(ssid, other.ssid) && agree(subnet, other.subnet)
+    }
+
+    /// Whether a scan of this network may send its first packet.
+    enum Entry: Equatable, Sendable {
+        case open, denied
+        /// No network any more.
+        case gone
+        case moved(Likeness)
+    }
+
+    /// The person may take a minute to answer about local network access, and the phone may have moved on by then.
+    /// `isSure` asks for a network that is certainly the same one; otherwise it is enough that nothing speaks against it.
+    @MainActor
+    func entry(isSure: Bool, access: () async -> LocalNetworkAccess, now: () async -> LANNetwork?) async -> Entry {
+        if await access() == .denied { return .denied }
+        guard let now = await now() else { return .gone }
+        let likeness = now.likeness(to: self)
+        return likeness == .same || (likeness == .unclear && !isSure) ? .open : .moved(likeness)
+    }
+}
+
 @Observable
 final class LANScanner {
     enum State: Equatable {
@@ -618,6 +658,17 @@ final class LANScanner {
     private(set) var subnetInfo: SubnetInfo?
     private(set) var scanCount = 0
     private(set) var lastScanDate: Date?
+
+    /// A scan that got to the end, and the network it was of.
+    struct Finish: Equatable {
+        var number: Int
+        var ssid: String?
+        var subnet: String?
+        /// False when the list was cleared on the way: only what was found after that is in it.
+        var isWhole = true
+    }
+    /// The last one since the app was opened. Clearing the list leaves it, so a number is never used twice.
+    private(set) var lastFinish: Finish?
     /// What the last finished scan learned about new hosts on this network.
     private(set) var lastVerdict: KnownHosts.Verdict?
     /// Hosts every network has shown before, to tell a newcomer apart.
@@ -639,6 +690,11 @@ final class LANScanner {
     private(set) var checkingForwarding = false
 
     private var scanTask: Task<Void, Never>?
+    /// How many scans have been asked for: tells one from another that took its place.
+    private(set) var launches = 0
+    /// Whether the last one was still on its network when the first packet was due. If not, it ended there.
+    private(set) var networkAtStart = LANNetwork.Likeness.same
+    private var wasCleared = false
     private var portScanTask: Task<Void, Never>?
     private var forwardingTask: Task<Void, Never>?
 
@@ -757,12 +813,42 @@ final class LANScanner {
 
     // MARK: Actions
 
-    func scan() {
+    func scan() { launch(only: nil) }
+
+    /// A scan of this network or of none. Returns its number among the `launches`.
+    func scan(only network: LANNetwork) -> Int {
+        launch(only: network)
+        return launches
+    }
+
+    private func launch(only network: LANNetwork?) {
         scanTask?.cancel()
         portScanTask?.cancel()
         addressTask?.cancel()
         addressHelp = nil
-        scanTask = Task { @MainActor in await performScan() }
+        launches += 1
+        networkAtStart = .same
+        wasCleared = false
+        scanTask = Task { @MainActor in
+            await performScan(only: network)
+            // A cancelled one has been forgotten or replaced already.
+            if !Task.isCancelled { scanTask = nil }
+        }
+    }
+
+    /// A scan has been asked for and has not ended. `isScanning` turns true a little later, once the network is known.
+    var isUnderway: Bool { scanTask != nil }
+
+    /// Runs a scan, or waits for the one that is running, and says whether it got to the end. `scan()` would cancel that one.
+    func finishedScan() async -> Bool {
+        let before = lastFinish
+        if !isUnderway { scan() }
+        while let task = scanTask {
+            await task.value
+            // Pressing Scan again puts another one in its place: that one is waited for.
+            if lastFinish != before { break }
+        }
+        return lastFinish != before
     }
 
     func stop() {
@@ -770,6 +856,11 @@ final class LANScanner {
         portScanTask?.cancel()
         scanTask = nil
         if isScanning { state = .idle }
+    }
+
+    /// Stops this scan only: the one that has taken its place goes on.
+    func stop(launch: Int) {
+        if launch == launches, isUnderway { stop() }
     }
 
     /// `common` probes the short list. `all` probes every TCP port on this one host.
@@ -885,6 +976,7 @@ final class LANScanner {
         scanCount = 0
         lastScanDate = nil
         lastVerdict = nil
+        wasCleared = true
         state = .idle
     }
 
@@ -951,13 +1043,17 @@ final class LANScanner {
         distributeForwardings()
         classifyNewHosts(now: now)
         scanCount += 1
+        // Of no network in particular.
+        lastFinish = Finish(number: (lastFinish?.number ?? 0) + 1, isWhole: !wasCleared)
         lastScanDate = now
         state = .done
     }
 
     // MARK: - Scan implementation
 
-    private func performScan() async {
+    private func performScan(only expected: LANNetwork?) async {
+        // Stopped before it began.
+        if Task.isCancelled { return }
         #if targetEnvironment(simulator)
         loadDemo()
         return
@@ -967,8 +1063,14 @@ final class LANScanner {
             state = SubnetInfo.hasRoutableIPv6() ? .ipv6Only : .noNetwork
             return
         }
-        subnetInfo = info
         await wifi.refresh()
+        if Task.isCancelled { return }
+        let network = LANNetwork(ssid: wifi.current?.ssid, subnet: info.networkLabel)
+        if let expected {
+            networkAtStart = network.likeness(to: expected)
+            guard networkAtStart == .same else { return }
+        }
+        subnetInfo = info
 
         let hosts = info.allHostIPs
         guard !hosts.isEmpty else {
@@ -979,11 +1081,26 @@ final class LANScanner {
         // Phase 0: local network access. On the first scan iOS shows its prompt and
         // drops every packet to the subnet until it is answered, so wait for the answer.
         state = .scanning(progress: 0, phase: String(localized: "Waiting for local network access…"))
-        if await LocalNetworkAccess.check() == .denied {
+        let entry = await network.entry(isSure: expected != nil, access: { await LocalNetworkAccess.check() }, now: {
+            guard let info = SubnetInfo.current() else { return nil }
+            await self.wifi.refresh()
+            return LANNetwork(ssid: self.wifi.current?.ssid, subnet: info.networkLabel)
+        })
+        if entry == .denied {
             state = .localNetworkDenied
             return
         }
         if Task.isCancelled { return }
+        switch entry {
+        case .open, .denied: break
+        case .gone:
+            state = .noNetwork
+            return
+        case .moved(let likeness):
+            networkAtStart = likeness
+            state = .idle
+            return
+        }
 
         state = .scanning(progress: 0, phase: String(localized: "Probing the subnet…"))
 
@@ -1174,6 +1291,7 @@ final class LANScanner {
         if Task.isCancelled { return }
 
         scanCount += 1
+        lastFinish = Finish(number: (lastFinish?.number ?? 0) + 1, ssid: network.ssid, subnet: network.subnet, isWhole: !wasCleared)
         lastScanDate = now
         state = .done
     }

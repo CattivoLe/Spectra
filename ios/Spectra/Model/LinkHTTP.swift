@@ -104,6 +104,22 @@ enum LinkHTTP {
         await currentPath().availableInterfaces.first { $0.type == type }?.name
     }
 
+    /// Whether a VPN carries the phone's traffic. iOS has tunnels of its own, but keeps them off the default route.
+    static func vpnIsOn() async -> Bool {
+        let path = await currentPath()
+        return path.usesInterfaceType(.other) && path.availableInterfaces.contains { isTunnel($0.name) }
+    }
+
+    nonisolated static func isTunnel(_ name: String) -> Bool {
+        ["utun", "ipsec", "ppp", "tun", "tap"].contains { name.hasPrefix($0) }
+    }
+
+    /// The network the phone itself is on, whatever a VPN does on top: Wi-Fi first, then the cable, then mobile data.
+    static func joinedInterface() async -> NWInterface.InterfaceType? {
+        let path = await currentPath()
+        return [.wifi, .wiredEthernet, .cellular].first { type in path.availableInterfaces.contains { $0.type == type } }
+    }
+
     static func probeInterface(viaVpn: Bool) async -> ProbeInterface {
         let path = await currentPath()
         guard path.status == .satisfied else { return .unavailable }
