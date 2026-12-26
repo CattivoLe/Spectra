@@ -141,7 +141,7 @@ class PhoneCheckupProbes(
     }
 
     override fun tags(): List<CheckupTag> =
-        TrackerDetector.trackers(ble.devices.values, System.currentTimeMillis()).map { CheckupTag.of(it.second) }
+        TrackerDetector.trackers(ble.heard.values, System.currentTimeMillis()).map { CheckupTag.of(it.second) }
 }
 
 /** Why tags are not heard; null when they are. [hears] is whether the radio's scan really runs. */

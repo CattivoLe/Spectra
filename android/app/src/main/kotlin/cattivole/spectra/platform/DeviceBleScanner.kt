@@ -15,6 +15,7 @@ import android.os.Build
 import cattivole.spectra.core.BleAdvertisement
 import cattivole.spectra.core.BleDevice
 import cattivole.spectra.core.BleFields
+import cattivole.spectra.core.BleList
 import cattivole.spectra.core.MacAddress
 
 /**
@@ -38,8 +39,13 @@ class DeviceBleScanner(
 
     var state: State = State.Unavailable(Availability.STARTING)
         private set
-    var devices: Map<String, BleDevice> = emptyMap()
-        private set
+    private val list = BleList()
+
+    /** What the Bluetooth tab shows. */
+    val devices: Map<String, BleDevice> get() = list.shown
+
+    /** Everything the radio hears: more than [devices] while the checkup listens and the tab shows a paused list. */
+    val heard: Map<String, BleDevice> get() = list.heard
     var now: Long = System.currentTimeMillis()
         private set
     var classicInquiry: Boolean = false
@@ -49,7 +55,6 @@ class DeviceBleScanner(
 
     private val app = context.applicationContext
     private val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
-    private val rows = linkedMapOf<String, BleDevice>()
     private var pausedByUser = false
     private var clock: android.os.Handler? = null
     private var classicReceiver: BroadcastReceiver? = null
@@ -74,7 +79,7 @@ class DeviceBleScanner(
             state = State.Scanning
             ensureClock()
         }
-        val device = rows.getOrPut(address) { BleDevice(address, "Random", rssi, at, BleDevice.Transport.LE) }
+        val device = list.heard.getOrPut(address) { BleDevice(address, "Random", rssi, at, BleDevice.Transport.LE) }
         device.absorb(BleAdvertisement.parse(fields), null, rssi, at)
         publishSoon()
     }
@@ -92,20 +97,20 @@ class DeviceBleScanner(
     private fun dropSilent() {
         if (state !is State.Scanning) return
         val held = keep()
-        val gone = rows.values.filter {
+        val gone = list.heard.values.filter {
             it.address != held && now - maxOf(it.lastSeen, scanningSince) > BleDevice.REMOVAL_WINDOW_MS
         }
         if (gone.isEmpty()) return
         onEvict?.invoke(gone)
-        gone.forEach { rows.remove(it.address) }
-        devices = rows.toMap()
+        gone.forEach { list.heard.remove(it.address) }
+        list.refresh()
     }
 
     /** Busy airwaves deliver hundreds of packets a second; the list redraws a few times a second. */
     private var publishPending = false
     private val flush = Runnable {
         publishPending = false
-        devices = rows.toMap()
+        list.refresh()
         now = System.currentTimeMillis()
         publish()
     }
@@ -129,6 +134,7 @@ class DeviceBleScanner(
     fun start() {
         pausedByUser = false
         onTab = true
+        settleList()
         ensureClock()
         begin()
     }
@@ -147,6 +153,7 @@ class DeviceBleScanner(
         if (!pausedByUser) {
             start()
         } else {
+            settleList()
             ensureClock()
             if (state is State.Unavailable) state = availability()?.let { State.Unavailable(it) } ?: State.Idle
             publish()
@@ -188,8 +195,7 @@ class DeviceBleScanner(
     val nearbyCount: Int get() = devices.values.count { it.isNearby(now) }
 
     fun clear() {
-        rows.clear()
-        devices = emptyMap()
+        list.clear()
         publish()
     }
 
@@ -244,8 +250,11 @@ class DeviceBleScanner(
 
     private fun noteRadio() {
         checkupListens = forCheckup && availability() == null
+        settleList()
         link.noteDeviceScan(state is State.Scanning || checkupListens)
     }
+
+    private fun settleList() = list.settle(onTab, pausedByUser, checkupListens)
 
     private fun availability(): Availability? = when {
         adapter == null -> Availability.UNSUPPORTED
@@ -277,7 +286,7 @@ class DeviceBleScanner(
 
     /** The dates came in after the list had started to fill. */
     fun datesChanged() {
-        rows.values.forEach { it.dated() }
+        (list.heard.values + list.shown.values).forEach { it.dated() }
         publish()
     }
 
@@ -291,7 +300,7 @@ class DeviceBleScanner(
         val address = result.device.address ?: return
         val kind = addressKind(result.device)
         val seen = System.currentTimeMillis()
-        val device = rows.getOrPut(address) {
+        val device = list.heard.getOrPut(address) {
             BleDevice(address, kind, result.rssi, seen, BleDevice.Transport.LE).dated()
         }
         val name = result.scanRecord?.deviceName ?: result.device.name
@@ -361,7 +370,7 @@ class DeviceBleScanner(
                 val klass = device.bluetoothClass?.let { classicLabel(it) }
                 val address = device.address ?: return
                 val seen = System.currentTimeMillis()
-                val row = rows.getOrPut(address) {
+                val row = list.heard.getOrPut(address) {
                     BleDevice(address, "Classic", rssi, seen, BleDevice.Transport.CLASSIC).dated()
                 }
                 row.transportNote(device.name, klass, rssi, seen)

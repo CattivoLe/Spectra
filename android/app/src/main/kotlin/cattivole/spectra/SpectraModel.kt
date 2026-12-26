@@ -352,7 +352,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         if (!autosaveHistory) return
         history.upsertNetworks(store, PHONE_SOURCE)
         history.upsertLan(lan.devices, lan.networkKey, lan.networkLabel, PHONE_SOURCE)
-        history.upsertBluetooth(ble.devices.values, PHONE_SOURCE)
+        history.upsertBluetooth(ble.heard.values, PHONE_SOURCE)
     }
 
     /** A finished connection check joins today's LAN session for this network. */

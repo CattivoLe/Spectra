@@ -562,6 +562,32 @@ class BleDevice(
         if (samples.size > 60) samples.subList(0, samples.size - 60).clear()
     }
 
+    /** The same device as it is now: what is heard later goes to one of the two. */
+    fun copy(): BleDevice {
+        val other = this
+        return BleDevice(address, addressKind, rssi, firstSeen, transport).apply {
+            localName = other.localName
+            peripheralName = other.peripheralName
+            companyId = other.companyId
+            companyName = other.companyName
+            manufacturerPayload = other.manufacturerPayload
+            services = other.services
+            solicitedServices = other.solicitedServices
+            serviceData = other.serviceData
+            txPower = other.txPower
+            isConnectable = other.isConnectable
+            apple = other.apple
+            orderRssi = other.orderRssi
+            smoothedRssi = other.smoothedRssi
+            samples.addAll(other.samples)
+            sampleCounter = other.sampleCounter
+            packetCount = other.packetCount
+            lastSeen = other.lastSeen
+            presentSince = other.presentSince
+            deviceClass = other.deviceClass
+        }
+    }
+
     /** A saved device coming back from history. */
     fun restore(
         advertisement: BleAdvertisement,
