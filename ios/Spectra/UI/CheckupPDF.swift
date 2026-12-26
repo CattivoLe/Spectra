@@ -15,7 +15,11 @@ nonisolated struct CheckupPDF {
 
     init(_ report: CheckupReport) {
         self.report = report
-        pages = Self.paginate(report.sections.flatMap(Self.blocks))
+        pages = Self.paginate(report.sections.reduce(into: []) { blocks, section in
+            let own = Self.blocks(section)
+            // The last words are never alone on a page.
+            if section.kind == .footer, !blocks.isEmpty { blocks[blocks.count - 1] += own.joined() } else { blocks += own }
+        })
     }
 
     func data() -> Data {

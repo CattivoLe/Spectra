@@ -71,7 +71,7 @@ extension CheckupReport {
     private static func lines(_ action: CheckupAction, place: CheckupPlace, _ names: inout CheckupReportNames) -> [Line] {
         guard let rule = action.knownRule, let weight = action.knownWeight else { return [] }
         var shown = action
-        shown.subjects = action.subjects.map { names.shown($0) }
+        shown.subjects = names.shown(action.subjects)
         var lines: [Line] = [.action(weight, word: CheckupTexts.weight(weight), title: CheckupTexts.title(shown))]
         // The title names two devices at most. A tag has nothing more to say.
         if rule.block != .trackers, !shown.subjects.isEmpty, names.showsNames || shown.subjects.count > 2 {
@@ -95,7 +95,7 @@ extension CheckupReport {
         for (label, changes) in lists {
             lines.append(.label(label))
             for var change in changes {
-                change.subject = change.subject.map { names.shown($0) }
+                change.subject = change.subject.flatMap { names.shown([$0]).first }
                 lines.append(.item(CheckupTexts.title(change)))
             }
         }
@@ -115,30 +115,40 @@ extension CheckupReport {
     }
 }
 
-/// What the devices and the network are called in one report. A device keeps its number all through it: "Camera 1".
+/// What the devices and the network are called in one report. A device keeps its number and its name all through it:
+/// "Camera 1".
 struct CheckupReportNames {
     let showsNames: Bool
 
-    private var devices: [(prints: [String], label: String)] = []
+    private struct Device {
+        /// Every set it was met with: an older checkup may know it by another name or address.
+        var prints: [[String]]
+        var name: String
+    }
+
+    private var devices: [Device] = []
     private var counts: [Kind: Int] = [:]
 
     init(showsNames: Bool) { self.showsNames = showsNames }
 
-    /// The same device with nothing but what the report may say about it: no prints, and without names no address.
-    mutating func shown(_ subject: CheckupSubject) -> CheckupSubject {
-        var shown = subject
-        shown.prints = []
-        if let tag = subject.prints.first(where: CheckupRules.isTag) {
-            // A kind of tag, not anyone's name for it.
-            shown.name = CheckupTexts.tag(tag) ?? String(localized: "Tag")
-            shown.ip = nil
+    /// The same devices, made anew with nothing but what the report may say about them. They are all of one action, so no
+    /// two of them are one device, even if the maker gave both the same name.
+    mutating func shown(_ subjects: [CheckupSubject]) -> [CheckupSubject] {
+        var taken: Set<Int> = []
+        return subjects.map { subject in
+            var shown = CheckupSubject(kind: subject.kind, ports: subject.ports, prints: [], weight: subject.weight)
+            if let tag = subject.prints.first(where: CheckupRules.isTag) {
+                // A kind of tag, not anyone's name for it.
+                shown.name = CheckupTexts.tag(tag) ?? String(localized: "Tag")
+                return shown
+            }
+            let index = index(of: subject, except: taken)
+            taken.insert(index)
+            shown.name = devices[index].name
+            // Only IPv4: an IPv6 address may have the hardware one in it.
+            if showsNames, let ip = subject.ip, parseIP(ip) != nil { shown.ip = ip }
             return shown
         }
-        // Counted even when it has a name, so both kinds of report number it the same.
-        let label = label(subject)
-        shown.name = showsNames ? Self.allowed(subject.name) ?? label : label
-        shown.ip = showsNames ? subject.ip : nil
-        return shown
     }
 
     func network(_ checkup: Checkup) -> String {
@@ -147,25 +157,27 @@ struct CheckupReportNames {
         return CheckupTexts.network(shown)
     }
 
-    private mutating func label(_ subject: CheckupSubject) -> String {
-        if let index = CheckupRules.index(of: subject.prints, in: devices.map(\.prints)) {
-            // What it is told by adds up; the address may be another device's in an older checkup.
-            devices[index].prints += subject.prints.filter { CheckupRules.isStrong($0) && !devices[index].prints.contains($0) }
-            return devices[index].label
+    private mutating func index(of subject: CheckupSubject, except taken: Set<Int>) -> Int {
+        let met = devices.enumerated().filter { !taken.contains($0.offset) }.flatMap { index, device in device.prints.map { (index, $0) } }
+        if let known = met.firstIndex(where: { $0.1 == subject.prints }) ?? CheckupRules.index(of: subject.prints, in: met.map(\.1)) {
+            let index = met[known].0
+            if !devices[index].prints.contains(subject.prints) { devices[index].prints.append(subject.prints) }
+            return index
         }
-        let kind = Kind(subject.kind)
-        counts[kind, default: 0] += 1
-        let label = kind.label(counts[kind, default: 1])
-        devices.append((subject.prints, label))
-        return label
+        // Counted even when it has a name, so both kinds of report number it the same.
+        let kind = Kind(subject.kind), number = counts[kind, default: 0] + 1
+        counts[kind] = number
+        devices.append(Device(prints: [subject.prints], name: (showsNames ? Self.allowed(subject.name) : nil) ?? kind.label(number)))
+        return devices.count - 1
     }
 
-    /// Nil when there is no name, or a hardware address is in it: twelve hexadecimal digits, in pairs that `:`, `-` or
-    /// `.` may stand between.
+    /// In one line. Nil when there is no name, or a hardware address is in it: twelve hexadecimal digits, one after
+    /// another or with one sign between any two.
     private static func allowed(_ name: String?) -> String? {
-        guard let name, !name.allSatisfy(\.isWhitespace) else { return nil }
-        let address = "[0-9A-Fa-f]{2}(?:[:.\\-]?[0-9A-Fa-f]{2}){5}"
-        return name.range(of: address, options: .regularExpression) == nil ? name : nil
+        let words = name?.components(separatedBy: .whitespacesAndNewlines.union(.controlCharacters)).filter { !$0.isEmpty } ?? []
+        let name = words.joined(separator: " ")
+        let address = "[0-9A-Fa-f](?:[^\\p{L}\\p{N}]?[0-9A-Fa-f]){11}"
+        return name.isEmpty || name.range(of: address, options: .regularExpression) != nil ? nil : name
     }
 
     private enum Kind {

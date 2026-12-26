@@ -151,31 +151,63 @@ struct CheckupReportTests {
     func everyKindHasItsWord(kind: DeviceArt, english: String) {
         var names = CheckupReportNames(showsNames: false)
         let key = english.replacing(" 1", with: " %lld")
-        #expect(names.shown(Self.device("Example", 20, kind: kind)).name == String(format: Bundle.main.localizedString(forKey: key, value: key, table: nil), 1))
+        #expect(names.shown([Self.device("Example", 20, kind: kind)])[0].name == String(format: Bundle.main.localizedString(forKey: key, value: key, table: nil), 1))
     }
 
     @Test func oneDeviceKeepsItsNumber() {
         var names = CheckupReportNames(showsNames: false)
-        func name(_ subject: CheckupSubject) -> String { names.shown(subject).name ?? "" }
+        func name(_ subject: CheckupSubject) -> String { names.shown([subject])[0].name ?? "" }
         let first = Self.device("Example A", 20, kind: .camera), second = Self.device("Example B", 21, kind: .camera)
         #expect([first, second, first].map(name) == [1, 2, 1].map { String(localized: "Camera \($0)") })
         // Another name, address and kind, the same hardware address.
         var moved = Self.device("Example C", 20)
         moved.prints[2] = "ip:192.0.2.90"
         #expect(name(moved) == String(localized: "Camera \(1)"))
-        // Known by its other name now, though the address is the second one's.
-        #expect(name(CheckupSubject(name: "Example C", ip: "192.0.2.21", prints: ["name:example c", "ip:192.0.2.21"], weight: "tip")) == String(localized: "Camera \(1)"))
         // Nothing but an address: it is enough.
         #expect(name(CheckupSubject(ip: "192.0.2.21", prints: ["ip:192.0.2.21"], weight: "tip")) == String(localized: "Camera \(2)"))
+        // Known by its other name now, though the address is the second one's.
+        #expect(name(CheckupSubject(name: "Example C", ip: "192.0.2.21", prints: ["name:example c", "ip:192.0.2.21"], weight: "tip")) == String(localized: "Camera \(1)"))
         #expect(name(Self.device("Example D", 22, kind: .camera)) == String(localized: "Camera \(3)"))
+    }
+
+    /// Two of a kind may answer to the name their maker gave them.
+    @Test func twoDevicesOfOneActionAreTwo() {
+        for showsNames in [false, true] {
+            var names = CheckupReportNames(showsNames: showsNames)
+            let first = Self.device(nil, 20, kind: .camera), second = Self.device(nil, 21, kind: .camera)
+            let twins = [first, second].map { camera in
+                var camera = camera
+                camera.prints.insert("name:ipcam", at: 1)
+                return camera
+            }
+            let both = [1, 2].map { String(localized: "Camera \($0)") }
+            #expect(names.shown(twins).map(\.name) == both)
+            #expect(names.shown(twins.reversed()).map(\.name) == both.reversed())
+            #expect(names.shown([twins[1]]).map(\.name) == [both[1]])
+        }
+    }
+
+    @Test func withNamesADeviceHasOneName() {
+        var names = CheckupReportNames(showsNames: true)
+        #expect(names.shown([Self.device("Example Now", 20)])[0].name == "Example Now")
+        #expect(names.shown([Self.device("Example Then", 20)])[0].name == "Example Now")
+        #expect(names.shown([Self.device(" \n", 21)])[0].name == String(localized: "Device \(2)"))
+        #expect(names.shown([Self.device("Example\nTwo\tLines", 22)])[0].name == "Example Two Lines")
+    }
+
+    @Test func onlyIPv4IsAnAddressToShow() {
+        var names = CheckupReportNames(showsNames: true), device = Self.device("Example", 20)
+        #expect(names.shown([device])[0].ip == "192.0.2.20")
+        device.ip = "fe80::a8bb:ccff:fe00:2"
+        #expect(names.shown([device])[0].ip == nil)
     }
 
     @Test func tagsAreCalledByTheirKind() {
         for showsNames in [false, true] {
             var names = CheckupReportNames(showsNames: showsNames)
-            #expect(names.shown(Self.tag("kind:tile", name: "Mara's Bag")).name == "Tile")
-            #expect(names.shown(Self.tag("kind:findMy", name: "Mara's Bag")).name == TrackerAssessment.Kind.findMy.label)
-            #expect(names.shown(Self.tag("kind:other:mara's keys", name: "Mara's Keys")).name == String(localized: "Tag"))
+            #expect(names.shown([Self.tag("kind:tile", name: "Mara's Bag")])[0].name == "Tile")
+            #expect(names.shown([Self.tag("kind:findMy", name: "Mara's Bag")])[0].name == TrackerAssessment.Kind.findMy.label)
+            #expect(names.shown([Self.tag("kind:other:mara's keys", name: "Mara's Keys")])[0].name == String(localized: "Tag"))
         }
     }
 
@@ -200,7 +232,8 @@ struct CheckupReportTests {
     }
 
     /// Hardware addresses are never there, not even inside a name.
-    @Test(arguments: ["AA:BB:CC:00:00:02", "Cam aa-bb-cc-00-00-02", "AABB.CC00.0002", "camera_AABBCC000002", "xAA:BB:CC:00:00:02x"])
+    @Test(arguments: ["AA:BB:CC:00:00:02", "Cam aa-bb-cc-00-00-02", "AABB.CC00.0002", "camera_AABBCC000002", "xAA:BB:CC:00:00:02x",
+                      "AA_BB_CC_00_00_02", "Cam AA BB CC 00 00 02", "AA‑BB‑CC‑00‑00‑02", "AA:BB:CC\n00:00:02"])
     func addressInsideANameHidesTheName(name: String) {
         let home = CheckupNetwork(ssid: name, gateway: "AA:BB:CC:00:00:01", subnet: "192.0.2.0/24")
         let action = Self.action(.ftp, [Self.device(name, 2, kind: .camera), Self.device("Example", 3)])
@@ -215,7 +248,7 @@ struct CheckupReportTests {
     @Test(arguments: ["AA:BB:CC", "Example 192.0.2.200", "Camera 2026"])
     func otherNamesAreKept(name: String) {
         var names = CheckupReportNames(showsNames: true)
-        #expect(names.shown(Self.device(name, 2)).name == name)
+        #expect(names.shown([Self.device(name, 2)])[0].name == name)
     }
 
     @Test func networkIsNamedByWhoseItIs() {
