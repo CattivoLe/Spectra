@@ -214,8 +214,7 @@ final class CheckupRunner {
         checks.cancelScan()
         if let radio {
             hear(radio)
-            // A radio at rest was put there by the same stop, or by the app leaving the screen.
-            if facts.blocks[.trackers] == nil, let trouble = trouble(of: radio), trouble != .stopped { set([.trackers], trouble) }
+            if facts.blocks[.trackers] == nil, let trouble = trouble(of: radio) { set([.trackers], trouble) }
         }
         for block in CheckupBlock.allCases where facts.blocks[block] == nil { facts.blocks[block] = .unchecked(reason) }
         finish()
@@ -357,8 +356,9 @@ final class CheckupRunner {
                 set([.devices, .forwarding], .noAnswer)
                 return now?.likeness(to: home) ?? .unclear
             }
-            // The name may have been silent when the run began.
+            // The name may have been silent when the run began, and the protection with it.
             facts.network = now.network
+            if !facts.isDone(.wifi) { look(at: now) }
             stage = .devices
             let found = await limited(Limits.scan) { await self.checks.scan(now) }
             guard !Task.isCancelled else { return .unclear }

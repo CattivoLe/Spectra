@@ -123,7 +123,7 @@ extension CheckupChecks {
             },
             listeningTrouble: { trouble(ble) },
             tags: {
-                TrackerDetector.trackers(in: Array(ble.devices.values), now: .now).map { CheckupTag($0.assessment) }
+                TrackerDetector.trackers(in: Array(ble.heard.values), now: .now).map { CheckupTag($0.assessment) }
             },
             endListening: { ble.endCheckupListening() },
             internet: { link in
@@ -226,8 +226,8 @@ extension CheckupChecks {
 
     private static func trouble(_ ble: BLEScanner) -> CheckupReason? {
         switch ble.state {
-        case .scanning: nil
-        case .idle: .stopped
+        // At rest is only the tab: the checkup listens on its own.
+        case .scanning, .idle: nil
         case .unavailable(.poweredOff): .bluetoothOff
         case .unavailable(.unauthorized): .noPermission
         case .unavailable(.unsupported): .unsupported

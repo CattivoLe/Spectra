@@ -20,7 +20,10 @@ final class BLEScanner: NSObject {
         case scanning
     }
 
+    /// What the Bluetooth tab shows. The checkup may be listening while the tab is at rest.
     private(set) var state: State = .unavailable(.starting)
+    /// The radio is on, for the tab or for the checkup.
+    private(set) var isHearing = false
     private(set) var devices: [UUID: BLEDevice] = [:]
     /// Flips only when the list goes empty or gains its first device.
     /// The options menu reads this instead of `devices`, which changes on
@@ -64,9 +67,15 @@ final class BLEScanner: NSObject {
     /// Set when the user presses Stop, so a later appearance of the list
     /// (opening a device, for instance) does not turn the radio back on.
     private var pausedByUser = false
-    /// The checkup listens as well, whatever tab is open. A wish of its own: leaving the Bluetooth tab does not end it,
-    /// and when it is over the tab gets back what the user had there, a pause included.
+    /// The checkup listens as well, whatever tab is open. A wish of its own: neither leaving the Bluetooth tab nor Stop
+    /// there ends it, and the tab shows only what the user wants of it.
     private var checkupListens = false
+    private var isOnTab = false
+    /// What the checkup hears while the paused list is on the screen, which is not to change before one's eyes. It joins
+    /// the list once that is out of sight or scans again.
+    @ObservationIgnored private var aside: [UUID: BLEDevice]?
+    /// Everything the radio hears, on the tab or not.
+    var heard: [UUID: BLEDevice] { aside ?? devices }
     private var isWanted: Bool { wantsScan || checkupListens }
     private var ticker: Timer?
     /// When the running scan started; a device is only judged gone on time it could have been heard.
@@ -75,6 +84,7 @@ final class BLEScanner: NSObject {
     func start() {
         pausedByUser = false
         wantsScan = true
+        joinAside()
         #if DEBUG && targetEnvironment(simulator)
         if ScreenshotDemo.isOn {
             hearDemo()
@@ -88,12 +98,13 @@ final class BLEScanner: NSObject {
 
     #if DEBUG && targetEnvironment(simulator)
     private func hearDemo() {
-        guard !isScanning else { return }
+        showHearing()
+        guard !isHearing else { return }
         scanningSince = .now
-        state = .scanning
+        isHearing = true
         ensureClock()
         Task { @MainActor in
-            while isScanning {
+            while isHearing {
                 for device in ScreenshotDemo.bluetooth {
                     absorb(device.fields, from: device.id, peripheralName: nil, rssi: device.rssi + Int.random(in: -3...3))
                 }
@@ -105,6 +116,7 @@ final class BLEScanner: NSObject {
 
     func listenForCheckup() {
         checkupListens = true
+        setAsideIfPaused()
         #if DEBUG && targetEnvironment(simulator)
         if ScreenshotDemo.isOn {
             hearDemo()
@@ -118,38 +130,58 @@ final class BLEScanner: NSObject {
 
     func endCheckupListening() {
         checkupListens = false
-        guard !wantsScan else { return }
-        central?.stopScan()
-        if isScanning { state = .idle }
+        rest()
     }
 
+    /// The user's pause is the tab's: the checkup goes on listening.
     func stop() {
         pausedByUser = true
         wantsScan = false
-        checkupListens = false
-        central?.stopScan()
-        if isScanning { state = .idle }
+        setAsideIfPaused()
+        rest()
     }
 
     /// Starts a scan the user has not paused. Appearing again after Stop does nothing.
     func resumeUnlessPaused() {
-        guard !pausedByUser else { return }
+        isOnTab = true
+        guard !pausedByUser else { return setAsideIfPaused() }
         start()
     }
 
     /// The Bluetooth tab went away. Opening a device does not come through
     /// here, so Stop stays stopped and a running scan keeps running in the detail.
     func leave() {
+        isOnTab = false
         wantsScan = false
-        guard !checkupListens else { return }
+        joinAside()
+        rest()
+    }
+
+    /// Whoever has no more use for the radio lets go of it; it is turned off once nobody is left.
+    private func rest() {
+        if !wantsScan, isScanning { state = .idle }
+        guard !isWanted else { return }
         central?.stopScan()
-        if isScanning { state = .idle }
+        isHearing = false
+    }
+
+    private func setAsideIfPaused() {
+        guard isOnTab, pausedByUser, checkupListens, aside == nil else { return }
+        aside = devices.mapValues(BLEDevice.init(copying:))
+    }
+
+    private func joinAside() {
+        guard let aside else { return }
+        self.aside = nil
+        devices = aside
+        hasDevices = !devices.isEmpty
     }
 
     /// Drops the radio without forgetting that the user wants it back when
     /// the app is foregrounded again.
     func suspend() {
         central?.stopScan()
+        isHearing = false
         if isScanning { state = .idle }
     }
 
@@ -160,6 +192,7 @@ final class BLEScanner: NSObject {
 
     func clear() {
         devices = [:]
+        if aside != nil { aside = [:] }
         hasDevices = false
     }
 
@@ -217,14 +250,23 @@ final class BLEScanner: NSObject {
 
     private func beginScanIfPossible() {
         guard isWanted, let central, central.state == .poweredOn else { return }
-        if !isScanning { scanningSince = .now }
+        if !isHearing { scanningSince = .now }
         if !central.isScanning {
             central.scanForPeripherals(
                 withServices: nil,
                 options: [CBCentralManagerScanOptionAllowDuplicatesKey: true]
             )
         }
-        state = .scanning
+        isHearing = true
+        showHearing()
+    }
+
+    private func showHearing() {
+        if wantsScan {
+            state = .scanning
+        } else if case .unavailable = state {
+            state = .idle
+        }
     }
 
     private func ensureClock() {
@@ -240,14 +282,15 @@ final class BLEScanner: NSObject {
 
     /// Only a running scan can tell that a device left, so a stopped list stays as it is.
     private func dropSilent() {
-        guard isScanning, let scanningSince else { return }
-        let gone = devices.values.filter {
+        guard isHearing, let scanningSince else { return }
+        let gone = heard.values.filter {
             $0.id != gattDeviceID && now.timeIntervalSince(max($0.lastSeen, scanningSince)) > BLEDevice.removalWindow
         }
         guard !gone.isEmpty else { return }
         for device in gone {
-            devices[device.id] = nil
-            peripherals[device.id] = nil
+            if aside != nil { aside?[device.id] = nil } else { devices[device.id] = nil }
+            // A row of the paused list can still be connected to.
+            if devices[device.id] == nil { peripherals[device.id] = nil }
         }
         hasDevices = !devices.isEmpty
     }
@@ -271,10 +314,14 @@ final class BLEScanner: NSObject {
         absorb(fields, from: peripheral.identifier, peripheralName: peripheral.name, rssi: rssi)
     }
 
-    private func absorb(_ fields: BLEFields, from id: UUID, peripheralName: String?, rssi: Int) {
+    func absorb(_ fields: BLEFields, from id: UUID, peripheralName: String?, rssi: Int) {
         let seen = Date.now
-        let device = devices[id] ?? newDevice(id, rssi: rssi == 127 ? -100 : rssi, seen: seen)
+        let device = heard[id] ?? newDevice(id, rssi: rssi == 127 ? -100 : rssi, seen: seen)
         device.absorb(BLEAdvertisement.parse(fields), peripheralName: peripheralName, rssi: rssi, at: seen)
+        guard aside == nil else {
+            aside?[id] = device
+            return
+        }
         devices[id] = device
         if !hasDevices { hasDevices = true }
     }
@@ -299,6 +346,7 @@ final class BLEScanner: NSObject {
     }
 
     private func noteState(_ central: CBCentralManager) {
+        if central.state != .poweredOn { isHearing = false }
         switch central.state {
         case .poweredOn:
             if isWanted {

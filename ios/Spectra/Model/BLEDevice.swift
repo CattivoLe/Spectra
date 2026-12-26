@@ -58,6 +58,31 @@ final class BLEDevice: Identifiable {
         self.presentSince = seen
     }
 
+    /// The same device as it is now: what is heard later goes to one of the two.
+    init(copying other: BLEDevice) {
+        id = other.id
+        localName = other.localName
+        peripheralName = other.peripheralName
+        companyID = other.companyID
+        companyName = other.companyName
+        manufacturerPayload = other.manufacturerPayload
+        services = other.services
+        solicitedServices = other.solicitedServices
+        serviceData = other.serviceData
+        txPower = other.txPower
+        isConnectable = other.isConnectable
+        apple = other.apple
+        rssi = other.rssi
+        orderRSSI = other.orderRSSI
+        smoothedRSSI = other.smoothedRSSI
+        samples = other.samples
+        packetCount = other.packetCount
+        firstSeen = other.firstSeen
+        lastSeen = other.lastSeen
+        presentSince = other.presentSince
+        sampleCounter = other.sampleCounter
+    }
+
     /// How long the device has been continuously nearby.
     func presentFor(at now: Date) -> TimeInterval {
         max(0, min(now, lastSeen).timeIntervalSince(presentSince))

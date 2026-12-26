@@ -238,13 +238,17 @@ struct CheckupRunnerTests {
     @Test func nameThatCameBackBeforeTheScanCounts() async throws {
         let phone = FakePhone().own
         #expect(await phone.runner.startIfReady())
-        let home = phone.link
+        var home = phone.link
+        home.security = .open
         phone.link = CheckupLink(kind: .wifi, subnet: "192.0.2.0/24", trouble: .nameHidden)
         await phone.time.pass { phone.log.contains("dns") }
+        #expect(phone.runner.facts.blocks[.wifi]?.why == .nameHidden)
         phone.link = home
         await phone.time.pass { !phone.runner.isRunning }
         let checkup = try #require(phone.store.latest)
-        #expect(reasons(checkup) == [.wifi: .nameHidden])
+        // The protection is known by then too.
+        #expect(checkup.checkedCount == 7)
+        #expect(checkup.actions.contains { $0.knownRule == .wifiOpen })
         #expect(checkup.network == CheckupSample.home)
         #expect(phone.store.networks.count == 1)
         #expect(phone.store.networks.first?.devices.count == 1)
@@ -576,15 +580,6 @@ struct CheckupRunnerTests {
         phone.runner.stop()
         #expect(phone.store.latest?.state(.trackers)?.why == .bluetoothOff)
         #expect(phone.store.latest?.state(.devices)?.why == .stopped)
-    }
-
-    /// The Bluetooth tab lets go of the radio as the app leaves the screen: nobody has stopped the checkup.
-    @Test func radioAtRestIsNoReason() async throws {
-        let phone = FakePhone().own
-        await phone.run { phone.time.now >= .seconds(5) }
-        phone.radioTrouble = .stopped
-        phone.runner.interrupt()
-        #expect(phone.store.latest?.state(.trackers)?.why == .interrupted)
     }
 
     @Test func scanThatWasStoppedGivesNoDevices() async throws {

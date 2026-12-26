@@ -11,14 +11,16 @@ struct BLEScannerTests {
         let scanner = BLEScanner()
         scanner.start()
         scanner.stop()
+        #expect(!scanner.isHearing)
         scanner.listenForCheckup()
-        #expect(scanner.isScanning)
+        #expect(scanner.isHearing)
         // Leaving the Bluetooth tab does not end the checkup's listening.
         scanner.leave()
-        #expect(scanner.isScanning)
+        #expect(scanner.isHearing)
         scanner.endCheckupListening()
-        #expect(!scanner.isScanning)
+        #expect(!scanner.isHearing)
         scanner.resumeUnlessPaused()
+        #expect(!scanner.isHearing)
         #expect(!scanner.isScanning)
 
         // Somebody listening on the tab goes on listening after the checkup.
@@ -26,7 +28,91 @@ struct BLEScannerTests {
         scanner.listenForCheckup()
         scanner.endCheckupListening()
         #expect(scanner.isScanning)
+        #expect(scanner.isHearing)
         scanner.stop()
+        #expect(!scanner.isHearing)
+    }
+
+    /// Stop on the tab, while the checkup listens: the tab rests, its list stands still, and the checkup hears on.
+    @MainActor
+    @Test func stopOnTheTabIsNotAStopOfTheCheckup() throws {
+        UserDefaults.standard.set(true, forKey: "screenshotDemo")
+        defer { UserDefaults.standard.removeObject(forKey: "screenshotDemo") }
+        let scanner = BLEScanner()
+        let store = NetworkStore()
+        let checks = CheckupChecks.app(lan: LANScanner(), ble: scanner, networks: store, sensor: SensorLink(store: store, history: HistoryStore()))
+        let tile = BLEFields(serviceData: ["FEED": Data([1, 2])]), first = UUID(), second = UUID()
+        scanner.resumeUnlessPaused()
+        scanner.listenForCheckup()
+        scanner.absorb(tile, from: first, peripheralName: nil, rssi: -60)
+
+        scanner.stop()
+        #expect(scanner.state == .idle)
+        #expect(scanner.isHearing)
+        #expect(checks.listeningTrouble() == nil)
+        scanner.absorb(tile, from: first, peripheralName: "Example Tag", rssi: -40)
+        scanner.absorb(tile, from: second, peripheralName: nil, rssi: -50)
+        let row = try #require(scanner.devices[first])
+        #expect(scanner.devices.count == 1)
+        #expect(row.packetCount == 1)
+        #expect(row.peripheralName == nil)
+        #expect(checks.tags().count == 2)
+        #expect(scanner.heard[first]?.packetCount == 2)
+
+        // The checkup is over: the radio is off, the pause is still there, and the list has not moved.
+        scanner.endCheckupListening()
+        #expect(!scanner.isHearing)
+        #expect(scanner.state == .idle)
+        #expect(scanner.devices.count == 1)
+
+        // Out of sight it takes in what was heard; back again it is still paused.
+        scanner.leave()
+        #expect(scanner.devices.count == 2)
+        #expect(scanner.devices[first]?.peripheralName == "Example Tag")
+        scanner.resumeUnlessPaused()
+        #expect(scanner.state == .idle)
+        #expect(!scanner.isHearing)
+    }
+
+    @MainActor
+    @Test func pausedTabOpenedDuringTheCheckupStandsStill() {
+        UserDefaults.standard.set(true, forKey: "screenshotDemo")
+        defer { UserDefaults.standard.removeObject(forKey: "screenshotDemo") }
+        let scanner = BLEScanner()
+        scanner.resumeUnlessPaused()
+        scanner.stop()
+        scanner.leave()
+        scanner.listenForCheckup()
+        scanner.absorb(BLEFields(localName: "Example 1"), from: UUID(), peripheralName: nil, rssi: -60)
+        #expect(scanner.devices.count == 1)
+        scanner.resumeUnlessPaused()
+        #expect(scanner.state == .idle)
+        scanner.absorb(BLEFields(localName: "Example 2"), from: UUID(), peripheralName: nil, rssi: -60)
+        #expect(scanner.devices.count == 1)
+        // Scan brings it up to date at once.
+        scanner.start()
+        #expect(scanner.isScanning)
+        #expect(scanner.devices.count == 2)
+        scanner.endCheckupListening()
+        #expect(scanner.isHearing)
+        scanner.clear()
+        scanner.stop()
+        #expect(!scanner.isHearing)
+    }
+
+    @Test func aCopyOfADeviceGoesItsOwnWay() {
+        let start = Date.now
+        let device = BLEDevice(id: UUID(), rssi: -60, seen: start)
+        let packet = BLEAdvertisement.parse(BLEFields(localName: "Example", manufacturerData: Data([0x4C, 0x00, 0x10, 0x01, 0x0B]), serviceUUIDs: ["180F"],
+                                                      serviceData: ["FEED": Data([1])], txPower: -12, isConnectable: true))
+        for second in 1...3 { device.absorb(packet, peripheralName: "Example Tag", rssi: -40, at: start.addingTimeInterval(Double(second))) }
+        let copy = BLEDevice(copying: device)
+        for (a, b) in zip(Mirror(reflecting: device).children, Mirror(reflecting: copy).children) where a.label != "_$observationRegistrar" {
+            #expect(String(describing: a.value) == String(describing: b.value), "\(a.label ?? "")")
+        }
+        copy.absorb(packet, peripheralName: nil, rssi: -40, at: start.addingTimeInterval(60))
+        #expect(device.lastSeen == start.addingTimeInterval(3))
+        #expect(copy.presentFor(at: start.addingTimeInterval(60)) == 60)
     }
 
     @Test func companyAndServiceNames() {

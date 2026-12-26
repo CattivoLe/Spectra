@@ -277,7 +277,7 @@ struct AssistantActions {
             }
             // CoreBluetooth only hands out peripherals it has heard: a scan that was stopped meanwhile still
             // has them, but a device that moved away does not answer, which the timeout below covers.
-            if !sources.ble.isScanning { sources.ble.start() }
+            if !sources.ble.isHearing { sources.ble.start() }
             sources.ble.connectGATT(device.id)
             await waitWhile(timeout: 15) {
                 switch sources.ble.gattState {
