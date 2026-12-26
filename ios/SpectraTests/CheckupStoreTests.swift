@@ -556,6 +556,104 @@ struct CheckupStoreTests {
         #expect(CheckupHistory(store.checkups, cutoff: nil).days.flatMap(\.checkups).map(\.id) == store.checkups.map(\.id))
     }
 
+    // MARK: Who was not seen
+
+    /// Three checkups of the home: the device with telnet is there, away, back again without it.
+    private func threeCheckups(_ store: CheckupStore) -> [Checkup] {
+        let camera = Sample.host(21, trust: .unknown)
+        return [
+            store.record(Sample.facts([camera, Sample.host(trust: .unknown, risks: [.telnet: [23]])]), startedAt: date(100), finishedAt: date(160)),
+            store.record(Sample.facts([camera]), startedAt: date(200), finishedAt: date(260)),
+            store.record(Sample.facts([camera, Sample.host(trust: .unknown)]), startedAt: date(300), finishedAt: date(360)),
+        ]
+    }
+
+    @Test func aDeviceThatCameBackDoesNotTurnGoneIntoFixed() async throws {
+        let store = CheckupStore(file: file)
+        let made = threeCheckups(store)
+        #expect(made.map { $0.unseen?.count } == [0, 1, 0])
+        let telnet = try #require(made[0].actions.first { $0.knownRule == .telnet })
+        #expect(made[1].unseen == [telnet.subjects[0].prints])
+        await store.flush()
+        for store in [store, CheckupStore(file: file)] {
+            let away = try #require(store.comparison(of: made[1]))
+            #expect(away.gone.map(\.rule) == [.telnet])
+            #expect(away.fixed == [])
+        }
+    }
+
+    @Test func aDeviceThatCameBackStaysGoneAfterTheCheckupBetweenIsDeleted() throws {
+        let store = CheckupStore(file: file)
+        let telnet = Sample.facts([Sample.host(trust: .unknown, risks: [.telnet: [23]])])
+        store.record(telnet, startedAt: date(100), finishedAt: date(160))
+        let empty = Sample.facts([Sample.host(21, trust: .unknown)])
+        let between = store.record(empty, startedAt: date(200), finishedAt: date(260))
+        let away = store.record(empty, startedAt: date(300), finishedAt: date(360))
+        store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(400), finishedAt: date(460))
+        // The nearest one has no such device; the one before it does.
+        #expect(store.comparison(of: away)?.gone == [])
+        store.delete(between.id)
+        #expect(store.comparison(of: away)?.since == 160_000)
+        #expect(store.comparison(of: away)?.gone.map(\.rule) == [.telnet])
+        #expect(store.comparison(of: away)?.fixed == [])
+    }
+
+    @Test func aRecordWithoutUnseenIsComparedByLastSeen() throws {
+        let store = CheckupStore(file: file)
+        store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        var away = store.record(Sample.facts([Sample.host(21, trust: .unknown)]), startedAt: date(200), finishedAt: date(260))
+        away.unseen = nil
+        #expect(store.comparison(of: away)?.gone.map(\.rule) == [.telnet])
+        store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(300), finishedAt: date(360))
+        // Nothing in the record says otherwise.
+        #expect(store.comparison(of: away)?.gone == [])
+        #expect(store.comparison(of: away)?.fixed.map(\.rule) == [.telnet])
+    }
+
+    @Test func anEmptyUnseenIsWrittenAndRead() async throws {
+        let store = CheckupStore(file: file)
+        store.record(Sample.facts(), startedAt: date(100), finishedAt: date(160))
+        var nameless = Sample.facts()
+        nameless.network = CheckupNetwork(subnet: "192.0.2.0/24")
+        store.record(nameless, startedAt: date(200), finishedAt: date(260))
+        await store.flush()
+        let written = try #require(try object()["checkups"] as? [NSDictionary])
+        // One network cannot be told from another: nothing to say. On the other everyone was there.
+        #expect(written[0]["unseen"] == nil)
+        #expect((written[1]["unseen"] as? [Any])?.isEmpty == true)
+        #expect(CheckupStore(file: file).checkups.map(\.unseen) == [nil, []])
+        #expect(try object()["version"] as? Int == 1)
+    }
+
+    /// What was not seen is settled again over what the file holds.
+    @Test func unseenIsCountedOverTheFileThatWasSealed() async throws {
+        try seal()
+        let store = CheckupStore(file: file)
+        let start = Date(milliseconds: 1_798_000_000_000)
+        #expect(store.record(Sample.facts(), startedAt: start, finishedAt: start.addingTimeInterval(60)).unseen == [])
+        try unseal(Self.example)
+        store.loadIfNeeded()
+        // Every device of its two checkups at home, each once, and no tag.
+        let prints = [["mac:AA:BB:CC:00:00:02", "name:камера у двери", "ip:192.0.2.20"], ["mac:AA:BB:CC:00:00:04", "name:example console", "ip:192.0.2.40"],
+                      ["mac:AA:BB:CC:00:00:03", "name:example-nas", "ip:192.0.2.30"], ["ip:192.0.2.31"]]
+        #expect(store.checkups[0].unseen == prints)
+        await store.flush()
+        #expect(CheckupStore(file: file).checkups[0].unseen == prints)
+    }
+
+    /// Nobody was looked for, so nobody was seen; it stays so when they are.
+    @Test func whoWasNotLookedForIsNotFixed() throws {
+        let store = CheckupStore(file: file)
+        var reached = Sample.host(trust: .unknown)
+        reached.inbound = [Sample.forward(23, to: 23)]
+        store.record(Sample.facts([reached]), startedAt: date(100), finishedAt: date(160))
+        let unchecked = store.record(Sample.facts(except: [.devices: .timedOut]), startedAt: date(200), finishedAt: date(260))
+        let before = try #require(store.comparison(of: unchecked))
+        #expect(before.gone.map(\.rule) == [.internetDanger])
+        store.record(Sample.facts([Sample.host(trust: .unknown)]), startedAt: date(300), finishedAt: date(360))
+        #expect(store.comparison(of: unchecked) == before)
+    }
+
     // MARK: -
 
     /// From the spec, word for word; CheckupStoreTest.kt has the same text.
@@ -584,6 +682,7 @@ struct CheckupStoreTests {
             "trackers": { "state": "unchecked", "reason": "bluetoothOff" },
             "phone": { "state": "done" }
           },
+          "unseen": [],
           "actions": [
             {
               "rule": "internetDanger",
@@ -706,6 +805,9 @@ struct CheckupStoreTests {
             "trackers": { "state": "done" },
             "phone": { "state": "done" }
           },
+          "unseen": [
+            ["mac:AA:BB:CC:00:00:05", "name:example printer", "ip:192.0.2.50"]
+          ],
           "actions": [
             {
               "rule": "telnet",

@@ -179,6 +179,10 @@ nonisolated struct Checkup: Codable, Equatable, Sendable, Identifiable {
     var blocks: [String: CheckupBlockState]
     /// All of them, hidden ones and those that did not fit the list included.
     var actions: [CheckupAction]
+    /// The devices of earlier actions that were not on the network, by their prints: settled when the checkup is recorded,
+    /// so one that comes back later does not change it. Empty: all were there. Nil: recorded before this was kept, or on
+    /// a network that cannot be told from another.
+    var unseen: [[String]]?
 
     var finished: Date { Date(milliseconds: finishedAt) }
     var knownPlace: CheckupPlace { CheckupPlace(rawValue: place) ?? .none }

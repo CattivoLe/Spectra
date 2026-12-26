@@ -85,7 +85,7 @@ final class CheckupStore {
     @discardableResult
     func record(_ facts: CheckupFacts, id: UUID = UUID(), startedAt: Date, finishedAt: Date) -> Checkup {
         let finished = finishedAt.milliseconds
-        let checkup = judge(facts, id: id, startedAt: startedAt, finishedAt: finishedAt)
+        var checkup = judge(facts, id: id, startedAt: startedAt, finishedAt: finishedAt)
         let again = { (store: CheckupStore) in _ = store.record(facts, id: id, startedAt: startedAt, finishedAt: finishedAt) }
         guard checkup.isWorthSaving else {
             unsaved = checkup
@@ -97,6 +97,9 @@ final class CheckupStore {
             let index = keep(network, own: known(network)?.own ?? true)
             networks[index].devices = CheckupRules.devices(networks[index].devices, seeing: facts.hosts, at: finished)
             networks[index].baselineAt = networks[index].baselineAt ?? finished
+        }
+        if checkup.network?.isRecognisable == true {
+            checkup.unseen = CheckupRules.unseen(in: checkup, after: checkups, isSeen: isSeen(during: checkup))
         }
         checkups.insert(checkup, at: 0)
         checkups = Array(checkups.prefix(Self.limit))
@@ -119,8 +122,16 @@ final class CheckupStore {
     /// What changed since the checkups before this one. Nil when the network cannot be told from another.
     func comparison(of checkup: Checkup) -> CheckupComparison? {
         guard let network = checkup.network, network.isRecognisable else { return nil }
-        let devices = known(network)?.devices.filter { $0.lastSeen >= checkup.startedAt }.map(\.prints) ?? []
-        return CheckupRules.compare(checkup, with: checkups) { CheckupRules.index(of: $0, in: devices) != nil }
+        guard let unseen = checkup.unseen else {
+            return CheckupRules.compare(checkup, with: checkups, isSeen: isSeen(during: checkup))
+        }
+        return CheckupRules.compare(checkup, with: checkups) { !unseen.contains($0) }
+    }
+
+    /// By when the network last saw each device, which is true only until the next checkup.
+    private func isSeen(during checkup: Checkup) -> ([String]) -> Bool {
+        let devices = known(checkup.network)?.devices.filter { $0.lastSeen >= checkup.startedAt }.map(\.prints) ?? []
+        return { CheckupRules.index(of: $0, in: devices) != nil }
     }
 
     /// Only this record goes: the networks and their devices stay, so nothing on them turns new.
