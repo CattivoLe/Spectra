@@ -85,15 +85,19 @@ struct CheckupHistoryView: View {
             }
         }
         .confirmationDialog("Delete all checkups?", isPresented: $asksToDeleteAll, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { withAnimation { store.deleteAll() } }
+            Button("Delete", role: .destructive) {
+                withAnimation { store.deleteAll() }
+                leaveNothing()
+            }
         } message: {
             Text("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.")
         }
         .unlockSheet($locked)
-        // Nothing is left of the result this list may have been opened from.
-        .onChange(of: store.latest == nil) { _, isEmpty in
-            if isEmpty, path.count > 1 { path = NavigationPath([CheckupRoute.history]) }
-        }
+    }
+
+    /// Nothing is left of the result this list may have been opened from.
+    private func leaveNothing() {
+        if store.latest == nil, path.count > 1 { path = NavigationPath([CheckupRoute.history]) }
     }
 
     private var note: Text { Text("Checkups stay on this phone, the last 100") }
@@ -128,6 +132,7 @@ struct CheckupHistoryView: View {
         // On the row, not on the list: the question points at what it is about.
         .checkupDeletion(Binding(get: { deleting?.id == checkup.id ? deleting : nil }, set: { deleting = $0 })) { checkup in
             withAnimation { store.delete(checkup.id) }
+            leaveNothing()
         }
     }
 }

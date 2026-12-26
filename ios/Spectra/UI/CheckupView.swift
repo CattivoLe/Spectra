@@ -118,6 +118,15 @@ struct CheckupPreparationView: View {
 
 // MARK: - Result
 
+/// "Hide this action?" about one checkup: another may end and take its place on the screen meanwhile.
+struct CheckupHideQuestion: Equatable {
+    var action: CheckupAction
+    var checkup: String
+
+    /// Not once that checkup is old: nothing can be hidden in it any more.
+    func isOpen(in store: CheckupStore) -> Bool { store.isCurrent(checkup) }
+}
+
 /// A checkup: what to do, what was not checked and why, what changed. An old one is only read: an address in it may
 /// belong to another device by now.
 struct CheckupResultView: View {
@@ -130,11 +139,15 @@ struct CheckupResultView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var showsAll = false
-    @State private var hiding: CheckupAction?
+    // What each question is about: the checkup on the screen may be another one by the time it is answered.
+    @State private var hiding: CheckupHideQuestion?
     @State private var deleting: Checkup?
-    @State private var asksAboutNetwork = false
+    @State private var answering: CheckupNetwork?
+    /// Deleted here, so the way out is already chosen.
+    @State private var isDeleted = false
 
     private var checkup: Checkup? { store.checkup(id) }
+    private var asksToHide: Bool { hiding?.isOpen(in: store) ?? false }
     private var isCurrent: Bool { checkup.map(store.isCurrent) ?? false }
 
     var body: some View {
@@ -171,33 +184,39 @@ struct CheckupResultView: View {
             }
         }
         .checkupDeletion($deleting) { checkup in
+            isDeleted = true
             store.delete(checkup.id)
-            // The one opened from the list closes below: it is gone.
-            if id == nil { path = NavigationPath([CheckupRoute.history]) }
+            if id == nil || store.latest == nil {
+                path = NavigationPath([CheckupRoute.history])
+            } else if !path.isEmpty {
+                path.removeLast()
+            }
         }
+        // Gone for another reason.
         .onChange(of: checkup == nil) { _, isGone in
-            if isGone, id != nil { dismiss() }
+            if isGone, id != nil, !isDeleted { dismiss() }
         }
-        .confirmationDialog("Hide this action?", isPresented: Binding(get: { hiding != nil }, set: { if !$0 { hiding = nil } }),
-                            titleVisibility: .visible, presenting: hiding) { action in
-            Button("Hide") { store.hide(action, in: checkup?.id) }
-        } message: { action in
-            if action.knownRule.map(CheckupRules.isHiddenEverywhere) == true {
+        // Not to come back if that checkup becomes the newest again.
+        .onChange(of: asksToHide) { _, asks in
+            if !asks { hiding = nil }
+        }
+        .confirmationDialog("Hide this action?", isPresented: Binding(get: { asksToHide }, set: { if !$0 { hiding = nil } }),
+                            titleVisibility: .visible, presenting: hiding) { question in
+            Button("Hide") { store.hide(question.action, in: question.checkup) }
+        } message: { question in
+            if question.action.knownRule.map(CheckupRules.isHiddenEverywhere) == true {
                 Text("It will not affect the result on any network. It returns by itself if it becomes more urgent.")
             } else {
                 Text("It will not affect the result on this network. It returns by itself if it becomes more urgent or another device gets the same problem.")
             }
         }
-        .confirmationDialog("Is this your network?", isPresented: $asksAboutNetwork, titleVisibility: .visible) {
-            Button("Yes, it is mine") { answer(own: true) }
-            Button("No, someone else's") { answer(own: false) }
-        } message: {
+        .confirmationDialog("Is this your network?", isPresented: Binding(get: { answering != nil }, set: { if !$0 { answering = nil } }),
+                            titleVisibility: .visible, presenting: answering) { network in
+            Button("Yes, it is mine") { store.answer(own: true, for: network) }
+            Button("No, someone else's") { store.answer(own: false, for: network) }
+        } message: { _ in
             Text("Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.")
         }
-    }
-
-    private func answer(own: Bool) {
-        if let network = checkup?.network { store.answer(own: own, for: network) }
     }
 
     // MARK: An old one
@@ -280,7 +299,7 @@ struct CheckupResultView: View {
         if !shown.isEmpty {
             Section("What to fix") {
                 ForEach(showsAll ? shown + more : shown) { action in
-                    CheckupActionRow(action: action, checkup: checkup, path: $path, hide: isCurrent ? { hiding = action } : nil)
+                    CheckupActionRow(action: action, checkup: checkup, path: $path, hide: isCurrent ? { hiding = CheckupHideQuestion(action: action, checkup: checkup.id) } : nil)
                 }
                 if !more.isEmpty {
                     Button { withAnimation { showsAll.toggle() } } label: {
@@ -348,6 +367,7 @@ struct CheckupResultView: View {
 
     /// The same as the button on the card: the run is shown at the top of the tab.
     private func checkAgain(opensResult: Bool) {
+        resultAwaitedAfter = opensResult ? Set((store.checkups + [store.unsaved].compactMap(\.self)).map(\.id)) : nil
         Task {
             var way = NavigationPath()
             if await !runner.startIfReady() { way.append(CheckupRoute.preparation) }
@@ -366,7 +386,6 @@ struct CheckupResultView: View {
                             Text(CheckupTexts.block(block))
                                 .accessibilityLabel(Text("\(CheckupTexts.block(block)): checked"))
                             ForEach(CheckupTexts.notes(block, isDone: true), id: \.self) { note in
-        resultAwaitedAfter = opensResult ? Set((store.checkups + [store.unsaved].compactMap(\.self)).map(\.id)) : nil
                                 Text(note).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -389,7 +408,7 @@ struct CheckupResultView: View {
                     if own { Text("Your network") } else { Text("Someone else's network") }
                     if isCurrent, network.isRecognisable {
                         Spacer()
-                        Button("Change") { asksAboutNetwork = true }
+                        Button("Change") { answering = network }
                             .buttonStyle(.borderless)
                     }
                 }
@@ -505,7 +524,8 @@ private struct CheckupActionRow: View {
     }
 }
 
-/// The devices of one action. One that is gone from the list leads to the LAN tab.
+/// The devices of one action. One that is gone from the list leads to the LAN tab. Once another checkup has ended, this
+/// one is old and only read: the address may be another device's by now.
 private struct CheckupDevicesView: View {
     var rule: CheckupRule
     var id: String
@@ -518,33 +538,43 @@ private struct CheckupDevicesView: View {
         SpectraList {
             if let checkup = store.checkup(id), let action = checkup.actions.first(where: { $0.knownRule == rule }) {
                 ForEach(Array(action.subjects.enumerated()), id: \.offset) { _, subject in
-                    let device = lan.device(for: subject, on: checkup.network)
-                    Button {
-                        if let device { path.append(CheckupRoute.device(ip: device.ipAddress)) } else { tabs.wanted = .lan }
-                    } label: {
-                        HStack(spacing: 14) {
-                            DeviceArtView(art: subject.kind.flatMap(DeviceArt.init) ?? .unknown)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(subject.title).font(.body.weight(.semibold)).foregroundStyle(Color.primary)
-                                if lan.isMissing(subject, on: checkup.network) {
-                                    Text("Not on the network now").font(.footnote).foregroundStyle(Color.secondary)
-                                } else if subject.name != nil, let ip = subject.ip {
-                                    Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(Color.secondary)
-                                }
+                    if store.isCurrent(checkup) {
+                        let device = lan.device(for: subject, on: checkup.network)
+                        Button {
+                            if let device { path.append(CheckupRoute.device(ip: device.ipAddress)) } else { tabs.wanted = .lan }
+                        } label: {
+                            HStack(spacing: 14) {
+                                row(subject, isMissing: lan.isMissing(subject, on: checkup.network))
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Color.secondary)
+                                    .accessibilityHidden(true)
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Color.secondary)
-                                .accessibilityHidden(true)
+                            .contentShape(.rect)
                         }
-                        .contentShape(.rect)
+                    } else {
+                        row(subject, isMissing: false).accessibilityElement(children: .combine)
                     }
                 }
             }
         }
         .navigationTitle("Devices on the network")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ subject: CheckupSubject, isMissing: Bool) -> some View {
+        HStack(spacing: 14) {
+            DeviceArtView(art: subject.kind.flatMap(DeviceArt.init) ?? .unknown)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(subject.title).font(.body.weight(.semibold)).foregroundStyle(Color.primary)
+                if isMissing {
+                    Text("Not on the network now").font(.footnote).foregroundStyle(Color.secondary)
+                } else if subject.name != nil, let ip = subject.ip {
+                    Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(Color.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
     }
 }
 

@@ -358,6 +358,31 @@ struct CheckupStoreTests {
         #expect(CheckupRules.verdict(store.checkups[1]) == .clear)
     }
 
+    @Test func hidingIsOfTheCheckupThatWasAskedAbout() throws {
+        let store = CheckupStore(file: file)
+        let first = store.record(telnetFacts(), startedAt: date(100), finishedAt: date(160))
+        let question = CheckupHideQuestion(action: try #require(first.actions.first { $0.knownRule == .telnet }), checkup: first.id)
+        #expect(question.isOpen(in: store))
+        // Another one ends while the question is open: it closes, and a late "Hide" does not reach the new one.
+        let second = store.record(telnetFacts(), startedAt: date(200), finishedAt: date(260))
+        #expect(!question.isOpen(in: store))
+        store.hide(question.action, in: question.checkup)
+        #expect(store.checkups == [second, first])
+        #expect(store.hidden == [])
+    }
+
+    @Test func theAnswerIsOfTheNetworkThatWasAskedAbout() throws {
+        let store = CheckupStore(file: file)
+        let asked = try #require(store.record(Sample.facts(), startedAt: date(100), finishedAt: date(160)).network)
+        // The next one ends in another network while the question is open.
+        var office = Sample.facts()
+        office.network = CheckupNetwork(ssid: "Example Office", gateway: "AA:BB:CC:00:00:09", subnet: "198.51.100.0/24")
+        store.record(office, startedAt: date(200), finishedAt: date(260))
+        store.answer(own: false, for: asked)
+        #expect(store.known(asked)?.own == false)
+        #expect(store.known(office.network)?.own == true)
+    }
+
     @Test func deletingAllKeepsTheChecklistAndTheHidden() async throws {
         try write(Self.example)
         let store = CheckupStore(file: file)

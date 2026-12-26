@@ -50,6 +50,8 @@ final class CheckupStore {
 
     // MARK: Networks
 
+    func isCurrent(_ id: String) -> Bool { checkup(id).map(isCurrent) ?? false }
+
     func known(_ network: CheckupNetwork?) -> CheckupKnownNetwork? {
         index(of: network).map { networks[$0] }
     }
