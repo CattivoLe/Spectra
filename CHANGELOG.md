@@ -7,6 +7,21 @@ notes name.
 
 ## Unreleased
 
+Checkup, on top of the Assistant tab, on iPhone and Android: one button goes through the
+Wi-Fi, the devices and open ports of the network, the ports open to the internet, the
+connection, DNS, the tracking tags nearby and the phone itself.
+
+- The result is a short list of what to fix, the urgent first, each with the reason and
+  the steps. An action can be hidden; it returns when it gets worse or another device has
+  the same problem.
+- What was not checked is named together with the reason, and the next checkup of the same
+  network says what was fixed and what is new.
+- The app asks whose network it is. Someone else's is not scanned.
+- A checklist for what an app cannot see, such as the router's password.
+- It works without the assistant's model, and in the App Store edition without Pro. Opening
+  the Assistant tab no longer loads the model: the first summary does. A new installation
+  opens on this tab.
+
 Traffic on iPhone: while a connection is decrypted, the real server's certificate is now
 checked against the issuers the phone trusts and against the server's name. Before, a
 forged one on somebody else's network went unnoticed. A connection to a server that does

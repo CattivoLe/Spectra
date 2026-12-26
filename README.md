@@ -82,6 +82,12 @@ database.
 - **Bluetooth.** Nearby devices drawn around the phone, the louder the nearer,
   with their names, makers and signal, and trackers (Find My, Tile, SmartTag,
   Chipolo, Pebblebee) that may be following you.
+- **Checkup.** One button on top of the Assistant tab goes through the network, the
+  connection, Bluetooth and the phone itself, and says what to fix first and how. It
+  names what it could not check and why, and compares the result with the last checkup of
+  the same network. The first time on a network it asks whether the network is yours: on
+  someone else's it does not look for devices. It needs neither the assistant's model nor
+  a sensor.
 - **Assistant.** A language model on the phone that explains a scan
   (Android 12+, downloaded once). ✨ on a screen opens a summary card: the
   findings at once, the model's plain words under them, and buttons for the
@@ -261,6 +267,12 @@ One string catalog serves both; a build step of the Store app
 (`Tools/strip_strings.py`) leaves out the texts that only Full uses.
 `Tools/check_store_binary.py <app>` searches a built Store app for anything of the
 Full edition and fails if it finds some; CI runs it on a release build.
+
+The checkup lives in `Model/Checkup*.swift`. `CheckupRules` holds the table of rules as pure
+functions, and its codes, weights and order have to stay the same as in the Android app;
+`CheckupRunner` runs the checks with their time limits, and gets them as closures so
+that the tests can put in their own. Its results are in `spectra-checkups.json`,
+apart from History.
 
 The iPhone app has the Android app's version and the same tabs: Wi‑Fi, LAN,
 Internet, Bluetooth and Assistant with its summary cards. What iOS does

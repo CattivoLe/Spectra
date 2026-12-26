@@ -44,6 +44,9 @@ or ones you have written permission to test. It is built to observe:
   the phone's own traffic. Decrypting TLS requires the user to install and
   trust a certificate authority that the app generates on the device.
 - LAN discovery and port checks run against the subnet the phone has joined.
+- The checkup looks for devices and open ports only on a network the user has
+  called their own. On any other it checks the connection, Bluetooth and the
+  phone itself.
 
 Using these features against networks, devices or traffic you are not
 authorised to inspect may be illegal where you live. You are responsible
@@ -53,6 +56,13 @@ for how you use this software.
 
 - Scans, history and what the assistant wrote stay on the phone. The assistant
   runs locally; web lookups happen only when the user asks for them.
+- Checkup results stay on the phone in a file of their own, `spectra-checkups.json`:
+  names of networks and devices, their addresses and what was found. **Delete all
+  checkups** erases them with the known devices and the answers about networks. For
+  its connection part the checkup contacts Cloudflare (a small page and DNS over HTTPS),
+  asks the network's own DNS for a few well-known names, and opens a TLS connection to
+  Apple, Google, Cloudflare and Wikipedia to look at the certificate, without loading a
+  page. When DNS answers differ it also opens one to the address DNS gave.
 - Wi-Fi passwords entered on the sensor's **Join** screen are stored in the
   ESP32's NVS flash in plain text, so anyone with physical access to the
   board can read them. Erase the flash before giving a sensor away.
