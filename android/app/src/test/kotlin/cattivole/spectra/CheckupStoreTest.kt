@@ -343,11 +343,13 @@ class CheckupStoreTest {
               "name": "Example NAS",
               "ip": "192.0.2.30",
               "kind": "storage",
+              "ports": [445],
               "prints": ["mac:AA:BB:CC:00:00:03", "name:example-nas", "ip:192.0.2.30"],
               "weight": "soon"
             },
             {
               "ip": "192.0.2.31",
+              "ports": [1883],
               "prints": ["ip:192.0.2.31"],
               "weight": "tip"
             }
@@ -436,11 +438,13 @@ class CheckupStoreTest {
               "name": "Example NAS",
               "ip": "192.0.2.30",
               "kind": "storage",
+              "ports": [445],
               "prints": ["mac:AA:BB:CC:00:00:03", "name:example-nas", "ip:192.0.2.30"],
               "weight": "soon"
             },
             {
               "ip": "192.0.2.31",
+              "ports": [1883],
               "prints": ["ip:192.0.2.31"],
               "weight": "tip"
             }

@@ -63,7 +63,7 @@ enum class CheckupRule(
     DNS_INVENTS("dnsInvents", CheckupBlock.DNS, CheckupWeight.TIP, CheckupTarget.CONNECTION, "Your provider inserts its own pages; another DNS helps"),
     TRACKER_NEARBY(
         "trackerNearby", CheckupBlock.TRACKERS, CheckupWeight.TIP, CheckupTarget.BLUETOOTH,
-        "A %s tag is nearby. If it is not yours, listen for 10 minutes",
+        "Nearby: %s. If it is not yours, listen for 10 minutes",
     ),
     REVIEW_DEVICES("reviewDevices", CheckupBlock.DEVICES, CheckupWeight.TIP, CheckupTarget.LAN, "Look through the devices: are they all yours?"),
     ;
@@ -117,8 +117,8 @@ data class CheckupHost(
     val trust: DeviceTrust = DeviceTrust.UNKNOWN,
     val isRouter: Boolean = false,
     val isPhone: Boolean = false,
-    /** Codes of [PortRisk]. */
-    val risks: List<String> = emptyList(),
+    /** What [PortRisk] says: its codes, with the ports behind each. */
+    val risks: Map<String, List<Int>> = emptyMap(),
     val openPorts: Set<Int> = emptySet(),
     val portsScanned: Boolean = false,
     /** It answered as a video camera. */
@@ -138,7 +138,7 @@ data class CheckupHost(
             trust = device.trust,
             isRouter = device.isGateway,
             isPhone = device.isLocalDevice,
-            risks = device.riskFindings.map { it.code },
+            risks = device.riskFindings.associate { it.code to it.ports },
             openPorts = device.openPorts.map { it.number }.toSet(),
             portsScanned = device.portsScanned,
             hasRtsp = device.profile.rtsp.isNotEmpty(),
@@ -200,7 +200,7 @@ data class CheckupFacts(
 }
 
 /** One thing that was there and is not, or the other way round. */
-data class CheckupChange(val rule: CheckupRule, val subject: CheckupSubject? = null)
+data class CheckupChange(val rule: CheckupRule, val subject: CheckupSubject? = null, val value: String? = null)
 
 data class CheckupComparison(
     /** When the network was last compared with; null on its first checkup. */
@@ -270,7 +270,7 @@ object CheckupRules {
 
         if (facts.isDone(CheckupBlock.DEVICES)) {
             for (host in facts.hosts) {
-                for (code in host.risks) {
+                for (code in host.risks.keys) {
                     val rule = (outcome(code) as? PortOutcome.Action)?.rule ?: continue
                     if (rule.aboutDevice) add(rule, host) else add(rule)
                 }
@@ -320,15 +320,21 @@ object CheckupRules {
             rule.code, worst.code,
             subjects.map { (host, weight) ->
                 val kind = host.kind.takeUnless { it == DeviceArt.UNKNOWN }?.name?.lowercase()
-                CheckupSubject(host.name, host.ip, kind, host.prints, weight.code)
+                CheckupSubject(host.name, host.ip, kind, ports(rule, host), host.prints, weight.code)
             },
         )
+    }
+
+    /** The ports that led to [rule], for the two rules whose wording tells one port from another. */
+    private fun ports(rule: CheckupRule, host: CheckupHost): List<Int>? {
+        if (rule != CheckupRule.REMOTE_ACCESS && rule != CheckupRule.DATA_SERVICES) return null
+        return host.risks.filterKeys { outcome(it) == PortOutcome.Action(rule) }.values.flatten().distinct().sorted()
     }
 
     private fun address(ip: String): Long = ip.split('.').fold(0L) { sum, part -> sum * 256 + (part.toLongOrNull() ?: 0) }
 
     private fun tagActions(tags: List<CheckupTag>): List<CheckupAction> {
-        fun action(rule: CheckupRule, tags: List<CheckupTag>, value: (CheckupTag) -> String): CheckupAction? {
+        fun action(rule: CheckupRule, tags: List<CheckupTag>, value: (CheckupTag) -> String? = { null }): CheckupAction? {
             val first = tags.firstOrNull() ?: return null
             val subjects = tags.map { it.kind }.distinct().map {
                 CheckupSubject(it.label, kind = "tag", prints = listOf("kind:${it.code}"), weight = rule.weight.code)
@@ -340,7 +346,7 @@ object CheckupRules {
             action(CheckupRule.TRACKER_FOLLOWS, tags.filter { it.level == TrackerAssessment.Level.ALERT }.sortedByDescending { it.minutes }) {
                 it.minutes.toString()
             },
-            action(CheckupRule.TRACKER_LOST, watched.filter { it.separated == true }) { it.kind.code },
+            action(CheckupRule.TRACKER_LOST, watched.filter { it.separated == true }),
             action(CheckupRule.TRACKER_NEARBY, watched.filter { it.separated == null }) { it.kind.code },
         )
     }
@@ -410,6 +416,9 @@ object CheckupRules {
     /** What is judged and shown: known rules that are not hidden, in order. */
     fun visible(record: CheckupRecord): List<CheckupAction> =
         record.actions.filter { !it.hidden && isKnown(it) }.sortedWith(order)
+
+    /** What is counted as "to fix": tips are not. */
+    fun fixes(record: CheckupRecord): List<CheckupAction> = visible(record).filter { it.weight != CheckupWeight.TIP.code }
 
     fun hidden(record: CheckupRecord): List<CheckupAction> =
         record.actions.filter { it.hidden && isKnown(it) }.sortedWith(order)
@@ -584,8 +593,8 @@ object CheckupRules {
         val rule = CheckupRule.of(action.rule)
         when {
             rule == null || rule.block != block || rule == CheckupRule.REVIEW_DEVICES -> emptyList()
-            action.subjects.isEmpty() -> listOf(Finding(CheckupChange(rule), action.hidden))
-            else -> action.subjects.map { Finding(CheckupChange(rule, it), action.hidden) }
+            action.subjects.isEmpty() -> listOf(Finding(CheckupChange(rule, value = action.value), action.hidden))
+            else -> action.subjects.map { Finding(CheckupChange(rule, it, action.value), action.hidden) }
         }
     }
 }

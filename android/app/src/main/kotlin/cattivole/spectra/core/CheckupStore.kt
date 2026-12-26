@@ -66,7 +66,8 @@ object CheckupCodec {
                     rule = action.getString("rule"),
                     weight = action.getString("weight"),
                     subjects = action.items("subjects") {
-                        CheckupSubject(it.text("name"), it.text("ip"), it.text("kind"), it.strings("prints"), it.getString("weight"))
+                        val ports = it.optJSONArray("ports")?.let { all -> (0 until all.length()).map(all::getInt) }
+                        CheckupSubject(it.text("name"), it.text("ip"), it.text("kind"), ports, it.strings("prints"), it.getString("weight"))
                     },
                     hidden = action.optBoolean("hidden", false),
                     value = action.text("value"),
@@ -91,6 +92,7 @@ object CheckupCodec {
                 .put("weight", action.weight)
                 .put("subjects", action.subjects.array {
                     JSONObject().putOpt("name", it.name).putOpt("ip", it.ip).putOpt("kind", it.kind)
+                        .putOpt("ports", it.ports?.let(::JSONArray))
                         .put("prints", JSONArray(it.prints)).put("weight", it.weight)
                 })
                 .putOpt("hidden", true.takeIf { action.hidden })
@@ -230,7 +232,7 @@ class CheckupStore(
     }
 
     /** Marks what the user already hid in the actions of a new checkup. */
-    private fun marked(record: CheckupRecord): CheckupRecord =
+    fun marked(record: CheckupRecord): CheckupRecord =
         record.copy(actions = record.actions.map { it.copy(hidden = CheckupRules.isCovered(it, record.network, document.hidden)) })
 
     /** Keeps a finished checkup; [hosts] are the devices it found, when it looked for them. */

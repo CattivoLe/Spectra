@@ -172,7 +172,7 @@ class CheckupRulesTest {
         )
         val actions = CheckupRules.actions(found, looked).filter { it.rule != "routerUpnp" }
         assertEquals(listOf("trackerFollows", "trackerLost", "trackerNearby"), actions.map { it.rule })
-        assertEquals(listOf("14", "findMy", "tile"), actions.map { it.value })
+        assertEquals(listOf("14", null, "tile"), actions.map { it.value })
         assertEquals(listOf("now", "soon", "tip"), actions.map { it.weight })
         assertEquals(listOf(listOf("kind:findMy"), listOf("kind:tile")), actions[0].subjects.map { it.prints })
         assertEquals(1, actions[2].subjects.size)
@@ -390,6 +390,22 @@ class CheckupRulesTest {
         val foreign = CheckupBlockState.missed(CheckupReason.FOREIGN_NETWORK)
         val blocks = allDone + (CheckupBlock.DEVICES to foreign) + (CheckupBlock.FORWARDING to foreign)
         assertEquals(CheckupVerdict.INCOMPLETE, CheckupRules.verdict(record(blocks, place = CheckupPlace.FOREIGN)))
+    }
+
+    @Test
+    fun portsAreNamedWhereTheWordingNeedsThem() {
+        val host = device("192.0.2.20", 5900, 3389, 445, 139, 21, 23)
+        val found = CheckupRules.actions(facts(host), knowing(host)).associate { it.rule to it.subjects.singleOrNull()?.ports }
+        assertEquals(listOf(3389, 5900), found["remoteAccess"])
+        assertEquals(listOf(139, 445), found["dataServices"])
+        assertNull(found["ftp"])
+        assertNull(found["telnet"])
+    }
+
+    @Test
+    fun tipsAreNotCounted() {
+        val checkup = record(actions = arrayOf(CheckupAction("adb", "now"), CheckupAction("ftp", "soon"), CheckupAction("routerUpnp", "tip"), CheckupAction("camera", "soon", hidden = true)))
+        assertEquals(listOf("adb", "ftp"), CheckupRules.fixes(checkup).map { it.rule })
     }
 
     // Hiding

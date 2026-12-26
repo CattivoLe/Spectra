@@ -21,13 +21,13 @@ enum class CheckupBlock(val code: String) {
 
 /** Why a block was not checked. [text] is the English key. */
 enum class CheckupReason(val code: String, val text: String) {
-    NO_PERMISSION("noPermission", "No permission"),
+    NO_PERMISSION("noPermission", "No permission##checkup"),
     NAME_HIDDEN("nameHidden", "The system did not share Wi‑Fi details"),
     NO_WIFI("noWifi", "Not connected to Wi‑Fi"),
     MOBILE_ONLY("mobileOnly", "Only mobile data is on"),
     WIRED("wired", "Wired connection"),
     FOREIGN_NETWORK("foreignNetwork", "Other people's networks are not scanned"),
-    IPV6_ONLY("ipv6Only", "IPv6-only network"),
+    IPV6_ONLY("ipv6Only", "IPv6-only network##checkup"),
     VPN("vpn", "A VPN is in the way"),
     NO_INTERNET("noInternet", "No internet. The network may be waiting for a sign-in"),
     CAPTIVE_PORTAL("captivePortal", "The network wants a sign-in"),
@@ -121,6 +121,8 @@ data class CheckupSubject(
     val ip: String? = null,
     /** The kind of device: [DeviceArt] in small letters. */
     val kind: String? = null,
+    /** The open ports behind the rule, in order; only for `remoteAccess` and `dataServices`. */
+    val ports: List<Int>? = null,
     /** What it is recognised by: `mac:`, `name:`, `ip:`, or `kind:` for a tag. */
     val prints: List<String> = emptyList(),
     val weight: String,
