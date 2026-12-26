@@ -156,7 +156,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     /** The checkups there were when a new one was asked for from an old result: what comes after them opens by itself. */
     private var resultAwaitedAfter: Set<String>? = null
 
-    /** The checkup's tab is in front, and has [watched] it run or not. Whether the result asked for from an old one opens now. */
+    /** The checkup's tab is in front, and the user has [watched] it run to the end there or not. Whether the result asked for from an old one opens now. */
     fun settleAwaitedResult(watched: Boolean): Boolean {
         val underway = checkup.running || beginning?.isActive == true
         val next = awaitedResult(resultAwaitedAfter, underway, watched, checkups.latest?.id)

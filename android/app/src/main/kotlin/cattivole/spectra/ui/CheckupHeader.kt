@@ -89,17 +89,18 @@ fun PastCheckupsButton(nav: AssistantNav) {
 
 /**
  * A checkup asked for from an old result has ended: the new one opens, as the old one was open. Only when it ends in
- * front of the user: who has gone elsewhere meanwhile finds it at the top of the tab.
+ * front of the user: who has gone elsewhere meanwhile, or has a window of the tab open ([covered]), finds it at the top
+ * of the tab.
  */
 @Composable
-fun OpenAwaitedResult(model: SpectraModel, nav: AssistantNav) {
+fun OpenAwaitedResult(model: SpectraModel, nav: AssistantNav, covered: Boolean) {
     val running = model.checkup.running
     var watched by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(running, model.checkups.latest?.id, lifecycle) {
         if (running) watched = true
         // Only once the tab is in front: under the preparation, or on the way to it, nothing is decided.
-        lifecycle.withResumed { if (model.settleAwaitedResult(watched)) nav.checkupResult() }
+        lifecycle.withResumed { if (model.settleAwaitedResult(watched && !covered)) nav.checkupResult() }
     }
 }
 
@@ -118,7 +119,7 @@ internal enum class AwaitedResult {
 /**
  * Asked while the tab is in front. [before] are the checkups there were when the new one was asked for, null when none
  * was: by them the new one is told even if the newest was deleted meanwhile. [underway] is a checkup that runs or is
- * about to; [watched] is that the tab has shown it running.
+ * about to; [watched] is that the tab has shown it running and is not covered by a window now.
  */
 internal fun awaitedResult(before: Set<String>?, underway: Boolean, watched: Boolean, latest: String?): AwaitedResult = when {
     before == null || underway -> AwaitedResult.WAIT

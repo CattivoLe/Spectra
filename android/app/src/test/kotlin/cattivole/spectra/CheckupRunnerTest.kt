@@ -745,6 +745,7 @@ class CheckupRunnerTest {
 
     @Test
     fun aResultThatCameWhileTheUserWasElsewhereDoesNotOpen() {
+        // On another screen, or in a window of the tab. It is dropped for good: closing the window does not open it.
         assertEquals(AwaitedResult.DROP, awaitedResult(setOf("2", "1"), underway = false, watched = false, latest = "3"))
     }
 

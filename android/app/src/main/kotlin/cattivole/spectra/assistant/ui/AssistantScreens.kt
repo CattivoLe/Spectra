@@ -153,8 +153,8 @@ interface AssistantNav {
 fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
     // The checkup's state is behind it.
     model.generation
-    OpenAwaitedResult(model, nav)
     if (!AssistantModel.isSupported) {
+        OpenAwaitedResult(model, nav, covered = false)
         SpectraScreen(tr("Assistant"), actions = { PastCheckupsButton(nav) }) {
             checkupHeader(model, nav)
             nothingYet(Icons.Rounded.AutoAwesome, tr("Assistant"), tr("The on-device assistant needs Android 12 or newer."))
@@ -201,6 +201,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
     /** The folder dialog: a new one (null id) or renaming one. */
     var naming by remember { mutableStateOf<Pair<ChatFolder?, UUID?>?>(null) }
     var moving by remember { mutableStateOf<Chat?>(null) }
+    OpenAwaitedResult(model, nav, covered = moving != null)
     if (confirmErase) {
         AlertDialog(
             onDismissRequest = { confirmErase = false },
