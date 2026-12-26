@@ -82,8 +82,18 @@ internal fun CheckupChange.title(): String = title(rule, listOfNotNull(subject),
 internal fun patchDate(patch: String): String =
     runCatching { LocalDate.parse(patch).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault(patch)
 
-internal fun CheckupComparison.title(): String {
-    val since = since ?: return tr("First checkup of this network: nothing to compare yet")
-    if (fixed.isEmpty() && new.isEmpty() && gone.isEmpty()) return tr("No changes since %s", date(since))
-    return tr("Since the last checkup (%s): %d fixed, %d new", date(since), fixed.size, new.size)
+internal fun CheckupComparison.title(day: (Long) -> String = { shortDate(it) }): String {
+    val same = fixed.isEmpty() && new.isEmpty() && gone.isEmpty()
+    val since = since ?: return if (same) {
+        tr("First checkup of this network: nothing to compare yet")
+    } else {
+        // The phone and what else does not depend on the network.
+        tr("First checkup of this network. Apart from it: %d fixed, %d new", fixed.size, new.size)
+    }
+    if (same) return tr("No changes since %s", day(since))
+    return tr("Since the last checkup (%s): %d fixed, %d new", day(since), fixed.size, new.size)
 }
+
+/** Under a device's name: its address, or that it is gone. That is known only once its network [wasScanned]. */
+internal fun CheckupSubject.whereabouts(isFound: Boolean, wasScanned: Boolean): String? =
+    if (!isFound && wasScanned) tr("Not on the network now") else ip.takeIf { name != null }

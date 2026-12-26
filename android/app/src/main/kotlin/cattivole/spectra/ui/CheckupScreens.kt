@@ -575,6 +575,10 @@ private fun LanScanner.isStillOn(network: CheckupNetwork?): Boolean {
     return if (was != null && now != null) was == now else network?.subnet != null && network.subnet == subnet?.networkLabel
 }
 
+/** A scan of [network] has ended since the app was opened. */
+private fun LanScanner.hasScanned(network: CheckupNetwork?): Boolean =
+    lastScanned != null && lastScanned == network?.subnet && isStillOn(network)
+
 private fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? =
     if (isStillOn(network)) devices.firstOrNull { CheckupRules.isSameDevice(it.fingerprints, subject.prints) } else null
 
@@ -744,7 +748,7 @@ fun CheckupDevicesScreen(model: SpectraModel, nav: Navigator, rule: String) {
                     val device = model.lan.device(subject, record?.network)
                     ListRow(
                         title = subject.title,
-                        subtitle = if (device == null) tr("Not on the network now") else subject.ip.takeIf { subject.name != null },
+                        subtitle = subject.whereabouts(device != null, model.lan.hasScanned(record?.network)),
                         leading = { DeviceArtView(DeviceArt.entries.firstOrNull { it.name.equals(subject.kind, ignoreCase = true) } ?: DeviceArt.UNKNOWN) },
                         trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { if (device == null) nav.openLan() else nav.host(device.ipAddress) },

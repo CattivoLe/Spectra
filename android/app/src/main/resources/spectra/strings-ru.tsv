@@ -1385,6 +1385,7 @@ Checking…##checkup	Осматриваем…
 Since the last checkup (%s): %d fixed, %d new	С прошлого осмотра (%s): исправлено %d, новых %d
 No changes since %s	Без изменений с %s
 First checkup of this network: nothing to compare yet	Первый осмотр этой сети: сравнивать пока не с чем
+First checkup of this network. Apart from it: %d fixed, %d new	Первый осмотр этой сети. Кроме неё: исправлено %d, новых %d
 Open your router's page or app. The address and password are often on a sticker on the router itself.	Откройте страницу роутера или его приложение. Адрес и пароль часто указаны на наклейке на самом роутере.
 Look for the list of port forwards. It may also be called virtual servers or NAT. Remove the rule that leads to this device if you do not need it.	Найдите список пробросов портов. Он может называться и «виртуальные серверы» или NAT. Удалите правило, которое ведёт на это устройство, если оно вам не нужно.
 If nobody at home recognizes it, change the Wi‑Fi password. Your own devices will need the new one to join again.	Если дома его никто не узнаёт, смените пароль Wi‑Fi. Своим устройствам понадобится новый пароль, чтобы подключиться снова.

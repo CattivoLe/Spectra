@@ -2,17 +2,28 @@ package cattivole.spectra
 
 import cattivole.spectra.core.CheckupAction
 import cattivole.spectra.core.CheckupAdvice
+import cattivole.spectra.core.CheckupChange
 import cattivole.spectra.core.CheckupChecklist
+import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupPlace
 import cattivole.spectra.core.CheckupReason
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupVerdict
 import cattivole.spectra.platform.CheckupStep
+import cattivole.spectra.ui.date
+import cattivole.spectra.ui.shortDate
+import cattivole.spectra.ui.title
+import cattivole.spectra.ui.tr
+import cattivole.spectra.ui.whereabouts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.Locale
 
 /** The words of the checkup: every rule explains itself, in both languages, and a narrow wording needs a narrow case. */
 class CheckupAdviceTest {
@@ -91,5 +102,39 @@ class CheckupAdviceTest {
     fun foreignNetworkIsNotYoursToFix() {
         val rule = CheckupRule.DNS_SUBSTITUTED
         assertNotEquals(CheckupAdvice.steps(rule, action(rule), CheckupPlace.OWN), CheckupAdvice.steps(rule, action(rule), CheckupPlace.FOREIGN))
+    }
+
+    @Test
+    fun firstCheckupOfANetworkStillTellsAboutThePhone() {
+        val fixed = CheckupChange(CheckupRule.USB_DEBUGGING)
+        val day = { _: Long -> "26 Dec" }
+        assertEquals(tr("First checkup of this network: nothing to compare yet"), CheckupComparison().title(day))
+        assertEquals(
+            tr("First checkup of this network. Apart from it: %d fixed, %d new", 1, 0),
+            CheckupComparison(fixed = listOf(fixed)).title(day),
+        )
+        assertEquals(tr("Since the last checkup (%s): %d fixed, %d new", "26 Dec", 0, 1), CheckupComparison(since = 1, new = listOf(fixed)).title(day))
+        assertEquals(tr("No changes since %s", "26 Dec"), CheckupComparison(since = 1).title(day))
+        assertTrue("First checkup of this network. Apart from it: %d fixed, %d new" in russian)
+    }
+
+    @Test
+    fun aDeviceIsGoneOnlyAfterAScan() {
+        val camera = CheckupSubject("Example Camera", "192.0.2.30", weight = "now")
+        assertEquals("192.0.2.30", camera.whereabouts(isFound = true, wasScanned = true))
+        assertEquals(tr("Not on the network now"), camera.whereabouts(isFound = false, wasScanned = true))
+        assertEquals("192.0.2.30", camera.whereabouts(isFound = false, wasScanned = false))
+        // Its title is the address already.
+        assertNull(camera.copy(name = null).whereabouts(isFound = false, wasScanned = false))
+    }
+
+    @Test
+    fun theYearIsWrittenOnlyWhenItIsAnother() {
+        fun at(year: Int, month: Int, day: Int) = GregorianCalendar(year, month, day, 12, 0).timeInMillis
+        val pattern = { _: Locale -> "d/M" }
+        assertEquals("3/1", shortDate(at(2026, Calendar.JANUARY, 3), at(2026, Calendar.DECEMBER, 26), pattern))
+        val before = at(2025, Calendar.DECEMBER, 31)
+        assertEquals(date(before), shortDate(before, at(2026, Calendar.JANUARY, 1), pattern))
+        assertTrue("2025" in date(before))
     }
 }

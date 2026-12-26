@@ -204,6 +204,10 @@ class LanScanner(
         private set
     var lastScanDate: Long? = null
         private set
+
+    /** The subnet of the scan that ended then. [subnet] changes as soon as the next one begins. */
+    var lastScanned: String? = null
+        private set
     /** The last attempt found no Wi-Fi or Ethernet to walk. */
     var noNetwork: Boolean = false
         private set
@@ -303,6 +307,7 @@ class LanScanner(
         fraction = 1f
         progress = "${hosts.size} devices"
         lastScanDate = System.currentTimeMillis()
+        lastScanned = info.networkLabel
         publish()
     }
 
@@ -395,6 +400,7 @@ class LanScanner(
                 refreshPortForwarding()
                 progress = "${devices.size} devices"
                 lastScanDate = System.currentTimeMillis()
+                lastScanned = info.networkLabel
             } finally {
                 lock?.release()
                 // A scan that was stopped winds down while the next one may be on already.
@@ -420,6 +426,7 @@ class LanScanner(
         devices = emptyList()
         subnet = null
         lastScanDate = null
+        lastScanned = null
         progress = ""
         publish()
     }

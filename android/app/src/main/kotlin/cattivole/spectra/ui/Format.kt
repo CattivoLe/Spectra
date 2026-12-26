@@ -34,7 +34,10 @@ import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.kind
 import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 
 // Time
 
@@ -52,6 +55,17 @@ fun dayTime(millis: Long): String = when {
 
 /** "26 Dec 2026". */
 fun date(millis: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis))
+
+/** "26 Dec", with the year when it is not the current one. */
+fun shortDate(
+    millis: Long,
+    now: Long = System.currentTimeMillis(),
+    pattern: (Locale) -> String = { android.text.format.DateFormat.getBestDateTimePattern(it, "dMMM") },
+): String {
+    val year = { at: Long -> Calendar.getInstance().apply { timeInMillis = at }.get(Calendar.YEAR) }
+    if (year(millis) != year(now)) return date(millis)
+    return Locale.getDefault().let { SimpleDateFormat(pattern(it), it) }.format(Date(millis))
+}
 
 /** "just now", "5 min ago", "2 h 10 min ago", or the date for anything older than a day. */
 fun ago(millis: Long, now: Long = System.currentTimeMillis()): String {
