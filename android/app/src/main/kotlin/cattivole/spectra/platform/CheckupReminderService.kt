@@ -83,9 +83,10 @@ class CheckupReminderDesk(context: Context) : CheckupReminders.Desk {
         nameChannel()
         if (!allowed(context)) return
         // A request code of its own: the notice of new devices has the same intent under another one.
+        // Whatever of the system's is open over the app, such as a file picker, gives way: a second copy of the app must not start.
         val open = PendingIntent.getActivity(
             context, REQUEST,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(OPENED, true),
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(OPENED, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         // No names and nothing of what was found: this is read on a locked screen.
