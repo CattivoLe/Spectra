@@ -404,6 +404,27 @@ struct CheckupReminderTests {
         #expect(pending.count == 3)
     }
 
+    /// Started ahead of time after a restart of the phone: until the first unlock the settings read as empty.
+    @Test func aSettingThatCannotBeReadYetTakesNothingOff() async {
+        let phone = ReminderPhone()
+        await phone.turnOn()
+        let record = phone.record, isOpen = phone.defaults.bool(forKey: CheckupReminders.openKey)
+        phone.defaults.removeObject(forKey: CheckupReminders.storageKey)
+        phone.defaults.removeObject(forKey: CheckupReminders.openKey)
+        let early = phone.make()
+        #expect(!early.isOn)
+        early.refresh()
+        await early.settled()
+        #expect(phone.center.pending.count == 3)
+        phone.defaults.set(record, forKey: CheckupReminders.storageKey)
+        phone.defaults.set(isOpen, forKey: CheckupReminders.openKey)
+        early.refresh()
+        await early.settled()
+        #expect(early.isOn)
+        #expect(early.setting == CheckupReminder(record: record))
+        #expect(phone.center.pending.count == 3)
+    }
+
     @Test func deletingTheLastCheckupChangesTheWords() async {
         let phone = ReminderPhone(last: "2026-12-20 10:00")
         await phone.turnOn()

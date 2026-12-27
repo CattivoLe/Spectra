@@ -21,6 +21,8 @@ struct AssistantView: View {
     @State private var path = NavigationPath()
     /// The checkups there were when a new one was asked for from an old one: its result opens by itself.
     @State private var resultAwaitedAfter: Set<String>?
+    /// Waits for a window over the app to close, after a reminder was tapped.
+    @State private var landing: Task<Void, Never>?
     /// The folder shown; `nil` is every summary.
     @State private var shownFolder: UUID?
     @State private var showModels = false
@@ -147,17 +149,22 @@ struct AssistantView: View {
 
     /// A reminder was tapped. The checkup does not start by itself.
     private func showCheckup() {
-        let landing = ReminderLanding(
+        landing?.cancel()
+        let place = ReminderLanding(
             isRunning: checkupRunner.isRunning, hasCheckup: checkups.latest != nil, isAtRoot: path.isEmpty,
             isAtResult: path == NavigationPath([CheckupRoute.result]), isCovered: UIApplication.shared.hasWindowOnTop)
-        switch landing {
+        switch place {
         case .result: path = NavigationPath([CheckupRoute.result])
         case .resultOnTop: path.append(CheckupRoute.result)
         case .tab: path = NavigationPath()
         case .tabLater:
-            Task {
-                while UIApplication.shared.hasWindowOnTop { try? await Task.sleep(for: .milliseconds(300)) }
-                showCheckup()
+            let opened = path
+            landing = Task {
+                while UIApplication.shared.hasWindowOnTop {
+                    do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                }
+                // Whoever has opened something else meanwhile stays there.
+                if path == opened, tabs.shown == .assistant { showCheckup() }
             }
         case .stay: break
         }

@@ -73,9 +73,7 @@ enum NewDeviceNotifier {
         func options(for identifier: String) -> UNNotificationPresentationOptions {
             guard CheckupReminderNotice.identifiers.contains(identifier) else { return [.banner, .list] }
             guard !isCheckupRunning() else { return [] }
-            Task {
-                await SystemReminderCenter.keepNewestShown()
-            }
+            SystemReminderCenter.clearShown(before: identifier)
             return [.banner, .list]
         }
 

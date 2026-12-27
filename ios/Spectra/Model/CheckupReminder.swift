@@ -183,6 +183,11 @@ struct SystemReminderCenter: ReminderCenter {
 
     func clearShown() { center.removeDeliveredNotifications(withIdentifiers: CheckupReminderNotice.identifiers) }
 
+    /// The one that is about to be shown takes the place of those before it. It is not among the shown ones yet.
+    static func clearShown(before identifier: String) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: CheckupReminderNotice.identifiers.filter { $0 != identifier })
+    }
+
     /// Several may have come while the app was closed: the system shows them without asking it.
     static func keepNewestShown() async {
         let center = UNUserNotificationCenter.current()
@@ -319,6 +324,8 @@ final class CheckupReminders {
     /// At launch, on coming back, after a checkup or its deletion, and when the edition's answer changes. Doing it once more
     /// changes nothing.
     func refresh() {
+        // Nothing was ever chosen, so nothing is scheduled either. Or it cannot be read yet, and is not to be taken off.
+        guard read() else { return }
         let access = access(), hasReturned = access == .open && !wasOpen
         if access != .unknown { remember(isOpen: access == .open) }
         guard setting.on else { return clear() }
@@ -338,6 +345,15 @@ final class CheckupReminders {
         if setting.isOver(at: now, in: zone()) { setting.anchor = now.milliseconds }
         save()
         apply(.upcoming(setting, lastCheckup: last, now: now, in: zone()), clearsShown: isAnswered)
+    }
+
+    /// Once more: the system may start the app ahead of time, before the first unlock, when the settings read as empty.
+    private func read() -> Bool {
+        guard let record = defaults.string(forKey: Self.storageKey) else { return false }
+        let kept = CheckupReminder(record: record), wasOpen = defaults.bool(forKey: Self.openKey)
+        if kept != setting { setting = kept }
+        if wasOpen != self.wasOpen { self.wasOpen = wasOpen }
+        return true
     }
 
     private func clear() { apply([], clearsShown: true) }
