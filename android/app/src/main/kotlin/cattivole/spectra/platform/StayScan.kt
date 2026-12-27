@@ -29,6 +29,8 @@ data class StaySweep(
     val total: Int = 0,
     /** Addresses the scan is going to ask. */
     val planned: Int = 0,
+    /** [swept] without the phone's own address. */
+    val asked: Int = swept,
 )
 
 /**
@@ -83,29 +85,35 @@ class StayScan(
     private val named = hashSetOf<String>()
     private val inspected = hashSetOf<String>()
     private val gate = Semaphore(INSPECTED_AT_ONCE)
+    private val askedRtsp = hashSetOf<String>()
+    private var edges = emptySet<String>()
     private var swept = 0
+    private var asked = 0
     private var total = 0
     private var planned = 0
 
     private fun publish(vararg changed: LanDevice) {
-        for (device in changed) hosts[device.ipAddress] = StayHost.of(device, device.ipAddress in answered)
-        found(StaySweep(hosts.values.toList(), swept, total, planned))
+        for (device in changed) hosts[device.ipAddress] = StayHost.of(device, device.ipAddress in answered, device.ipAddress in edges)
+        found(StaySweep(hosts.values.toList(), swept, total, planned, asked))
     }
 
     /** Null when the scan has reached its end, otherwise what stopped it. Runs on one thread; the waiting is the [line]'s. */
     suspend fun run(info: SubnetInfo): StayReason? {
         line.trouble()?.let { return it }
-        return coroutineScope {
+        val trouble = coroutineScope {
             val trouble = go(info)
             if (trouble != null) coroutineContext.cancelChildren()
             trouble
         }
+        // Every device has answered or not by now. A VPN that came up meanwhile has made them silent.
+        return trouble ?: line.trouble()
     }
 
     private suspend fun CoroutineScope.go(info: SubnetInfo): StayReason? {
         val coverage = StayCoverage(info)
         total = coverage.total
         planned = coverage.hosts.size
+        edges = coverage.edges
         val called = async { hearCalled(info) }
         val announced = async { hearAnnounced(info) }
         // Held back while it looks as if something answers for every address: there would be hundreds to ask.
@@ -115,11 +123,15 @@ class StayScan(
             val here = sweep(info, batch)
             waiting += here
             swept += batch.size
+            asked += batch.count { it != info.localIp }
             publish(*here.toTypedArray())
-            if (StayRules.answersForAll(swept, answered.size)) continue
+            if (StayRules.answersForAll(asked, answered.size)) continue
             waiting.forEach { launch { inspect(it) } }
             waiting.clear()
         }
+        // A few that take video connections stand out even among those that are answered for.
+        val video = devices.values.filter { device -> device.openPorts.any { it.number in rtspPorts } }
+        if (waiting.isNotEmpty() && video.size <= FEW) video.forEach { launch { gate.withPermit { askRtsp(it) } } }
         called.await()
         announced.await()
         line.trouble()?.let { return it }
@@ -206,17 +218,22 @@ class StayScan(
     private suspend fun inspect(device: LanDevice) = gate.withPermit {
         val ip = device.ipAddress
         if (device.isLocalDevice || !inspected.add(ip)) return@withPermit
-        val open = device.openPorts.map { it.number }
         // First of all what tells a camera best.
-        for (port in open.filter { it in rtspPorts }) {
-            val answer = line.rtsp(ip, port) ?: continue
-            device.profile = device.profile.copy(rtsp = device.profile.rtsp + answer)
-            publish(device)
-        }
+        askRtsp(device)
         if (device.profile.upnp == null) describe(device, line.search(ip))
-        for (port in open.filter { it in pagePorts }) {
+        for (port in device.openPorts.map { it.number }.filter { it in pagePorts }) {
             val banner = line.page(ip, port) ?: continue
             device.profile = device.profile.copy(banners = device.profile.banners + banner)
+            publish(device)
+        }
+    }
+
+    private suspend fun askRtsp(device: LanDevice) {
+        val ip = device.ipAddress
+        if (!askedRtsp.add(ip)) return
+        for (port in device.openPorts.map { it.number }.filter { it in rtspPorts }) {
+            val answer = line.rtsp(ip, port) ?: continue
+            device.profile = device.profile.copy(rtsp = device.profile.rtsp + answer)
             publish(device)
         }
     }
@@ -237,6 +254,9 @@ class StayScan(
         const val PATIENCE = 1500
         private const val INSPECTED_AT_ONCE = 16
         private const val DESCRIPTIONS = 4
+
+        /** With no more than so many open video ports they are asked about even where something answers for everybody. */
+        private const val FEW = 16
 
         /** Only a page on the very device that has named it. */
         internal fun mayAsk(location: String, ip: String): Boolean =

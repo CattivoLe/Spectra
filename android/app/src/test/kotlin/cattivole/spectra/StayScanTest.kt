@@ -52,6 +52,7 @@ class StayScanTest {
         override suspend fun searchEverybody() = everybody
         override suspend fun search(ip: String) = one[ip].orEmpty().also { asked += "ssdp $ip" }
         var slowness = 0L
+        var pageTakes = 0L
         override suspend fun description(location: String): String? {
             asked += "get $location"
             delay(slowness)
@@ -63,6 +64,7 @@ class StayScanTest {
             return RtspService(port, null, "OPTIONS").takeIf { ip.endsWith(".20") }
         }
         override suspend fun page(ip: String, port: Int): HttpBanner? {
+            delay(pageTakes)
             asked += "page $ip:$port"
             return HttpBanner(port, port == 443, 200, null, null, "Example", null)
         }
@@ -213,19 +215,67 @@ class StayScanTest {
             mdns = LanScanner.Announced(names = mapOf("192.0.2.60" to listOf("webcam.local")))
         }
         val (_, sweep) = scan(line)
-        assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(sweep.swept, sweep.hosts, vpn = false, trouble = null))
+        assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(sweep.asked, sweep.hosts, vpn = false, trouble = null))
         assertEquals(listOf("ssdp 192.0.2.60"), line.asked)
+    }
+
+    /** A few open video ports stand out even there. Seventeen are the same crowd again. */
+    @Test
+    fun aFewVideoPortsAreAskedAboutInSuchANetwork() {
+        fun asked(count: Int): List<String> {
+            val line = Line((20 until 20 + count).associate { "192.0.2.$it" to setOf(554) }).apply { refuses = { true } }
+            val (reason, sweep) = scan(line)
+            assertNull(reason)
+            assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(sweep.asked, sweep.hosts, vpn = false, trouble = null))
+            if (count <= 16) assertEquals(listOf("rtsp"), StayRules.signs(sweep.hosts.single { it.ip == "192.0.2.20" }).map { it.code })
+            return line.asked
+        }
+        assertEquals((20..35).map { "rtsp 192.0.2.$it:554" }.toSet(), asked(16).toSet())
+        assertEquals(emptyList<String>(), asked(17))
+    }
+
+    /** The phone's own address is in neither of the two numbers. */
+    @Test
+    fun aSmallNetworkThatAnswersForAll() {
+        val small = subnet(28, "192.0.2.5")
+        val all = scan(Line().apply { refuses = { true } }, small).second
+        assertEquals(14 to 13, all.swept to all.asked)
+        assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(all.asked, all.hosts, vpn = false, trouble = null))
+        val butTwo = scan(Line().apply { refuses = { it != "192.0.2.13" && it != "192.0.2.14" } }, small).second
+        assertNull(StayRules.missed(butTwo.asked, butTwo.hosts, vpn = false, trouble = null))
+    }
+
+    /** The router's second address is no neighbour, a camera there is. */
+    @Test
+    fun aLoneNeighbourWhereRoutersStand() {
+        fun missed(ip: String, port: Int = 80): StayReason? {
+            val sweep = scan(Line(mapOf("192.0.2.1" to setOf(80), ip to setOf(port)))).second
+            return StayRules.missed(sweep.asked, sweep.hosts, vpn = false, trouble = null)
+        }
+        assertEquals(StayReason.NO_NEIGHBOURS, missed("192.0.2.254"))
+        assertNull(missed("192.0.2.253"))
+        assertNull(scan(Line(mapOf("192.0.2.254" to setOf(80), "192.0.2.9" to setOf(80)))).second.let { StayRules.missed(it.asked, it.hosts, false, null) })
+        val line = Line(mapOf("192.0.2.254" to setOf(554))).apply { mdns = LanScanner.Announced(names = mapOf("192.0.2.254" to listOf("ipcam.local"))) }
+        val camera = scan(line).second
+        assertNull(StayRules.missed(camera.asked, camera.hosts, vpn = false, trouble = null))
+    }
+
+    @Test
+    fun theEdgesAreThoseOfTheWholeSubnet() {
+        assertEquals(setOf("192.0.2.1", "192.0.2.254"), StayCoverage(subnet(24)).edges)
+        assertEquals(setOf("198.51.0.1", "198.51.255.254"), StayCoverage(subnet(16, "198.51.100.9")).edges)
+        assertEquals(emptySet<String>(), StayCoverage(subnet(31)).edges)
     }
 
     /** At the very edge the phone's own announcement must not make up the majority. */
     @Test
     fun thePhoneIsNotAmongThoseThatAnswered() {
-        val neighbours = (100..226).map { "192.0.2.$it" }
+        val neighbours = (100..225).map { "192.0.2.$it" }
         val line = Line(neighbours.associateWith { setOf(554) }).apply {
             mdns = LanScanner.Announced(names = mapOf("192.0.2.77" to listOf("phone.local")))
         }
         val (_, sweep) = scan(line)
-        assertNull(StayRules.missed(sweep.swept, sweep.hosts, vpn = false, trouble = null))
+        assertNull(StayRules.missed(sweep.asked, sweep.hosts, vpn = false, trouble = null))
         assertEquals(neighbours.toSet(), line.asked.filter { it.startsWith("rtsp") }.map { it.removePrefix("rtsp ").removeSuffix(":554") }.toSet())
     }
 
@@ -265,6 +315,17 @@ class StayScanTest {
         assertEquals(64, line.tried.map { it.first }.toSet().size)
     }
 
+    /** A VPN that comes up while the devices are being asked makes them silent: that is no "nothing found". */
+    @Test
+    fun theLastLookIsAfterAllQuestions() {
+        for (trouble in listOf(StayReason.VPN, StayReason.NETWORK_CHANGED)) {
+            val line = Line(mapOf("192.0.2.20" to setOf(80, 554)))
+            line.troubles = { trouble.takeIf { "page 192.0.2.20:80" in line.asked } }
+            line.pageTakes = 60_000
+            assertEquals(trouble, scan(line).first)
+        }
+    }
+
     /** AC-10. */
     @Test
     fun aLargeNetworkIsAskedInPart() {
@@ -272,6 +333,6 @@ class StayScanTest {
         val (reason, sweep) = scan(line, subnet(16, "198.51.100.9", "198.51.0.1"))
         assertNull(reason)
         assertEquals(1022 to 65534, sweep.swept to sweep.total)
-        assertNull(StayRules.missed(sweep.swept, sweep.hosts, vpn = false, trouble = null))
+        assertNull(StayRules.missed(sweep.asked, sweep.hosts, vpn = false, trouble = null))
     }
 }

@@ -85,6 +85,36 @@ class StayRulesTest {
         assertEquals(listOf("rtsp"), found.signs)
     }
 
+    private fun withRtsp(name: String) = LanDevice(
+        "192.0.2.31", hostnames = listOf(name), profile = LanProfile(rtsp = listOf(RtspService(554, null, "OPTIONS"))),
+    )
+
+    /** "CCTV" is no television, and what is called so is not taken for another thing. */
+    @Test
+    fun row1_aCamerasNameDoesNotSayWhatElseItIs() {
+        for (name in listOf("CCTV", "CCTV-Room3", "TVT camera")) {
+            val device = withRtsp(name)
+            assertEquals(name, DeviceArt.UNKNOWN, device.artApartFromCamera)
+            val found = only(StayHost.of(device, answered = true))!!
+            assertEquals(name, listOf("rtsp", "cameraName") to "look", found.signs to found.weight)
+            assertEquals(name, "camera", found.kind)
+        }
+        // By the name the device gives itself over UPnP, too.
+        val described = LanDevice("192.0.2.31", profile = LanProfile(upnp = UPnPIdentity(friendlyName = "CCTV", deviceType = cameraType)))
+        assertEquals("look", only(StayHost.of(described, answered = true))!!.weight)
+    }
+
+    /** What is known of a gadget without its camera's answer stays known. */
+    @Test
+    fun aGadgetStaysAGadgetWithoutItsCamera() {
+        val gadget = LanDevice("192.0.2.32", profile = LanProfile(upnp = UPnPIdentity(deviceType = "urn:schemas-upnp-org:device:BinaryLight:1")))
+        assertEquals(DeviceArt.HUB, gadget.artApartFromCamera)
+        gadget.profile = gadget.profile.copy(rtsp = listOf(RtspService(554, null, "OPTIONS")))
+        assertEquals(NotableDevice.CAMERA, gadget.notable)
+        assertEquals(DeviceArt.HUB, gadget.artApartFromCamera)
+        assertEquals("look", only(StayHost.of(gadget, answered = true))!!.weight)
+    }
+
     @Test
     fun row2_whatAnswersAsACameraIsToBeLookedAtNow() {
         val answers = only(host(20, rtsp = true))!!
@@ -133,6 +163,7 @@ class StayRulesTest {
         assertEquals(90_000L, found.rate)
         assertEquals(-30, found.rssi)
         assertNull(found.ip)
+        assertNull(found.kind)
     }
 
     // Signs
@@ -230,13 +261,16 @@ class StayRulesTest {
         val found = StayRules.findings(
             StayFacts(
                 tags = listOf(
-                    StayTag(tile, null, -80), StayTag(tile, null, -55), StayTag(TrackerAssessment.Kind.FIND_MY, true, -70),
-                    StayTag(TrackerAssessment.Kind.FIND_MY, null, -90), StayTag(TrackerAssessment.Kind.CHIPOLO, false, -40),
+                    StayTag(tile, null, -80), StayTag(tile, null, -55),
+                    StayTag(TrackerAssessment.Kind.FIND_MY, true, -80), StayTag(TrackerAssessment.Kind.FIND_MY, true, -70),
+                    StayTag(TrackerAssessment.Kind.FIND_MY, null, -40), StayTag(TrackerAssessment.Kind.CHIPOLO, false, -40),
                 ),
             ),
         )
         assertEquals(listOf(TrackerAssessment.Kind.FIND_MY.code, tile.code), found.map { it.value })
-        assertEquals(listOf("trackerLost", "trackerNearby"), found[0].signs)
+        // Those without their owner speak for the kind, and only they are counted.
+        assertEquals(listOf("trackerLost"), found[0].signs)
+        assertEquals(listOf("tag", "tag"), found.map { it.kind })
         assertEquals(listOf<Any?>("check", -70, 2), found[0].let { listOf(it.weight, it.rssi, it.count) })
         assertEquals(listOf<Any?>("note", -55, 2), found[1].let { listOf(it.weight, it.rssi, it.count) })
     }
@@ -287,13 +321,44 @@ class StayRulesTest {
     fun aNetworkThatAnswersForAll() {
         assertTrue(StayRules.answersForAll(64, 33))
         assertFalse(StayRules.answersForAll(64, 32))
-        assertFalse(StayRules.answersForAll(63, 63))
+        // Among a few, all or all but one.
+        assertTrue(StayRules.answersForAll(63, 62))
+        assertFalse(StayRules.answersForAll(63, 61))
+        // Nobody but the router: first of all there are no neighbours.
+        assertEquals(StayReason.NO_NEIGHBOURS, StayRules.missed(1, listOf(host(1).copy(isRouter = true)), vpn = false, trouble = null))
         val many = (1..128).map { host(it) }
         assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(254, many, vpn = true, trouble = null))
         assertNull(StayRules.missed(254, many.take(127), vpn = false, trouble = null))
     }
 
+    // Hardware addresses
+
+    @Test
+    fun hardwareAddressesAreCutOut() {
+        val written = listOf(
+            "AA:BB:CC:00:00:01", "aa-bb-cc-00-00-01", "AA.BB.CC.00.00.01", "AA_BB_CC_00_00_01", "AA BB CC 00 00 01", "aabb.cc00.0001", "AABBCC000001",
+        )
+        for (mac in written) {
+            assertEquals(mac, "Camera", StayRules.withoutMac("Camera $mac"))
+            assertEquals(mac, "Camera", StayRules.withoutMac("$mac-Camera"))
+            assertNull(mac, StayRules.withoutMac(mac))
+        }
+        for (other in listOf("Camera 192.0.2.20", "Camera AABBCC0001", "SN0AABBCC0000012", "xAABBCC000001", "Камера 2")) {
+            assertEquals(other, StayRules.withoutMac(other))
+        }
+    }
+
     // The verdict
+
+    /** A check that was cut short in an ordinary network says so by its reason. */
+    @Test
+    fun onlyALargeNetworkIsAskedInPart() {
+        assertTrue(record(swept = 1022, total = 2046).isPartOfNetwork)
+        assertFalse(record(swept = 64, total = 254).isPartOfNetwork)
+        assertFalse(record(swept = 64, total = 1022).isPartOfNetwork)
+        val stopped = record(missed = mapOf(StayBlock.NETWORK to StayReason.STOPPED), swept = 64)
+        assertEquals(StayVerdict.PARTIAL, StayRules.verdict(stopped))
+    }
 
     @Test
     fun verdictTakesTheFirstRowThatFits() {

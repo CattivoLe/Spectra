@@ -159,8 +159,8 @@ data class StayRecord(
 
     fun reason(block: StayBlock): StayReason? = StayReason.of(blocks[block.code]?.takeUnless { it.isDone }?.reason)
 
-    /** Only a part of a large network was asked. */
-    val isPartOfNetwork: Boolean get() = swept != null && total != null && swept < total
+    /** The network is too large to be asked whole. That a check of a smaller one was cut short its reason says. */
+    val isPartOfNetwork: Boolean get() = swept != null && total != null && total > StayCoverage.MOST && swept < total
 
     /** The blocks that were not checked, in the order shown. */
     val missed: List<StayBlock> get() = StayBlock.entries.filterNot(::isDone)
@@ -180,11 +180,19 @@ class StayCoverage(subnet: SubnetInfo) {
     /** How many addresses the whole subnet has. */
     val total: Int
 
+    /** The first and the last address of the whole subnet, where routers stand. */
+    val edges: Set<String>
+
     init {
         val whole = subnet.prefixLength
         val asked = maxOf(whole, WIDEST)
         val own = ipv4Value(subnet.localIp)
         total = if (whole in 0..30) ((1L shl (32 - whole)) - 2).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else 0
+        edges = if (own == null || total == 0) emptySet() else {
+            val size = 1L shl (32 - whole)
+            val first = own - own % size
+            setOf(ipv4Text(first + 1), ipv4Text(first + size - 2))
+        }
         hosts = if (own == null || asked > 30) {
             emptyList()
         } else {
@@ -197,6 +205,9 @@ class StayCoverage(subnet: SubnetInfo) {
     companion object {
         /** The prefix of the largest network that is asked whole. */
         const val WIDEST = 22
+
+        /** So many addresses it has. */
+        const val MOST = 1022
     }
 }
 
