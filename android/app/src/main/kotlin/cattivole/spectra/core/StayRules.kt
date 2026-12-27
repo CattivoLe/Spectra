@@ -197,9 +197,12 @@ object StayRules {
         return (hosts + senders + tags).sortedWith(order).mapIndexed { index, draft -> draft.finding.copy(id = "${index + 1}") }
     }
 
-    /** Some cameras carry their hardware address in the name, often right after a word. */
+    /**
+     * Some cameras carry their hardware address in the name, often right after a word. Nothing around it saves it: a
+     * letter too many is cut off rather than an address kept.
+     */
     private val mac = Regex(
-        """(?i)(?<![0-9a-f])(?:[0-9a-f]{2}(?:[:\-._ ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}|[0-9a-f]{12})(?![0-9a-f])""",
+        """(?i)[0-9a-f]{12,}|[0-9a-f]{2}(?:[:\-._ ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}""",
     )
 
     /** [text] as it is or, with a hardware address in it, what is left without it. */

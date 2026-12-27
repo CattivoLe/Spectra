@@ -1160,10 +1160,10 @@ class LanScanner(
         val socket = connect(ip, 445, 2000) ?: return null
         socket.use { raw ->
             if (!writeAll(raw, LanIdentity.smbNegotiate())) return null
-            val negotiate = readFrame(raw) ?: return null
+            val negotiate = readFrame(raw, 2000) ?: return null
             if (LanIdentity.smbStatus(LanIdentity.smbPayload(negotiate)) != LanIdentity.SMB_SUCCESS) return null
             if (!writeAll(raw, LanIdentity.smbSessionSetup(LanIdentity.ntlmType1(), 1))) return null
-            val setup = readFrame(raw) ?: return null
+            val setup = readFrame(raw, 2000) ?: return null
             val payload = LanIdentity.smbPayload(setup)
             val names = LanIdentity.parseNtlmChallenge(payload)
             val session = LanIdentity.smbSessionId(payload) ?: 0L
@@ -1171,7 +1171,7 @@ class LanScanner(
             var established = status == LanIdentity.SMB_SUCCESS && session != 0L
             if (status == LanIdentity.SMB_MORE_PROCESSING && session != 0L) {
                 if (!writeAll(raw, LanIdentity.smbSessionSetup(LanIdentity.ntlmType3(), 2, session))) return null
-                val second = readFrame(raw) ?: return null
+                val second = readFrame(raw, 2000) ?: return null
                 established = LanIdentity.smbStatus(LanIdentity.smbPayload(second)) == LanIdentity.SMB_SUCCESS
             }
             if (!established) return SmbResult(names?.computer, names?.domain, emptyList(), false)
@@ -1181,7 +1181,7 @@ class LanScanner(
                 val request = LanIdentity.smbTreeConnect(share, ip, message, session)
                 message += 1
                 if (!writeAll(raw, request)) break
-                val response = readFrame(raw) ?: break
+                val response = readFrame(raw, 2000) ?: break
                 if (LanIdentity.smbStatus(LanIdentity.smbPayload(response)) == LanIdentity.SMB_SUCCESS) shares.add(share)
             }
             return SmbResult(names?.computer, names?.domain, shares, true)
@@ -1485,17 +1485,6 @@ class LanScanner(
         true
     } catch (_: Exception) {
         false
-    }
-
-    private fun readFrame(socket: Socket): ByteArray? {
-        val input = socket.getInputStream()
-        val header = ByteArray(4)
-        if (!readFully(input, header)) return null
-        val length = (header[1].toInt() and 0xFF shl 16) or (header[2].toInt() and 0xFF shl 8) or (header[3].toInt() and 0xFF)
-        if (length <= 0 || length > 1_000_000) return null
-        val body = ByteArray(length)
-        if (!readFully(input, body)) return null
-        return header + body
     }
 
     private fun publish() {

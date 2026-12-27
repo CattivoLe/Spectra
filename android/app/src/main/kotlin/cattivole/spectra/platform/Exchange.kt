@@ -7,7 +7,6 @@ import kotlinx.coroutines.coroutineScope
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
-import java.io.InputStream
 import java.net.Socket
 
 /** Ends blocking work on sockets from another thread: closes the one in use and lets no other be opened. */
@@ -89,11 +88,29 @@ internal fun readReply(socket: Socket, timeoutMs: Int, limit: Int, mostMs: Int, 
     return out.toByteArray().takeIf { it.isNotEmpty() }
 }
 
-/** Fills [buffer]. False when the other side ends, resets or falls silent before that. */
-internal fun readFully(input: InputStream, buffer: ByteArray): Boolean {
+/**
+ * One whole message of SMB, with its header. Null when the other side ends, resets, falls silent for [timeoutMs] or takes
+ * longer than [mostMs] over it.
+ */
+internal fun readFrame(socket: Socket, timeoutMs: Int, mostMs: Int = timeoutMs * 3): ByteArray? {
+    val end = System.nanoTime() + mostMs * 1_000_000L
+    val header = ByteArray(4)
+    if (!readFully(socket, header, timeoutMs, end)) return null
+    val length = (header[1].toInt() and 0xFF shl 16) or (header[2].toInt() and 0xFF shl 8) or (header[3].toInt() and 0xFF)
+    if (length <= 0 || length > 1_000_000) return null
+    val body = ByteArray(length)
+    return if (readFully(socket, body, timeoutMs, end)) header + body else null
+}
+
+/** Fills [buffer] before [end], a moment of [System.nanoTime]. */
+private fun readFully(socket: Socket, buffer: ByteArray, timeoutMs: Int, end: Long): Boolean {
     var offset = 0
     try {
+        val input = socket.getInputStream()
         while (offset < buffer.size) {
+            val left = (end - System.nanoTime()) / 1_000_000
+            if (left <= 0) return false
+            socket.soTimeout = minOf(left, timeoutMs.toLong()).toInt()
             val count = input.read(buffer, offset, buffer.size - offset)
             if (count < 0) return false
             offset += count

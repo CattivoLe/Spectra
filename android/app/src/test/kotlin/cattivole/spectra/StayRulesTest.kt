@@ -391,11 +391,16 @@ class StayRulesTest {
             assertEquals(mac, "Camera", StayRules.withoutMac("$mac-Camera"))
             assertNull(mac, StayRules.withoutMac(mac))
         }
-        // Right after a word, too: only another hexadecimal digit makes it something else.
+        // Right after a word, too, even at the price of its last letters.
+        assertEquals("Camer", StayRules.withoutMac("CameraAABBCC000001"))
+        assertEquals("Camera", StayRules.withoutMac("CameraAA:BB:CC:00:00:01"))
+        assertEquals("Camera", StayRules.withoutMac("Cameraaabb.cc00.0001"))
+        assertEquals("SN", StayRules.withoutMac("SN0AABBCC0000012"))
+        assertNull(StayRules.withoutMac("AABBCC000001AABBCC000002"))
         assertEquals("Cam", StayRules.withoutMac("CamAABBCC000001"))
         assertEquals("Cam_x", StayRules.withoutMac("Cam_AABBCC000001x"))
         assertEquals("Камера", StayRules.withoutMac("КамераAA:BB:CC:00:00:01"))
-        for (other in listOf("Camera 192.0.2.20", "Camera AABBCC0001", "SN0AABBCC0000012", "Камера 2")) {
+        for (other in listOf("Camera 192.0.2.20", "Camera AABBCC0001", "SN0AABBCC0000", "AA:BB:CC:00:00", "Камера 2")) {
             assertEquals(other, StayRules.withoutMac(other))
         }
     }

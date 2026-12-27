@@ -7,7 +7,7 @@ import cattivole.spectra.platform.endsHttp
 import cattivole.spectra.platform.exchange
 import cattivole.spectra.platform.StayScan
 import cattivole.spectra.platform.halting
-import cattivole.spectra.platform.readFully
+import cattivole.spectra.platform.readFrame
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +22,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.InputStream
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -135,13 +134,36 @@ class ExchangeTest {
     fun aClosedOrSilentConnectionIsNoFailure() {
         assertNull(withDevice({ }) { it.close(); exchange(it, ByteArray(1), 200, 4096) })
         assertNull(withDevice({ }) { it.shutdownOutput(); exchange(it, ByteArray(1), 200, 4096) })
-        assertFalse(withDevice({ }) { it.soTimeout = 200; readFully(it.getInputStream(), ByteArray(4)) })
-        val reset = object : InputStream() {
-            override fun read(): Int = throw SocketException("Connection reset")
+        assertNull(withDevice({ }) { it.close(); readFrame(it, 200) })
+    }
+
+    /** SMB in the usual scan: a device that has opened its port and says nothing must not hold the scan. */
+    @Test
+    fun aSilentSmbPortIsLeft() {
+        fun read(answer: (Socket) -> Unit) = withDevice(answer) { socket ->
+            socket.getOutputStream().write(1)
+            timed { readFrame(socket, 300) }
         }
-        assertFalse(readFully(reset, ByteArray(4)))
-        assertFalse(readFully(ByteArray(3).inputStream(), ByteArray(4)))
-        assertTrue(readFully(ByteArray(4).inputStream(), ByteArray(4)))
+        fun bytes(vararg all: Int): (Socket) -> Unit = { it.getOutputStream().run { write(all.map(Int::toByte).toByteArray()); flush() } }
+        for (part in listOf<(Socket) -> Unit>({ }, bytes(0, 0), bytes(0, 0, 0, 5, 1, 2))) {
+            val (frame, took) = read(part)
+            assertNull(frame)
+            assertTrue("$took", took in 250..2000)
+        }
+        // One that drips is cut off, too.
+        val (dripped, took) = read { socket ->
+            bytes(0, 0, 0, 200)(socket)
+            repeat(100) {
+                bytes(1)(socket)
+                Thread.sleep(50)
+            }
+        }
+        assertNull(dripped)
+        assertTrue("$took", took in 850..3000)
+        assertArrayEquals(byteArrayOf(0, 0, 0, 2, 7, 8), read(bytes(0, 0, 0, 2, 7, 8)).first)
+        assertNull(read(bytes(0, 0, 0, 0)).first)
+        // It hangs up in the middle.
+        assertNull(read { bytes(0, 0, 0, 5, 1)(it); it.close() }.first)
     }
 
     @Test
