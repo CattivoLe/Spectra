@@ -31,6 +31,14 @@ class NetworkStore {
     var clientTraffic: List<ClientTraffic> = emptyList()
         private set
 
+    /** Scans heard from their start to their end, since the app was opened. */
+    var wholeScans: Int = 0
+        private set
+
+    /** Whether the sensor counted by client in the last of them; older firmware does not. */
+    var countsClients: Boolean = false
+        private set
+
     /** Clients that sent like a camera or a microphone in recent scans, steady or not yet. */
     var senders: Map<MacAddress, TrackedSender> = emptyMap()
         private set
@@ -190,6 +198,8 @@ class NetworkStore {
             clientTraffic = pendingClientTraffic.toList()
             senders = if (message.clientCount == null) emptyMap() else TrackedSender.next(senders, clientTraffic)
             pendingClientTraffic.clear()
+            countsClients = message.clientCount != null
+            wholeScans += 1
         }
         currentScanId = null
         isScanning = false
