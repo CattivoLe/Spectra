@@ -36,9 +36,9 @@ data class StaySweep(
 /**
  * Whether a scan still has the connection it began on. One that was lost has left devices unasked even when the phone is
  * back on the same network, so the scan does not count, while what it has found does. [isSame] says whether the phone is
- * on the network the user has agreed about.
+ * on the network the user has agreed about, null when the system does not say.
  */
-internal class StayLine(private val isSame: suspend () -> Boolean) {
+internal class StayLine(private val isSame: suspend () -> Boolean?) {
     private var connection: Any? = null
     private var subnet: String? = null
 
@@ -47,7 +47,7 @@ internal class StayLine(private val isSame: suspend () -> Boolean) {
         val began = connection
         if (now == null) return if (began == null) StayReason.NETWORK_CHANGED else StayReason.NO_ANSWER
         if (now != began) {
-            if (!isSame()) return StayReason.NETWORK_CHANGED
+            if (!(isSame() ?: return StayReason.NO_ANSWER)) return StayReason.NETWORK_CHANGED
             if (began != null) return StayReason.NO_ANSWER
             connection = now
             this.subnet = subnet
@@ -276,6 +276,9 @@ class StayScan(
 
         /** How long one try waits, ms. */
         const val PATIENCE = 1500
+
+        /** How long an answer to `OPTIONS` is waited for in all, ms. A camera may be slow. */
+        const val RTSP_PATIENCE = 4000
         private const val INSPECTED_AT_ONCE = 16
         private const val DESCRIPTIONS = 4
 

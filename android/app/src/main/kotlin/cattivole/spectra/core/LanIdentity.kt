@@ -441,6 +441,8 @@ object LanIdentity {
         val host = uri.host?.lowercase() ?: return false
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return false
+        // The address is what a device has sent, and no connection takes such a number. Without one it is -1.
+        if (uri.port != -1 && uri.port !in 1..65535) return false
         return host == ip.lowercase() || host == "[${ip.lowercase()}]"
     }
 

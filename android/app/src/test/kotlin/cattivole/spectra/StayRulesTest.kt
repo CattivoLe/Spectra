@@ -92,7 +92,7 @@ class StayRulesTest {
     /** "CCTV" is no television, and what is called so is not taken for another thing. */
     @Test
     fun row1_aCamerasNameDoesNotSayWhatElseItIs() {
-        for (name in listOf("CCTV", "CCTV-Room3", "TVT camera", "CCTV1", "camera2", "nvr8")) {
+        for (name in listOf("CCTV", "CCTV-Room3", "TVT camera", "CCTV1", "camera2", "nvr8", "Intelbras TV", "Reolink TV")) {
             val device = withRtsp(name)
             assertEquals(name, DeviceArt.UNKNOWN, device.artApartFromCamera)
             val found = only(StayHost.of(device, answered = true))!!
@@ -208,7 +208,7 @@ class StayRulesTest {
     /** Digits may follow a camera's word; a digit before it or a letter on either side makes it another word. */
     @Test
     fun aCamerasWordMayBeNumbered() {
-        for (text in listOf("CCTV1", "camera2", "nvr8", "Hall-IPCAM12_a", "doorbell 3")) assertTrue(text, StayRules.saysCamera(text))
+        for (text in listOf("CCTV1", "camera2", "nvr8", "Hall-IPCAM12_a", "doorbell 3", "IPCamera", "ipcamera4", "Intelbras")) assertTrue(text, StayRules.saysCamera(text))
         for (text in listOf("2camera", "1CCTV1", "cameras2", "xnvr8", "camera2x", "Scamera1")) assertFalse(text, StayRules.saysCamera(text))
         // A maker's name is still a whole word.
         assertTrue(StayRules.saysCamera("Ring"))
@@ -311,6 +311,40 @@ class StayRulesTest {
         assertEquals(found, StayRules.findings(StayFacts(facts.hosts.reversed(), facts.senders.reversed(), facts.tags.reversed())))
     }
 
+    /** The case of a name does not matter, those without one come last; then the address as a number, the value, the maker. */
+    @Test
+    fun orderOfEqualFindings() {
+        val hosts = listOf(
+            host(5, rtsp = true), host(100, rtsp = true).copy(name = "beta"), host(20, rtsp = true).copy(name = "Beta"),
+            host(30, rtsp = true).copy(name = "alpha"), host(31, rtsp = true).copy(name = "Gamma"),
+        )
+        for (all in listOf(hosts, hosts.reversed())) {
+            assertEquals(listOf(30, 20, 100, 31, 5).map { "192.0.2.$it" }, StayRules.findings(StayFacts(all)).map { it.ip })
+        }
+        // In one row, of one strength: a tag has a value, a sender only a maker, if that.
+        val senders = listOf(StaySender(null, -80, 1), StaySender("Ring", -80, 1), StaySender("Arlo", -80, 1))
+        val tags = listOf(StayTag(tile, null, -80), StayTag(TrackerAssessment.Kind.CHIPOLO, null, -80))
+        val values = listOf(tile.code, TrackerAssessment.Kind.CHIPOLO.code).sorted()
+        for (facts in listOf(StayFacts(senders = senders, tags = tags), StayFacts(senders = senders.reversed(), tags = tags.reversed()))) {
+            assertEquals(values + listOf("Arlo", "Ring", null), StayRules.findings(facts).map { it.value ?: it.maker })
+        }
+    }
+
+    /** Only what answers as a camera and is something else is said to look like that as well. */
+    @Test
+    fun onlyTheFirstRowLooksLikeSomethingElse() {
+        val facts = StayFacts(
+            hosts = listOf(
+                host(20, DeviceArt.TV, rtsp = true), host(21, rtsp = true), host(22, DeviceArt.HUB, rtsp = true), host(23, DeviceArt.TV).copy(maker = "Ring"),
+                host(24, DeviceArt.STORAGE).copy(words = listOf("camera")),
+            ),
+            senders = listOf(StaySender("Ring", -30, 1)), tags = listOf(StayTag(tile, true, -30), StayTag(TrackerAssessment.Kind.CHIPOLO, null, -30)),
+        )
+        val found = StayRules.findings(facts)
+        assertEquals(8, found.size)
+        assertEquals(listOf("192.0.2.20"), found.filter { StayRules.otherKind(it) != null }.map { it.ip })
+    }
+
     // The network
 
     /** AC-9. */
@@ -323,7 +357,9 @@ class StayRulesTest {
         assertEquals(StayReason.VPN, StayRules.missed(254, alone, vpn = true, trouble = StayReason.CAPTIVE_PORTAL))
         assertEquals(StayReason.CAPTIVE_PORTAL, StayRules.missed(254, alone, vpn = false, trouble = StayReason.CAPTIVE_PORTAL))
         assertEquals(StayReason.NO_INTERNET, StayRules.missed(254, alone, vpn = false, trouble = StayReason.NO_INTERNET))
-        assertNull(StayRules.missed(254, alone + host(9), vpn = true, trouble = StayReason.NO_INTERNET))
+        assertNull(StayRules.missed(254, alone + host(9), vpn = false, trouble = StayReason.NO_INTERNET))
+        // It may have kept others out of sight.
+        assertEquals(StayReason.VPN, StayRules.missed(254, alone + host(9), vpn = true, trouble = null))
         // Known from the neighbour table only: something may answer for it.
         assertEquals(StayReason.NO_NEIGHBOURS, StayRules.missed(254, alone + host(9).copy(answered = false), vpn = false, trouble = null))
     }
@@ -339,7 +375,7 @@ class StayRulesTest {
         // Nobody but the router: first of all there are no neighbours.
         assertEquals(StayReason.NO_NEIGHBOURS, StayRules.missed(1, listOf(host(1).copy(isRouter = true)), vpn = false, trouble = null))
         val many = (1..128).map { host(it) }
-        assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(254, many, vpn = true, trouble = null))
+        assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(254, many, vpn = false, trouble = null))
         assertNull(StayRules.missed(254, many.take(127), vpn = false, trouble = null))
     }
 
@@ -355,7 +391,11 @@ class StayRulesTest {
             assertEquals(mac, "Camera", StayRules.withoutMac("$mac-Camera"))
             assertNull(mac, StayRules.withoutMac(mac))
         }
-        for (other in listOf("Camera 192.0.2.20", "Camera AABBCC0001", "SN0AABBCC0000012", "xAABBCC000001", "Камера 2")) {
+        // Right after a word, too: only another hexadecimal digit makes it something else.
+        assertEquals("Cam", StayRules.withoutMac("CamAABBCC000001"))
+        assertEquals("Cam_x", StayRules.withoutMac("Cam_AABBCC000001x"))
+        assertEquals("Камера", StayRules.withoutMac("КамераAA:BB:CC:00:00:01"))
+        for (other in listOf("Camera 192.0.2.20", "Camera AABBCC0001", "SN0AABBCC0000012", "Камера 2")) {
             assertEquals(other, StayRules.withoutMac(other))
         }
     }

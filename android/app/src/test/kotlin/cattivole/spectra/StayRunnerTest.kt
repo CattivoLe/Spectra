@@ -78,9 +78,9 @@ class StayRunnerTest {
         /** Everything that goes to the network, with the second. */
         val sent = mutableListOf<String>()
         var link: () -> CheckupLink? = { wifi }
-        var vpn = false
+        var vpn: (Long) -> Boolean = { false }
         var page: suspend () -> CheckupReason? = { delay(1000); null }
-        var scan: suspend (suspend () -> Boolean, (StaySweep) -> Unit) -> StayReason? = { _, found ->
+        var scan: suspend (suspend () -> Boolean?, (StaySweep) -> Unit) -> StayReason? = { _, found ->
             delay(10_000)
             found(whole(router, neighbour))
             null
@@ -93,9 +93,9 @@ class StayRunnerTest {
         val now get() = test.testScheduler.currentTime
 
         override suspend fun link() = link.invoke() ?: awaitCancellation()
-        override fun hasVpn() = vpn
+        override fun hasVpn() = vpn(now)
         override suspend fun page() = page.invoke().also { sent += "page" }
-        override suspend fun scan(isSame: suspend () -> Boolean, found: (StaySweep) -> Unit): StayReason? {
+        override suspend fun scan(isSame: suspend () -> Boolean?, found: (StaySweep) -> Unit): StayReason? {
             sent += "scan ${now / 1000}"
             return scan.invoke(isSame, found)
         }
@@ -190,7 +190,7 @@ class StayRunnerTest {
             scan = { isSame, found ->
                 found(whole(router, camera))
                 delay(8000)
-                if (isSame()) null else StayReason.NETWORK_CHANGED
+                if (isSame() == true) null else StayReason.NETWORK_CHANGED
             }
         }
         assertEquals(StayReason.NETWORK_CHANGED, done.record.reason(StayBlock.NETWORK))
@@ -219,10 +219,38 @@ class StayRunnerTest {
         assertEquals(StayReason.NETWORK_CHANGED, check(asked = unnamed) { link = { other } }.record.reason(StayBlock.NETWORK))
     }
 
+    /** The system does not say where the phone is in the end: not checked, but nothing says that it has moved. */
     @Test
-    fun noAnswerAtTheEndIsNoChange() {
-        val done = check { link = { wifi.takeIf { now < 20_000 } } }
-        assertTrue(done.record.isDone(StayBlock.NETWORK))
+    fun noAnswerAtTheEndIsNoCheck() {
+        val done = check {
+            link = { wifi.takeIf { now < 20_000 } }
+            scan = { _, found -> found(whole(router, camera)); null }
+        }
+        assertEquals(StayReason.NO_ANSWER, done.record.reason(StayBlock.NETWORK))
+        assertEquals(listOf("192.0.2.20"), done.record.findings.map { it.ip })
+        // What had stopped the scan already says more.
+        val stopped = check { link = { wifi.takeIf { now < 20_000 } }; scan = { _, found -> found(whole(router, camera)); StayReason.VPN } }
+        assertEquals(StayReason.VPN, stopped.record.reason(StayBlock.NETWORK))
+    }
+
+    /** On at the start or at the end: devices may have been out of sight, whoever else has answered. */
+    @Test
+    fun aVpnAtEitherEnd() {
+        for (isOn in listOf<(Long) -> Boolean>({ it < 5000 }, { it >= 5000 })) {
+            val done = check { vpn = isOn }
+            assertEquals(StayReason.VPN, done.record.reason(StayBlock.NETWORK))
+            assertEquals(1, done.record.seen)
+            assertEquals(StayVerdict.PARTIAL, StayRules.verdict(done.record))
+        }
+    }
+
+    /** Some routers name the network after their hardware address. */
+    @Test
+    fun theNameOfTheNetworkIsCleaned() {
+        fun kept(ssid: String) = wifi.copy(network = CheckupNetwork(ssid, subnet = "192.0.2.0/24")).let { net -> check(asked = net) { link = { net } } }.record
+        assertEquals(StayNetwork("Guest", "192.0.2.0/24"), kept("GuestAABBCC000001").network)
+        assertEquals(StayNetwork(null, "192.0.2.0/24"), kept("AA:BB:CC:00:00:01").network)
+        assertTrue(kept("GuestAABBCC000001").isDone(StayBlock.NETWORK))
     }
 
     // What is in the way
@@ -235,7 +263,7 @@ class StayRunnerTest {
             assertEquals(StayVerdict.PARTIAL, StayRules.verdict(it))
         }.reason(StayBlock.NETWORK)
         assertEquals(StayReason.NO_NEIGHBOURS, reason { })
-        assertEquals(StayReason.VPN, reason { vpn = true; page = { CheckupReason.CAPTIVE_PORTAL } })
+        assertEquals(StayReason.VPN, reason { vpn = { true }; page = { CheckupReason.CAPTIVE_PORTAL } })
         assertEquals(StayReason.CAPTIVE_PORTAL, reason { page = { CheckupReason.CAPTIVE_PORTAL } })
         assertEquals(StayReason.NO_INTERNET, reason { page = { CheckupReason.NO_INTERNET } })
         assertEquals(StayReason.NO_INTERNET, reason { page = { awaitCancellation() } })

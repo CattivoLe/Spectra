@@ -108,7 +108,7 @@ object StayRules {
     /** From so many addresses on more than half is enough to say that the network answers for all of them. */
     private const val ENOUGH_ADDRESSES = 64
 
-    private val cameraWords = listOf("camera", "ipcam", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt")
+    private val cameraWords = listOf("camera", "ipcam", "ipcamera", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt", "intelbras")
 
     /** A camera's word, perhaps with a number, or a maker of cameras stands in it on its own. */
     fun saysCamera(text: String): Boolean = text.hasWordOf(cameraWords, mayBeNumbered = true) || text.hasWordOf(Catalog.cameraMakers)
@@ -189,16 +189,17 @@ object StayRules {
         }
         val order = compareBy<Draft> { it.row.weight }.thenBy { it.row.number }
             .thenByDescending { it.finding.rssi ?: Int.MIN_VALUE }
-            .then(compareBy(nullsLast()) { it.finding.name })
+            .then(compareBy(nullsLast()) { it.finding.name?.lowercase() })
             .then(compareBy(nullsLast()) { it.finding.ip?.let(::ipv4Value) })
             // Nothing above tells two tags of equal signal apart.
-            .then(compareBy(nullsLast()) { it.finding.value ?: it.finding.maker })
+            .then(compareBy(nullsLast()) { it.finding.value })
+            .then(compareBy(nullsLast()) { it.finding.maker })
         return (hosts + senders + tags).sortedWith(order).mapIndexed { index, draft -> draft.finding.copy(id = "${index + 1}") }
     }
 
-    /** Some cameras carry their hardware address in the name. */
+    /** Some cameras carry their hardware address in the name, often right after a word. */
     private val mac = Regex(
-        """(?i)(?<![\p{L}\p{N}])(?:[0-9a-f]{2}(?:[:\-._ ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}|[0-9a-f]{12})(?![\p{L}\p{N}])""",
+        """(?i)(?<![0-9a-f])(?:[0-9a-f]{2}(?:[:\-._ ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}|[0-9a-f]{12})(?![0-9a-f])""",
     )
 
     /** [text] as it is or, with a hardware address in it, what is left without it. */
@@ -216,9 +217,13 @@ object StayRules {
     fun answersForAll(asked: Int, answered: Int): Boolean =
         if (asked >= ENOUGH_ADDRESSES) answered * 2 > asked else asked > 0 && answered >= asked - 1
 
-    /** Why a scan that has reached its end does not count; null when it does. [trouble] is what is in the way of 1.1.1.1. */
+    /**
+     * Why a scan that has reached its end does not count; null when it does. [vpn]: one was on when it began or
+     * is on now, and may have kept devices out of sight. [trouble] is what is in the way of 1.1.1.1.
+     */
     fun missed(asked: Int, hosts: List<StayHost>, vpn: Boolean, trouble: StayReason?): StayReason? = when {
-        neighbours(hosts) == 0 -> if (vpn) StayReason.VPN else trouble ?: StayReason.NO_NEIGHBOURS
+        vpn -> StayReason.VPN
+        neighbours(hosts) == 0 -> trouble ?: StayReason.NO_NEIGHBOURS
         answersForAll(asked, hosts.count { it.answered && !it.isPhone }) -> StayReason.ANSWERS_FOR_ALL
         else -> null
     }

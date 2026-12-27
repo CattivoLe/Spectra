@@ -165,6 +165,17 @@ class StayScanTest {
         assertFalse(StayScan.mayAsk("http://192.0.2.21/desc.xml", "192.0.2.20"))
         assertFalse(StayScan.mayAsk("http://example.com/desc.xml", "192.0.2.20"))
         for (port in listOf(23, 137, 445, 5555)) assertFalse(StayScan.mayAsk("http://192.0.2.20:$port/", "192.0.2.20"))
+        // A device may name any port at all, and a number that is none must do no harm.
+        for (port in listOf("0", "65536", "99999", "4294967376", "99999999999999999999", "-5")) {
+            assertFalse(port, StayScan.mayAsk("http://192.0.2.20:$port/a.xml", "192.0.2.20"))
+            assertFalse(port, LanIdentity.locationIsOnHost("http://192.0.2.20:$port/a.xml", "192.0.2.20"))
+        }
+        for (address in listOf("http://192.0.2.20/a.xml", "http://192.0.2.20:1/a.xml", "http://192.0.2.20:65535/a.xml")) {
+            assertTrue(address, StayScan.mayAsk(address, "192.0.2.20"))
+        }
+        val odd = Line().apply { everybody = mapOf("192.0.2.20" to listOf(LanIdentity.Ssdp("http://192.0.2.20:99999/a.xml", null, null))) }
+        assertNull(scan(odd).first)
+        assertTrue(odd.asked.none { it.startsWith("get") })
         val reply = { url: String -> listOf(LanIdentity.Ssdp(url, null, null)) }
         val line = Line().apply { everybody = mapOf("192.0.2.40" to reply("http://192.0.2.41/a.xml"), "203.0.113.9" to reply("http://203.0.113.9/a.xml")) }
         val (_, sweep) = scan(line)
@@ -330,7 +341,7 @@ class StayScanTest {
     /** Back on the same network is still another connection: what was asked in between has gone nowhere. */
     @Test
     fun aConnectionThatWasLostAndCameBack() = runTest {
-        var same = true
+        var same: Boolean? = true
         fun line() = StayLine { same }
         val net = "192.0.2.0/24"
         line().run {
@@ -347,6 +358,10 @@ class StayScanTest {
             same = false
             assertEquals(StayReason.NETWORK_CHANGED, trouble(2, net))
         }
+        // The system does not say: neither the same nor another.
+        same = null
+        assertEquals(StayReason.NO_ANSWER, line().trouble(1, net))
+        same = false
         // Consent was given about another network, or there is none to begin with.
         assertEquals(StayReason.NETWORK_CHANGED, line().trouble(1, net))
         assertEquals(StayReason.NETWORK_CHANGED, line().trouble(null, null))

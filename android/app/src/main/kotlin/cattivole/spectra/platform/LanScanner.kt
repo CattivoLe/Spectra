@@ -637,9 +637,9 @@ class LanScanner(
     /**
      * The scan of a hotel check: see [StayScan] for all it does. It shares nothing with [scan] but the sockets: the list
      * of devices, its date, the known hosts and the History stay as they are. [isSame] says whether the phone is still on
-     * the network the user has agreed about. Null when it has reached its end, otherwise why it has not.
+     * the network the user has agreed about, null when the system does not say. Null when it has reached its end, otherwise why it has not.
      */
-    suspend fun lookGently(isSame: suspend () -> Boolean, found: (StaySweep) -> Unit): StayReason? {
+    suspend fun lookGently(isSame: suspend () -> Boolean?, found: (StaySweep) -> Unit): StayReason? {
         val route = lanRoute() ?: return if (ipv6OnlyNetwork() != null) StayReason.IPV6_ONLY else StayReason.NO_WIFI
         val lock = multicastLock()
         try {
@@ -655,7 +655,7 @@ class LanScanner(
     internal suspend fun lookGently(subnet: SubnetInfo, line: StayScan.Line, atOnce: Int, found: (StaySweep) -> Unit): StayReason? =
         StayScan(line, atOnce, found).run(subnet)
 
-    private inner class GentleLine(isSame: suspend () -> Boolean) : StayScan.Line {
+    private inner class GentleLine(isSame: suspend () -> Boolean?) : StayScan.Line {
         private val began = StayLine(isSame)
 
         override suspend fun trouble(): StayReason? {
@@ -713,7 +713,7 @@ class LanScanner(
         override suspend fun announced(): Announced = discoverMdns()
 
         override suspend fun rtsp(ip: String, port: Int): RtspService? =
-            halting { rtsp(ip, setOf(port), it).firstOrNull() }
+            halting { rtsp(ip, setOf(port), it, StayScan.RTSP_PATIENCE).firstOrNull() }
 
         override suspend fun page(ip: String, port: Int): HttpBanner? =
             halting { httpBanners(ip, setOf(port), it).firstOrNull() }
@@ -1117,9 +1117,12 @@ class LanScanner(
         }
     }
 
-    private fun rtsp(ip: String, ports: Set<Int>, halt: Halt? = null): List<RtspService> =
+    /** Waits for an answer up to [most] ms, or as long as any other exchange does. */
+    private fun rtsp(ip: String, ports: Set<Int>, halt: Halt? = null, most: Int? = null): List<RtspService> =
         listOf(554, 8554).filter { it in ports }.mapNotNull { port ->
-            val data = exchangeTcp(ip, port, LanIdentity.rtspOptions(), 2000, halt = halt, isWhole = ::endsHeaders) ?: return@mapNotNull null
+            val data = connect(ip, port, 2000, halt)?.use {
+                exchange(it, LanIdentity.rtspOptions(), most ?: 2000, 4096, ::endsHeaders, most ?: 6000)
+            } ?: return@mapNotNull null
             val parsed = LanIdentity.parseRtsp(data) ?: return@mapNotNull null
             RtspService(port, parsed.server, parsed.methods)
         }
@@ -1493,16 +1496,6 @@ class LanScanner(
         val body = ByteArray(length)
         if (!readFully(input, body)) return null
         return header + body
-    }
-
-    private fun readFully(input: java.io.InputStream, buffer: ByteArray): Boolean {
-        var offset = 0
-        while (offset < buffer.size) {
-            val count = input.read(buffer, offset, buffer.size - offset)
-            if (count < 0) return false
-            offset += count
-        }
-        return true
     }
 
     private fun publish() {

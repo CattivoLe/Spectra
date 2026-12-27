@@ -244,7 +244,7 @@ class StayStoreTest {
     /** AC-7, AC-15: no hardware address, and nobody that nothing speaks against. */
     @Test
     fun noHardwareAddressIsKept() {
-        val names = listOf("IPCAM-AABBCC000001", "Camera AA:BB:CC:00:00:01", "aa-bb-cc-00-00-01 camera", "AABBCC000001")
+        val names = listOf("IPCAM-AABBCC000001", "Camera AA:BB:CC:00:00:01", "aa-bb-cc-00-00-01 camera", "AABBCC000001", "CamAABBCC000001")
         val hosts = names.mapIndexed { index, name -> StayHost("192.0.2.${index + 20}", name = name, words = listOf("camera")) } +
             StayHost("192.0.2.9", name = "Quiet Neighbour")
         val files = Files()
@@ -252,7 +252,7 @@ class StayStoreTest {
         val text = files.all[StayStore.FILE]!!
         assertFalse(Regex("(?i)([0-9a-f]{2}[:-]?){5}[0-9a-f]{2}").containsMatchIn(text.replace(Regex("\"(startedAt|finishedAt|at)\":\\d+"), "")))
         assertFalse("Quiet" in text || "192.0.2.9\"" in text)
-        assertEquals(listOf("camera", "Camera", "IPCAM", null).map { it }.toSet(), StayCodec.decode(text)!!.stays[0].findings.map { it.name }.toSet())
+        assertEquals(listOf("camera", "Camera", "IPCAM", "Cam", null).map { it }.toSet(), StayCodec.decode(text)!!.stays[0].findings.map { it.name }.toSet())
     }
 
     @Test

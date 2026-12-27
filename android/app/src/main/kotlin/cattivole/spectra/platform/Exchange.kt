@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
 import java.net.Socket
 
 /** Ends blocking work on sockets from another thread: closes the one in use and lets no other be opened. */
@@ -51,7 +52,7 @@ internal suspend fun <T> halting(work: (Halt) -> T): T = coroutineScope {
 
 /** Sends [payload] and reads the answer; see [readReply]. Null when nothing came. */
 internal fun exchange(
-    socket: Socket, payload: ByteArray, timeoutMs: Int, limit: Int, isWhole: (ByteArray) -> Boolean = { false },
+    socket: Socket, payload: ByteArray, timeoutMs: Int, limit: Int, isWhole: (ByteArray) -> Boolean = { false }, mostMs: Int = timeoutMs * 3,
 ): ByteArray? {
     try {
         socket.getOutputStream().write(payload)
@@ -59,18 +60,18 @@ internal fun exchange(
     } catch (_: IOException) {
         return null
     }
-    return readReply(socket, timeoutMs, limit, isWhole)
+    return readReply(socket, timeoutMs, limit, mostMs, isWhole)
 }
 
 /**
  * What the other side says until it closes, falls silent for [timeoutMs], has said [limit] bytes or all of it
  * ([isWhole]). Many devices keep the connection open after their answer, so silence is an end like any other. One that
- * drips byte by byte is cut off after three times as long.
+ * drips byte by byte is cut off after [mostMs].
  */
-internal fun readReply(socket: Socket, timeoutMs: Int, limit: Int, isWhole: (ByteArray) -> Boolean = { false }): ByteArray? {
+internal fun readReply(socket: Socket, timeoutMs: Int, limit: Int, mostMs: Int, isWhole: (ByteArray) -> Boolean): ByteArray? {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(1024)
-    val end = System.nanoTime() + timeoutMs * 3 * 1_000_000L
+    val end = System.nanoTime() + mostMs * 1_000_000L
     try {
         val input = socket.getInputStream()
         while (out.size() < limit) {
@@ -86,6 +87,21 @@ internal fun readReply(socket: Socket, timeoutMs: Int, limit: Int, isWhole: (Byt
         // Silence or a reset: what has come before it counts.
     }
     return out.toByteArray().takeIf { it.isNotEmpty() }
+}
+
+/** Fills [buffer]. False when the other side ends, resets or falls silent before that. */
+internal fun readFully(input: InputStream, buffer: ByteArray): Boolean {
+    var offset = 0
+    try {
+        while (offset < buffer.size) {
+            val count = input.read(buffer, offset, buffer.size - offset)
+            if (count < 0) return false
+            offset += count
+        }
+    } catch (_: IOException) {
+        return false
+    }
+    return true
 }
 
 /** The empty line after the headers has come. Enough for an answer that has no body. */

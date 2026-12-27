@@ -28,7 +28,7 @@ class PhoneStayProbes(
     override fun hasVpn(): Boolean = guard.activeVpn() != null
     override suspend fun page(): CheckupReason? = usual.page()
 
-    override suspend fun scan(isSame: suspend () -> Boolean, found: (StaySweep) -> Unit): StayReason? {
+    override suspend fun scan(isSame: suspend () -> Boolean?, found: (StaySweep) -> Unit): StayReason? {
         // The user's own scan of the LAN tab goes first: two at once would drown each other out.
         while (lan.scanning) delay(POLL)
         return lan.lookGently(isSame, found)
@@ -67,7 +67,7 @@ class DemoStayProbes(private val lan: LanScanner) : StayProbes {
         return null
     }
 
-    override suspend fun scan(isSame: suspend () -> Boolean, found: (StaySweep) -> Unit): StayReason? {
+    override suspend fun scan(isSame: suspend () -> Boolean?, found: (StaySweep) -> Unit): StayReason? {
         val hosts = lan.devices.map { StayHost.of(it, answered = true) }
         for (step in 1..25) {
             delay(400)

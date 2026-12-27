@@ -5,7 +5,9 @@ import cattivole.spectra.platform.Halt
 import cattivole.spectra.platform.endsHeaders
 import cattivole.spectra.platform.endsHttp
 import cattivole.spectra.platform.exchange
+import cattivole.spectra.platform.StayScan
 import cattivole.spectra.platform.halting
+import cattivole.spectra.platform.readFully
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.InputStream
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -108,6 +111,37 @@ class ExchangeTest {
         val (reply, took) = timed { withDevice(drip) { socket -> timed { exchange(socket, ByteArray(1), 300, 65_536) } } }.first
         assertTrue(reply!!.isNotEmpty() && reply.size < 60)
         assertTrue("$took", took in 850..3000)
+    }
+
+    /** A slow camera has its time, and the whole of it is the limit, however the answer comes. */
+    @Test
+    fun aSlowAnswerWithinItsTime() {
+        assertEquals(4000, StayScan.RTSP_PATIENCE)
+        val late: (Socket) -> Unit = { Thread.sleep(600); say(rtsp)(it) }
+        val reply = withDevice(late) { exchange(it, LanIdentity.rtspOptions(), 4000, 4096, ::endsHeaders, 4000) }
+        assertEquals("Example", LanIdentity.parseRtsp(reply!!)!!.server)
+        val drip: (Socket) -> Unit = { socket ->
+            repeat(100) {
+                socket.getOutputStream().run { write('a'.code); flush() }
+                Thread.sleep(50)
+            }
+        }
+        val (_, took) = withDevice(drip) { socket -> timed { exchange(socket, ByteArray(1), 500, 4096, ::endsHeaders, 500) } }
+        assertTrue("$took", took in 450..1400)
+    }
+
+    /** Whatever a device does to the connection, it ends the exchange and nothing else. */
+    @Test
+    fun aClosedOrSilentConnectionIsNoFailure() {
+        assertNull(withDevice({ }) { it.close(); exchange(it, ByteArray(1), 200, 4096) })
+        assertNull(withDevice({ }) { it.shutdownOutput(); exchange(it, ByteArray(1), 200, 4096) })
+        assertFalse(withDevice({ }) { it.soTimeout = 200; readFully(it.getInputStream(), ByteArray(4)) })
+        val reset = object : InputStream() {
+            override fun read(): Int = throw SocketException("Connection reset")
+        }
+        assertFalse(readFully(reset, ByteArray(4)))
+        assertFalse(readFully(ByteArray(3).inputStream(), ByteArray(4)))
+        assertTrue(readFully(ByteArray(4).inputStream(), ByteArray(4)))
     }
 
     @Test

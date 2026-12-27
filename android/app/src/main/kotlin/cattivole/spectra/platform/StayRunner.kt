@@ -35,7 +35,7 @@ interface StayProbes {
      * Scans the network, once a scan of the LAN tab that is on has ended; see [StayScan]. Sends nothing unless [isSame].
      * [found] is told of every step. Null when the scan has reached its end.
      */
-    suspend fun scan(isSame: suspend () -> Boolean, found: (StaySweep) -> Unit): StayReason?
+    suspend fun scan(isSame: suspend () -> Boolean?, found: (StaySweep) -> Unit): StayReason?
 
     /** Turns the check's own listening for Bluetooth on or off. */
     fun listen(on: Boolean)
@@ -295,11 +295,12 @@ class StayRunner(
         val asked = mine.asked.stayNetwork()
         mine.network = now.stayNetwork().let { StayNetwork(it.ssid ?: asked.ssid, it.subnet ?: asked.subnet) }
         if (now.ipv6Only) return mine.miss(StayBlock.NETWORK, StayReason.IPV6_ONLY)
+        val hadVpn = probes.hasVpn()
         val page = within(mine, PAGE) { Answer(probes.page()) }
         val trouble = if (page == null) StayReason.NO_INTERNET else page.value?.let { StayReason.of(it) }
         val scan = within(mine, minOf(SCAN, left(mine) - LINK)) {
             Answer(
-                probes.scan(isSame = { isStillThere(mine) == true }) {
+                probes.scan(isSame = { isStillThere(mine) }) {
                     // One that was cut short may still have a word to say.
                     if (run === mine && StayBlock.NETWORK !in mine.blocks) {
                         mine.sweep = it
@@ -309,7 +310,10 @@ class StayRunner(
             )
         }
         val sweep = mine.sweep ?: StaySweep()
-        val reason = if (scan == null) StayReason.TIMED_OUT else scan.value ?: StayRules.missed(sweep.asked, sweep.hosts, probes.hasVpn(), trouble)
+        val reason = when {
+            scan == null -> StayReason.TIMED_OUT
+            else -> scan.value ?: StayRules.missed(sweep.asked, sweep.hosts, vpn = hadVpn || probes.hasVpn(), trouble)
+        }
         when (reason) {
             null -> mine.done(StayBlock.NETWORK)
             StayReason.NETWORK_CHANGED -> mine.lose()
@@ -319,7 +323,13 @@ class StayRunner(
 
     /** What was found is about the network the user has agreed to only if the phone has stayed on it. */
     private suspend fun lookBack(mine: Run) {
-        if (mine.sweep != null && isStillThere(mine) == false) mine.lose()
+        if (mine.sweep == null) return
+        when (isStillThere(mine)) {
+            true -> Unit
+            false -> mine.lose()
+            // It cannot be told whose network it was in the end, so it was not checked.
+            null -> if (mine.blocks[StayBlock.NETWORK]?.isDone == true) mine.miss(StayBlock.NETWORK, StayReason.NO_ANSWER)
+        }
     }
 
     // The end
@@ -349,7 +359,7 @@ class StayRunner(
             startedAt = mine.startedAt,
             finishedAt = clock(),
             rules = StayRules.VERSION,
-            network = mine.network,
+            network = mine.network?.let { it.copy(ssid = StayRules.withoutMac(it.ssid)) },
             blocks = StayBlock.entries.mapNotNull { block -> mine.blocks[block]?.let { block.code to it } }.toMap(),
             swept = sweep?.swept,
             total = sweep?.total,
