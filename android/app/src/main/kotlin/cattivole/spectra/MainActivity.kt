@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import cattivole.spectra.platform.CheckupReminderDesk
 import cattivole.spectra.platform.OwnerCheck
 import cattivole.spectra.ui.AppLockGate
 import cattivole.spectra.ui.SpectraApp
@@ -20,6 +21,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val ownerCheck = OwnerCheck(this)
+        model.reminderTap.arrived(
+            fromReminder = intent.isFromReminder,
+            restored = savedInstanceState != null,
+            fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
+        )
         cattivole.spectra.platform.NetworkWatcher.ensureScheduled(this)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
@@ -51,6 +57,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        model.reminderTap.arrived(intent.isFromReminder)
         model.usb.refresh()
     }
+
+    private val Intent.isFromReminder: Boolean get() = getBooleanExtra(CheckupReminderDesk.OPENED, false)
 }

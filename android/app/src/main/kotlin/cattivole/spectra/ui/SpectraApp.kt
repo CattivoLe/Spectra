@@ -39,6 +39,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
@@ -54,6 +55,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,6 +116,7 @@ private enum class Tab(
     }
 }
 
+private const val CHECKUP = "assistant/checkup"
 private const val PAST_CHECKUPS = "assistant/checkups"
 
 /** Where a screen goes next. One object so screens do not each take five lambdas. */
@@ -140,7 +143,7 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
 
     override fun checkupPreparation() = nav.navigate("assistant/checkup/before") { launchSingleTop = true }
 
-    override fun checkupResult() = nav.navigate("assistant/checkup") { launchSingleTop = true }
+    override fun checkupResult() = nav.navigate(CHECKUP) { launchSingleTop = true }
 
     /** The devices one action of a checkup is about. */
     fun checkupDevices(id: String, rule: String) = nav.navigate("assistant/checkup/devices/${Uri.encode(id)}/$rule")
@@ -155,6 +158,18 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     /** The open checkup is gone: the list is what remains, wherever it was opened from. */
     fun leaveDeletedCheckup() {
         if (!nav.popBackStack(PAST_CHECKUPS, inclusive = false)) nav.navigate(PAST_CHECKUPS) { popUpTo(Tab.Assistant.start) }
+    }
+
+    /** When and how often to be reminded of a checkup. */
+    fun checkupReminders() = nav.navigate("assistant/reminders") { launchSingleTop = true }
+
+    /** The reminder was tapped: the checkup's tab and, with [result], what the last checkup came to. Nothing starts. */
+    fun checkupFromReminder(result: Boolean) {
+        if (result && nav.currentBackStackEntry?.destination?.route == CHECKUP) return
+        if (currentTab() != Tab.Assistant) openTab(nav, Tab.Assistant)
+        // The tab comes back as it was left; now its first screen is wanted.
+        openTab(nav, Tab.Assistant)
+        if (result) checkupResult()
     }
 
     /** Back to the checkup at the top of its tab. */
@@ -325,6 +340,7 @@ fun SpectraApp(model: SpectraModel) {
     }
 
     CheckupKeepsScreenOn(model)
+    OpenFromReminder(model, navigator, ready = currentTab != null)
 
     // The Bluetooth tab listens only while it is showing, its device cards included.
     val onBluetooth = currentTab == Tab.Bluetooth
@@ -519,7 +535,8 @@ fun SpectraApp(model: SpectraModel) {
                     composable("assistant/searches/{id}") {
                         cattivole.spectra.assistant.ui.AssistantSearchScreen(model, navigator, it.arguments?.getString("id").orEmpty())
                     }
-                    composable("assistant/checkup") { CheckupResultScreen(model, navigator) }
+                    composable("assistant/reminders") { CheckupRemindersScreen(model, navigator) }
+                    composable(CHECKUP) { CheckupResultScreen(model, navigator) }
                     composable("assistant/checkup/before") { CheckupPreparationScreen(model, navigator) }
                     composable("assistant/checkup/devices/{id}/{rule}") { CheckupDevicesScreen(model, navigator, it.text("id"), it.text("rule")) }
                     composable(PAST_CHECKUPS) { CheckupHistoryScreen(model, navigator) }
@@ -528,6 +545,24 @@ fun SpectraApp(model: SpectraModel) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Follows a tap on the reminder once the screen is [ready] and the user is at it: after the app's lock is opened, and
+ * after a sheet or a dialog that is open is closed, since it may hold something not saved. Each of them is a window of
+ * its own and takes the focus of this one.
+ */
+@Composable
+private fun OpenFromReminder(model: SpectraModel, navigator: Navigator, ready: Boolean) {
+    model.generation
+    val tapped by model.reminderTap.waiting.collectAsState()
+    val lock by model.lock.state.collectAsState()
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(tapped, ready, inFront, lock.locked, model.checkups.loaded) {
+        val locked = model.lock.state.value.locked && !model.demo
+        if (!ready || !inFront || locked || !model.checkups.loaded || !model.reminderTap.take()) return@LaunchedEffect
+        navigator.checkupFromReminder(result = !model.checkupUnderway && model.checkups.latest != null)
     }
 }
 
