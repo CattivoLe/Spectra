@@ -12,6 +12,7 @@ import cattivole.spectra.platform.BleGattClient
 import cattivole.spectra.platform.BleRadio
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.CheckupProbes
+import cattivole.spectra.platform.CheckupReminderDesk
 import cattivole.spectra.platform.CheckupRunner
 import cattivole.spectra.platform.DemoCheckupProbes
 import cattivole.spectra.platform.DeviceBleScanner
@@ -22,13 +23,18 @@ import cattivole.spectra.platform.PhoneCheckupProbes
 import cattivole.spectra.platform.PhoneWifiScanner
 import cattivole.spectra.platform.TrafficSniffer
 import cattivole.spectra.platform.WifiJoiner
+import cattivole.spectra.platform.checkupReminderStore
 import cattivole.spectra.platform.SensorLink
 import cattivole.spectra.platform.UsbEspFlasher
 import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupReminder
+import cattivole.spectra.core.CheckupReminders
 import cattivole.spectra.core.CheckupStore
 import cattivole.spectra.core.HistoryStore
 import cattivole.spectra.core.LinkStatus
+import cattivole.spectra.core.MemoryTextStore
 import cattivole.spectra.core.NetworkStore
+import cattivole.spectra.core.ReminderTap
 import cattivole.spectra.core.SavedConnection
 import cattivole.spectra.core.WebLinkNetwork
 import cattivole.spectra.core.WifiProtection
@@ -114,8 +120,47 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private fun checkupRunner() = CheckupRunner(
-        viewModelScope, checkupProbes, known = checkups::known, time = android.os.SystemClock::elapsedRealtime, finished = checkups::add,
+        viewModelScope, checkupProbes, known = checkups::known, time = android.os.SystemClock::elapsedRealtime,
+        finished = { record, hosts ->
+            checkups.add(record, hosts)
+            if (record.isWorthSaving) reminders.checkupSaved(record.finishedAt)
+        },
     )
+
+    private val reminderDesk = CheckupReminderDesk(app)
+
+    /** The reminder that it is time for a checkup. */
+    var reminders = CheckupReminders(checkupReminderStore(app), reminderDesk) { generation += 1 }
+        private set
+
+    /** A tap on that reminder. */
+    val reminderTap = ReminderTap()
+
+    /** The end of the last saved checkup; null when there is none. */
+    private val lastCheckup: Long? get() = checkups.document.checkups.firstOrNull()?.finishedAt
+
+    /** The checkups were read, or one was saved or deleted: the reminder speaks of the last one. */
+    private fun tellReminders() {
+        val last = lastCheckup
+        when {
+            !checkups.loaded -> return
+            !remindersOpened -> reminders.opened(last)
+            last != remindersTold -> reminders.plan(last)
+        }
+        remindersOpened = true
+        remindersTold = last
+    }
+
+    private var remindersOpened = false
+    private var remindersTold: Long? = null
+
+    fun remind(on: Boolean) = reminders.turn(on, lastCheckup)
+
+    fun changeReminder(
+        period: CheckupReminder.Period = reminders.setting.period,
+        hour: Int = reminders.setting.hour,
+        minute: Int = reminders.setting.minute,
+    ) = reminders.change(lastCheckup, period, hour, minute)
 
     private val prefs = app.getSharedPreferences("spectra", Context.MODE_PRIVATE)
 
@@ -154,13 +199,15 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     private var beginning: kotlinx.coroutines.Job? = null
 
+    /** A checkup runs, or is about to. */
+    val checkupUnderway: Boolean get() = checkup.running || beginning?.isActive == true
+
     /** The checkups there were when a new one was asked for from an old result: what comes after them opens by itself. */
     private var resultAwaitedAfter: Set<String>? = null
 
     /** The checkup's tab is in front, and the user has [watched] it run to the end there or not. Whether the result asked for from an old one opens now. */
     fun settleAwaitedResult(watched: Boolean): Boolean {
-        val underway = checkup.running || beginning?.isActive == true
-        val next = awaitedResult(resultAwaitedAfter, underway, watched, checkups.latest?.id)
+        val next = awaitedResult(resultAwaitedAfter, checkupUnderway, watched, checkups.latest?.id)
         if (next != AwaitedResult.WAIT) resultAwaitedAfter = null
         return next == AwaitedResult.OPEN
     }
@@ -170,7 +217,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
      * its result opens when it ends; without, the top of the tab changes and nothing else.
      */
     fun beginCheckup(opensResult: Boolean = false, prepare: () -> Unit) {
-        if (checkup.running || beginning?.isActive == true) return
+        if (checkupUnderway) return
         resultAwaitedAfter = if (opensResult) checkups.ids else null
         beginning = viewModelScope.launch {
             val (link, own) = checkupNetwork()
@@ -337,8 +384,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         }
         usb.observe(bump)
         speed.observe { generation += 1 }
-        checkups.observe { generation += 1 }
-        checkup.observe { generation += 1 }
+        observeCheckups()
         radio.onAdapterChange { ble.availabilityChanged() }
         lan.helper = link
         lan.wifiName = { wifiJoiner.currentSsid }
@@ -433,8 +479,19 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         checkups = CheckupStore()
         checkupProbes = DemoCheckupProbes(lan, viewModelScope)
         checkup = checkupRunner()
-        checkups.observe { generation += 1 }
-        checkup.observe { generation += 1 }
+        reminders = CheckupReminders(MemoryTextStore()) { generation += 1 }
+        observeCheckups()
+    }
+
+    private fun observeCheckups() {
+        checkups.observe {
+            generation += 1
+            tellReminders()
+        }
+        checkup.observe {
+            generation += 1
+            CheckupReminderDesk.checkupRunning = checkup.running
+        }
     }
 
     fun onForeground() {
@@ -446,6 +503,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         // The location may have been allowed in the system's settings meanwhile.
         if (wifiJoiner.currentSsid == null) wifiJoiner.restart()
         checkups.readAgain()
+        if (checkups.loaded) reminders.opened(lastCheckup)
+        if (reminders.setting.on && !demo) reminderDesk.nameChannel()
     }
 
     /** The permission dialog closed, or the user came back from Settings. */
