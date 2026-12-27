@@ -246,6 +246,14 @@ nonisolated enum LANIdentity {
         return host == ip || host == "[\(ip)]"
     }
 
+    /// The port an address names, or the usual one of its scheme. Nil when that is no port: a device may write anything there.
+    static func port(of url: URL) -> UInt16? {
+        if let named = url.port { return UInt16(exactly: named).flatMap { $0 > 0 ? $0 : nil } }
+        // `URL` keeps silent about a number too long for it.
+        if url.absoluteString.range(of: #"^[^/]*//[^/?#]*:[0-9]+(?=[/?#]|$)"#, options: .regularExpression) != nil { return nil }
+        return url.scheme?.lowercased() == "https" ? 443 : 80
+    }
+
     static func parseUPnPDescription(_ xml: String) -> UPnPIdentity {
         let type = tag("deviceType", in: xml).map(shortDeviceType)
         let model = [tag("modelName", in: xml), tag("modelNumber", in: xml)]

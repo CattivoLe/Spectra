@@ -83,17 +83,19 @@ struct StayProbes {
     /// Watches the Wi‑Fi from now on; the answer is whether it has been away since, even for a moment.
     var watch: () -> () -> Bool
 
-    static let live = StayProbes(
-        tcp: { await probeTCP($0, timeout: .milliseconds(1500), progress: $1) },
-        bonjour: { await discoverBonjourHosts(timeout: 5, discreet: true) },
-        rtsp: { ip, port in await runInBackground { LANProbes.rtspServices(ip, ports: [port]).first } },
-        upnp: { ip in await runInBackground { LANProbes.discoverUPnP(ip, avoiding: StayPorts.closed) } },
-        page: { ip, port in await runInBackground { LANProbes.httpBanners(ip, ports: [port]).first } },
-        subnet: { SubnetInfo.current() },
-        watch: {
-            let watch = WiFiWatch()
-            return { watch.wasAway }
-        })
+    static func live(_ route: LANRoute) -> StayProbes {
+        StayProbes(
+            tcp: { await probeTCP($0, timeout: .milliseconds(1500), through: route, progress: $1) },
+            bonjour: { await discoverBonjourHosts(timeout: 5, discreet: true) },
+            rtsp: { ip, port in await runInBackground { LANProbes.rtspService(ip, port: port, through: route) } },
+            upnp: { ip in await runInBackground { LANProbes.discoverUPnP(ip, avoiding: StayPorts.closed, through: route) } },
+            page: { ip, port in await runInBackground { LANProbes.httpBanners(ip, ports: [port], through: route).first } },
+            subnet: { SubnetInfo.current() },
+            watch: {
+                let watch = WiFiWatch()
+                return { watch.wasAway }
+            })
+    }
 }
 
 /// Notices that the Wi‑Fi went away, also between two looks at it. Watches for as long as it is kept.
@@ -116,14 +118,49 @@ nonisolated final class WiFiWatch: Sendable {
     deinit { monitor.cancel() }
 }
 
+/// The network the person has agreed about, and whether the phone is still on it.
+private final class StayPlace {
+    private let subnet: SubnetInfo
+    private let probes: StayProbes
+    private let wasAway: () -> Bool
+    /// Why nothing more may be sent. It stays, even if the phone comes back.
+    private(set) var trouble: StayReason?
+
+    init(_ subnet: SubnetInfo, _ probes: StayProbes) {
+        self.subnet = subnet
+        self.probes = probes
+        wasAway = probes.watch()
+    }
+
+    /// Asked before everything that goes out: the addresses of another network are nobody's to try.
+    func isSame() -> Bool {
+        if trouble != .networkChanged, let found = look() { trouble = found }
+        return trouble == nil
+    }
+
+    private func look() -> StayReason? {
+        // Wi‑Fi is gone for now; whether for good is seen at the end.
+        guard let now = probes.subnet() else { return .noAnswer }
+        guard now.networkLabel == subnet.networkLabel else { return .networkChanged }
+        // Many networks have the same range. A new address of the phone, or a Wi‑Fi that came back, may mean another one: the
+        // last look at the network tells. On the same one those asked meanwhile could not have been heard.
+        return now.localIP == subnet.localIP && !wasAway() ? nil : .noAnswer
+    }
+}
+
 /// Looks at who is on someone else's network, gently: the ports of `StayPorts`, no shares, no passwords, no video, and
 /// nothing it learns goes to the list of the LAN tab.
 struct StayScan {
     var subnet: SubnetInfo
-    var probes = StayProbes.live
+    var probes: StayProbes
 
     /// How many devices are asked who they are at a time.
     private static let together = 8
+
+    init(subnet: SubnetInfo, probes: StayProbes? = nil) {
+        self.subnet = subnet
+        self.probes = probes ?? .live(LANRoute(address: subnet.localIP))
+    }
 
     /// `found` is told each time more is known: whatever ends the scan early, that stays.
     func run(progress: @escaping (Double) -> Void = { _ in }, found: @escaping (StayNeighbours) -> Void = { _ in }) async -> StayNeighbours {
@@ -136,12 +173,11 @@ struct StayScan {
         let others = scope.addresses.filter { $0 != subnet.localIP }
         let hasOwn = others.count < scope.addresses.count
         var open: [String: Set<Int>] = [:]
-        let wasAway = probes.watch()
+        let place = StayPlace(subnet, probes)
 
-        /// Whether the phone is still on the network it was asked about. The addresses of another one are nobody's to try.
         func isHere() -> Bool {
-            known.trouble = trouble(wasAway: wasAway())
-            return known.trouble == nil
+            defer { known.trouble = place.trouble }
+            return place.isSame()
         }
 
         /// Adds who has answered; false when the phone is not where it was, and nothing more may be sent.
@@ -200,7 +236,7 @@ struct StayScan {
                 let ip = queue[next], ports = open[queue[next]] ?? []
                 next += 1
                 let onlyStream = isCrowd && !named.contains(ip)
-                group.addTask { await (ip, profile(of: ip, open: ports, onlyStream: onlyStream)) }
+                group.addTask { await (ip, profile(of: ip, open: ports, onlyStream: onlyStream, in: place)) }
             }
             for _ in 0..<Self.together { ask() }
             for await (ip, profile) in group {
@@ -223,25 +259,16 @@ struct StayScan {
         return known
     }
 
-    /// Why nothing more may be sent.
-    private func trouble(wasAway: Bool) -> StayReason? {
-        // Wi‑Fi is gone for now; whether for good is seen at the end.
-        guard let now = probes.subnet() else { return .noAnswer }
-        guard now.networkLabel == subnet.networkLabel else { return .networkChanged }
-        // Many networks have the same range. A new address of the phone, or a Wi‑Fi that came back, may mean another one: the
-        // last look at the network tells. On the same one those asked meanwhile could not have been heard.
-        return now.localIP == subnet.localIP && !wasAway ? nil : .noAnswer
-    }
-
-    /// One question at a time: after Stop the next one is not asked.
-    private func profile(of ip: String, open: Set<Int>, onlyStream: Bool) async -> LANProfile {
+    /// One question at a time: after Stop, or on another network, the next one is not asked.
+    private func profile(of ip: String, open: Set<Int>, onlyStream: Bool, in place: StayPlace) async -> LANProfile {
+        func mayAsk() -> Bool { !Task.isCancelled && place.isSame() }
         var profile = LANProfile()
-        for port in open.intersection(StayPorts.rtsp).sorted() where !Task.isCancelled {
+        for port in open.intersection(StayPorts.rtsp).sorted() where mayAsk() {
             if let service = await probes.rtsp(ip, port) { profile.rtsp.append(service) }
         }
         if onlyStream { return profile }
-        if !Task.isCancelled { profile.upnp = await probes.upnp(ip) }
-        for port in open.intersection(StayPorts.web).sorted() where !Task.isCancelled {
+        if mayAsk() { profile.upnp = await probes.upnp(ip) }
+        for port in open.intersection(StayPorts.web).sorted() where mayAsk() {
             if let page = await probes.page(ip, port) { profile.banners.append(page) }
         }
         return profile

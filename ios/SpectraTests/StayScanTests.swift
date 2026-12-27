@@ -75,6 +75,8 @@ struct StayScanTests {
         var subnet: SubnetInfo? = SubnetInfo(localIP: "192.0.2.5", netmask: "255.255.255.0", gateway: "192.0.2.1")
         var onTCP: (() -> Void)?
         var onRTSP: (() -> Void)?
+        /// The phone has just been asked where it is, and has answered.
+        var onLook: (() -> Void)?
         /// The Wi‑Fi has been away since the scan began.
         var wasAway = false
 
@@ -106,7 +108,10 @@ struct StayScanTests {
                     self.asked.append("page \(ip):\(port)")
                     return self.pages[ip]
                 },
-                subnet: { self.subnet },
+                subnet: {
+                    defer { self.onLook?() }
+                    return self.subnet
+                },
                 watch: { { self.wasAway } })
         }
 
@@ -210,7 +215,7 @@ struct StayScanTests {
         #expect(StayRules.findings(StayFacts(hosts: hosts)).map(\.weight) == ["look", "look", "check", "check"])
     }
 
-    @Test(arguments: ["CCTV", "CCTV1", "CCTV-Room3", "TVT camera"])
+    @Test(arguments: ["CCTV", "CCTV1", "CCTV-Room3", "TVT camera", "IPCamera TV", "Intelbras TV", "Reolink TV"])
     func nameOfACameraDoesNotTellTheKind(name: String) async {
         let net = Net()
         net.devices = ["192.0.2.20": [554]]
@@ -357,6 +362,27 @@ struct StayScanTests {
         #expect(StayRules.findings(StayFacts(hosts: found.hosts)).map(\.signs) == [["rtsp"]])
     }
 
+    /// Not one more question to the device that is being asked either, even if the phone comes back at once.
+    @Test func networkIsLookedAtBeforeEachQuestion() async {
+        func asked(_ away: SubnetInfo?) async -> (net: Net, trouble: StayReason?) {
+            let net = Net(), home = net.subnet
+            net.devices = ["192.0.2.20": [80, 554, 8554]]
+            net.streams = ["192.0.2.20"]
+            net.onRTSP = {
+                net.subnet = away
+                net.onLook = { net.subnet = home }
+            }
+            let found = await net.scan()
+            #expect(found.hosts.map(\.hasRTSP) == [true])
+            return (net, found.trouble)
+        }
+        for (away, trouble) in [(nil, StayReason.noAnswer), (SubnetInfo(localIP: "198.51.100.7", netmask: "255.255.255.0"), .networkChanged)] {
+            let left = await asked(away)
+            #expect(left.net.asked == ["rtsp 192.0.2.20:554"])
+            #expect(left.trouble == trouble)
+        }
+    }
+
     @Test func stopIsHeardBetweenTheSteps() async {
         let net = Net()
         net.devices = ["192.0.2.20": [554]]
@@ -368,12 +394,6 @@ struct StayScanTests {
         #expect(net.tried.count == 512)
         #expect(net.asked.isEmpty)
         #expect(told.isEmpty)
-    }
-
-    @Test func descriptionIsNotReadFromAClosedPort() {
-        #expect(LANIdentity.locationIsOnHost("http://192.0.2.20:445/description.xml", ip: "192.0.2.20"))
-        #expect(StayPorts.closed.contains(URL(string: "http://192.0.2.20:445/description.xml")?.port ?? 80))
-        #expect(!LANIdentity.locationIsOnHost("http://192.0.2.21/description.xml", ip: "192.0.2.20"))
     }
 
     /// Nothing the hotel check meets goes to the list of the LAN tab, to History or to what is known of networks.

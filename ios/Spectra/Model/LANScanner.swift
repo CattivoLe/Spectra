@@ -14,7 +14,10 @@ private nonisolated(unsafe) let kRouteHeaderSize = 92
 
 // MARK: - Subnet info
 
-struct SubnetInfo {
+nonisolated struct SubnetInfo: Sendable {
+    /// The Wi‑Fi of an iPhone.
+    static let wifi = "en0"
+
     var localIP: String
     var netmask: String
     var gateway: String?
@@ -52,7 +55,7 @@ struct SubnetInfo {
 
     /// Whether Wi-Fi has a global IPv6 address: joined to a network that
     /// simply offers no IPv4.
-    static func hasRoutableIPv6(interface: String = "en0") -> Bool {
+    static func hasRoutableIPv6(interface: String = wifi) -> Bool {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return false }
         defer { freeifaddrs(first) }
@@ -71,7 +74,7 @@ struct SubnetInfo {
         return false
     }
 
-    static func current() -> SubnetInfo? {
+    static func current(_ interface: String = wifi) -> SubnetInfo? {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
         defer { freeifaddrs(first) }
@@ -79,7 +82,7 @@ struct SubnetInfo {
         var current: UnsafeMutablePointer<ifaddrs>? = first
         while let ifa = current {
             let name = String(cString: ifa.pointee.ifa_name)
-            if name == "en0",
+            if name == interface,
                let sa = ifa.pointee.ifa_addr,
                sa.pointee.sa_family == UInt8(AF_INET) {
                 let sin = UnsafeRawPointer(sa)
@@ -215,6 +218,22 @@ nonisolated private func readARPTable() -> [ARPEntry] {
     return entries
 }
 
+/// The one way out for the hotel check: the Wi‑Fi, under the address the phone had there when the scan began.
+nonisolated struct LANRoute: Sendable {
+    var interface = SubnetInfo.wifi
+    var address: String
+
+    /// Whether the phone still has that address there. Elsewhere nobody has agreed to be asked.
+    var isThere: Bool { SubnetInfo.current(interface)?.localIP == address }
+
+    /// Keeps the socket to the interface: a VPN or the mobile network may have the same range. When it cannot be, nothing
+    /// may be sent through it.
+    func holds(_ sock: Int32) -> Bool {
+        var index = if_nametoindex(interface)
+        return index != 0 && setsockopt(sock, IPPROTO_IP, IP_BOUND_IF, &index, socklen_t(MemoryLayout<UInt32>.size)) == 0
+    }
+}
+
 // MARK: - TCP probing
 
 nonisolated enum TCPProbe: Sendable {
@@ -229,8 +248,9 @@ nonisolated enum TCPProbe: Sendable {
 /// Starts a non-blocking connect to every target at once and waits on all of
 /// them with a single `poll`, so a batch costs one timeout rather than one per
 /// target. Blocking — call off the main thread.
-nonisolated private func probeTCP(_ targets: [(ip: String, port: UInt16)], timeout: Duration) -> [TCPProbe] {
+nonisolated private func probeTCP(_ targets: [(ip: String, port: UInt16)], timeout: Duration, through route: LANRoute?) -> [TCPProbe] {
     var outcomes = [TCPProbe](repeating: .silent, count: targets.count)
+    if let route, !route.isThere { return outcomes }
     var pending: [pollfd] = []
     var pendingIndex: [Int] = []
 
@@ -238,6 +258,10 @@ nonisolated private func probeTCP(_ targets: [(ip: String, port: UInt16)], timeo
         guard let ipVal = parseIP(target.ip) else { continue }
         let sock = socket(AF_INET, SOCK_STREAM, 0)
         guard sock >= 0 else { continue }
+        if let route, !route.holds(sock) {
+            close(sock)
+            continue
+        }
 
         let flags = fcntl(sock, F_GETFL, 0)
         _ = fcntl(sock, F_SETFL, flags | O_NONBLOCK)
@@ -324,10 +348,11 @@ nonisolated func runInBackground<T: Sendable>(_ work: @escaping @Sendable () -> 
     }
 }
 
-/// Probes in batches that fit the socket budget, reporting progress in 0...1.
+/// Probes in batches that fit the socket budget, reporting progress in 0...1. Without a `route` the system picks the way.
 nonisolated func probeTCP(
     _ targets: [(ip: String, port: UInt16)],
     timeout: Duration,
+    through route: LANRoute? = nil,
     progress: @MainActor (Double) -> Void = { _ in }
 ) async -> [TCPProbe] {
     var outcomes: [TCPProbe] = []
@@ -335,7 +360,7 @@ nonisolated func probeTCP(
     for start in stride(from: 0, to: targets.count, by: probeBatchSize) {
         if Task.isCancelled { break }
         let batch = Array(targets[start..<min(start + probeBatchSize, targets.count)])
-        outcomes += await runInBackground { probeTCP(batch, timeout: timeout) }
+        outcomes += await runInBackground { probeTCP(batch, timeout: timeout, through: route) }
         await progress(Double(outcomes.count) / Double(targets.count))
     }
     outcomes += [TCPProbe](repeating: .silent, count: targets.count - outcomes.count)
