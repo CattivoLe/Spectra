@@ -124,7 +124,7 @@ final class StayStore {
 
         init() {}
 
-        /// One record that cannot be read is left out, not the file.
+        /// A record without something it has to have makes the whole file broken: it is set aside, not thinned out.
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             format = try values.decode(String.self, forKey: .format)
@@ -132,12 +132,7 @@ final class StayStore {
             guard format == Self.format, version <= Self.version else {
                 throw DecodingError.dataCorruptedError(forKey: .version, in: values, debugDescription: "Made by a newer version")
             }
-            if values.contains(.stays) { stays = try values.decode([Readable].self, forKey: .stays).compactMap(\.stay) }
-        }
-
-        private struct Readable: Decodable {
-            var stay: Stay?
-            init(from decoder: Decoder) throws { stay = try? Stay(from: decoder) }
+            stays = try values.decode([Stay].self, forKey: .stays)
         }
     }
 

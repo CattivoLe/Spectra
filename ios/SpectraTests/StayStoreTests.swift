@@ -147,7 +147,13 @@ struct StayStoreTests {
 
     @Test func brokenFileIsSetAside() async throws {
         for text in ["{", Self.example.replacingOccurrences(of: #""version":1"#, with: #""version":2"#),
-                     Self.example.replacingOccurrences(of: "spectra-stays", with: "spectra-checkups")] {
+                     Self.example.replacingOccurrences(of: "spectra-stays", with: "spectra-checkups"),
+                     // A record without something it has to have.
+                     Self.example.replacingOccurrences(of: #""rules":1,"#, with: ""),
+                     Self.example.replacingOccurrences(of: #""finishedAt":1798380062000,"#, with: ""),
+                     Self.example.replacingOccurrences(of: #""weight":"look","#, with: ""),
+                     Self.example.replacingOccurrences(of: #""stays":["#, with: #""stays":[{"id":7},"#),
+                     #"{"format":"spectra-stays","version":1}"#] {
             try write(text)
             let store = StayStore(file: file)
             #expect(store.latest == nil)
@@ -160,12 +166,6 @@ struct StayStoreTests {
             await store.flush()
             #expect(try files == [])
         }
-    }
-
-    @Test func oneBrokenRecordIsLeftOut() throws {
-        try write(Self.example.replacingOccurrences(of: #""stays":["#, with: #""stays":[{"id":7},"#))
-        #expect(StayStore(file: file).stays.count == 1)
-        #expect(try files == ["spectra-stays.json"])
     }
 
     /// Before the first unlock the file is there and closed. What was done meanwhile is done again on what it holds.
