@@ -57,7 +57,7 @@ object TrackerDetector {
     fun assess(device: BleDevice, now: Long): TrackerAssessment? {
         val kind = kind(device) ?: return null
         val status = if (kind == TrackerAssessment.Kind.FIND_MY) device.findMyStatus else null
-        val separated = status?.separated
+        val separated = if (kind == TrackerAssessment.Kind.FIND_MY_DEVICE) googleSeparated(device) else status?.separated
         val presentFor = device.presentFor(now)
         val level = when {
             !device.isNearby(now) || separated == false -> TrackerAssessment.Level.INFO
@@ -77,6 +77,7 @@ object TrackerDetector {
             when (Catalog.canonicalUuid(item.uuid)) {
                 "FEED", "FEEC" -> return TrackerAssessment.Kind.TILE
                 "FD5A" -> return TrackerAssessment.Kind.SMART_TAG
+                "FEAA" -> if (GoogleTagFrame.of(item.data) != null) return TrackerAssessment.Kind.FIND_MY_DEVICE
                 "FE2C" -> if (item.data.size >= 21 && item.data[0].toInt() == 0x40) {
                     return TrackerAssessment.Kind.FIND_MY_DEVICE
                 }
@@ -96,8 +97,33 @@ object TrackerDetector {
         return null
     }
 
+    /** A Google tag says so by the frame it sends once it has lost its owner; the usual frame tells nothing. */
+    private fun googleSeparated(device: BleDevice): Boolean? = true.takeIf {
+        device.serviceData.any { Catalog.canonicalUuid(it.uuid) == "FEAA" && GoogleTagFrame.of(it.data) == GoogleTagFrame.SEPARATED }
+    }
+
     /** The trackers in a list, most worrying first, then strongest first. */
     fun trackers(devices: Iterable<BleDevice>, now: Long): List<Pair<BleDevice, TrackerAssessment>> =
         devices.mapNotNull { device -> assess(device, now)?.let { device to it } }
             .sortedWith(compareByDescending<Pair<BleDevice, TrackerAssessment>> { it.second.level }.thenByDescending { it.first.rssi })
+}
+
+/**
+ * A frame of Google's Find My Device network, sent as Eddystone (`FEAA`). The other Eddystone frames, `0x00` to `0x30`,
+ * are ordinary beacons.
+ */
+enum class GoogleTagFrame(private val type: Int) {
+    USUAL(0x40),
+
+    /** The tag is in the mode against stalking: it has been away from its owner. */
+    SEPARATED(0x41),
+    ;
+
+    companion object {
+        /** The type and an identifier of at least 20 bytes. */
+        private const val SHORTEST = 21
+
+        fun of(data: ByteArray): GoogleTagFrame? =
+            if (data.size < SHORTEST) null else entries.firstOrNull { it.type == data[0].toInt() }
+    }
 }

@@ -50,7 +50,7 @@ object BeaconDecode {
                 )
             }
             0x30 -> BeaconInfo("Eddystone-EID")
-            else -> BeaconInfo("Eddystone")
+            else -> BeaconInfo(if (GoogleTagFrame.of(b) != null) "Find My Device network" else "Eddystone")
         }
     }
 

@@ -349,6 +349,16 @@ data class HostIdentity(
 
 data class NetBiosName(val name: String, val suffix: Int, val group: Boolean)
 
+/** Whether one of [words] stands in this text on its own, whatever the case. Anything but a letter or a digit is an edge. */
+fun String.hasWordOf(words: Iterable<String>): Boolean {
+    val text = lowercase()
+    fun isEdge(index: Int) = text.getOrNull(index)?.isLetterOrDigit() != true
+    return words.any { word ->
+        generateSequence(text.indexOf(word)) { text.indexOf(word, it + 1) }.takeWhile { it >= 0 }
+            .any { isEdge(it - 1) && isEdge(it + word.length) }
+    }
+}
+
 enum class NotableDevice(val title: String) {
     CAMERA("Camera"),
     IOT("IoT"),
@@ -357,8 +367,8 @@ enum class NotableDevice(val title: String) {
     companion object {
         fun classify(manufacturer: String?, oui: String?, upnpType: String?, hasRtsp: Boolean): NotableDevice? {
             if (hasRtsp) return CAMERA
+            if (isCameraType(upnpType)) return CAMERA
             val type = (upnpType ?: "").lowercase()
-            if ("camera" in type || "videosurveillance" in type || "doorbell" in type) return CAMERA
             vendorKind(manufacturer)?.let { return it }
             vendorKind(oui?.let { Catalog.suspiciousOui(it) })?.let { return it }
             if ("binarylight" in type || "dimmable" in type || "hvac" in type || "sensor" in type || "basic" in type) {
@@ -367,9 +377,18 @@ enum class NotableDevice(val title: String) {
             return null
         }
 
+        /** The device's own UPnP type says it is a camera or a video doorbell. */
+        fun isCameraType(upnpType: String?): Boolean {
+            val type = upnpType?.lowercase() ?: return false
+            return "camera" in type || "videosurveillance" in type || "doorbell" in type
+        }
+
+        /** Whole words only: "Murata Manufacturing" is no "ring". */
+        fun isCameraMaker(name: String?): Boolean = name != null && name.hasWordOf(Catalog.cameraMakers)
+
         private fun vendorKind(name: String?): NotableDevice? {
             val folded = name?.lowercase() ?: return null
-            if (Catalog.cameraMakers.any { it in folded }) return CAMERA
+            if (isCameraMaker(folded)) return CAMERA
             if (Catalog.iotMakers.any { it in folded }) return IOT
             return null
         }
