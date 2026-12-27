@@ -68,7 +68,7 @@ enum CheckupTexts {
         case .noWifi: String(localized: "Not connected to Wi‑Fi")
         case .mobileOnly: String(localized: "Only mobile data is on")
         case .wired: String(localized: "Wired connection")
-        case .foreignNetwork: String(localized: "The checkup does not scan other people's networks")
+        case .foreignNetwork: String(localized: "The usual checkup does not scan other people's networks")
         case .ipv6Only: String(localized: "checkup.reason.ipv6Only", defaultValue: "IPv6-only network")
         case .vpn: String(localized: "A VPN is in the way")
         case .noInternet: String(localized: "No internet. The network may be waiting for a sign-in")

@@ -68,7 +68,11 @@ enum StayTexts {
         }
     }
 
-    static func seen(_ count: Int) -> String { String(localized: "Devices visible: \(count). The network may not show all of them.") }
+    /// Nil when nobody was seen, and when something answers for all: there is no telling how many there are.
+    static func seen(_ stay: Stay) -> String? {
+        guard let count = stay.seen, count > 0, stay.state(.network)?.stayReason != .answersForAll else { return nil }
+        return String(localized: "Devices visible: \(count). The network may not show all of them.")
+    }
 
     /// Nil when the whole network was tried, or when a small one was left halfway: the block tells why by itself.
     static func coverage(_ stay: Stay) -> String? {
@@ -79,17 +83,19 @@ enum StayTexts {
     // MARK: Findings
 
     static func title(_ finding: StayFinding) -> String {
-        if finding.isTag { return tag(finding) }
+        if finding.isTag {
+            guard let count = finding.count, count > 1 else { return tag(finding) }
+            return tag(finding) + " × \(count)"
+        }
         if let name = finding.name ?? finding.maker { return name }
+        if finding.knownSigns.contains(.stream) { return String(localized: "A device keeps sending data") }
         if let ip = finding.ip { return ip }
         return String(localized: "Unknown device")
     }
 
-    /// A tag's kind is kept by its code, so it reads in the language of the app.
+    /// A tag's kind is kept by its code, so it reads in the language of the app. One this version does not know is just a tag.
     private static func tag(_ finding: StayFinding) -> String {
-        let name = finding.value.flatMap { CheckupTexts.tag("kind:" + $0) } ?? finding.name ?? DeviceArt.tag.stayName ?? ""
-        guard let count = finding.count, count > 1 else { return name }
-        return name + " ×\(count)"
+        finding.value.flatMap { CheckupTexts.tag("kind:" + $0) } ?? String(localized: "Tag")
     }
 
     /// Why this is here, one sentence for each thing known.
@@ -134,6 +140,9 @@ enum StayTexts {
         let rule = CheckupRule.trackerFollows
         return CheckupTexts.steps(CheckupAction(rule: rule.rawValue, weight: rule.weight.rawValue, subjects: []), place: .none)
     }
+
+    /// What has to be done now is open at once.
+    static func opensSteps(_ finding: StayFinding) -> Bool { finding.knownWeight == .look && !finding.isExplained }
 
     static func steps(_ finding: StayFinding) -> [String] { finding.isTag ? tagSteps : steps }
     static func steps(_ item: StayRoomItem) -> [String] { item == .belongings ? tagSteps : steps }

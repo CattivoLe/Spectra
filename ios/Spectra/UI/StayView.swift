@@ -163,8 +163,7 @@ private struct StayResultView: View {
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
-            // When something answers for all, there is no telling how many there are.
-            if let seen = stay.seen, seen > 0, stay.state(.network)?.stayReason != .answersForAll { Text(StayTexts.seen(seen)).font(.subheadline) }
+            if let seen = StayTexts.seen(stay) { Text(seen).font(.subheadline) }
             if let coverage = StayTexts.coverage(stay) { Text(coverage).font(.subheadline) }
         }
     }
@@ -204,7 +203,7 @@ private struct StayFindingRow: View {
     init(finding: StayFinding, stay: String) {
         self.finding = finding
         self.stay = stay
-        _showsSteps = State(initialValue: finding.knownWeight == .look && !finding.isExplained)
+        _showsSteps = State(initialValue: StayTexts.opensSteps(finding))
     }
 
     var body: some View {

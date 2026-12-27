@@ -54,10 +54,11 @@ or ones you have written permission to test. It is built to observe:
   (80, 443, 554, 7000, 8000, 8080, 8554, 62078), mDNS, UPnP descriptions, RTSP
   `OPTIONS` and the title of a start page. It never opens Telnet, NetBIOS, SMB or
   ADB, never asks the router about forwarded ports, never sends a password and never
-  requests video. From what it finds there is no way to open the device. All of it goes
-  through the Wi-Fi alone. To learn whether iOS lets the app reach the local network, it
-  first announces there, for a moment, a Bonjour service named `Spectra-` and eight random
-  characters.
+  requests video. From what it finds there is no way to open the device. These questions
+  go through the Wi-Fi alone. Before them, to learn whether iOS lets the app reach the
+  local network, it announces there, for a moment, a Bonjour service named `Spectra-` and
+  eight random characters. iOS makes that announcement and is not told to keep it to the
+  Wi-Fi: with a cable plugged in it may go out there too.
 
 Using these features against networks, devices or traffic you are not
 authorised to inspect may be illegal where you live. You are responsible

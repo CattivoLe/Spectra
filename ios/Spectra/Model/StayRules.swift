@@ -83,8 +83,7 @@ nonisolated enum StayRules {
         found.finding.name = host.name.flatMap(withoutAddress)
         found.finding.ip = host.ip
         found.finding.maker = host.maker
-        // The maker alone does not make it a camera: the same companies make sockets and locks.
-        found.finding.kind = kind != .unknown ? kind.rawValue : signs == [.cameraMaker] ? nil : DeviceArt.camera.rawValue
+        found.finding.kind = (kind != .unknown ? kind : .camera).rawValue
         return found
     }
 
@@ -113,9 +112,9 @@ nonisolated enum StayRules {
 
     /// Many devices put their hardware address into their name, and it is not to be kept. Nil when nothing else is left.
     static func withoutAddress(_ name: String) -> String? {
-        // By twos, by fours, or twelve digits and more in a row, whatever stands around: better a letter of the name less than
-        // an address kept.
-        let address = #"(?i)[0-9a-f]{2}(?:[-:_. ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}|[0-9a-f]{12,}"#
+        // By twos, by fours, in halves, or twelve digits and more in a row, whatever stands around: better a letter of the
+        // name less than an address kept.
+        let address = #"(?i)[0-9a-f]{2}(?:[-:_. ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}|[0-9a-f]{12,}|[0-9a-f]{6}[-:.][0-9a-f]{6}"#
         guard name.range(of: address, options: .regularExpression) != nil else { return name }
         let rest = name.replacingOccurrences(of: address, with: "", options: .regularExpression)
             .trimmingCharacters(in: .alphanumerics.inverted)

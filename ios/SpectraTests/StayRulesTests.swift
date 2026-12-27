@@ -47,8 +47,9 @@ struct StayRulesTests {
         #expect(found(host("192.0.2.20", "IPCAM Example")).map(\.kind) == ["camera"])
         #expect(found(host(maker: "Ring LLC")).map(\.signs) == [["cameraMaker"]])
         #expect(found(host(maker: "Ring LLC")).map(\.weight) == ["check"])
-        // The same companies make sockets and locks.
-        #expect(found(host(maker: "Ring LLC")).map(\.kind) == [nil])
+        // Any sign of a camera makes an unknown device one.
+        #expect(found(host(maker: "Ring LLC")).map(\.kind) == ["camera"])
+        #expect(found(host(kind: .plug, maker: "Ring LLC")).map(\.kind) == ["plug"])
         #expect(found(host("192.0.2.20", "Thermostat")).isEmpty)
     }
 
@@ -137,6 +138,28 @@ struct StayRulesTests {
         #expect(findings.map(\.name) == [nil, nil, "Example Tag"])
     }
 
+    /// The list keeps the last samples of a device, and those from before the check do not count.
+    @Test func tagIsAsStrongAsItEverWasInThisCheck() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        func tag(_ signals: [(at: Double, rssi: Int)]) -> BLEDevice {
+            let device = BLEDevice(id: UUID(), rssi: signals[0].rssi, seen: start.addingTimeInterval(signals[0].at))
+            for (at, rssi) in signals {
+                device.absorb(BLEAdvertisement.parse(BLEFields(serviceData: ["FEED": Data([0x02, 0x00])])), peripheralName: nil, rssi: rssi,
+                              at: start.addingTimeInterval(at))
+            }
+            return device
+        }
+        let near = tag([(-20, -40), (5, -60), (10, -85)]), gone = tag([(-30, -40), (-10, -40)])
+        let tags = StayChecks.tags(in: [near, gone], since: start, now: start.addingTimeInterval(12))
+        #expect(tags.mapValues(\.rssi) == [near.id: -60])
+        #expect(tags[near.id]?.kind == "tile")
+    }
+
+    @Test func bandIsNamedOnlyWhenItIsKnown() {
+        #expect(StayChecks.hearsOnly24(bands: ["2.4"]))
+        for bands in [nil, [], ["2.4", "5"]] { #expect(!StayChecks.hearsOnly24(bands: bands)) }
+    }
+
     // MARK: Order
 
     @Test func order() {
@@ -197,7 +220,10 @@ struct StayRulesTests {
             facts.blocks[block] = nil
             #expect(StayRules.verdict(judge(facts)) == .partial)
         }
-        #expect(StayRules.verdict(judge(StayFacts(blocks: allDone, swept: 1022, total: 2046))) == .partial)
+        // At any size of the network; only a large one has a line of its own about it.
+        for (swept, total) in [(1022, 2046), (253, 254), (1, 6)] {
+            #expect(StayRules.verdict(judge(StayFacts(blocks: allDone, swept: swept, total: total))) == .partial)
+        }
         // The sensor is an extra.
         for air in [CheckupBlockState.done, .unchecked(stay: .sensorOld), .unchecked(stay: .noAnswer)] {
             var facts = StayFacts(blocks: allDone)
@@ -254,7 +280,7 @@ struct StayRulesTests {
         #expect(StayRules.withoutAddress("camera [aa:bb:cc:00:00:01]") == "camera")
         #expect(StayRules.withoutAddress("AA-BB-CC-00-00-01") == nil)
         #expect(StayRules.withoutAddress("Example 2024") == "Example 2024")
-        for address in ["AA:BB:CC:00:00:01", "aa-bb-cc-00-00-01", "AA.BB.CC.00.00.01", "AA_BB_CC_00_00_01", "AA BB CC 00 00 01", "aabb.cc00.0001", "AABBCC000001"] {
+        for address in ["AA:BB:CC:00:00:01", "aa-bb-cc-00-00-01", "AA.BB.CC.00.00.01", "AA_BB_CC_00_00_01", "AA BB CC 00 00 01", "aabb.cc00.0001", "AABBCC000001", "AABBCC-000001", "aabbcc:000001", "AABBCC.000001"] {
             #expect(StayRules.withoutAddress("Hall \(address)") == "Hall", "\(address)")
             #expect(StayRules.withoutAddress(address) == nil, "\(address)")
         }
@@ -267,7 +293,9 @@ struct StayRulesTests {
         #expect(StayRules.withoutAddress("Cam_AABBCC000001x") == "Cam_x")
         #expect(StayRules.withoutAddress("КамераAA:BB:CC:00:00:01") == "Камера")
         #expect(StayRules.withoutAddress("AABBCC000001-Camera") == "Camera")
-        for name in ["Camera 192.0.2.20", "Camera AABBCC0001", "AABBCC00001", "aabb.cc00.001", "Камера 2"] {
+        #expect(StayRules.withoutAddress("IPCAM-AABBCC-000001") == "IPCAM")
+        #expect(StayRules.withoutAddress("IPCAM_AABBCC-0000012") == "IPCAM_2")
+        for name in ["AABBCC 000001", "AABBCC-00001", "Camera 192.0.2.20", "Camera AABBCC0001", "AABBCC00001", "aabb.cc00.001", "Камера 2"] {
             #expect(StayRules.withoutAddress(name) == name)
         }
         #expect(found(host("192.0.2.20", "IPCAM_AABBCC000001")).map(\.name) == ["IPCAM"])

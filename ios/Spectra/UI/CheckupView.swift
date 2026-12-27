@@ -105,7 +105,7 @@ struct CheckupPreparationView: View {
                 if let ssid = network.ssid { Text("Wi‑Fi “\(ssid)”").font(.body.weight(.medium)) }
             }
             .padding(.vertical, 2)
-            Text("In your own network Spectra looks for devices and open ports. This checkup does not scan other people's networks: a hotel or a rental has a check of its own.")
+            Text("In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check.")
             Text("Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.")
                 .foregroundStyle(.secondary)
             Group {
@@ -294,7 +294,7 @@ struct CheckupResultView: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
             if checkup.knownPlace == .foreign {
-                Text("On someone else's network only your connection, Bluetooth and the phone itself are checked.").font(.footnote)
+                Text("On someone else's network the usual checkup looks only at your connection, Bluetooth and the phone itself. To look for cameras, choose “Hotel or rental”.").font(.footnote)
             }
             if !checkup.isWorthSaving {
                 Text("Nothing could be checked except the phone itself, so this checkup was not saved.").font(.footnote)

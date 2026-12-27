@@ -1635,12 +1635,12 @@
         }
       }
     },
-    "In your own network Spectra looks for devices and open ports. This checkup does not scan other people's networks: a hotel or a rental has a check of its own.": {
+    "In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В своей сети Spectra ищет устройства и открытые порты. Чужие сети этот осмотр не сканирует: для отеля и съёмного жилья есть своя проверка."
+            "value": "В своей сети осмотр ищет устройства и открытые порты. Чужие сети он не сканирует: для отеля и съёмного жилья есть отдельная проверка."
           }
         }
       }
@@ -2292,12 +2292,12 @@
         }
       }
     },
-    "On someone else's network only your connection, Bluetooth and the phone itself are checked.": {
+    "On someone else's network the usual checkup looks only at your connection, Bluetooth and the phone itself. To look for cameras, choose “Hotel or rental”.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В чужой сети проверяем только ваше соединение, Bluetooth и сам телефон."
+            "value": "В чужой сети обычный осмотр проверяет только ваше соединение, Bluetooth и сам телефон. Чтобы поискать камеры, выберите «Отель или съёмное жильё»."
           }
         }
       }
@@ -2592,12 +2592,12 @@
         }
       }
     },
-    "The checkup does not scan other people's networks": {
+    "The usual checkup does not scan other people's networks": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Осмотр не сканирует чужую сеть"
+            "value": "Обычный осмотр чужую сеть не сканирует"
           }
         }
       }
@@ -3475,12 +3475,22 @@
         }
       }
     },
-    "The results, the hotel check, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.": {
+    "The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сотрутся итоги, проверка отеля, список знакомых устройств и ответы о сетях. Чек-лист и скрытые действия останутся."
+            "value": "Сотрутся итоги, список знакомых устройств и ответы о сетях. Чек-лист и скрытые действия останутся."
+          }
+        }
+      }
+    },
+    "The check of a hotel or a rental is erased too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка отеля или съёмного жилья тоже сотрётся."
           }
         }
       }
