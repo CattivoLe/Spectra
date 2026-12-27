@@ -180,6 +180,12 @@ struct StayScan {
             known.trouble = .networkChanged
             return false
         }
+        // Many networks have the same range. A new address of the phone may mean another one, or only a new lease: the last
+        // look at the network tells which.
+        guard now.localIP == subnet.localIP else {
+            known.trouble = .noAnswer
+            return false
+        }
         return true
     }
 

@@ -234,6 +234,12 @@ struct StayScanTests {
         #expect(!found.isSwept)
         #expect(found.swept < 254)
 
+        // The same range, and the phone has another address in it.
+        let twin = Net()
+        twin.onTCP = { twin.subnet = SubnetInfo(localIP: "192.0.2.77", netmask: "255.255.255.0") }
+        #expect(await twin.scan().trouble == .noAnswer)
+        #expect(twin.tried.count == 512)
+
         // Gone for a moment is not another one.
         let gone = Net()
         gone.subnet = nil
