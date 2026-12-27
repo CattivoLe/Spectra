@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
             }
         })
         // `--ez demo true` on a debuggable build: made-up data for screenshots, see DemoMode.
-        if (intent.getBooleanExtra("demo", false) && applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+        if (intent.has("demo") && applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             model.startDemo()
         }
         setContent {
@@ -61,5 +61,9 @@ class MainActivity : ComponentActivity() {
         model.usb.refresh()
     }
 
-    private val Intent.isFromReminder: Boolean get() = getBooleanExtra(CheckupReminderDesk.OPENED, false)
+    private val Intent.isFromReminder: Boolean get() = has(CheckupReminderDesk.OPENED)
+
+    /** Any app may start this one, and reading extras that are broken throws; such are dropped, for whoever reads them next. */
+    private fun Intent.has(mark: String): Boolean =
+        runCatching { getBooleanExtra(mark, false) }.getOrElse { replaceExtras(null as Bundle?); false }
 }

@@ -234,12 +234,14 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     /** With the report made of one of them, which may have names in it. */
     fun deleteAllCheckups() {
+        reminders.checkupDeleted(null, checkups.document.checkups)
         checkups.deleteAll()
         viewModelScope.launch { eraseCheckupReports(getApplication()) }
     }
 
     /** With the report that is kept, whichever checkup it is of: the user is clearing up. */
     fun deleteCheckup(id: String) {
+        reminders.checkupDeleted(id, checkups.document.checkups)
         checkups.delete(id)
         viewModelScope.launch { eraseCheckupReports(getApplication()) }
     }

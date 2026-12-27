@@ -13,6 +13,7 @@ import android.content.Intent
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import cattivole.spectra.MainActivity
 import cattivole.spectra.R
@@ -21,7 +22,6 @@ import cattivole.spectra.core.CheckupReminders
 import cattivole.spectra.core.TextStore
 import cattivole.spectra.ui.reminderText
 import cattivole.spectra.ui.tr
-import java.time.ZoneId
 import kotlin.math.abs
 
 /**
@@ -70,16 +70,13 @@ class CheckupReminderDesk(context: Context) : CheckupReminders.Desk {
         notices?.cancel(NOTICE_ID)
     }
 
-    /** The job has run: shows the reminder or not, and puts the next one in place. */
+    /** The job has run. */
     internal fun run(extras: PersistableBundle) {
-        val setting = CheckupReminder.decode(checkupReminderStore(context).read(CheckupReminder.KEY))
-        val now = System.currentTimeMillis()
-        val turn = setting.turn(extras.task(), now, ZoneId.systemDefault(), checkupRunning)
-        if (turn.shows) show(extras.last(), now, turn.quietly)
-        turn.next?.let { put(it, extras.last()) }
+        runCatching { CheckupReminders(checkupReminderStore(context), this).run(extras.task(), extras.last(), checkupRunning) }
+            .onFailure { Log.w(TAG, "the reminder was not shown", it) }
     }
 
-    private fun show(last: Long?, now: Long, quietly: Boolean) {
+    override fun show(last: Long?, quietly: Boolean) {
         nameChannel()
         if (!allowed(context)) return
         // A request code of its own: the notice of new devices has the same intent under another one.
@@ -93,7 +90,7 @@ class CheckupReminderDesk(context: Context) : CheckupReminders.Desk {
         val notice = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_traffic)
             .setContentTitle(tr("Time for a checkup"))
-            .setContentText(reminderText(last, now))
+            .setContentText(reminderText(last, System.currentTimeMillis()))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setSilent(quietly)
             .setContentIntent(open)
@@ -110,6 +107,7 @@ class CheckupReminderDesk(context: Context) : CheckupReminders.Desk {
     }
 
     companion object {
+        private const val TAG = "SpectraReminder"
         private const val JOB_ID = 4302
         private const val NOTICE_ID = 4202
         private const val REQUEST = 2
@@ -125,7 +123,10 @@ class CheckupReminderDesk(context: Context) : CheckupReminders.Desk {
         private const val CLOCK = "clock"
         private const val CLOCK_SLACK = 60_000L
 
-        /** Android 15 refuses a shorter one than 15 minutes, and holds back a job that has an hour or more. */
+        /**
+         * Time for the system to run the job together with others; one that has an hour or more it may hold back. The
+         * least of 15 minutes in Android 16 is only for jobs with a condition such as a network, and this one has none.
+         */
         private const val WINDOW = 30 * 60_000L
 
         /** A checkup is running in this process: the user does not need to be reminded. */

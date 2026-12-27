@@ -145,6 +145,9 @@ class CheckupReminders(
 
         fun cancel()
 
+        /** Shows the reminder in place of an earlier one. [last] is the end of the last checkup, for the words. */
+        fun show(last: Long?, quietly: Boolean)
+
         /** Takes the reminder on the screen away. */
         fun clear()
     }
@@ -155,6 +158,7 @@ class CheckupReminders(
         override fun clockWasSet() = false
         override fun put(task: CheckupReminder.Task, last: Long?) = Unit
         override fun cancel() = Unit
+        override fun show(last: Long?, quietly: Boolean) = Unit
         override fun clear() = Unit
     }
 
@@ -191,6 +195,28 @@ class CheckupReminders(
         if (!setting.on) return
         keep(setting.copy(anchor = finishedAt))
         plan(finishedAt)
+    }
+
+    /**
+     * The user deletes the checkup with this [id], or with null all of them; [saved] are those there were before it,
+     * the last one first. The reminder on the screen has the day of the last one in it, so it goes with that one. The
+     * words of the waiting task are left to [plan].
+     */
+    fun checkupDeleted(id: String?, saved: List<CheckupRecord>) {
+        if (id == null || id == saved.firstOrNull()?.id) desk.clear()
+    }
+
+    /**
+     * The system has run [task], which was told of the [last] checkup: shows the reminder or not, and puts the next one
+     * in place. That is done after a failure to show, too: otherwise there would be no reminders until the app is opened.
+     */
+    fun run(task: CheckupReminder.Task?, last: Long?, checking: Boolean) {
+        val turn = setting.turn(task, now(), zone(), checking)
+        try {
+            if (turn.shows) desk.show(last, turn.quietly)
+        } finally {
+            turn.next?.let { desk.put(it, last) }
+        }
     }
 
     /** The app is on the screen. */

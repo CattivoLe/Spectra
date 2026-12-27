@@ -1,5 +1,6 @@
 package cattivole.spectra
 
+import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupReminder
 import cattivole.spectra.core.CheckupReminder.Period
 import cattivole.spectra.core.CheckupReminder.Task
@@ -24,7 +25,7 @@ import java.util.TimeZone
 
 /** The checkup reminder: its dates, its setting, what the system's task does and what a tap does. */
 class CheckupReminderTest {
-    private val zone = ZoneId.of("Europe/Belgrade")
+    private var zone = ZoneId.of("Europe/Belgrade")
     private val usualLocale = Locale.getDefault()
     private val usualZone = TimeZone.getDefault()
 
@@ -60,6 +61,8 @@ class CheckupReminderTest {
         var puts = 0
         var clears = 0
         var set = false
+        val shown = mutableListOf<Long?>()
+        var fails = false
         override fun waiting() = task
         override fun clockWasSet() = set
         override fun put(task: Task, last: Long?) {
@@ -72,6 +75,11 @@ class CheckupReminderTest {
             task = null
         }
 
+        override fun show(last: Long?, quietly: Boolean) {
+            if (fails) error("the system refused")
+            shown += last
+        }
+
         override fun clear() {
             clears += 1
         }
@@ -82,13 +90,16 @@ class CheckupReminderTest {
     private val store = MemoryTextStore()
     private fun reminders() = CheckupReminders(store, desk, { now }, { zone })
 
-    /** The system runs what waits, as `CheckupReminderDesk.run` does. Whether it was shown. */
-    private fun run(checking: Boolean = false): Boolean {
+    /** The system runs what waits, in a process of its own. Whether it was shown. */
+    private fun run(): Boolean {
         val (task, last) = desk.task!!
-        val turn = CheckupReminder.decode(store.read(CheckupReminder.KEY)).turn(task, now, zone, checking)
-        desk.task = turn.next?.let { it to last }
-        return turn.shows
+        val before = desk.shown.size
+        desk.task = null
+        reminders().run(task, last, checking = false)
+        return desk.shown.size > before
     }
+
+    private fun checkup(id: String, finishedAt: Long) = CheckupRecord(id, finishedAt - minute, finishedAt, rules = 1, place = "own", blocks = emptyMap())
 
     // Dates
 
@@ -344,6 +355,73 @@ class CheckupReminderTest {
         assertEquals(task to at("2026-12-12T10:00"), desk.task)
         reminders.plan(null)
         assertEquals(task to null, desk.task)
+    }
+
+    @Test
+    fun deletingTheLastCheckupTakesTheReminderAway() {
+        val (older, last) = checkup("1", at("2026-12-01T10:00")) to checkup("2", at("2026-12-20T10:00"))
+        val reminders = reminders()
+        reminders.turn(on = true, last.finishedAt)
+        now = at("2027-01-20T19:05")
+        assertTrue(run())
+        // Its words are of the last one, so an older one does not matter.
+        reminders.checkupDeleted(older.id, listOf(last, older))
+        assertEquals(0, desk.clears)
+        reminders.checkupDeleted(last.id, listOf(last, older))
+        assertEquals(1, desk.clears)
+        reminders.plan(older.finishedAt)
+        assertEquals(Task(last.finishedAt, 2, at("2027-02-20T19:00")) to older.finishedAt, desk.task)
+        // All at once, also while the file cannot be read and none are known.
+        reminders.checkupDeleted(null, listOf(older))
+        reminders.checkupDeleted(null, emptyList())
+        assertEquals(3, desk.clears)
+    }
+
+    @Test
+    fun aFailureToShowDoesNotLoseTheNextDate() {
+        val last = at("2026-12-20T10:00")
+        reminders().turn(on = true, last)
+        now = at("2027-01-20T19:05")
+        desk.fails = true
+        assertTrue(runCatching { run() }.isFailure)
+        assertEquals(Task(last, 2, at("2027-02-20T19:00")) to last, desk.task)
+        desk.fails = false
+        now = at("2027-02-20T19:00")
+        assertTrue(run())
+        assertEquals(listOf<Long?>(last), desk.shown)
+    }
+
+    @Test
+    fun openedInAnotherTimeZoneTheTaskIsPutForTheHourThere() {
+        val reminders = reminders()
+        reminders.turn(on = true, last = null)
+        val (anchor, first) = reminders.setting.anchor to desk.task?.first
+        zone = ZoneId.of("Asia/Tokyo")
+        reminders.opened(last = null)
+        assertEquals(anchor, reminders.setting.anchor)
+        assertEquals(Task(anchor, 1, at("2027-01-27T19:00", zone)), desk.task?.first)
+        assertEquals(8 * hour, first!!.at - desk.task!!.first.at)
+        assertEquals(2, desk.puts)
+        // And back.
+        zone = ZoneId.of("Europe/Belgrade")
+        reminders.opened(last = null)
+        assertEquals(first, desk.task?.first)
+    }
+
+    @Test
+    fun aClockSetPastTheDateStillShowsTheReminder() {
+        val reminders = reminders()
+        reminders.turn(on = true, last = null)
+        val first = desk.task
+        now = at("2027-02-01T12:00")
+        desk.set = true
+        reminders.opened(last = null)
+        // The system counts by another clock, so the task is put again, for now.
+        assertEquals(2, desk.puts)
+        assertEquals(first, desk.task)
+        assertTrue(run())
+        assertEquals(2, desk.task?.first?.number)
+        assertEquals(1, desk.shown.size)
     }
 
     // The system's task
