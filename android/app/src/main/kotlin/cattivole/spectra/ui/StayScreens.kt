@@ -211,6 +211,16 @@ fun StayScreen(model: SpectraModel, nav: Navigator) {
     }
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    if (deleting) {
+        Confirm(
+            title = tr("Delete this check?"),
+            text = tr("The result and the marks of the room are erased."),
+            yes = tr("Delete"),
+            danger = true,
+            onDismiss = { deleting = false },
+        ) { model.stays.delete() }
+    }
     SpectraScreen(
         title = tr(StayAdvice.TITLE),
         onBack = nav::back,
@@ -220,7 +230,7 @@ fun StayScreen(model: SpectraModel, nav: Navigator) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DeleteItem(tr(StayAdvice.DELETE)) {
                         menu = false
-                        model.stays.delete()
+                        deleting = true
                     }
                 }
             }

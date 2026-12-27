@@ -51,7 +51,12 @@ class StayScanTest {
         }
         override suspend fun searchEverybody() = everybody
         override suspend fun search(ip: String) = one[ip].orEmpty().also { asked += "ssdp $ip" }
-        override suspend fun description(location: String) = descriptions[location].also { asked += "get $location" }
+        var slowness = 0L
+        override suspend fun description(location: String): String? {
+            asked += "get $location"
+            delay(slowness)
+            return descriptions[location]
+        }
         override suspend fun announced() = mdns
         override suspend fun rtsp(ip: String, port: Int): RtspService? {
             asked += "rtsp $ip:$port"
@@ -210,6 +215,34 @@ class StayScanTest {
         val (_, sweep) = scan(line)
         assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(sweep.swept, sweep.hosts, vpn = false, trouble = null))
         assertEquals(listOf("ssdp 192.0.2.60"), line.asked)
+    }
+
+    /** At the very edge the phone's own announcement must not make up the majority. */
+    @Test
+    fun thePhoneIsNotAmongThoseThatAnswered() {
+        val neighbours = (100..226).map { "192.0.2.$it" }
+        val line = Line(neighbours.associateWith { setOf(554) }).apply {
+            mdns = LanScanner.Announced(names = mapOf("192.0.2.77" to listOf("phone.local")))
+        }
+        val (_, sweep) = scan(line)
+        assertNull(StayRules.missed(sweep.swept, sweep.hosts, vpn = false, trouble = null))
+        assertEquals(neighbours.toSet(), line.asked.filter { it.startsWith("rtsp") }.map { it.removePrefix("rtsp ").removeSuffix(":554") }.toSet())
+    }
+
+    /** Dozens of slow descriptions are read side by side, or the scan would run out of its time. */
+    @Test
+    fun slowDescriptionsDoNotAddUp() {
+        val line = Line().apply {
+            slowness = 2000
+            everybody = (1..60).associate { "192.0.2.$it" to listOf(LanIdentity.Ssdp("http://192.0.2.$it/a.xml", null, null)) }
+        }
+        var took = 0L
+        runTest {
+            StayScan(line) { }.run(subnet(24))
+            took = testScheduler.currentTime
+        }
+        assertTrue("$took", took < 30_000)
+        assertTrue((1..60).all { "get http://192.0.2.$it/a.xml" in line.asked })
     }
 
     // What stops it

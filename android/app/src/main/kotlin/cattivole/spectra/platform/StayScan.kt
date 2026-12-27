@@ -151,21 +151,22 @@ class StayScan(
         }
     }
 
-    private suspend fun hearCalled(info: SubnetInfo) {
+    private suspend fun hearCalled(info: SubnetInfo) = coroutineScope {
         for ((ip, replies) in line.searchEverybody()) {
-            if (!info.contains(ip)) continue
+            if (!info.contains(ip) || ip == info.localIp) continue
             answered.add(ip)
             named.add(ip)
             val device = device(ip, info)
             publish(device)
-            describe(device, replies)
+            // Side by side: there may be dozens of them, and some are slow.
+            launch { gate.withPermit { describe(device, replies) } }
         }
     }
 
     private suspend fun hearAnnounced(info: SubnetInfo) {
         val heard = line.announced()
         for (ip in heard.names.keys + heard.services.keys + heard.addresses.keys) {
-            if (!info.contains(ip)) continue
+            if (!info.contains(ip) || ip == info.localIp) continue
             answered.add(ip)
             named.add(ip)
             val device = device(ip, info)

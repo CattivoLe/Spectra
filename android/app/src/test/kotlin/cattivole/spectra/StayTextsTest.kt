@@ -46,7 +46,7 @@ class StayTextsTest {
         addAll(StayWeight.entries.map { it.text } + StayRoom.entries.map { it.text } + StayStep.entries.map { it.text })
         addAll(StayAdvice.limits(hearsOnly24 = true) + lines().map { it.text })
         addAll(StaySign.entries.flatMap { StayAdvice.steps(finding(it)) } + StayRoom.entries.flatMap(StayAdvice::steps))
-        add("A device keeps sending data")
+        addAll(listOf("A device keeps sending data", "Delete this check?", "The result and the marks of the room are erased."))
         add("The check of a hotel or a rental is erased too.")
         add(CheckupReason.FOREIGN_NETWORK.text)
     }
