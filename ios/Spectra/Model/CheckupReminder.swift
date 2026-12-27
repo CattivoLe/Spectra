@@ -271,6 +271,9 @@ final class CheckupReminders {
 
     var isOn: Bool { setting.on && isAvailable }
 
+    /// Whether to say that notifications are off in Settings. Not to someone who has not touched the switch.
+    func warns(afterRefusal isRefused: Bool) -> Bool { permission == .denied && !isTurningOn && (isOn || isRefused) }
+
     var next: Date? { isOn ? setting.dates(in: zone()).first { $0 > now() } : nil }
 
     // MARK: Changes by the person

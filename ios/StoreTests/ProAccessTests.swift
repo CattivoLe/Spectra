@@ -242,6 +242,21 @@ struct ProReminderTests {
         #expect(!pro.isPro && pro.isKnown)
     }
 
+    /// Meanwhile a purchase has appeared that this phone cannot confirm: the late answer does not make a no of it.
+    @Test func aLateAnswerDoesNotDecideWhatBecameUnclearMeanwhile() async {
+        await turnedOn()
+        let pro = await launchAgain()
+        await pro.settle(owned: false) {
+            await pro.settle(owned: nil, originalAppVersion: nil)
+            return "3"
+        }
+        #expect(!pro.isPro && !pro.isKnown)
+        phone.reminders.refresh()
+        await phone.reminders.settled()
+        #expect(phone.reminders.isOn)
+        #expect(phone.center.pending.count == 3)
+    }
+
     @Test func whenProReturnsTheyDoTooAndTheCountBeginsAnew() async {
         await turnedOn()
         await pro.settle(owned: false, originalAppVersion: "3")

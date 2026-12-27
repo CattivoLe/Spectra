@@ -34,7 +34,7 @@ nonisolated enum AwaitedResult {
     }
 }
 
-/// What a tapped reminder does on the Assistant tab. In step with ReminderLanding in CheckupHeader.kt.
+/// What a tapped reminder does on the Assistant tab.
 nonisolated enum ReminderLanding {
     /// The last result, with only the tab behind it.
     case result

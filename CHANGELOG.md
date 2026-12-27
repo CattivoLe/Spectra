@@ -8,9 +8,10 @@ notes name.
 ## Unreleased
 
 - Checkup reminders on iPhone and Android: a notification once a week, a month or three months
-  that it is time for the next checkup. They are off until you turn them on under Past
-  checkups. A reminder only opens the app, and after three without a checkup they stop until
-  you open it. In the App Store edition they are part of Pro.
+  that it is time for the next checkup. They are off until you turn them on: the
+  Reminders row is in the result of the last checkup, below Past checkups. A reminder only
+  opens the app, and after three without a checkup they stop until you open it. In the App
+  Store edition they are part of Pro.
 
 ## 2.2.0 (2026-12-27)
 

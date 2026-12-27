@@ -314,6 +314,25 @@ struct CheckupReminderTests {
         #expect(phone.center.pending.count == 3)
     }
 
+    /// "Notifications are off in Settings".
+    @Test func theWarningIsForWhoeverWantsReminders() async {
+        let phone = ReminderPhone(permission: .denied)
+        await phone.open()
+        // The switch was not touched.
+        #expect(!phone.reminders.warns(afterRefusal: false))
+        await phone.turnOn()
+        #expect(phone.reminders.warns(afterRefusal: true))
+        phone.center.allowed = .allowed
+        await phone.reminders.appeared()
+        #expect(!phone.reminders.warns(afterRefusal: true))
+        await phone.turnOn()
+        #expect(!phone.reminders.warns(afterRefusal: false))
+        // Forbidden later, while it is on.
+        phone.center.allowed = .denied
+        await phone.open()
+        #expect(phone.reminders.warns(afterRefusal: false))
+    }
+
     @Test func severalChangesAndThenOffLeaveNothing() async {
         let phone = ReminderPhone()
         await phone.turnOn()

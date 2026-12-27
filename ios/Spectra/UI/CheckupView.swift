@@ -172,9 +172,10 @@ struct CheckupResultView: View {
                 }
                 checked(checkup)
                 network(checkup)
-                if id == nil {
+                // The last one has the reminders also when it is opened from the list, which is behind it then.
+                if isCurrent {
                     Section {
-                        NavigationLink("Past checkups", value: CheckupRoute.history)
+                        if id == nil { NavigationLink("Past checkups", value: CheckupRoute.history) }
                         CheckupReminderRow { if reminders.isAvailable { showsReminders = true } else { locked = .checkupReminders } }
                     }
                 }

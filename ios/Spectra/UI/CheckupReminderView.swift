@@ -34,6 +34,8 @@ private struct CheckupReminderSheet: View {
     @Environment(CheckupReminders.self) private var reminders
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    /// Turning it on here ended in a refusal.
+    @State private var isRefused = false
 
     var body: some View {
         NavigationStack {
@@ -41,7 +43,7 @@ private struct CheckupReminderSheet: View {
                 Section {
                     Toggle("Remind me about a checkup", isOn: Binding(get: { reminders.isOn || reminders.isTurningOn }, set: turn))
                         .disabled(reminders.isTurningOn)
-                    if reminders.permission == .denied, !reminders.isTurningOn { denied }
+                    if reminders.warns(afterRefusal: isRefused) { denied }
                 } footer: {
                     Text("A notification on this phone. It opens the app; a checkup does not start by itself. After a checkup the time is counted anew. After three reminders in a row without a checkup they stop until you open the app.")
                 }
@@ -88,7 +90,11 @@ private struct CheckupReminderSheet: View {
     }
 
     private func turn(on: Bool) {
-        if on { Task { await reminders.turnOn() } } else { reminders.turnOff() }
+        guard on else { return reminders.turnOff() }
+        Task {
+            await reminders.turnOn()
+            isRefused = reminders.permission == .denied
+        }
     }
 
     private var time: Binding<Date> {
