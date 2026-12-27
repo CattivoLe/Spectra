@@ -655,18 +655,13 @@ class LanScanner(
     internal suspend fun lookGently(subnet: SubnetInfo, line: StayScan.Line, atOnce: Int, found: (StaySweep) -> Unit): StayReason? =
         StayScan(line, atOnce, found).run(subnet)
 
-    private inner class GentleLine(private val isSame: suspend () -> Boolean) : StayScan.Line {
-        private var aimed: Network? = null
-        private var walked: String? = null
+    private inner class GentleLine(isSame: suspend () -> Boolean) : StayScan.Line {
+        private val began = StayLine(isSame)
 
         override suspend fun trouble(): StayReason? {
-            val route = lanRoute() ?: return StayReason.NETWORK_CHANGED
-            if (route.network != aimed && !isSame()) return StayReason.NETWORK_CHANGED
-            aimed = route.network
-            // The same connection may have been given addresses of another subnet.
-            val here = route.subnet.networkLabel
-            if (here != (walked ?: here)) return StayReason.NETWORK_CHANGED
-            walked = here
+            val route = lanRoute()
+            began.trouble(route?.network, route?.subnet?.networkLabel)?.let { return it }
+            if (route == null) return StayReason.NO_ANSWER
             val path = pathTo(route)
             routeNetwork = route.network.takeUnless { path is VpnGuard.Path.Around }
             return if (path == VpnGuard.Path.Held) StayReason.VPN else null
@@ -1103,8 +1098,8 @@ class LanScanner(
         return ports.sorted().mapNotNull { port ->
             val https = port in secure
             if (!https && port !in plain) return@mapNotNull null
-            val head = if (https) exchangeTls(ip, port, LanIdentity.httpRequest(ip, "HEAD"), halt)
-            else exchangeTcp(ip, port, LanIdentity.httpRequest(ip, "HEAD"), 2000, halt = halt)
+            val head = if (https) exchangeTls(ip, port, LanIdentity.httpRequest(ip, "HEAD"), halt, ::endsHeaders)
+            else exchangeTcp(ip, port, LanIdentity.httpRequest(ip, "HEAD"), 2000, halt = halt, isWhole = ::endsHeaders)
             val body = head ?: return@mapNotNull null
             var parsed = LanIdentity.parseHttp(body) ?: return@mapNotNull null
             for (version in listOf("1.0", "1.1")) {
@@ -1460,23 +1455,23 @@ class LanScanner(
     }
 
     private fun exchangeUdp(ip: String, port: Int, payload: ByteArray, timeoutMs: Int, halt: Halt? = null): List<ByteArray> {
-        val socket = DatagramSocket()
-        if (halt?.watch(socket) == false) return emptyList()
-        socket.soTimeout = timeoutMs
         val replies = mutableListOf<ByteArray>()
         try {
-            if (!bindToRoute(socket)) return replies
-            socket.send(DatagramPacket(payload, payload.size, InetAddress.getByName(ip), port))
-            val buffer = ByteArray(1024)
-            val end = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < end) {
-                val packet = DatagramPacket(buffer, buffer.size)
-                socket.receive(packet)
-                replies.add(packet.data.copyOf(packet.length))
+            DatagramSocket().use { socket ->
+                if (halt?.watch(socket) == false) return replies
+                // From here on the socket may be closed at any moment, and then every call throws.
+                socket.soTimeout = timeoutMs
+                if (!bindToRoute(socket)) return replies
+                socket.send(DatagramPacket(payload, payload.size, InetAddress.getByName(ip), port))
+                val buffer = ByteArray(1024)
+                val end = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < end) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    socket.receive(packet)
+                    replies.add(packet.data.copyOf(packet.length))
+                }
             }
         } catch (_: Exception) {
-        } finally {
-            socket.close()
         }
         return replies
     }

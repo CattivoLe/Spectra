@@ -270,6 +270,20 @@ class StayRunnerTest {
         assertEquals(StayVerdict.PARTIAL, StayRules.verdict(done.record))
     }
 
+    /** The connection was lost and came back during the scan: the network was not checked, but what was found stays. */
+    @Test
+    fun aConnectionThatCameBackKeepsTheFindings() {
+        val lost: Probes.() -> Unit = { scan = { _, found -> found(whole(router, camera)); delay(5000); StayReason.NO_ANSWER } }
+        val back = check { lost(); link = { if (now < 5000) wifi else wifi.copy(handle = 2) } }.record
+        assertEquals(StayReason.NO_ANSWER, back.reason(StayBlock.NETWORK))
+        assertEquals(listOf("192.0.2.20"), back.findings.map { it.ip })
+        assertEquals(StayVerdict.LOOK, StayRules.verdict(back))
+        // On another network by the end: that one's rules hold.
+        val other = check { lost(); link = { if (now < 5000) wifi else elsewhere } }.record
+        assertEquals(StayReason.NETWORK_CHANGED, other.reason(StayBlock.NETWORK))
+        assertTrue(other.findings.isEmpty())
+    }
+
     // It ends early
 
     /** AC-14: a camera that was noticed must not be hidden by a limit. */

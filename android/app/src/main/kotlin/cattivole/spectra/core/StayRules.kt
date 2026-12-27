@@ -108,10 +108,10 @@ object StayRules {
     /** From so many addresses on more than half is enough to say that the network answers for all of them. */
     private const val ENOUGH_ADDRESSES = 64
 
-    private val cameraWords = listOf("camera", "ipcam", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt") + Catalog.cameraMakers
+    private val cameraWords = listOf("camera", "ipcam", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt")
 
-    /** A camera's word stands in it on its own. */
-    fun saysCamera(text: String): Boolean = text.hasWordOf(cameraWords)
+    /** A camera's word, perhaps with a number, or a maker of cameras stands in it on its own. */
+    fun saysCamera(text: String): Boolean = text.hasWordOf(cameraWords, mayBeNumbered = true) || text.hasWordOf(Catalog.cameraMakers)
 
     /** A camera's answer from these may be a function of theirs: a screen to cast to, an app, a recorder. */
     private val otherKinds = setOf(

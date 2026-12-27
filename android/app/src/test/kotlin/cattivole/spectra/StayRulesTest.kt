@@ -92,7 +92,7 @@ class StayRulesTest {
     /** "CCTV" is no television, and what is called so is not taken for another thing. */
     @Test
     fun row1_aCamerasNameDoesNotSayWhatElseItIs() {
-        for (name in listOf("CCTV", "CCTV-Room3", "TVT camera")) {
+        for (name in listOf("CCTV", "CCTV-Room3", "TVT camera", "CCTV1", "camera2", "nvr8")) {
             val device = withRtsp(name)
             assertEquals(name, DeviceArt.UNKNOWN, device.artApartFromCamera)
             val found = only(StayHost.of(device, answered = true))!!
@@ -203,6 +203,18 @@ class StayRulesTest {
         )
         for (host in camera) assertEquals("$host", listOf(StaySign.CAMERA_NAME), StayRules.signs(host))
         assertEquals(emptyList<StaySign>(), StayRules.signs(base(LanProfile(banners = listOf(banner.copy(title = "Scamera shop"))))))
+    }
+
+    /** Digits may follow a camera's word; a digit before it or a letter on either side makes it another word. */
+    @Test
+    fun aCamerasWordMayBeNumbered() {
+        for (text in listOf("CCTV1", "camera2", "nvr8", "Hall-IPCAM12_a", "doorbell 3")) assertTrue(text, StayRules.saysCamera(text))
+        for (text in listOf("2camera", "1CCTV1", "cameras2", "xnvr8", "camera2x", "Scamera1")) assertFalse(text, StayRules.saysCamera(text))
+        // A maker's name is still a whole word.
+        assertTrue(StayRules.saysCamera("Ring"))
+        assertFalse(StayRules.saysCamera("ring2"))
+        assertFalse(StayRules.saysCamera("axis communications1"))
+        assertFalse(NotableDevice.isCameraMaker("Hikvision2"))
     }
 
     /** AC-16. */

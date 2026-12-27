@@ -34,6 +34,30 @@ data class StaySweep(
 )
 
 /**
+ * Whether a scan still has the connection it began on. One that was lost has left devices unasked even when the phone is
+ * back on the same network, so the scan does not count, while what it has found does. [isSame] says whether the phone is
+ * on the network the user has agreed about.
+ */
+internal class StayLine(private val isSame: suspend () -> Boolean) {
+    private var connection: Any? = null
+    private var subnet: String? = null
+
+    /** [now] is the system's own mark of the connection, another one after every reconnection; null without a network. */
+    suspend fun trouble(now: Any?, subnet: String?): StayReason? {
+        val began = connection
+        if (now == null) return if (began == null) StayReason.NETWORK_CHANGED else StayReason.NO_ANSWER
+        if (now != began) {
+            if (!isSame()) return StayReason.NETWORK_CHANGED
+            if (began != null) return StayReason.NO_ANSWER
+            connection = now
+            this.subnet = subnet
+        }
+        // The same connection may have been given addresses of another subnet.
+        return if (subnet == this.subnet) null else StayReason.NETWORK_CHANGED
+    }
+}
+
+/**
  * The scan of someone else's network, made with the user's consent: finds out who is there and whether it is a camera,
  * and asks nothing beyond that. Everything it may send is in [Line], and what it sends where is decided here; it never
  * opens a video stream, signs in or guesses a password. Nothing it finds goes to the LAN tab.

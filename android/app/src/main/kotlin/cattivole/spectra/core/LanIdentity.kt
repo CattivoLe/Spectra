@@ -349,13 +349,17 @@ data class HostIdentity(
 
 data class NetBiosName(val name: String, val suffix: Int, val group: Boolean)
 
-/** Whether one of [words] stands in this text on its own, whatever the case. Anything but a letter or a digit is an edge. */
-fun String.hasWordOf(words: Iterable<String>): Boolean {
+/**
+ * Whether one of [words] stands in this text on its own, whatever the case. Anything but a letter or a digit is an edge.
+ * When it [mayBeNumbered], the digits right after it are a part of the word: "camera2".
+ */
+fun String.hasWordOf(words: Iterable<String>, mayBeNumbered: Boolean = false): Boolean {
     val text = lowercase()
     fun isEdge(index: Int) = text.getOrNull(index)?.isLetterOrDigit() != true
+    fun end(index: Int) = if (mayBeNumbered) index + text.drop(index).takeWhile(Char::isDigit).length else index
     return words.any { word ->
         generateSequence(text.indexOf(word)) { text.indexOf(word, it + 1) }.takeWhile { it >= 0 }
-            .any { isEdge(it - 1) && isEdge(it + word.length) }
+            .any { isEdge(it - 1) && isEdge(end(it + word.length)) }
     }
 }
 

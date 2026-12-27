@@ -9,6 +9,7 @@ import cattivole.spectra.core.StayReason
 import cattivole.spectra.core.StayRules
 import cattivole.spectra.core.SubnetInfo
 import cattivole.spectra.platform.LanScanner
+import cattivole.spectra.platform.StayLine
 import cattivole.spectra.platform.StayScan
 import cattivole.spectra.platform.StaySweep
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +30,7 @@ class StayScanTest {
     private class Line(private val open: Map<String, Set<Int>> = emptyMap()) : StayScan.Line {
         val tried = mutableListOf<Pair<String, Int>>()
         val asked = mutableListOf<String>()
-        var troubles: () -> StayReason? = { null }
+        var troubles: suspend () -> StayReason? = { null }
         var refuses: (String) -> Boolean = { false }
         var everybody = emptyMap<String, List<LanIdentity.Ssdp>>()
         var one = emptyMap<String, List<LanIdentity.Ssdp>>()
@@ -324,6 +325,42 @@ class StayScanTest {
             line.pageTakes = 60_000
             assertEquals(trouble, scan(line).first)
         }
+    }
+
+    /** Back on the same network is still another connection: what was asked in between has gone nowhere. */
+    @Test
+    fun aConnectionThatWasLostAndCameBack() = runTest {
+        var same = true
+        fun line() = StayLine { same }
+        val net = "192.0.2.0/24"
+        line().run {
+            assertNull(trouble(1, net))
+            assertNull(trouble(1, net))
+            assertEquals(StayReason.NO_ANSWER, trouble(2, net))
+            // It does not become the new one by being looked at again.
+            assertEquals(StayReason.NO_ANSWER, trouble(2, net))
+        }
+        line().run {
+            assertNull(trouble(1, net))
+            assertEquals(StayReason.NO_ANSWER, trouble(null, null))
+            assertEquals(StayReason.NETWORK_CHANGED, trouble(1, "198.51.100.0/24"))
+            same = false
+            assertEquals(StayReason.NETWORK_CHANGED, trouble(2, net))
+        }
+        // Consent was given about another network, or there is none to begin with.
+        assertEquals(StayReason.NETWORK_CHANGED, line().trouble(1, net))
+        assertEquals(StayReason.NETWORK_CHANGED, line().trouble(null, null))
+    }
+
+    /** What was found before that is not lost. */
+    @Test
+    fun aLostConnectionKeepsWhatWasFound() {
+        val line = Line(mapOf("192.0.2.20" to setOf(554)))
+        val began = StayLine { true }
+        line.troubles = { began.trouble(if ("rtsp 192.0.2.20:554" in line.asked) 2 else 1, "192.0.2.0/24") }
+        val (reason, sweep) = scan(line)
+        assertEquals(StayReason.NO_ANSWER, reason)
+        assertTrue(sweep.hosts.single { it.ip == "192.0.2.20" }.hasRtsp)
     }
 
     /** AC-10. */
