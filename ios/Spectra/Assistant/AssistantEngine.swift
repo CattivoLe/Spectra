@@ -311,7 +311,7 @@ enum CardGeneration {
     struct Outcome {
         var text = ""
         var state: CardEntry.State = .done
-        /// Stopped by the length limit: the card ends it with an ellipsis.
+        /// Stopped by a length limit, most likely in the middle of a sentence: see `AssistantText.finished`.
         var cut = false
         var stats: GenerationStats?
         /// The web block was left out on the last try.
@@ -340,7 +340,7 @@ enum CardGeneration {
                         onText(text)
                     case .finished(let stats):
                         outcome.stats = stats
-                        outcome.cut = stats.stopReason == .maxTokens
+                        outcome.cut = stats.stopReason == .maxTokens || stats.stopReason == .contextFull
                         if stats.stopReason == .cancelled { outcome.state = .stopped }
                     }
                 }

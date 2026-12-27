@@ -20,9 +20,23 @@ object CaptureDigest {
     /** Smaller than iOS (2400): Android runs the model on the CPU. */
     const val BUDGET = 1600
 
+    /**
+     * An address that stands for everyone or for a group of devices: broadcast and multicast. To a small model it looks
+     * like one more device, and a very busy one. In step with CaptureDigest.swift.
+     */
+    fun isGroup(address: String): Boolean {
+        val bytes = address.split(":")
+        if (bytes.size == 6 && bytes.all { it.length == 2 }) return (bytes[0].toIntOrNull(16) ?: 0) and 1 == 1
+        if (':' in address) return address.startsWith("ff", ignoreCase = true)
+        return address == "255.255.255.255" || (address.substringBefore('.').toIntOrNull() ?: 0) in 224..239
+    }
+
     fun text(analysis: CaptureAnalysis, name: String, origin: String, describe: (String) -> String? = { null }): String {
         val summary = analysis.summary
-        fun endpoint(address: String) = describe(address)?.let { "$address (${AssistantDigest.clean(it)})" } ?: address
+        fun endpoint(address: String) = when {
+            isGroup(address) -> "everyone (not a device)"
+            else -> describe(address)?.let { "$address (${AssistantDigest.clean(it)})" } ?: address
+        }
         var head = "Traffic capture \"${AssistantDigest.clean(name, 60)}\", $origin: ${summary.packetCount} packets, ${summary.capturedBytes} bytes"
         summary.duration?.let { head += String.format(Locale.US, ", over %.1f s", it) }
         val lines = mutableListOf("$head.")
@@ -41,8 +55,12 @@ object CaptureDigest {
             val title = if (radio) "Frame types and applications" else "Applications (guessed from ports)"
             lines.add("$title: " + summary.apps.take(10).joinToString(", ") { "${it.name} ${it.count}" } + ".")
         }
-        if (summary.talkers.isNotEmpty()) {
-            lines.add("Busiest addresses: " + summary.talkers.take(6).joinToString("; ") { "${endpoint(it.endpoint)} ${it.packets} pkt/${it.bytes} B" } + ".")
+        val (groups, devices) = summary.talkers.partition { isGroup(it.endpoint) }
+        if (devices.isNotEmpty()) {
+            lines.add("Busiest addresses: " + devices.take(6).joinToString("; ") { "${endpoint(it.endpoint)} ${it.packets} pkt/${it.bytes} B" } + ".")
+        }
+        if (groups.isNotEmpty()) {
+            lines.add("Sent to everyone at once (broadcast and multicast), which is normal: ${groups.sumOf { it.packets }} pkt.")
         }
         if (summary.conversations.isNotEmpty()) {
             lines.add("Busiest pairs: " + summary.conversations.take(5).joinToString("; ") { "${endpoint(it.a)} ↔ ${endpoint(it.b)} ${it.packets} pkt" } + ".")
@@ -55,7 +73,7 @@ object CaptureDigest {
         } else if (radio) {
             lines.add("No EAPOL handshake frames (M1-M4) were seen.")
         }
-        val first = analysis.rows.take(12).map { "- ${it.transport}: ${AssistantDigest.clean(it.info, 90)}" }
+        val first = analysis.rows.take(12).map { "- ${it.transport}: ${AssistantDigest.clean(it.info.replace("FF:FF:FF:FF:FF:FF", "everyone", ignoreCase = true), 90)}" }
         if (first.isNotEmpty()) lines.add("First packets:\n" + first.joinToString("\n"))
         if (analysis.rowsTruncated) lines.add("(only part of a very large capture was counted)")
         var text = lines.joinToString("\n")

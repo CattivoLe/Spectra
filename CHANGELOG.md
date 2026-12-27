@@ -5,6 +5,11 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+- The assistant's texts on iPhone and Android no longer stop in the middle of a sentence, and in
+  a traffic capture the broadcast address is no longer taken for a device.
+
 ## 2.2.0 (2026-12-27)
 
 A checkup of the network and the phone with one button, a report of it to share as a PDF, and

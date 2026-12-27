@@ -186,6 +186,7 @@ private final class StubEngine: AssistantEngine {
     }
 
     var steps: [Step]
+    var stopReason = StopReason.endOfTurn
     var sent: [[ChatMessage]] = []
     var limits = PromptLimits.fitting(contextTokens: 4096, responseTokens: 700, instructions: String(repeating: "x", count: 2000))
     private(set) var state: EngineController.State = .ready
@@ -199,13 +200,14 @@ private final class StubEngine: AssistantEngine {
 
     func send(messages: [ChatMessage], params: GenerationParams) -> AsyncThrowingStream<GenerationEvent, Error> {
         sent.append(messages)
+        let stopReason = stopReason
         let step = steps.isEmpty ? .text([]) : steps.removeFirst()
         return AsyncThrowingStream { continuation in
             switch step {
             case .text(let pieces):
                 for piece in pieces { continuation.yield(.text(piece)) }
                 continuation.yield(.finished(GenerationStats(promptTokens: 0, generatedTokens: pieces.count, timeToFirstTokenSeconds: 0,
-                                                             generationSeconds: 0, stopReason: .endOfTurn)))
+                                                             generationSeconds: 0, stopReason: stopReason)))
                 continuation.finish()
             case .fail(let error):
                 continuation.finish(throwing: error)
@@ -227,6 +229,15 @@ struct CardGenerationTests {
     private func build(_ limits: PromptLimits) -> [ChatMessage] {
         [ChatMessage(.system, CardPrompts.system(.details, kind: .lan, web: true)),
          ChatMessage(.user, CardPrompts.user(facts, action: .details, web: limits.includesWeb ? web : nil, limits: limits))]
+    }
+
+    @Test func aTextStoppedByAnyLimitIsCut() async {
+        for (reason, isCut) in [(StopReason.endOfTurn, false), (.maxTokens, true), (.contextFull, true), (.cancelled, false)] {
+            let engine = StubEngine([.text(["Your network"])])
+            engine.stopReason = reason
+            let outcome = await CardGeneration.run(engine: engine, params: GenerationParams(maxTokens: 450), build: build) { _ in }
+            #expect(outcome.cut == isCut, "\(reason)")
+        }
     }
 
     @Test func textArrivesWholeSoFar() async {

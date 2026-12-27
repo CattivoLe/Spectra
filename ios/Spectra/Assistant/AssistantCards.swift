@@ -174,12 +174,14 @@ nonisolated enum CardAction: String, CaseIterable, Sendable {
     case details
     case deep
 
+    /// Where the model is stopped, not how long the text should be: that is in its task. With room to spare, since one MAC
+    /// address takes as much as ten words. In step with AssistantCards.kt.
     var maxTokens: Int {
         switch self {
-        case .summary: 150
-        case .check: 200
-        case .details: 450
-        case .deep: 700
+        case .summary: 300
+        case .check: 300
+        case .details: 700
+        case .deep: 900
         }
     }
 
@@ -634,7 +636,7 @@ nonisolated enum AssistantCards {
             } else {
                 found.append(.init(risk: .info, text: String(localized: "\(packets) packets, \(talkers) addresses.")))
             }
-            if let top = summary.talkers.first {
+            if let top = summary.talkers.first(where: { !CaptureDigest.isGroup($0.endpoint) }) {
                 found.append(.init(risk: .info, text: String(localized: "Busiest address: \(AssistantDigest.clean(top.endpoint, limit: 40)).")))
             }
             if deauth == 0 && plain.isEmpty {
