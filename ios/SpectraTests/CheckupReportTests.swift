@@ -556,13 +556,14 @@ struct CheckupPDFTests {
             .sorted { abs($0.1.midY - $1.1.midY) > 2 ? $0.1.midY > $1.1.midY : $0.1.minX < $1.1.minX }
     }
 
-    /// The text of every page without its foot.
+    /// The text of every page without its head and foot, which are on every one of them.
     private func pages(_ document: PDFDocument, _ report: CheckupReport) throws -> [String] {
         try (0..<document.pageCount).map { index in
             let text = try lines(#require(document.page(at: index))).map(\.text).joined()
-            let foot = plain(report.day + String(localized: "Page \(index + 1) of \(document.pageCount)"))
-            #expect(text.hasSuffix(foot), "page \(index + 1)")
-            return String(text.dropLast(foot.count))
+            let head = "Spectra" + (index == 0 ? "" : plain(report.title))
+            let foot = plain(report.day + "veilixlab.com" + String(localized: "Page \(index + 1) of \(document.pageCount)"))
+            #expect(text.hasPrefix(head) && text.hasSuffix(foot), "page \(index + 1)")
+            return String(text.dropFirst(head.count).dropLast(foot.count))
         }
     }
 
@@ -647,7 +648,7 @@ struct CheckupPDFTests {
     }
 
     private static func report(_ lines: [CheckupReport.Line], footer: String = String(repeating: "last ", count: 40)) -> CheckupReport {
-        CheckupReport(sections: [.init(kind: .fixes, lines: lines), .init(kind: .footer, lines: [.text(footer)])], title: "", day: "Example day", fileName: "")
+        CheckupReport(sections: [.init(kind: .fixes, lines: lines), .init(kind: .footer, lines: [.text(footer)])], title: "", day: "Example day", fileName: "", verdict: .act)
     }
 
     /// Wherever the page ends: after a list, and after an action that is longer than a page.
@@ -707,6 +708,187 @@ struct CheckupPDFTests {
         let language = Bundle.main.preferredLocalizations.first ?? "en"
         let report = try size == "long" ? Self.long(names: names).report : CheckupReportTests.example("3301", names: names)
         try CheckupPDF(report).data().write(to: folder.appending(path: "\(size)-\(language)-\(names ? "names" : "plain").pdf"))
+    }
+
+    // MARK: How it looks
+
+    /// A page as it is seen, two pixels in a point.
+    private struct Picture {
+        private var bytes: [UInt8]
+        private let width: Int
+
+        init(_ page: PDFPage) throws {
+            let size = CheckupPDF.page, width = Int(size.width * 2), height = Int(size.height * 2)
+            let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+            var bytes = [UInt8](repeating: 255, count: width * height * 4)
+            try bytes.withUnsafeMutableBytes { buffer in
+                let context = try #require(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                     space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.scaleBy(x: 2, y: 2)
+                page.draw(with: .mediaBox, to: context)
+            }
+            (self.bytes, self.width) = (bytes, width)
+        }
+
+        /// The colour at a point, measured from the top left corner.
+        func color(_ x: CGFloat, _ y: CGFloat) -> [Int] {
+            let start = (Int(y * 2) * width + Int(x * 2)) * 4
+            return bytes[start..<start + 3].map(Int.init)
+        }
+
+        func `is`(_ color: [Int], at x: CGFloat, _ y: CGFloat) -> Bool { zip(self.color(x, y), color).allSatisfy { abs($0 - $1) <= 3 } }
+    }
+
+    private static let cards: [CheckupVerdict: (bar: [Int], background: [Int])] = [
+        .act: ([0xBF, 0x1A, 0x1A], [0xFB, 0xF1, 0xF0]), .improve: ([0x94, 0x59, 0x00], [0xFB, 0xF5, 0xEA]),
+        .incomplete: ([0x5C, 0x5C, 0x66], [0xF3, 0xF4, 0xF6]), .clear: ([0x0C, 0x6B, 0x84], [0xEE, 0xF7, 0xFA]),
+    ]
+
+    private static func checkup(_ verdict: CheckupVerdict) -> Checkup {
+        let camera = CheckupSubject(ip: "192.0.2.20", kind: DeviceArt.camera.rawValue, prints: ["ip:192.0.2.20"], weight: "soon")
+        return switch verdict {
+        case .act: CheckupReportTests.checkup([CheckupReportTests.action(.routerUpnp), CheckupReportTests.action(.telnet, [camera])])
+        case .improve: CheckupReportTests.checkup([CheckupReportTests.action(.newDevice, [camera]), CheckupReportTests.action(.routerUpnp)])
+        case .incomplete: CheckupReportTests.checkup([], except: [.devices: .stopped])
+        case .clear: CheckupReportTests.checkup([])
+        }
+    }
+
+    private static func report(_ verdict: CheckupVerdict) -> CheckupReport {
+        CheckupReport(checkup(verdict), comparison: nil, showsNames: false, system: "iOS 26.3", version: "2.1.0", timeZone: .gmt)
+    }
+
+    /// Where words are, from the top of the page.
+    private func place(_ text: String, on page: PDFPage, _ document: PDFDocument) throws -> CGRect {
+        let bounds = try #require(document.findString(text, withOptions: []).first { $0.pages.contains(page) }, "\(text)").bounds(for: page)
+        return CGRect(x: bounds.minX, y: CheckupPDF.page.height - bounds.maxY, width: bounds.width, height: bounds.height)
+    }
+
+    @Test(arguments: CheckupVerdict.allCases)
+    func theCardHasTheColourOfItsVerdict(verdict: CheckupVerdict) throws {
+        let report = Self.report(verdict), card = try #require(Self.cards[verdict])
+        #expect(report.verdict == verdict)
+        let document = try open(report), page = try #require(document.page(at: 0)), picture = try Picture(page)
+        let title = try place(CheckupTexts.verdict(verdict), on: page, document)
+        let count = try place(String(localized: "Checked \(Self.checkup(verdict).checkedCount) of \(CheckupBlock.allCases.count)"), on: page, document)
+        // One card behind both lines, from edge to edge, and the bar along all of it.
+        #expect(abs(title.minX - 65) < 2 && abs(count.minX - 65) < 2)
+        for y in stride(from: title.minY - 5, through: count.maxY + 5, by: 1) {
+            #expect(picture.is(card.bar, at: 49.5, y), "\(y): \(picture.color(49.5, y))")
+            #expect(picture.is(card.background, at: 57, y) && picture.is(card.background, at: 545, y), "\(y): \(picture.color(57, y))")
+        }
+        for y in [title.minY - 18, count.maxY + 16] { #expect(picture.is([255, 255, 255], at: 57, y), "\(y)") }
+        // The right corners are round, the left ones are not.
+        let top = try #require(stride(from: title.minY - 20, to: title.minY, by: 0.5).first { picture.is(card.bar, at: 49.5, $0) })
+        #expect(picture.is([255, 255, 255], at: 546.5, top + 0.5) && picture.is(card.bar, at: 48.5, top + 0.5))
+    }
+
+    /// 4.5 : 1 for the text on the card. What the text is drawn in is the darkest there.
+    @Test(arguments: CheckupVerdict.allCases)
+    func theCardIsReadable(verdict: CheckupVerdict) throws {
+        func light(_ color: [Int]) -> Double {
+            let parts = color.map { Double($0) / 255 }.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+        }
+        let document = try open(Self.report(verdict)), page = try #require(document.page(at: 0)), picture = try Picture(page)
+        let title = try place(CheckupTexts.verdict(verdict), on: page, document)
+        let ink = try #require(stride(from: title.minX, to: title.maxX, by: 0.5).flatMap { x in
+            stride(from: title.minY, to: title.maxY, by: 0.5).map { light(picture.color(x, $0)) }
+        }.min())
+        let card = try #require(Self.cards[verdict])
+        #expect((light(card.background) + 0.05) / (ink + 0.05) > 4.5)
+    }
+
+    /// Wherever the page ends.
+    @Test func theCardIsNotTorn() throws {
+        var isSecond = false
+        for count in 25...50 {
+            let report = CheckupReport(sections: [.init(kind: .header, lines: (0..<count).map { .text("filler \($0)") }),
+                                                  .init(kind: .verdict, lines: [.text("Verdict words"), .text("Counted words")])],
+                                       title: "", day: "Example day", fileName: "", verdict: .improve)
+            let document = try open(report), pages = try pages(document, report)
+            let index = try #require(pages.firstIndex { $0.contains("Verdictwords") })
+            #expect(pages[index].contains("Countedwords"), "\(count)")
+            let page = try #require(document.page(at: index)), picture = try Picture(page), card = try #require(Self.cards[.improve])
+            let top = try place("Verdict words", on: page, document).minY - 5, bottom = try place("Counted words", on: page, document).maxY + 5
+            #expect(bottom < 779)
+            #expect(picture.is(card.bar, at: 49.5, top) && picture.is(card.bar, at: 49.5, bottom), "\(count)")
+            isSecond = isSecond || index == 1
+        }
+        #expect(isSecond)
+    }
+
+    /// On every page the head and the foot are in their places and the text between them.
+    @Test(arguments: [false, true])
+    func textStaysBetweenTheHeadAndTheFoot(names: Bool) throws {
+        let (report, _) = Self.long(names: names)
+        let document = try open(report)
+        #expect(document.pageCount > 2)
+        for index in 0..<document.pageCount {
+            let page = try #require(document.page(at: index)), picture = try Picture(page)
+            let icon: CGFloat = index == 0 ? 30 : 14, line: CGFloat = index == 0 ? 90 : 70
+            let places = try lines(page).map { CGRect(x: $0.bounds.minX, y: CheckupPDF.page.height - $0.bounds.maxY, width: $0.bounds.width, height: $0.bounds.height) }
+            let head = places.filter { $0.minY < line }, foot = places.filter { $0.maxY > 779 }
+            #expect(!head.isEmpty && !foot.isEmpty && head.count + foot.count < places.count)
+            for place in head { #expect(place.maxY <= line && abs(place.midY - 48 - icon / 2) < 3, "page \(index + 1): \(place)") }
+            let left = try #require(head.map(\.minX).min())
+            #expect(left >= 48 + icon + 8)
+            for place in foot { #expect(place.minY >= 779, "page \(index + 1): \(place)") }
+            for place in places where place.minY >= line && place.maxY <= 779 { #expect(place.minY >= line + 1.5 + 10, "page \(index + 1): \(place)") }
+            // The icon with its corners cut, the line from violet to blue, the grey one.
+            #expect(picture.color(48 + icon / 2, 50).allSatisfy { $0 < 90 } && picture.is([255, 255, 255], at: 48, 48))
+            #expect(picture.is([0x5B, 0x3F, 0xD6], at: 48.5, line + 0.5) && picture.is([0x1F, 0xA3, 0xC4], at: 546, line + 0.5), "page \(index + 1)")
+            #expect(stride(from: 778.0, through: 780, by: 0.5).contains { picture.color(300, $0)[0] < 240 })
+        }
+    }
+
+    /// Under every heading there is a line, on the same page and over the text that follows.
+    @Test func headingsAreUnderlined() throws {
+        let report = Self.report(.act), document = try open(report), page = try #require(document.page(at: 0)), picture = try Picture(page)
+        for heading in report.sections.filter({ $0.kind != .header }).compactMap(\.heading) {
+            let place = try place(heading, on: page, document)
+            #expect(stride(from: place.maxY - 2, to: place.maxY + 6, by: 0.5).contains { picture.color(540, $0)[0] < 240 }, "\(heading)")
+        }
+    }
+
+    @Test func withoutTheIconTheReportIsMadeAllTheSame() throws {
+        #expect(UIImage(named: "ReportIcon")?.cgImage?.width == 240)
+        let (report, _) = Self.long(names: false)
+        let with = CheckupPDF(report), without = CheckupPDF(report, icon: nil)
+        #expect(with.pageCount == without.pageCount)
+        let documents = try [with, without].map { try #require(PDFDocument(data: $0.data())) }
+        #expect(try pages(documents[0], report) == pages(documents[1], report))
+        let page = try #require(documents[1].page(at: 0)), name = try #require(lines(page).first)
+        #expect(name.bounds.minX < 50)
+    }
+
+    @Test func theIconIsInTheFileOnce() throws {
+        func images(_ data: Data) -> Int { String(decoding: data, as: UTF8.self).components(separatedBy: "/Subtype /Image").count - 1 }
+        let (report, _) = Self.long(names: false)
+        let data = CheckupPDF(report).data(), short = CheckupPDF(Self.report(.act)).data()
+        #expect(CheckupPDF(report).pageCount > 3)
+        #expect(images(data) == 1 && images(short) == 1 && images(CheckupPDF(report, icon: nil).data()) == 0)
+        #expect(short.count <= 300_000, "\(short.count)")
+    }
+
+    /// The look adds no properties, and no words but the name, the title and the site.
+    @Test func theLookTellsNothingElse() throws {
+        let report = Self.report(.act), document = try open(report)
+        let known: Set = [PDFDocumentAttribute.titleAttribute, .creatorAttribute, .producerAttribute, .creationDateAttribute, .modificationDateAttribute]
+        let properties = try #require(document.documentAttributes).keys.compactMap { $0 as? PDFDocumentAttribute }
+        #expect(!properties.isEmpty && Set(properties).isSubset(of: known))
+        #expect(try pages(document, report).joined() == plain(report.lines.joined()))
+        #expect((0..<document.pageCount).allSatisfy { document.page(at: $0)?.annotations.isEmpty == true })
+        let raw = String(decoding: CheckupPDF(report).data(), as: UTF8.self)
+        for word in ["/Metadata", "Exif", "xmpmeta", "ReportIcon"] { #expect(!raw.contains(word), "\(word)") }
+    }
+
+    /// The same folder as above: a page for every verdict.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CHECKUP_PDFS"] != nil), arguments: CheckupVerdict.allCases)
+    func verdictsToLookAt(verdict: CheckupVerdict) throws {
+        let folder = URL(filePath: try #require(ProcessInfo.processInfo.environment["CHECKUP_PDFS"]))
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        try CheckupPDF(Self.report(verdict)).data().write(to: folder.appending(path: "verdict-\(verdict.rawValue)-\(language).pdf"))
     }
 
     @Test func aShortReportIsOnePage() throws {

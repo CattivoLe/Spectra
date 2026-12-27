@@ -29,6 +29,8 @@ nonisolated struct CheckupReport: Equatable, Sendable {
     /// The day of the checkup, for the foot of every page.
     var day: String
     var fileName: String
+    /// Only for the colour of its card: the words are among the lines.
+    var verdict: CheckupVerdict
 }
 
 extension CheckupReport {
@@ -41,12 +43,13 @@ extension CheckupReport {
         title = String(localized: "Network and phone checkup")
         day = checkup.finished.formatted(date)
         fileName = Self.fileName(checkup, timeZone: timeZone)
+        verdict = CheckupRules.verdict(checkup)
 
         let header = Section(kind: .header, heading: title, lines: [
             .text(checkup.finished.formatted(date.hour().minute())), names.network(checkup).map(Line.text), .text("\(system) · Spectra \(version)"),
         ].compactMap(\.self))
         let verdict = Section(kind: .verdict, lines: [
-            .text(CheckupTexts.verdict(CheckupRules.verdict(checkup))),
+            .text(CheckupTexts.verdict(self.verdict)),
             .text(String(localized: "Checked \(checkup.checkedCount) of \(CheckupBlock.allCases.count)")),
         ])
         let fixes = Section(kind: .fixes, heading: String(localized: "What to fix"),
