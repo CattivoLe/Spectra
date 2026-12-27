@@ -48,6 +48,7 @@ final class Edition {
     // MARK: Access
 
     func allows(_ feature: Feature) -> Bool { pro.isPro }
+    var knowsAccess: Bool { pro.isKnown }
     var siteLimit: Int? { pro.isPro ? nil : ProAccess.freeSiteLimit }
     var historyCutoff: Date? { pro.isPro ? nil : ProAccess.historyCutoff() }
 

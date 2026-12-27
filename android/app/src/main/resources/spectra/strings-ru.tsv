@@ -2345,3 +2345,17 @@ text	текст
 image	картинка
 bytes	байты
 Only the first %d characters were taken.	Взяты только первые %d символов.
+Reminders	Напоминания
+%s, %s	%s, %s
+Remind me about a checkup	Напоминать об осмотре
+How often	Как часто
+Once a week	Раз в неделю
+Once a month	Раз в месяц
+Once in three months	Раз в три месяца
+Next: %s	Следующее: %s
+A notification on this phone. It opens the app; a checkup does not start by itself. After a checkup the time is counted anew. After three reminders in a row without a checkup they stop until you open the app.	Уведомление на этом телефоне. Оно открывает приложение, сам осмотр не начинается. После осмотра срок отсчитывается заново. После трёх напоминаний подряд без осмотра они прекратятся, пока вы не откроете приложение.
+Notifications are off in Settings	Уведомления выключены в настройках
+Time for a checkup	Пора сделать осмотр
+The last one was on %s	Последний был %s
+Check your network and phone	Проверьте сеть и телефон
+Checkup reminders	Напоминания об осмотре

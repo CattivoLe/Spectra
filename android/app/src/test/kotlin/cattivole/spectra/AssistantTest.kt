@@ -59,4 +59,23 @@ class AssistantTest {
         assertEquals("According to Spectra's data, fine.", AssistantText.polish("According to the <web>, fine."))
         assertEquals("Ответ без тегов: 1 < 2", AssistantText.polish("Ответ без тегов: 1 < 2"))
     }
+
+    @Test
+    fun aTextCutShortEndsWithAWholeSentence() {
+        val whole = "Самые активные устройства — точка `Home-5` и `AA:BB:CC:00:00:10`. Подозрительного нет."
+        assertEquals(whole, AssistantText.finished("$whole Стоит проверить, почему устройство с"))
+        assertEquals(whole, AssistantText.finished(whole))
+        // A dot inside an address, a list's number and an abbreviation end nothing.
+        assertEquals("Роутер отвечает.", AssistantText.finished("Роутер отвечает. Он открыт на 192.168."))
+        assertEquals("1. Смените пароль роутера.", AssistantText.finished("1. Смените пароль роутера.\n2. Обновите про"))
+        assertEquals("Порты закрыты, всё спокойно.", AssistantText.finished("Порты закрыты, всё спокойно. Камеры, колонки и т. д. видны то"))
+        // A heading of what is not there goes too.
+        assertEquals("**Итог.** Сеть в порядке.", AssistantText.finished("**Итог.** Сеть в порядке.\n\n**Что делать:**\n1. Об"))
+        assertEquals("**Сеть в порядке.**", AssistantText.finished("**Сеть в порядке.**\nСтоит обн"))
+        assertEquals("- порт 23 открыт", AssistantText.finished("- порт 23 открыт\n- порт 80 отк"))
+        // Too little would be left.
+        assertEquals("Да. Это устройство похоже на камеру, которая передаёт …", AssistantText.finished("Да. Это устройство похоже на камеру, которая передаёт"))
+        assertEquals("Одно длинное предложение без …", AssistantText.finished("Одно длинное предложение без"))
+        assertEquals("", AssistantText.finished(""))
+    }
 }

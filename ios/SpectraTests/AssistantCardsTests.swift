@@ -273,6 +273,32 @@ struct AssistantCardsTests {
         #expect(AssistantCards.capture(capture([], packets: 0), name: "Empty", digest: "d").findings.map(\.risk) == [.info])
     }
 
+    @Test func theBusiestAddressOfACaptureIsADevice() {
+        var analysis = capture([.init(name: "beacon", count: 400)])
+        analysis.summary.talkers.insert(Talker(endpoint: "FF:FF:FF:FF:FF:FF", packets: 400, bytes: 9000), at: 0)
+        let findings = AssistantCards.capture(analysis, name: "Home", digest: "d").findings.map(\.text)
+        #expect(findings.contains { $0.contains("AA:BB:CC:00:00:10") })
+        #expect(!findings.contains { $0.contains("FF:FF") })
+    }
+
+    @Test func aTextCutShortEndsWithAWholeSentence() {
+        let whole = "Самые активные устройства — точка `Home-5` и `AA:BB:CC:00:00:10`. Подозрительного нет."
+        #expect(AssistantText.finished(whole + " Стоит проверить, почему устройство с") == whole)
+        #expect(AssistantText.finished(whole) == whole)
+        // A dot inside an address, a list's number and an abbreviation end nothing.
+        #expect(AssistantText.finished("Роутер отвечает. Он открыт на 192.168.") == "Роутер отвечает.")
+        #expect(AssistantText.finished("1. Смените пароль роутера.\n2. Обновите про") == "1. Смените пароль роутера.")
+        #expect(AssistantText.finished("Порты закрыты, всё спокойно. Камеры, колонки и т. д. видны то") == "Порты закрыты, всё спокойно.")
+        // A heading of what is not there goes too.
+        #expect(AssistantText.finished("**Итог.** Сеть в порядке.\n\n**Что делать:**\n1. Об") == "**Итог.** Сеть в порядке.")
+        #expect(AssistantText.finished("**Сеть в порядке.**\nСтоит обн") == "**Сеть в порядке.**")
+        #expect(AssistantText.finished("- порт 23 открыт\n- порт 80 отк") == "- порт 23 открыт")
+        // Too little would be left.
+        #expect(AssistantText.finished("Да. Это устройство похоже на камеру, которая передаёт") == "Да. Это устройство похоже на камеру, которая передаёт …")
+        #expect(AssistantText.finished("Одно длинное предложение без") == "Одно длинное предложение без …")
+        #expect(AssistantText.finished("") == "")
+    }
+
     // MARK: - Ranking, saving, prompts
 
     @Test func findingsAreRankedDedupedAndCapped() {
@@ -320,7 +346,8 @@ struct AssistantCardsTests {
         #expect(Set(checks).count == checks.count)
         #expect(prompts.map(\.count).max()! < 2200)
         #expect(CardPrompts.system(.summary, kind: .host, locale: Locale(identifier: "ru")).hasSuffix("Answer in Russian."))
-        #expect(CardAction.summary.maxTokens <= 160)
+        // Four Russian sentences with three addresses in them; still short enough for the first card.
+        #expect((300...350).contains(CardAction.summary.maxTokens))
         #expect(CardAction.deep.maxTokens > CardAction.details.maxTokens)
     }
 

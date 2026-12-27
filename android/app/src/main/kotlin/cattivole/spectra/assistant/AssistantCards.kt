@@ -166,13 +166,19 @@ data class CardFacts(
 )
 
 /** The model's actions on a card. Each one is a fresh, short generation with its own prompt and length. */
-enum class CardAction(val maxTokens: Int) {
-    SUMMARY(150),
+enum class CardAction(
+    /**
+     * Where the model is stopped, not how long the text should be: that is in its task. With room to spare, since one MAC
+     * address takes as much as ten words. In step with AssistantCards.swift.
+     */
+    val maxTokens: Int,
+) {
+    SUMMARY(300),
     /** After a step button's check: what that check found, without retelling the first summary. */
-    CHECK(200),
-    DETAILS(450),
-    // Measured on a Z Fold4 (CPU): ~4.4 tok/s after a ~1900-token prompt, so 700 tokens is about 3–4 minutes in all.
-    DEEP(700);
+    CHECK(300),
+    DETAILS(700),
+    // Measured on a Z Fold4 (CPU): ~4.4 tok/s after a ~1900-token prompt, so 900 tokens is about 4–5 minutes in all.
+    DEEP(900);
 
     /** The heading a saved card gives the text, so the journal can tell them apart. */
     val heading: String get() = tr(englishHeading)
@@ -656,7 +662,7 @@ object AssistantCards {
                 if (duration != null) tr("%d packets over %s s, %d addresses.", summary.packetCount, duration, summary.talkers.size)
                 else tr("%d packets, %d addresses.", summary.packetCount, summary.talkers.size),
             )
-            summary.talkers.firstOrNull()?.let { found += CardFinding(CardRisk.INFO, tr("Busiest address: %s.", AssistantDigest.clean(it.endpoint, 40))) }
+            summary.talkers.firstOrNull { !CaptureDigest.isGroup(it.endpoint) }?.let { found += CardFinding(CardRisk.INFO, tr("Busiest address: %s.", AssistantDigest.clean(it.endpoint, 40))) }
             if (deauth == 0 && plain.isEmpty()) found += CardFinding(CardRisk.OK, tr("No deauthentication frames or plain-text protocols."))
         }
         if (summary.packetCount > 0) found += CrossLinks.findings(ties)

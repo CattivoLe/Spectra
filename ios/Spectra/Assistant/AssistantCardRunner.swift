@@ -325,9 +325,8 @@ final class AssistantCardRunner {
         running = nil
         runningEngine = nil
         entry.totalMs = milliseconds(since: tapped)
-        // Out of length: say so with an ellipsis rather than end mid-sentence as if that were all.
         let polished = outcome.state == .failed ? outcome.text : AssistantText.polish(outcome.text).trimmingCharacters(in: .whitespacesAndNewlines)
-        entry.text = outcome.cut && !polished.isEmpty ? polished + " …" : polished
+        entry.text = outcome.cut ? AssistantText.finished(polished) : polished
         entry.state = outcome.state
         if outcome.state == .done, !entry.text.isEmpty { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         cardLog.info("card \(kind, privacy: .public) \(action.rawValue, privacy: .public): first words \(entry.firstWordsMs ?? -1) ms, done \(entry.totalMs ?? -1) ms")
@@ -487,6 +486,41 @@ nonisolated enum AssistantText {
         (start + #"(?:according to|based on|as of|per)\s+(?:the\s+)?"# + tag, "according to Spectra's data"),
         (start + #"(?:in|from)\s+(?:the\s+)?"# + tag, "in Spectra's data"),
     ]
+
+    /// A text the model was stopped in, without the sentence or the list item it did not finish. With too little left by
+    /// that, all of it and an ellipsis.
+    static func finished(_ text: String) -> String {
+        let characters = Array(text)
+        var end = 0
+        var lineStart = 0
+        for index in characters.indices {
+            if characters[index].isNewline {
+                end = index
+                lineStart = index + 1
+                continue
+            }
+            guard ".!?…".contains(characters[index]) else { continue }
+            var next = index + 1
+            while next < characters.count, "»”\")*_`]".contains(characters[next]) { next += 1 }
+            let isLast = next == characters.count
+            guard isLast || characters[next].isWhitespace else { continue }
+            // "2." of a list, and an address cut at a dot.
+            if index > lineStart, characters[index - 1].isNumber,
+               isLast || characters[lineStart..<index].allSatisfy({ $0.isNumber || $0.isWhitespace }) { continue }
+            // An abbreviation: the sentence goes on.
+            if characters[next...].first(where: { !$0.isWhitespace })?.isLowercase == true { continue }
+            end = next
+        }
+        var lines = String(characters[..<end]).components(separatedBy: "\n")
+        // Words that only announce what has been cut off.
+        while let last = lines.last?.trimmingCharacters(in: .whitespaces),
+              last.isEmpty || last.hasSuffix(":") || last.hasSuffix(":**") || (last.hasPrefix("**") && last.hasSuffix("**") && !".!?…".contains(last.dropLast(2).last ?? "*")) {
+            lines.removeLast()
+        }
+        let kept = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !kept.isEmpty, kept.count * 3 >= characters.count { return kept }
+        return text.isEmpty ? text : text + " …"
+    }
 
     /// Takes the service tags out of a text: «По состоянию на <data>:» reads «По данным Spectra:». The model sees
     /// its data inside such tags and now and then names them; the person never saw them.

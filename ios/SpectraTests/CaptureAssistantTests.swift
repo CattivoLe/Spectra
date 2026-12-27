@@ -40,6 +40,19 @@ struct CaptureAssistantTests {
         #expect(text.count <= CaptureDigest.budget + 10)
     }
 
+    @Test func everyoneIsNotADevice() throws {
+        let text = CaptureDigest.text(try Self.sample, name: "Home", origin: "taken by the Spectra sensor")
+        #expect(!text.uppercased().contains("FF:FF:FF"))
+        #expect(text.contains("Sent to everyone at once (broadcast and multicast), which is normal: 3 pkt."))
+        #expect(text.contains("↔ everyone (not a device)") || text.contains("everyone (not a device) ↔"))
+        for address in ["FF:FF:FF:FF:FF:FF", "01:00:5e:00:00:fb", "33:33:00:00:00:01", "224.0.0.251", "239.255.255.250", "255.255.255.255", "ff02::fb"] {
+            #expect(CaptureDigest.isGroup(address), "\(address)")
+        }
+        for address in ["02:11:22:33:44:55", "50:C7:BF:1E:00:A0", "192.168.1.255", "10.0.0.5", "fe80::1", "2001:db8::ff", ""] {
+            #expect(!CaptureDigest.isGroup(address), "\(address)")
+        }
+    }
+
     @Test func emptyCaptureIsSaidPlainly() throws {
         let analysis = try PcapAnalyzer.analyze(PcapWriter.pcap([]))
         #expect(CaptureDigest.text(analysis, name: "x", origin: "y").contains("holds no packets"))

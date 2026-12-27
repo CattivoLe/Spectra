@@ -21,6 +21,10 @@ struct AssistantView: View {
     @State private var path = NavigationPath()
     /// The checkups there were when a new one was asked for from an old one: its result opens by itself.
     @State private var resultAwaitedAfter: Set<String>?
+    /// Waits for a window over the app to close, after a reminder was tapped.
+    @State private var landing: Task<Void, Never>?
+    /// What was open once a tapped reminder had put the last result on top of it.
+    @State private var pathWithResult: NavigationPath?
     /// The folder shown; `nil` is every summary.
     @State private var shownFolder: UUID?
     @State private var showModels = false
@@ -65,6 +69,9 @@ struct AssistantView: View {
             .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path, resultAwaitedAfter: $resultAwaitedAfter) }
             // Not by watching the runner: under another tab this view may learn of the end only when it is back.
             .onAppear { checkupRunner.onFinished = settleAwaitedResult }
+            .onChange(of: tabs.owesCheckup, initial: true) { _, owes in
+                if owes, tabs.takeCheckup() { showCheckup() }
+            }
             // Gone back from the preparation.
             .onChange(of: path.isEmpty) { _, isEmpty in
                 if isEmpty { settleAwaitedResult() }
@@ -139,6 +146,31 @@ struct AssistantView: View {
                     }
                 } catch {}
             }
+        }
+    }
+
+    /// A reminder was tapped. The checkup does not start by itself.
+    private func showCheckup() {
+        landing?.cancel()
+        let place = ReminderLanding(
+            isRunning: checkupRunner.isRunning, hasCheckup: checkups.latest != nil, isAtRoot: path.isEmpty,
+            isAtResult: path == NavigationPath([CheckupRoute.result]), isResultOnTop: path == pathWithResult,
+            isCovered: UIApplication.shared.hasWindowOnTop)
+        switch place {
+        case .result: path = NavigationPath([CheckupRoute.result])
+        case .resultOnTop:
+            path.append(CheckupRoute.result)
+            pathWithResult = path
+        case .tab: path = NavigationPath()
+        case .tabLater:
+            let opened = path
+            landing = Task {
+                while UIApplication.shared.hasWindowOnTop {
+                    do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                }
+                if ReminderLanding.isStillWanted(from: opened, now: path, on: tabs.shown) { showCheckup() }
+            }
+        case .stay: break
         }
     }
 
@@ -425,5 +457,13 @@ private struct MoveToFolderSheet: View {
                 if selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
             }
         }
+    }
+}
+
+private extension UIApplication {
+    /// A sheet, a question or an alert is open over the app. The cover of the lock is not one: it has a window of its own.
+    var hasWindowOnTop: Bool {
+        connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .contains { $0.windowLevel == .normal && $0.rootViewController?.presentedViewController != nil }
     }
 }

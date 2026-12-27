@@ -4,6 +4,7 @@ import cattivole.spectra.assistant.AssistantActions
 import cattivole.spectra.assistant.AssistantCardRunner
 import cattivole.spectra.assistant.AssistantCards
 import cattivole.spectra.assistant.AssistantSnapshot
+import cattivole.spectra.assistant.CaptureDigest
 import cattivole.spectra.assistant.CardAction
 import cattivole.spectra.assistant.CardCheck
 import cattivole.spectra.assistant.CardFinding
@@ -13,6 +14,7 @@ import cattivole.spectra.assistant.CardSubject
 import cattivole.spectra.assistant.CardSubjects
 import cattivole.spectra.core.CaptureAnalysis
 import cattivole.spectra.core.CaptureSummary
+import cattivole.spectra.core.Conversation
 import cattivole.spectra.core.NamedCount
 import cattivole.spectra.core.Talker
 import cattivole.spectra.core.TrafficFlow
@@ -303,6 +305,30 @@ class AssistantCardsTest {
         assertEquals(CardRisk.INFO, AssistantCards.capture(capture(emptyList(), packets = 0), "Empty", "d").findings.single().risk)
     }
 
+    @Test
+    fun everyoneIsNotADevice() {
+        val everyone = "FF:FF:FF:FF:FF:FF"
+        val phone = Talker("AA:BB:CC:00:00:10", 300, 600)
+        val summary = CaptureSummary(
+            500, 1000, 1000, 0.0, 6.0, listOf("802.11 radiotap"), emptyList(), listOf(NamedCount("beacon", 400)),
+            listOf(Talker(everyone, 400, 9000), phone), listOf(Conversation(phone.endpoint, everyone, 400, 9000)),
+        )
+        val analysis = CaptureAnalysis("pcap", summary, emptyList(), false)
+        val text = CaptureDigest.text(analysis, "Home", "taken by the Spectra sensor")
+        assertFalse(text.contains("FF:FF:FF"))
+        assertTrue(text.contains("Sent to everyone at once (broadcast and multicast), which is normal: 400 pkt."))
+        assertTrue(text.contains("${phone.endpoint} ↔ everyone (not a device) 400 pkt"))
+        val findings = AssistantCards.capture(analysis, "Home", "digest").findings.map { it.text }
+        assertTrue(findings.any { phone.endpoint in it })
+        assertFalse(findings.any { "FF:FF" in it })
+        for (address in listOf(everyone, "01:00:5e:00:00:fb", "33:33:00:00:00:01", "224.0.0.251", "239.255.255.250", "255.255.255.255", "ff02::fb")) {
+            assertTrue(address, CaptureDigest.isGroup(address))
+        }
+        for (address in listOf("02:11:22:33:44:55", "50:C7:BF:1E:00:A0", "192.168.1.255", "10.0.0.5", "fe80::1", "2001:db8::ff", "")) {
+            assertFalse(address, CaptureDigest.isGroup(address))
+        }
+    }
+
     // MARK: - Ranking, saving, prompts
 
     @Test
@@ -351,7 +377,8 @@ class AssistantCardsTest {
         // Short enough to read in a few seconds on the phone's CPU (about 4 characters a token).
         assertTrue(prompts.maxOf { it.length } < 2200)
         assertTrue(CardPrompts.system(CardAction.SUMMARY, CardSubject.Kind.HOST, Locale.forLanguageTag("ru")).endsWith("Answer in Russian."))
-        assertTrue(CardAction.SUMMARY.maxTokens <= 160)
+        // Four Russian sentences with three addresses in them; still short enough for the first card.
+        assertTrue(CardAction.SUMMARY.maxTokens in 300..350)
         assertTrue(CardAction.DEEP.maxTokens > CardAction.DETAILS.maxTokens)
     }
 

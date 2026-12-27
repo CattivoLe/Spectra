@@ -35,14 +35,22 @@ struct CheckupHistoryView: View {
     @Binding var path: NavigationPath
     @Environment(CheckupStore.self) private var store
     @Environment(Edition.self) private var edition
+    @Environment(CheckupReminders.self) private var reminders
     @State private var deleting: Checkup?
     @State private var asksToDeleteAll = false
     @State private var locked: Feature?
+    @State private var showsReminders = false
     @ScaledMetric(relativeTo: .title3) private var signWidth = 24
 
     var body: some View {
         let history = CheckupHistory(store.checkups, cutoff: edition.historyCutoff)
+        let isEmpty = history.days.isEmpty && history.older == 0
         SpectraList {
+            // There is no result to turn them off from.
+            if isEmpty, reminders.isOn {
+                Section { CheckupReminderRow { showsReminders = true } }
+                Section { nothing.listRowBackground(Color.clear) }
+            }
             ForEach(history.days) { day in
                 Section {
                     ForEach(day.checkups) { row($0) }
@@ -67,9 +75,7 @@ struct CheckupHistoryView: View {
             }
         }
         .overlay {
-            if history.days.isEmpty, history.older == 0 {
-                ContentUnavailableView("Your checkups will appear here", systemImage: "clock.arrow.circlepath", description: note)
-            }
+            if isEmpty, !reminders.isOn { nothing }
         }
         .navigationTitle("Past checkups")
         .navigationBarTitleDisplayMode(.inline)
@@ -93,11 +99,16 @@ struct CheckupHistoryView: View {
             Text("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.")
         }
         .unlockSheet($locked)
+        .checkupReminderSheet($showsReminders)
     }
 
     /// Nothing is left of the result this list may have been opened from.
     private func leaveNothing() {
         if store.latest == nil, path.count > 1 { path = NavigationPath([CheckupRoute.history]) }
+    }
+
+    private var nothing: some View {
+        ContentUnavailableView("Your checkups will appear here", systemImage: "clock.arrow.circlepath", description: note)
     }
 
     private var note: Text { Text("Checkups stay on this phone, the last 100") }

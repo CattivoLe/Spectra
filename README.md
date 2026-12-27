@@ -91,7 +91,9 @@ database.
   names what it could not check and why, and compares the result with the last checkup of
   the same network. The first time on a network it asks whether the network is yours: on
   someone else's it does not look for devices. It needs neither the assistant's model nor
-  a sensor.
+  a sensor. Past checkups are kept, any of them can be shared as a PDF report without names
+  or addresses unless you turn them on, and a reminder can call you for the next one once a
+  week, a month or three months.
 - **Assistant.** A language model on the phone that explains a scan
   (Android 12+, downloaded once). ✨ on a screen opens a summary card: the
   findings at once, the model's plain words under them, and buttons for the
@@ -281,7 +283,9 @@ The checkup lives in `Model/Checkup*.swift`. `CheckupRules` holds the table of r
 functions, and its codes, weights and order have to stay the same as in the Android app;
 `CheckupRunner` runs the checks with their time limits, and gets them as closures so
 that the tests can put in their own. Its results are in `spectra-checkups.json`,
-apart from History.
+apart from History. `CheckupReminder` counts the dates of the reminders from the last
+checkup, and the phone itself makes the notifications: on the iPhone three are scheduled
+ahead, on Android a deferred job makes each. No server takes part.
 
 The iPhone app has the Android app's version and the same tabs: Wi‑Fi, LAN,
 Internet, Bluetooth and Assistant with its summary cards. What iOS does

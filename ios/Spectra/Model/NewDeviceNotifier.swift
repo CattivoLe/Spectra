@@ -43,12 +43,44 @@ enum NewDeviceNotifier {
     /// another tab, or the scan may have run on from the Network tab.
     static let presenter = Presenter()
 
+    /// The app's only delegate for notifications, the checkup's reminders included.
     final class Presenter: NSObject, UNUserNotificationCenterDelegate {
+        /// A reminder is not shown over a checkup that is running.
+        var isCheckupRunning: () -> Bool = { false }
+        /// A reminder was tapped. Set before the app has launched, so the tap that launched it is not lost.
+        var onReminder: () -> Void = {}
+
         nonisolated func userNotificationCenter(
             _ center: UNUserNotificationCenter,
             willPresent notification: UNNotification
         ) async -> UNNotificationPresentationOptions {
-            [.banner, .list]
+            await options(for: notification.request.identifier)
+        }
+
+        // Not the `async` form: the system wants to be told on the main thread that the tap was dealt with.
+        nonisolated func userNotificationCenter(
+            _ center: UNUserNotificationCenter,
+            didReceive response: UNNotificationResponse,
+            withCompletionHandler done: @escaping () -> Void
+        ) {
+            let identifier = response.notification.request.identifier, action = response.actionIdentifier
+            Task { @MainActor in
+                opened(identifier, action: action)
+                done()
+            }
+        }
+
+        func options(for identifier: String) -> UNNotificationPresentationOptions {
+            guard CheckupReminderNotice.identifiers.contains(identifier) else { return [.banner, .list] }
+            guard !isCheckupRunning() else { return [] }
+            SystemReminderCenter.clearShown(before: identifier)
+            return [.banner, .list]
+        }
+
+        /// Any other notification only opens the app.
+        func opened(_ identifier: String, action: String) {
+            guard action == UNNotificationDefaultActionIdentifier, CheckupReminderNotice.identifiers.contains(identifier) else { return }
+            onReminder()
         }
     }
 }

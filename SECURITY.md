@@ -67,6 +67,8 @@ for how you use this software.
   only when the user shares it. It is not encrypted. By default it has no names of networks
   or devices and no addresses; with names turned on it has them and the local IP addresses.
   Hardware (MAC) addresses are never in it.
+- A checkup reminder is a notification the phone makes itself, without any network request.
+  Its text, which can be read on a locked phone, has only the date of the last checkup.
 - Wi-Fi passwords entered on the sensor's **Join** screen are stored in the
   ESP32's NVS flash in plain text, so anyone with physical access to the
   board can read them. Erase the flash before giving a sensor away.

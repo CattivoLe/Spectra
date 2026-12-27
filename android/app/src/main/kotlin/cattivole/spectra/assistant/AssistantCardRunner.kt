@@ -4,6 +4,7 @@ import alexcattivo.localchat.engine.ChatMessage
 import alexcattivo.localchat.engine.EngineController
 import alexcattivo.localchat.engine.GenerationEvent
 import alexcattivo.localchat.engine.GenerationParams
+import alexcattivo.localchat.engine.StopReason
 import alexcattivo.localchat.kit.ChatStore
 import alexcattivo.localchat.kit.web.ImageResult
 import alexcattivo.localchat.kit.web.SearchPayload
@@ -281,7 +282,7 @@ class AssistantCardRunner(
                     }
                     is GenerationEvent.Finished -> {
                         val stats = event.stats
-                        cut = stats.stopReason == alexcattivo.localchat.engine.StopReason.MaxTokens
+                        cut = stats.stopReason == StopReason.MaxTokens || stats.stopReason == StopReason.ContextFull
                         Log.i(
                             TAG,
                             "card ${card.facts.subject.kind} ${action.name}: prompt ${stats.promptTokens} tok (${stats.reusedPromptTokens} reused), " +
@@ -300,8 +301,7 @@ class AssistantCardRunner(
             running = null
         }
         entry.totalMs = SystemClock.elapsedRealtime() - tapped
-        // Out of length: say so with an ellipsis rather than end mid-sentence as if that were all.
-        entry.text = AssistantText.polish(text.toString()).trim().let { if (cut && it.isNotEmpty()) "$it …" else it }
+        entry.text = AssistantText.polish(text.toString()).trim().let { if (cut) AssistantText.finished(it) else it }
         entry.state = outcome
         if (outcome == CardEntry.State.DONE && entry.text.isNotEmpty()) assistant.haptics.done()
         Log.i(TAG, "card ${card.facts.subject.kind} ${action.name}: first words ${entry.firstWordsMs} ms, done ${entry.totalMs} ms, $outcome")

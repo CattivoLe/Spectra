@@ -21,6 +21,48 @@ object AssistantText {
     private val bareTag = Regex(TAG)
 
     /**
+     * A text the model was stopped in, without the sentence or the list item it did not finish. With too little left by
+     * that, all of it and an ellipsis. In step with AssistantText in AssistantCardRunner.swift.
+     */
+    fun finished(text: String): String {
+        var end = 0
+        var lineStart = 0
+        for (index in text.indices) {
+            if (text[index] == '\n') {
+                end = index
+                lineStart = index + 1
+                continue
+            }
+            if (text[index] !in ".!?…") continue
+            var next = index + 1
+            while (next < text.length && text[next] in "»”\")*_`]") next++
+            val last = next == text.length
+            if (!last && !text[next].isWhitespace()) continue
+            // "2." of a list, and an address cut at a dot.
+            if (index > lineStart && text[index - 1].isDigit() &&
+                (last || text.substring(lineStart, index).all { it.isDigit() || it.isWhitespace() })
+            ) continue
+            // An abbreviation: the sentence goes on.
+            if (text.substring(next).firstOrNull { !it.isWhitespace() }?.isLowerCase() == true) continue
+            end = next
+        }
+        val lines = text.substring(0, end).split("\n").toMutableList()
+        // Words that only announce what has been cut off.
+        while (lines.isNotEmpty()) {
+            val line = lines.last().trim()
+            val heading = line.startsWith("**") && line.endsWith("**") && line.dropLast(2).lastOrNull() !in ".!?…".toSet()
+            if (line.isEmpty() || line.endsWith(":") || line.endsWith(":**") || heading) {
+                lines.removeAt(lines.lastIndex)
+            } else {
+                break
+            }
+        }
+        val kept = lines.joinToString("\n").trim()
+        if (kept.isNotEmpty() && kept.length * 3 >= text.length) return kept
+        return if (text.isEmpty()) text else "$text …"
+    }
+
+    /**
      * Takes the service tags out of a text: «По состоянию на <data>:» reads «По данным Spectra:». The model
      * sees its data inside such tags and now and then names them; the person never saw them.
      */

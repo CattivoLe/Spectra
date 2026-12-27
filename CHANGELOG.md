@@ -5,6 +5,19 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## 2.3.0 (2026-12-27)
+
+Reminders of the next checkup, and whole texts from the assistant. The sensor firmware is the
+same, 0.13.0: a sensor that has it needs no update.
+
+- Checkup reminders on iPhone and Android: a notification once a week, a month or three months
+  that it is time for the next checkup. They are off until you turn them on: the
+  Reminders row is in the result of the last checkup, below Past checkups. A reminder only
+  opens the app, and after three without a checkup they stop until you open it. In the App
+  Store edition they are part of Pro.
+- The assistant's texts on iPhone and Android no longer stop in the middle of a sentence, and in
+  a traffic capture the broadcast address is no longer taken for a device.
+
 ## 2.2.0 (2026-12-27)
 
 A checkup of the network and the phone with one button, a report of it to share as a PDF, and
