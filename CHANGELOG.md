@@ -5,6 +5,13 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+- Checkup reminders on iPhone and Android: a notification once a week, a month or three months
+  that it is time for the next checkup. They are off until you turn them on under Past
+  checkups. A reminder only opens the app, and after three without a checkup they stop until
+  you open it. In the App Store edition they are part of Pro.
+
 ## 2.2.0 (2026-12-27)
 
 A checkup of the network and the phone with one button, a report of it to share as a PDF, and
