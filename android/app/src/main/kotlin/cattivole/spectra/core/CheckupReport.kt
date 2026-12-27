@@ -229,9 +229,9 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
             meant.forEachIndexed { at, device -> if (device != null && meant.count { it == device } == 1) found[at] = device }
         }
         if (earlier) {
-            find { prints, sets -> sets.any { it.shares(HARDWARE, prints) } }
+            find { prints, sets -> sets.any { it.shares(HARDWARE, prints) } && !isBehindOneRepeater(prints, sets.flatten()) }
             find { prints, sets ->
-                sets.any { it.shares(ADDRESS, prints) && CheckupRules.isSameDevice(prints, it) } && !isOtherHardware(prints, sets.flatten())
+                sets.any { it.shares(ADDRESS, prints) && CheckupRules.isSameDevice(prints, it) } && !sets.flatten().differs(HARDWARE, prints)
             }
         }
         return subjects.mapIndexed { at, subject ->
@@ -274,7 +274,8 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
     fun withAddress(subject: CheckupSubject, shown: CheckupSubject): String {
         // Anything longer than an IPv4 address may have a hardware one inside.
         val address = subject.ip?.takeIf { names && IPV4.matches(it) }
-        return if (address == null) shown.name.orEmpty() else "${shown.name} ($address)"
+        val name = shown.name.orEmpty()
+        return if (address == null) name else "${ReportName.apart(name)} ($address)"
     }
 
     /** A name on one line; null when it may not be shown. */
@@ -282,12 +283,17 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
 
     private fun List<String>.shares(start: String, other: List<String>) = any { it.startsWith(start) && it in other }
 
-    private fun isOtherHardware(one: List<String>, other: List<String>) =
-        one.any { it.startsWith(HARDWARE) } && other.any { it.startsWith(HARDWARE) } && !one.shares(HARDWARE, other)
+    /** Both have such prints, and none in common. */
+    private fun List<String>.differs(start: String, other: List<String>) =
+        any { it.startsWith(start) } && other.any { it.startsWith(start) } && !shares(start, other)
+
+    /** A Wi-Fi repeater answers with its own hardware address for all that are behind it. */
+    private fun isBehindOneRepeater(one: List<String>, other: List<String>) = one.differs(NAME, other) && one.differs(ADDRESS, other)
 
     private companion object {
         const val HARDWARE = "mac:"
         const val ADDRESS = "ip:"
+        const val NAME = "name:"
         val IPV4 = Regex("""\d{1,3}(?:\.\d{1,3}){3}""")
     }
 }
@@ -309,6 +315,18 @@ internal object ReportName {
         // Only to look for an address: the name is shown as it was written.
         val plain = plain(Normalizer.normalize(line, Normalizer.Form.NFKC))
         return line.takeUnless { it.isEmpty() || DIGITS.containsMatchIn(plain) || GROUPS.containsMatchIn(plain) }
+    }
+
+    /**
+     * What follows a name written from right to left would go to its other side, next to somebody else's name. Marks that
+     * are not seen keep it apart; any other name stays as it is.
+     */
+    fun apart(name: String): String {
+        val isFromTheRight = name.codePoints().anyMatch {
+            val direction = Character.getDirectionality(it)
+            direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT || direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+        }
+        return if (isFromTheRight) "$APART$name$APART_END" else name
     }
 
     /** The same for names that look the same: "Ｃamera １" is "Camera 1". */
@@ -336,6 +354,10 @@ internal object ReportName {
             else -> appendCodePoint(point)
         }
     }
+
+    /** Around a name whose direction is its own. No name has them inside: signs that are not seen are left out. */
+    const val APART = '\u2068'
+    const val APART_END = '\u2069'
 
     private const val JOINER = 0x200D
     private const val EMOJI_STYLE = 0xFE0F

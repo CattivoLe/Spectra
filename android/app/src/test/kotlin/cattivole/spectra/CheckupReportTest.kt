@@ -1,5 +1,9 @@
 package cattivole.spectra
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import cattivole.spectra.core.CheckupAction
 import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupBlockState
@@ -19,13 +23,16 @@ import cattivole.spectra.core.MemoryTextStore
 import cattivole.spectra.ui.ReportWords
 import cattivole.spectra.ui.eraseReports
 import cattivole.spectra.ui.reported
+import cattivole.spectra.ui.whileClosing
 import cattivole.spectra.ui.writeReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -277,7 +284,7 @@ class CheckupReportTest {
         val second = device(21, "Yard camera", "camera")
         val nas = device(30, "Example NAS", "storage")
         // Another address and name by then, and not known to be a camera: the hardware is the same.
-        val before = camera.copy(name = "ipcam", ip = "192.0.2.77", kind = null, prints = listOf(camera.prints[0], "name:ipcam", "ip:192.0.2.77"))
+        val before = camera.copy(name = "ipcam", ip = "192.0.2.77", kind = null, prints = listOf(camera.prints[0], camera.prints[1], "ip:192.0.2.77"))
         val report = report(
             record(action(CheckupRule.TELNET, second), action(CheckupRule.CAMERA, camera, second), action(CheckupRule.DATA_SERVICES, nas)),
             CheckupComparison(1, fixed = listOf(CheckupChange(CheckupRule.FTP, before)), new = listOf(CheckupChange(CheckupRule.TELNET, second)), gone = listOf(CheckupChange(CheckupRule.FTP, device(40)))),
@@ -384,7 +391,7 @@ class CheckupReportTest {
         assertEquals(listOf(listOf("Yard camera", "Hall camera"), listOf("Camera 2", "Camera 1")), called(both, moved, guessed))
         // Two that answer with one hardware address: it does not tell which.
         val twins = listOf(hall, yard.copy(prints = listOf(hall.prints[0], "name:twin", "ip:192.0.2.21")))
-        val old = hall.copy(name = "Old camera", prints = listOf(hall.prints[0], "name:old", "ip:192.0.2.99"))
+        val old = hall.copy(name = "Old camera", prints = listOf(hall.prints[0], "ip:192.0.2.99"))
         assertEquals(listOf(listOf("Old camera"), listOf("Camera 3")), called(twins, old))
     }
 
@@ -418,7 +425,7 @@ class CheckupReportTest {
     fun aDeviceThatTwoMayHaveBeenIsNeither() {
         fun old(name: String, last: Int, vararg prints: String) = device(last, name, "camera", prints.toList() + "ip:192.0.2.$last")
         val mac = hall.prints[0]
-        val byHardware = listOf(old("Old A", 50, mac, "name:a"), old("Old B", 51, mac, "name:b"))
+        val byHardware = listOf(old("Old A", 50, mac, "name:ipcam"), old("Old B", 51, mac, "name:ipcam"))
         val byName = listOf(old("Old A", 20, "name:ipcam"), old("Old B", 20, "name:ipcam", "name:b"))
         for (last in listOf(byHardware, byName).flatMap { listOf(it, it.reversed()) }) {
             assertEquals(listOf(last.map { it.name }, listOf("Camera 2", "Camera 3")), called(listOf(hall), *last.toTypedArray()))
@@ -433,9 +440,29 @@ class CheckupReportTest {
     @Test
     fun oneHardwareAddressOfTwoIsToldByTheOtherAddress() {
         val beside = yard.copy(prints = listOf(hall.prints[0], "name:yard", "ip:192.0.2.21"))
-        val old = yard.copy(name = "Old camera", prints = listOf(hall.prints[0], "name:old", "ip:192.0.2.21"))
+        val old = yard.copy(name = "Old camera", prints = listOf(hall.prints[0], "ip:192.0.2.21"))
         assertEquals(listOf(listOf("Yard camera"), listOf("Camera 2")), called(listOf(hall, beside), old))
         assertEquals(listOf(listOf("Yard camera"), listOf("Camera 1")), called(listOf(beside, hall), old))
+    }
+
+    /** All that are behind one Wi-Fi repeater have its hardware address. */
+    @Test
+    fun whatIsBehindOneRepeaterIsToldApart() {
+        val mac = hall.prints[0]
+        fun camera(name: String, last: Int, vararg prints: String) = device(last, name, "camera", listOf(mac, *prints, "ip:192.0.2.$last"))
+        val now = camera("Hall camera", 20, "name:hall")
+        val other = listOf(listOf("Yard camera"), listOf("Camera 2"))
+        val same = listOf(listOf("Hall camera"), listOf("Camera 1"))
+        assertEquals(other, called(listOf(now), camera("Yard camera", 21, "name:yard")))
+        // Any one thing less, and it is the same device: a name in common, no name to tell by, the same address.
+        assertEquals(same, called(listOf(now), camera("Yard camera", 21, "name:yard", "name:hall")))
+        assertEquals(same, called(listOf(now), camera("Yard camera", 21)))
+        assertEquals(same, called(listOf(camera("Hall camera", 20)), camera("Yard camera", 21, "name:yard")))
+        assertEquals(same, called(listOf(now), camera("Yard camera", 20, "name:yard")))
+        assertEquals(same, called(listOf(now), camera("Yard camera", 21).copy(prints = listOf(mac, "name:yard"))))
+        // It is not in the way of the one that is meant.
+        val yard = camera("Yard camera", 21, "name:yard")
+        assertEquals(listOf(listOf("Yard camera"), listOf("Camera 2")), called(listOf(now, yard), camera("Old yard", 90, "name:yard")))
     }
 
     @Test
@@ -598,8 +625,25 @@ class CheckupReportTest {
         for ((name, shown) in names) {
             val lines = report(record(action(CheckupRule.FTP, device(20, name)), network = CheckupNetwork(name)), names = true).lines
             assertEquals(name, shown ?: "Home network", lines[2])
-            assertTrue(name, "Devices: ${shown ?: "Device 1"} (192.0.2.20)" in lines)
+            val apart = if (name == "كاميرا") "\u2068$name\u2069" else shown ?: "Device 1"
+            assertTrue(name, "Devices: $apart (192.0.2.20)" in lines)
         }
+    }
+
+    /** Its address would go to the name before it. */
+    @Test
+    fun aNameFromRightToLeftIsKeptApartFromItsAddress() {
+        val names = listOf("كاميرا", "מצלמה 2", "Hall كاميرا", "Hall ٢", "客厅", "Камера")
+        val devices = names.mapIndexed { index, name -> device(20 + index, name, "camera") }
+        val lines = report(record(action(CheckupRule.FTP, *devices.toTypedArray())), names = true).lines
+        assertTrue(
+            "Devices: \u2068كاميرا\u2069 (192.0.2.20), \u2068מצלמה 2\u2069 (192.0.2.21), \u2068Hall كاميرا\u2069 (192.0.2.22), " +
+                "Hall ٢ (192.0.2.23), 客厅 (192.0.2.24), Камера (192.0.2.25)" in lines,
+        )
+        // Only there: no other line has an address after the name.
+        assertEquals(1, lines.count { '\u2068' in it || '\u2069' in it })
+        assertFalse(report(record(action(CheckupRule.FTP, devices[0].copy(ip = "fe80::1"))), names = true).lines.any { '\u2068' in it })
+        assertFalse(report(record(action(CheckupRule.FTP, *devices.toTypedArray()))).everything().contains('\u2068'))
     }
 
     // An old checkup
@@ -734,6 +778,32 @@ class CheckupReportTest {
         while (!job.isCompleted) next().run()
         assertFalse(shared)
         assertEquals(0, folder.root.list()!!.size)
+    }
+
+    /** The sheet is on its way out when the report is ready: it goes with the sheet, unless the finger brings it back. */
+    @Test
+    fun aReportMadeWhileTheSheetClosesIsNotShared() = runBlocking {
+        for (isBack in listOf(false, true)) {
+            var isClosing by mutableStateOf(true)
+            val written = CompletableDeferred<Unit>()
+            var shared = false
+            val job = launch(Dispatchers.Default) {
+                writeReport(folder.root, fileName, whenWritten = { written.complete(Unit); whileClosing { isClosing } }) { byteArrayOf(1) }
+                shared = true
+            }
+            withTimeout(10_000) { written.await() }
+            delay(50)
+            assertFalse(shared)
+            if (isBack) {
+                isClosing = false
+                Snapshot.sendApplyNotifications()
+            } else {
+                job.cancel()
+            }
+            withTimeout(10_000) { job.join() }
+            assertEquals(isBack, shared)
+            assertEquals(if (isBack) 1 else 0, folder.root.list()!!.size)
+        }
     }
 
     @Test

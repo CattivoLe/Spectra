@@ -1,6 +1,7 @@
 package cattivole.spectra
 
 import cattivole.spectra.core.PageRow
+import cattivole.spectra.core.aroundPart
 import cattivole.spectra.core.pages
 import cattivole.spectra.core.withEndHeld
 import org.junit.Assert.assertEquals
@@ -99,5 +100,20 @@ class ReportPagesTest {
             // A heading has the row after it below, unless both together are longer than a page.
             for (page in pages.dropLast(1)) assertTrue("$round", !rows.getValue(page.last().content).leads || page.all { rows.getValue(it.content).leads })
         }
+    }
+
+    /** Each row is drawn by itself: a name cut between two is kept apart in both. */
+    @Test
+    fun aCutNameIsKeptApartInEveryRow() {
+        val text = "A (1), \u2068one two\u2069 (2), \u2068three\u2069 (3)"
+        fun rows(vararg cuts: String): List<String> {
+            val at = listOf(0) + cuts.map { text.indexOf(it) } + text.length
+            return at.zipWithNext { start, end -> aroundPart(text, start, end).let { (before, after) -> before + text.substring(start, end) + after } }
+        }
+        assertEquals(listOf(text), rows())
+        assertEquals(listOf("A (1), \u2068one \u2069", "\u2068two\u2069 (2), \u2068three\u2069 (3)"), rows("two"))
+        assertEquals(listOf("A (1), \u2068o\u2069", "\u2068ne tw\u2069", "\u2068o\u2069 (2), \u2068three\u2069 (3)"), rows("ne two", "o\u2069"))
+        assertEquals(listOf("A (1), \u2068one two\u2069 ", "(2), ", "\u2068three\u2069 (3)"), rows("(2)", "\u2068three"))
+        assertEquals("" to "", aroundPart("Hall (1)", 0, 4))
     }
 }

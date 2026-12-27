@@ -14,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +39,7 @@ import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -46,12 +49,21 @@ import kotlinx.coroutines.launch
 internal fun CheckupStore.reported(id: String, kept: CheckupRecord?): CheckupRecord? =
     find(id) ?: kept?.takeIf { it.id == id && !it.isWorthSaving }
 
+/**
+ * Waits while [isClosing]. A sheet lets go of its content only when it is out of sight: a report made on the way there
+ * must not be shared, though one the finger brought back still may.
+ */
+internal suspend fun whileClosing(isClosing: () -> Boolean) {
+    snapshotFlow(isClosing).first { !it }
+}
+
 /** Asks whether the report has names in it, makes it and hands it to the system's share sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CheckupReportSheet(record: CheckupRecord, comparison: () -> CheckupComparison?, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     /** Off each time the sheet opens: a report with names must be asked for. */
     var names by rememberSaveable { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
@@ -63,7 +75,8 @@ internal fun CheckupReportSheet(record: CheckupRecord, comparison: () -> Checkup
         // Ends with the sheet: a report nobody waits for is not shared.
         scope.launch {
             try {
-                shareCheckupReport(context, createCheckupReport(context, record, changes, names))
+                val report = createCheckupReport(context, record, changes, names) { whileClosing { sheet.targetValue == SheetValue.Hidden } }
+                shareCheckupReport(context, report)
                 onDismiss()
             } catch (e: CancellationException) {
                 throw e
@@ -75,7 +88,7 @@ internal fun CheckupReportSheet(record: CheckupRecord, comparison: () -> Checkup
         }
         Unit
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

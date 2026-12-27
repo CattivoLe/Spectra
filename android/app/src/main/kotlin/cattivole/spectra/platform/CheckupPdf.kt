@@ -10,11 +10,13 @@ import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import cattivole.spectra.core.CheckupReport
 import cattivole.spectra.core.CheckupReport.Style
 import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.PageRow
+import cattivole.spectra.core.aroundPart
 import cattivole.spectra.core.pages
 import cattivole.spectra.core.withEndHeld
 import cattivole.spectra.ui.tr
@@ -138,7 +140,10 @@ object CheckupPdf {
         }
         val whole = layout(text, paint, COLUMN - look.indent)
         return (0 until whole.lineCount).map { index ->
-            val row = layout(text.subSequence(whole.getLineStart(index), whole.getLineVisibleEnd(index)), paint, COLUMN - look.indent)
+            val start = whole.getLineStart(index)
+            val end = whole.getLineVisibleEnd(index)
+            val (before, after) = aroundPart(text, start, end)
+            val row = layout(TextUtils.concat(before, text.subSequence(start, end), after), paint, COLUMN - look.indent)
             val lead = if (beside && index == 0 && line.lead.isNotEmpty()) layout(line.lead, paint, look.indent) else null
             PageRow(Row(row, look.indent, lead), row.height * SPACING, if (index == 0) look.gap else 0f, look.leads)
         }

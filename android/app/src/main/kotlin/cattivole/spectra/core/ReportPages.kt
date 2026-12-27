@@ -46,6 +46,15 @@ fun <T> pages(blocks: List<List<PageRow<T>>>, height: Float): List<List<PlacedRo
     return pages.filter { it.isNotEmpty() }
 }
 
+/**
+ * What to put before and after the part of [text] from [start] to [end], when it is drawn by itself. A name kept apart
+ * from what is around it may be cut there: it has to be so in both parts, or the order of all the rest of the row changes.
+ */
+fun aroundPart(text: CharSequence, start: Int, end: Int): Pair<String, String> {
+    fun isInside(at: Int) = text.subSequence(0, at).let { it.lastIndexOf(ReportName.APART) > it.lastIndexOf(ReportName.APART_END) }
+    return (if (isInside(start)) "${ReportName.APART}" else "") to (if (isInside(end)) "${ReportName.APART_END}" else "")
+}
+
 /** With the last block joined to the one before it, so that it is not alone on the last page. */
 fun <T> withEndHeld(blocks: List<List<PageRow<T>>>): List<List<PageRow<T>>> =
     if (blocks.size < 2) blocks else blocks.dropLast(2) + listOf(blocks[blocks.size - 2] + blocks.last())

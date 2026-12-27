@@ -129,8 +129,14 @@ fun shareTextFile(context: Context, name: String, contents: String, mime: String
 }
 
 /** Draws the report of a checkup into cacheDir/exports, off the main thread. */
-internal suspend fun createCheckupReport(context: Context, record: CheckupRecord, comparison: CheckupComparison?, names: Boolean): File =
-    writeReport(exports(context), CheckupReport.fileName(record)) {
+internal suspend fun createCheckupReport(
+    context: Context,
+    record: CheckupRecord,
+    comparison: CheckupComparison?,
+    names: Boolean,
+    whenWritten: suspend () -> Unit,
+): File =
+    writeReport(exports(context), CheckupReport.fileName(record), whenWritten = whenWritten) {
         // The system and the app; not the phone's model or name.
         val about = "Android ${Build.VERSION.RELEASE} · Spectra ${appVersion(context)}"
         CheckupPdf.draw(CheckupReport.of(record, comparison, names, about, ReportWords()))
@@ -158,16 +164,18 @@ private val reports = Mutex()
 /**
  * Only the last report is kept, and none that was not finished or is not waited for any more. Each is in a folder of its
  * own: an app that was given one report may still read its address, and must not find the next one there, with names.
+ * [whenWritten] may put off giving it away; cancelled then, it is erased too.
  */
 internal suspend fun writeReport(
     dir: File,
     name: String,
     open: (File) -> OutputStream = { it.outputStream() },
+    whenWritten: suspend () -> Unit = {},
     draw: () -> ByteArray,
 ): File {
     val own = File(dir, UUID.randomUUID().toString())
     try {
-        return withContext(Dispatchers.IO) {
+        val report = withContext(Dispatchers.IO) {
             reports.withLock {
                 ensureActive()
                 oldReports(dir).forEach(File::deleteRecursively)
@@ -176,6 +184,8 @@ internal suspend fun writeReport(
                 File(own, name).also { file -> open(file).use { it.write(contents) } }
             }
         }
+        whenWritten()
+        return report
     } catch (e: Throwable) {
         // Out here, as it may also be cancelled after it is written, on the way back.
         withContext(NonCancellable + Dispatchers.IO) { own.deleteRecursively() }
