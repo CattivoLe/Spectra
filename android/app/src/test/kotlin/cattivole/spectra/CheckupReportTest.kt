@@ -55,6 +55,7 @@ import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
@@ -780,12 +781,18 @@ class CheckupReportTest {
             override fun dispatch(context: CoroutineContext, block: Runnable) = main.put(block)
         })
         fun next() = checkNotNull(main.poll(10, TimeUnit.SECONDS)) { "nothing came back" }
+        // A report made before the main thread begins to wait for it does not come back through the queue.
+        val isAwaited = CountDownLatch(1)
         var shared = false
         val job = scope.launch {
-            writeReport(folder.root, fileName) { byteArrayOf(1) }
+            writeReport(folder.root, fileName) {
+                check(isAwaited.await(10, TimeUnit.SECONDS))
+                byteArrayOf(1)
+            }
             shared = true
         }
         next().run()
+        isAwaited.countDown()
         val back = next()
         assertEquals(1, folder.root.walk().count { it.name == fileName })
         job.cancel()
