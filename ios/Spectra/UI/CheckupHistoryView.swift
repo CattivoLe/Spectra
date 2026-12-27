@@ -96,7 +96,7 @@ struct CheckupHistoryView: View {
                 leaveNothing()
             }
         } message: {
-            Text("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.")
+            Text("The results, the hotel check, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.")
         }
         .unlockSheet($locked)
         .checkupReminderSheet($showsReminders)

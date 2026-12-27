@@ -18,6 +18,7 @@ struct CheckupDestination: View {
         case .device(let ip): DeviceDetailView(ip: ip)
         case .tag(let id): BLEDeviceDetailView(id: id)
         case .connection: LinkView()
+        case .stay: StayView(path: $path)
         }
     }
 }
@@ -103,7 +104,7 @@ struct CheckupPreparationView: View {
                 if let ssid = network.ssid { Text("Wi‑Fi “\(ssid)”").font(.body.weight(.medium)) }
             }
             .padding(.vertical, 2)
-            Text("In your own network Spectra looks for devices and open ports. Other people's networks are not scanned.")
+            Text("In your own network Spectra looks for devices and open ports. This checkup does not scan other people's networks: a hotel or a rental has a check of its own.")
             Text("Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.")
                 .foregroundStyle(.secondary)
             Button("Yes, it is mine") { runner.answer(own: true) }
