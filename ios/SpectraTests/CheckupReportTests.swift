@@ -19,11 +19,11 @@ struct CheckupReportTests {
         CheckupSubject(name: name, kind: "tag", prints: [print], weight: "soon")
     }
 
-    private static func action(_ rule: CheckupRule, _ subjects: [CheckupSubject] = [], hidden: Bool? = nil, value: String? = nil) -> CheckupAction {
+    static func action(_ rule: CheckupRule, _ subjects: [CheckupSubject] = [], hidden: Bool? = nil, value: String? = nil) -> CheckupAction {
         CheckupAction(rule: rule.rawValue, weight: rule.weight.rawValue, subjects: subjects, hidden: hidden, value: value)
     }
 
-    private static func checkup(_ actions: [CheckupAction], except unchecked: [CheckupBlock: CheckupReason] = [:], at time: Int = 1_797_793_500_000,
+    static func checkup(_ actions: [CheckupAction], except unchecked: [CheckupBlock: CheckupReason] = [:], at time: Int = 1_797_793_500_000,
                                 network: CheckupNetwork? = CheckupSample.home, place: CheckupPlace = .own) -> Checkup {
         Checkup(id: "\(time)", startedAt: time, finishedAt: time + 72_000, rules: 1, place: place.rawValue, network: network,
                 blocks: Dictionary(uniqueKeysWithValues: Sample.done(except: unchecked).map { ($0.key.rawValue, $0.value) }), actions: actions)
@@ -88,8 +88,11 @@ struct CheckupReportTests {
             String(localized: "What was checked"), String(localized: "Not checked"),
         ])
         // The system puts a narrow space before "PM".
-        #expect(report.date.replacing("\u{202F}", with: " ") == "December 20, 2026 at 7:06 PM")
-        #expect(report.sections[0].lines == [.text(report.date), .text(String(localized: "Home network")), .text("OS 0 · Spectra 0.0.0")])
+        let date = report.sections[0].lines.first?.text ?? ""
+        #expect(date.replacing("\u{202F}", with: " ") == "December 20, 2026 at 7:06 PM")
+        // At the foot of a page there is only the day.
+        #expect(report.day == "December 20, 2026")
+        #expect(report.sections[0].lines == [.text(date), .text(String(localized: "Home network")), .text("OS 0 · Spectra 0.0.0")])
         #expect(report.sections[1].lines == [.text(CheckupTexts.verdict(.act)), .text(String(localized: "Checked \(6) of \(7)"))])
         let titles = report.sections[2].lines.compactMap { if case .action(let weight, _, _) = $0 { weight } else { nil } }
         #expect(titles == [.now, .now, .soon, .soon, .tip])
@@ -159,8 +162,9 @@ struct CheckupReportTests {
         func name(_ subject: CheckupSubject) -> String { names.shown([subject], ofThen: true)[0].name ?? "" }
         let first = Self.device("Example A", 20, kind: .camera), second = Self.device("Example B", 21, kind: .camera)
         #expect([first, second, first].map(name) == [1, 2, 1].map { String(localized: "Camera \($0)") })
-        // Another name, address and kind, the same hardware address.
+        // Another address and kind, one more name, the same hardware address.
         var moved = Self.device("Example C", 20)
+        moved.prints.append("name:example a")
         moved.prints[2] = "ip:192.0.2.90"
         #expect(name(moved) == String(localized: "Camera \(1)"))
         // Nothing but an address: it is enough.
@@ -242,6 +246,49 @@ struct CheckupReportTests {
         #expect(then([here, old], after: [hall]) == ["Hall", "Old"])
         #expect(then([here], after: [hall, camera("Twin", "mac:AA:BB:CC:00:00:03", "ip:192.0.2.20")]) == ["Old"])
         #expect(then([here, camera("Older", "ip:192.0.2.20", "name:older")], after: [hall]) == ["Old", "Older"])
+        // Two of now have one hardware address and one name: there is no telling which.
+        let both = [hall, camera("Yard", "mac:AA:BB:CC:00:00:01", "ip:192.0.2.21")]
+        let moved = camera("Old", "mac:AA:BB:CC:00:00:01", "ip:192.0.2.90")
+        #expect(then([moved], after: both) == ["Old"])
+        #expect(then([moved], after: both.reversed()) == ["Old"])
+        // One of them is at the same address.
+        #expect(then([camera("Old", "mac:AA:BB:CC:00:00:01", "ip:192.0.2.21")], after: both) == ["Yard"])
+    }
+
+    /// A Wi‑Fi repeater gives everything behind it one hardware address.
+    @Test func devicesBehindARepeaterAreNotOne() {
+        func camera(_ name: String?, _ last: Int, _ mac: Int = 1) -> CheckupSubject {
+            CheckupSubject(name: name, kind: "camera", prints: ["mac:AA:BB:CC:00:00:0\(mac)"] + (name.map { ["name:\($0.lowercased())"] } ?? []) + ["ip:192.0.2.\(last)"], weight: "soon")
+        }
+        func then(_ camera: [CheckupSubject], after now: [CheckupSubject]) -> [String?] {
+            var names = CheckupReportNames(showsNames: true, of: now + camera)
+            _ = names.shown(now)
+            return names.shown(camera, ofThen: true).map(\.name)
+        }
+        let hall = camera("Hall", 20), yard = camera("Yard", 21)
+        // Another name and another address: another device.
+        #expect(then([camera("Old", 50)], after: [hall]) == ["Old"])
+        #expect(then([camera("A", 50), camera("B", 51)], after: [hall]) == ["A", "B"])
+        // One of the two is enough, and so is a name that is not known.
+        #expect(then([camera("Old", 20)], after: [hall]) == ["Hall"])
+        #expect(then([camera("Hall", 50)], after: [hall]) == ["Hall"])
+        #expect(then([camera(nil, 50)], after: [hall]) == ["Hall"])
+        for now in [[hall, yard], [yard, hall]] { #expect(then([camera("Old", 21)], after: now) == ["Yard"]) }
+    }
+
+    /// Both could be meant by the hardware address, so the name and the address decide: the same hardware is not in the way.
+    @Test func theSameHardwareIsNotInTheWayOfTheLastStep() {
+        func camera(_ name: String, _ last: Int) -> CheckupSubject {
+            CheckupSubject(name: name, kind: "camera", prints: ["mac:AA:BB:CC:00:00:01", "name:ipcam", "ip:192.0.2.\(last)"], weight: "soon")
+        }
+        for isReversed in [false, true] {
+            let now = [camera("Hall", 20), camera("Yard", 21)]
+            var names = CheckupReportNames(showsNames: true)
+            _ = names.shown(isReversed ? now.reversed() : now)
+            var old = camera("Old", 21)
+            old.prints.append("name:old")
+            #expect(names.shown([old], ofThen: true).map(\.name) == ["Yard"])
+        }
     }
 
     /// No hardware addresses, as is usual on an iPhone, and one name from the maker. FTP was open on the one, Telnet still
@@ -274,6 +321,19 @@ struct CheckupReportTests {
         #expect(names.shown(subjects).first?.name == first)
         let report = Self.report(Self.checkup([Self.action(.ftp, [subjects[0]]), Self.action(.telnet, [subjects[1]])]), names: true)
         #expect(report.texts.contains(String(localized: "Devices: \("\(second) (192.0.2.20)")")))
+        // Even when that name is only in the comparison.
+        let before = Self.checkup([Self.action(.telnet, [subjects[1]])], at: 1_000)
+        let compared = Self.report(Self.checkup([Self.action(.ftp, [subjects[0]])]), after: [before], names: true)
+        #expect(compared.texts.contains(String(localized: "Devices: \("\(second) (192.0.2.20)")")))
+        #expect(compared.sections.first { $0.kind == .comparison }?.lines.contains(
+            .item(CheckupTexts.title(.telnet, [CheckupSubject(name: first.uppercased(), prints: [], weight: "")], value: nil))) == true)
+    }
+
+    @Test(arguments: [("בית", true), ("Cam دار", true), ("Example", false), ("Дача 1", false)])
+    func aNameFromTheRightIsClosedBeforeItsAddress(name: String, isClosed: Bool) {
+        let shown = CheckupSubject(name: name, ip: "192.0.2.20", prints: [], weight: "")
+        #expect(CheckupReportNames.withAddress(shown) == (isClosed ? "\u{2068}\(name)\u{2069} (192.0.2.20)" : "\(name) (192.0.2.20)"))
+        #expect(CheckupReportNames.withAddress(CheckupSubject(name: name, prints: [], weight: "")) == name)
     }
 
     @Test func withNamesADeviceHasOneName() {
@@ -339,7 +399,7 @@ struct CheckupReportTests {
     @Test(arguments: [
         ("Exam\u{202E}ple", "Example"), ("\u{FEFF}Example\u{00A0}\u{2028} Two", "Example Two"), ("\u{200B}", nil), (" \u{2060}\n\u{200D}", nil), ("", nil),
         // The joiner stays only where it makes one picture of several.
-        ("Home 👨‍👩‍👧 ❤️‍🔥", "Home 👨‍👩‍👧 ❤️‍🔥"), ("Exam\u{200D}ple", "Example"), ("Example™ ½", "Example™ ½"), ("👧\u{200D}", "👧"),
+        ("Home 👨‍👩‍👧 ❤️‍🔥", "Home 👨‍👩‍👧 ❤️‍🔥"), ("Exam\u{200D}ple", "Example"), ("Example  \u{301}Two", "Example \u{301}Two"), ("Example™ ½", "Example™ ½"), ("👧\u{200D}", "👧"),
     ] as [(String, String?)])
     func whatIsNotSeenIsNotKept(name: String, expected: String?) {
         #expect(CheckupReportNames.allowed(name).map { Array($0.unicodeScalars) } == expected.map { Array($0.unicodeScalars) })
@@ -355,6 +415,12 @@ struct CheckupReportTests {
         func network(_ place: CheckupPlace, _ network: CheckupNetwork?, names: Bool) -> CheckupReport.Line {
             Self.report(Self.checkup([], network: network, place: place), names: names).sections[0].lines[1]
         }
+        // A place from a later version: nothing is said about it, but the name is still known.
+        var odd = Self.checkup([])
+        odd.place = "moon"
+        #expect(Self.report(odd).sections[0].lines.map(\.text).last == "OS 0 · Spectra 0.0.0")
+        #expect(Self.report(odd).sections[0].lines.count == 2)
+        #expect(Self.report(odd, names: true).sections[0].lines[1] == .text("Example Home"))
         #expect(network(.own, Sample.home, names: false) == .text(String(localized: "Home network")))
         #expect(network(.foreign, Sample.home, names: false) == .text(String(localized: "Someone else's network")))
         #expect(network(.none, nil, names: true) == .text(String(localized: "No network")))
@@ -494,7 +560,7 @@ struct CheckupPDFTests {
     private func pages(_ document: PDFDocument, _ report: CheckupReport) throws -> [String] {
         try (0..<document.pageCount).map { index in
             let text = try lines(#require(document.page(at: index))).map(\.text).joined()
-            let foot = plain(report.date + String(localized: "Page \(index + 1) of \(document.pageCount)"))
+            let foot = plain(report.day + String(localized: "Page \(index + 1) of \(document.pageCount)"))
             #expect(text.hasSuffix(foot), "page \(index + 1)")
             return String(text.dropLast(foot.count))
         }
@@ -581,7 +647,7 @@ struct CheckupPDFTests {
     }
 
     private static func report(_ lines: [CheckupReport.Line], footer: String = String(repeating: "last ", count: 40)) -> CheckupReport {
-        CheckupReport(sections: [.init(kind: .fixes, lines: lines), .init(kind: .footer, lines: [.text(footer)])], title: "", date: "Example day", fileName: "")
+        CheckupReport(sections: [.init(kind: .fixes, lines: lines), .init(kind: .footer, lines: [.text(footer)])], title: "", day: "Example day", fileName: "")
     }
 
     /// Wherever the page ends: after a list, and after an action that is longer than a page.
@@ -605,6 +671,25 @@ struct CheckupPDFTests {
             let right = try #require(document.findString(word, withOptions: []).first).bounds(for: page)
             #expect(left.minX < CheckupPDF.margin + 20 && left.maxX <= right.minX + 1, "\(left), \(right)")
         }
+    }
+
+    /// Every address stands right after its own name, whatever is written from the right.
+    @Test(arguments: [["בית", "דוגמה", "מטבח"], ["בית", "Example", "מטבח"], ["Example", "בית", "Sample"]])
+    func everyAddressIsNextToItsName(names: [String]) throws {
+        let subjects = names.enumerated().map { index, name in
+            CheckupSubject(name: name, ip: "192.0.2.\(index + 20)", kind: "camera", prints: ["name:\(name)", "ip:192.0.2.\(index + 20)"], weight: "now")
+        }
+        let checkup = CheckupReportTests.checkup([CheckupReportTests.action(.ftp, subjects)])
+        let document = try open(CheckupReport(checkup, comparison: nil, showsNames: true, system: "OS 0", version: "0.0.0", timeZone: .gmt))
+        let page = try #require(document.page(at: 0))
+        // The title has the names too, above the list.
+        let bounds = try subjects.map { subject in
+            let name = try #require(document.findString(subject.name!, withOptions: []).map { $0.bounds(for: page) }.min { $0.minY < $1.minY })
+            let ip = try #require(document.findString(subject.ip!, withOptions: []).first).bounds(for: page)
+            #expect(abs(name.midY - ip.midY) < 6 && name.maxX <= ip.minX + 1 && ip.minX - name.maxX < 14, "\(name), \(ip)")
+            return (name, ip)
+        }
+        for (one, next) in zip(bounds, bounds.dropFirst()) { #expect(one.1.maxX < next.0.minX + 1) }
     }
 
     @Test func anActionLongerThanAPageGoesOn() throws {
@@ -688,6 +773,91 @@ struct CheckupReportFileTests {
         #expect(names == [])
     }
 
+    private struct Making {
+        let store: CheckupStore, request: CheckupReportRequest, maker = CheckupReportMaker()
+
+        func make() async -> URL? { await maker.make(request, showsNames: true, store: store, isAllowed: true) }
+    }
+
+    private func making() -> Making {
+        let store = CheckupStore(file: folder.appending(path: "spectra-checkups.json"), report: file)
+        let making = Making(store: store, request: CheckupReportRequest(checkup: store.record(CheckupSample.facts(), startedAt: .now, finishedAt: .now)))
+        making.maker.start()
+        return making
+    }
+
+    /// Runs `act` when the file is there and its maker does not know yet: this holds the main thread until then.
+    private func whenWritten(_ making: Making, _ act: () -> Void) async -> URL? {
+        var hasBegun = false
+        let task = Task {
+            hasBegun = true
+            return await making.make()
+        }
+        while !hasBegun { await Task.yield() }
+        let deadline = Date.now + 20
+        while !names.contains(where: { $0.hasSuffix(".pdf") }), Date.now < deadline { usleep(1_000) }
+        #expect(names.contains { $0.hasSuffix(".pdf") })
+        act()
+        return await task.value
+    }
+
+    @Test func aReportThatIsWaitedForIsGiven() async {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let making = making()
+        #expect(making.maker.isMaking)
+        let url = await whenWritten(making) {}
+        #expect(url?.lastPathComponent == names.first)
+        // Until the sheet is gone nothing in it can be pressed again.
+        #expect(making.maker.isMaking && !making.maker.hasFailed)
+    }
+
+    /// The sheet is still on its way down when the report is ready. The system cancels nothing before it is gone.
+    @Test func aReportReadyAfterTheSheetWasClosedIsNotGiven() async {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let making = making()
+        let url = await whenWritten(making) { making.maker.close(making.store) }
+        #expect(url == nil)
+        #expect(paths == [])
+        #expect(!making.maker.hasFailed)
+    }
+
+    @Test func aSheetClosedBeforeTheWorkBeganMakesNothing() async {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let making = making()
+        making.maker.close(making.store)
+        #expect(await making.make() == nil)
+        #expect(paths == [])
+        making.maker.start()
+        #expect(await making.make() == nil)
+    }
+
+    /// Given already, and then "Cancel" on a sheet that is closing.
+    @Test func aReportGivenToAClosingSheetIsDeleted() async {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let making = making()
+        #expect(await making.make() != nil)
+        making.maker.close(making.store)
+        #expect(paths == [])
+    }
+
+    @Test func aReportOfADeletedCheckupIsNotGiven() async {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let making = making()
+        let url = await whenWritten(making) { making.store.delete(making.request.checkup.id) }
+        #expect(url == nil)
+        #expect(paths == [])
+    }
+
+    @Test func afterAFailureItCanBeTriedAgain() async {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let making = making()
+        #expect(await making.maker.make(making.request, showsNames: false, store: making.store, isAllowed: false) == nil)
+        #expect(making.maker.hasFailed && !making.maker.isMaking)
+        making.maker.start()
+        #expect(!making.maker.hasFailed)
+        #expect(await making.make() != nil)
+    }
+
     @Test func deletingACheckupDeletesTheReport() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = CheckupStore(file: folder.appending(path: "spectra-checkups.json"), report: file)
@@ -742,7 +912,7 @@ private extension CheckupReport {
             if case .item(let text) = line { "•\(text)" } else { line.text }
         } }
     }
-    var texts: [String] { sections.flatMap { [$0.heading].compactMap(\.self) + $0.lines.map(\.text) } + [title, date, fileName] }
+    var texts: [String] { sections.flatMap { [$0.heading].compactMap(\.self) + $0.lines.map(\.text) } + [title, day, fileName] }
 
     var dump: String {
         sections.flatMap { section in

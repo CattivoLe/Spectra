@@ -37,7 +37,7 @@ nonisolated struct CheckupPDF {
                     Self.draw(placed.line.text, x: Self.margin + placed.line.indent, baseline: placed.baseline, in: context.cgContext)
                 }
                 let foot = Self.page.height - Self.margin
-                Self.draw(Self.line(report.date, .foot), x: Self.margin, baseline: foot, in: context.cgContext)
+                Self.draw(Self.line(report.day, .foot), x: Self.margin, baseline: foot, in: context.cgContext)
                 let number = Self.line(String(localized: "Page \(index + 1) of \(pages.count)"), .foot)
                 Self.draw(number, x: Self.page.width - Self.margin - Self.size(number).width, baseline: foot, in: context.cgContext)
             }

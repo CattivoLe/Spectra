@@ -26,8 +26,8 @@ nonisolated struct CheckupReport: Equatable, Sendable {
     var sections: [Section]
     /// Of the document, for its properties: nothing in it depends on what was found.
     var title: String
-    /// When the checkup ended, for the foot of every page.
-    var date: String
+    /// The day of the checkup, for the foot of every page.
+    var day: String
     var fileName: String
 }
 
@@ -37,14 +37,14 @@ extension CheckupReport {
          locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) {
         let changed = comparison.map { $0.fixed + $0.new + $0.gone } ?? []
         var names = CheckupReportNames(showsNames: showsNames, of: CheckupRules.visible(checkup).flatMap(\.subjects) + changed.compactMap(\.subject))
-        let day = Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: timeZone).day().month(.wide).year()
+        let date = Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: timeZone).day().month(.wide).year()
         title = String(localized: "Network and phone checkup")
-        date = checkup.finished.formatted(day.hour().minute())
+        day = checkup.finished.formatted(date)
         fileName = Self.fileName(checkup, timeZone: timeZone)
 
         let header = Section(kind: .header, heading: title, lines: [
-            .text(date), .text(names.network(checkup)), .text("\(system) · Spectra \(version)"),
-        ])
+            .text(checkup.finished.formatted(date.hour().minute())), names.network(checkup).map(Line.text), .text("\(system) · Spectra \(version)"),
+        ].compactMap(\.self))
         let verdict = Section(kind: .verdict, lines: [
             .text(CheckupTexts.verdict(CheckupRules.verdict(checkup))),
             .text(String(localized: "Checked \(checkup.checkedCount) of \(CheckupBlock.allCases.count)")),
@@ -52,7 +52,7 @@ extension CheckupReport {
         let fixes = Section(kind: .fixes, heading: String(localized: "What to fix"),
                             lines: CheckupRules.visible(checkup).flatMap { Self.lines($0, place: checkup.knownPlace, &names) })
         let changes = Section(kind: .comparison, heading: String(localized: "Since the last checkup"),
-                              lines: comparison.map { Self.lines($0, &names) { $0.formatted(day) } } ?? [])
+                              lines: comparison.map { Self.lines($0, &names) { $0.formatted(date) } } ?? [])
         let checked = Section(kind: .checked, heading: String(localized: "What was checked"),
                               lines: CheckupBlock.allCases.filter(checkup.isDone).flatMap { block in
             [.item(CheckupTexts.block(block))] + CheckupTexts.notes(block, isDone: true).map(Line.note)
@@ -76,7 +76,7 @@ extension CheckupReport {
         var lines: [Line] = [.action(weight, word: CheckupTexts.weight(weight), title: CheckupTexts.title(shown))]
         // The title names two devices at most. A tag has nothing more to say.
         if rule.block != .trackers, !shown.subjects.isEmpty, names.showsNames || shown.subjects.count > 2 {
-            let devices = shown.subjects.map { [$0.name, $0.ip.map { "(\($0))" }].compactMap(\.self).joined(separator: " ") }
+            let devices = shown.subjects.map { CheckupReportNames.withAddress($0) }
             lines.append(.text(String(localized: "Devices: \(devices.joined(separator: ", "))")))
         }
         lines += [.label(String(localized: "Why it matters")), .text(CheckupTexts.why(shown)), .label(String(localized: "How to fix"))]
@@ -128,9 +128,26 @@ struct CheckupReportNames {
         var prints: [[String]]
         var name: String
 
-        var hardware: Set<String> { Set(prints.joined().filter(Self.isHardware)) }
+        /// Behind a Wi‑Fi repeater several devices have one hardware address: another name and another IP address tell them apart.
+        func hasHardware(of subject: CheckupSubject) -> Bool {
+            compare("mac:", subject) == .same && !(compare("name:", subject) == .other && compare("ip:", subject) == .other)
+        }
 
-        nonisolated static func isHardware(_ print: String) -> Bool { print.hasPrefix("mac:") }
+        /// The maker's name alone may be the neighbour's: the address has to be the same too.
+        func hasNameAndAddress(of subject: CheckupSubject) -> Bool {
+            compare("mac:", subject) != .other && prints.contains { prints in
+                CheckupRules.isSameDevice(subject.prints, prints) && subject.prints.contains { !CheckupRules.isStrong($0) && prints.contains($0) }
+            }
+        }
+
+        private enum Match { case same, other, unknown }
+
+        /// `unknown` when one of the two has no print of this sort.
+        private func compare(_ sort: String, _ subject: CheckupSubject) -> Match {
+            let own = Set(prints.joined().filter { $0.hasPrefix(sort) }), theirs = subject.prints.filter { $0.hasPrefix(sort) }
+            if own.isEmpty || theirs.isEmpty { return .unknown }
+            return own.isDisjoint(with: theirs) ? .other : .same
+        }
     }
 
     private var devices: [Device] = []
@@ -165,13 +182,8 @@ struct CheckupReportNames {
             for (index, device) in found.enumerated() where device != nil && found.count(where: { $0 == device }) == 1 { known[index] = device }
         }
         if ofThen {
-            find { !$0.hardware.isDisjoint(with: $1.prints) }
-            // The maker's name alone may be the neighbour's: the address has to be the same too.
-            find { device, subject in
-                (device.hardware.isEmpty || !subject.prints.contains(where: Device.isHardware)) && device.prints.contains { prints in
-                    CheckupRules.isSameDevice(subject.prints, prints) && subject.prints.contains { !CheckupRules.isStrong($0) && prints.contains($0) }
-                }
-            }
+            find { $0.hasHardware(of: $1) }
+            find { $0.hasNameAndAddress(of: $1) }
         }
         for (index, subject) in subjects.enumerated() where !isTag[index] && known[index] == nil { known[index] = add(subject) }
         return zip(subjects, known).map { subject, index in
@@ -189,10 +201,20 @@ struct CheckupReportNames {
         }
     }
 
-    func network(_ checkup: Checkup) -> String {
+    /// Nil when there is no name to show and whose network it is comes from a later version.
+    func network(_ checkup: Checkup) -> String? {
         var shown = checkup
         shown.network = showsNames ? Self.allowed(checkup.network?.ssid).map { CheckupNetwork(ssid: $0) } : nil
-        return CheckupTexts.network(shown)
+        return shown.network == nil && CheckupPlace(rawValue: checkup.place) == nil ? nil : CheckupTexts.network(shown)
+    }
+
+    /// "Example NAS (192.0.2.30)" of a device that is already shown. A name written from the right is closed in signs that
+    /// are not seen, or the addresses of a list would go to other names.
+    static func withAddress(_ shown: CheckupSubject) -> String {
+        let name = shown.name ?? ""
+        guard let ip = shown.ip else { return name }
+        let isFromTheRight = name.range(of: "[\\p{Bidi_Class=R}\\p{Bidi_Class=AL}]", options: .regularExpression) != nil
+        return "\(isFromTheRight ? "\u{2068}\(name)\u{2069}" : name) (\(ip))"
     }
 
     private mutating func add(_ subject: CheckupSubject) -> Int {
@@ -219,7 +241,8 @@ struct CheckupReportNames {
             default: text.append(scalar)
             }
         }
-        let line = String(text).split(separator: " ").joined(separator: " ")
+        // Sign by sign: a space with an accent over it is a space too.
+        let line = text.split(separator: " ").map { String($0) }.joined(separator: " ")
         return line.isEmpty || hasHardwareAddress(line) ? nil : line
     }
 

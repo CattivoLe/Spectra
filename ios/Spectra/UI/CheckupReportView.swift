@@ -26,67 +26,95 @@ struct CheckupReportRequest: Identifiable {
     }
 }
 
+/// The making of one report, for as long as its sheet is open. A sheet that is closed still lives until it is off the
+/// screen, which takes longer than a report does: what was made by then is not given to anyone.
+@Observable final class CheckupReportMaker {
+    private(set) var isMaking = false
+    private(set) var hasFailed = false
+    @ObservationIgnored private var isClosed = false
+
+    func start() {
+        guard !isClosed else { return }
+        isMaking = true
+        hasFailed = false
+    }
+
+    /// Nil when it failed or nobody waits for it any more. After a success it goes on being `isMaking`: the sheet is closing.
+    func make(_ request: CheckupReportRequest, showsNames: Bool, store: CheckupStore, isAllowed: Bool) async -> URL? {
+        guard !isClosed else { return nil }
+        do {
+            let url = try await request.make(showsNames: showsNames, file: store.report, isAllowed: isAllowed)
+            if !isClosed, !Task.isCancelled, !store.deleted.contains(request.checkup.id) { return url }
+            store.report.delete()
+        } catch {
+            hasFailed = !isClosed && !(error is CancellationError)
+        }
+        isMaking = false
+        return nil
+    }
+
+    /// Before the sheet begins to close, unless it closes because the report is ready.
+    func close(_ store: CheckupStore) {
+        isClosed = true
+        if isMaking { store.report.delete() }
+    }
+}
+
 /// Before a report is made: with names or without. The choice is not remembered, so names never go by habit.
 struct CheckupReportSheet: View {
     var request: CheckupReportRequest
-    var onMade: (URL) -> Void
+    /// A report to share once the sheet is gone. Nil takes back the one that was given.
+    var onMade: (URL?) -> Void
 
     @Environment(CheckupStore.self) private var store
     @Environment(Edition.self) private var edition
     @Environment(\.dismiss) private var dismiss
+    @State private var maker = CheckupReportMaker()
     @State private var showsNames = false
-    @State private var isMaking = false
-    @State private var hasFailed = false
 
     var body: some View {
         NavigationStack {
             SpectraList {
                 Section {
                     Toggle("Show network and device names", isOn: $showsNames)
-                        .disabled(isMaking)
+                        .disabled(maker.isMaking)
                 } footer: {
                     Text("Without names you can send the report to a technician or your provider")
                 }
                 Section {
-                    Button { isMaking = true } label: {
+                    Button { maker.start() } label: {
                         Text("Create report").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.spectraPill)
-                    .disabled(isMaking)
+                    .disabled(maker.isMaking)
                     .listRowBackground(Color.clear)
                 } footer: {
-                    if hasFailed { Text("Could not create the report").foregroundStyle(SpectraStyle.alertText) }
+                    if maker.hasFailed { Text("Could not create the report").foregroundStyle(SpectraStyle.alertText) }
                 }
             }
             .navigationTitle("Checkup report")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { close() }
                 }
             }
         }
         .presentationDetents([.medium, .large])
-        // Closing the sheet cancels it.
-        .task(id: isMaking) {
-            if isMaking { await make() }
+        .interactiveDismissDisabled(maker.isMaking)
+        .task(id: maker.isMaking) {
+            guard maker.isMaking, let url = await maker.make(request, showsNames: showsNames, store: store, isAllowed: edition.allows(.checkupReport)) else { return }
+            onMade(url)
+            dismiss()
         }
         .onChange(of: store.deleted.contains(request.checkup.id)) { _, isDeleted in
-            if isDeleted { dismiss() }
+            if isDeleted { close() }
         }
     }
 
-    private func make() async {
-        hasFailed = false
-        do {
-            let url = try await request.make(showsNames: showsNames, file: store.report, isAllowed: edition.allows(.checkupReport))
-            guard !Task.isCancelled, !store.deleted.contains(request.checkup.id) else { return store.report.delete() }
-            onMade(url)
-            dismiss()
-        } catch is CancellationError {
-        } catch {
-            hasFailed = true
-        }
-        isMaking = false
+    private func close() {
+        maker.close(store)
+        onMade(nil)
+        dismiss()
     }
 }
