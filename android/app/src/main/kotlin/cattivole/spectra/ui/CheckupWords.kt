@@ -6,6 +6,7 @@ import cattivole.spectra.core.CheckupChange
 import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupPlace
 import cattivole.spectra.core.CheckupRecord
+import cattivole.spectra.core.CheckupReminder
 import cattivole.spectra.core.CheckupReportWords
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupSubject
@@ -141,6 +142,24 @@ internal fun CheckupRecord.counts(comparison: CheckupComparison?): String = list
 /** Above an old result. A date may end in a full stop of its own, as the Russian one with a year does. */
 internal fun CheckupRecord.oldNote(day: (Long) -> String = { fullDate(it) }): String =
     tr("Checkup from %s. Things may be different now", day(finishedAt).removeSuffix("."))
+
+// Reminders
+
+/** "Once a month, 19:00", or "Off". */
+internal fun CheckupReminder.summary(clock: (Long) -> String = ::clockTime): String =
+    if (on) tr("%s, %s", tr(period.text), time(clock)) else tr("Off")
+
+/** The hour and minute as the system shows time. Of a winter day: no clocks are changed on it. */
+internal fun CheckupReminder.time(clock: (Long) -> String = ::clockTime): String =
+    clock(LocalDate.of(2026, 1, 15).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+
+/** "Next: January 27, 19:00". Never with a year: it is three months away at most. */
+internal fun nextReminder(at: Long, day: (Long) -> String = { fullDate(it, now = it) }, clock: (Long) -> String = ::clockTime): String =
+    tr("Next: %s", tr("%s, %s", day(at), clock(at)))
+
+/** Under "Time for a checkup": when the [last] one ended, and nothing else about it. */
+internal fun reminderText(last: Long?, now: Long, day: (Long, Long) -> String = { it, today -> fullDate(it, today) }): String =
+    if (last == null) tr("Check your network and phone") else tr("The last one was on %s", day(last, now))
 
 // Report
 
