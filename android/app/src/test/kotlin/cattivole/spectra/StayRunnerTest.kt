@@ -247,6 +247,8 @@ class StayRunnerTest {
         val lost = check { link = { unnamed } }
         assertEquals(listOf("page", "scan 1"), lost.probes.sent)
         assertTrue(lost.record.isDone(StayBlock.NETWORK))
+        // In the file it has the name the user was asked about.
+        assertEquals(StayNetwork("Guest Example", "192.0.2.0/24"), lost.record.network)
         // The other way round, too.
         assertTrue(check(asked = unnamed).record.isDone(StayBlock.NETWORK))
         // Another subnet is another network.

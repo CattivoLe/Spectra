@@ -1,5 +1,6 @@
 package cattivole.spectra
 
+import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.HttpBanner
 import cattivole.spectra.core.LanIdentity
 import cattivole.spectra.core.MacAddress
@@ -262,6 +263,27 @@ class StayScanTest {
             descriptions = mapOf(url to described("MediaRenderer"))
         }
         assertEquals("MediaRenderer", read.upnpType)
+    }
+
+    /** A camera may be built into something else, which is what the description is about. No other type is taken from there. */
+    @Test
+    fun aCameraInsideAnotherDevice() {
+        val url = "http://192.0.2.20/a.xml"
+        fun host(vararg types: String, toEverybody: Boolean = false) = scan(
+            Line(mapOf("192.0.2.20" to setOf(80))).apply {
+                val replies = mapOf("192.0.2.20" to types.map { LanIdentity.Ssdp(url, null, "urn:schemas-upnp-org:$it:1") })
+                if (toEverybody) everybody = replies else one = replies
+                descriptions = mapOf(url to "<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>Living Room TV</friendlyName></device></root>")
+            },
+        ).second.hosts.single()
+        for (toEverybody in listOf(false, true)) {
+            val inside = host("device:MediaRenderer", "device:DigitalSecurityCamera", toEverybody = toEverybody)
+            assertEquals(listOf("upnpCamera"), StayRules.signs(inside).map { it.code })
+            // What it is built into is still known.
+            assertEquals("Living Room TV" to DeviceArt.TV, inside.name to inside.kind)
+        }
+        assertEquals("MediaRenderer", host("device:Basic").upnpType)
+        assertEquals("MediaRenderer", host("service:DigitalSecurityCameraStillImage").upnpType)
     }
 
     @Test

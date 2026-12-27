@@ -114,6 +114,9 @@ class StayScan(
 
     /** Those whose UPnP description was read. */
     private val described = hashSetOf<String>()
+
+    /** The type of a camera a device has answered as. Kept apart from its description, which may be of the whole it is built into. */
+    private val cameraTypes = hashMapOf<String, String>()
     private val gate = Semaphore(INSPECTED_AT_ONCE)
     private val askedRtsp = hashSetOf<String>()
     private var edges = emptySet<String>()
@@ -126,7 +129,7 @@ class StayScan(
     private fun publish(vararg changed: LanDevice) {
         for (device in changed) {
             val ip = device.ipAddress
-            hosts[ip] = StayHost.of(device, ip in answered, mayBeRouter = !knowsRouter || ip in edges)
+            hosts[ip] = StayHost.of(device, ip in answered, mayBeRouter = !knowsRouter || ip in edges, cameraType = cameraTypes[ip])
         }
         found(StaySweep(hosts.values.toList(), swept, total, planned, asked))
     }
@@ -238,6 +241,11 @@ class StayScan(
 
     private suspend fun describe(device: LanDevice, replies: List<LanIdentity.Ssdp>) {
         val ip = device.ipAddress
+        val called = replies.mapNotNull { it.deviceType }
+        called.firstOrNull(NotableDevice::isCameraType)?.let {
+            cameraTypes[ip] = it
+            publish(device)
+        }
         if (ip in described && device.profile.upnp?.deviceType != null) return
         var best: UPnPIdentity? = null
         val locations = replies.mapNotNull { it.location }.distinct().filter { mayAsk(it, ip) }.take(DESCRIPTIONS)
@@ -250,7 +258,7 @@ class StayScan(
         val known = best ?: device.profile.upnp ?: UPnPIdentity()
         // Without a description the answer itself still says what answers.
         val types = listOfNotNull(known.deviceType, device.profile.upnp?.deviceType) +
-            replies.mapNotNull { it.deviceType }.sortedByDescending(NotableDevice::isCameraType)
+            called.sortedByDescending(NotableDevice::isCameraType)
         val upnp = known.copy(deviceType = types.firstOrNull())
         if (upnp == (device.profile.upnp ?: UPnPIdentity())) return
         device.profile = device.profile.copy(upnp = upnp)

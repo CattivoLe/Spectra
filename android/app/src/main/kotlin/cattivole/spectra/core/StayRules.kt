@@ -24,7 +24,8 @@ data class StayHost(
     val mayBeRouter: Boolean = false,
 ) {
     companion object {
-        fun of(device: LanDevice, answered: Boolean, mayBeRouter: Boolean = false): StayHost {
+        /** [cameraType] is the type of a camera it has answered as, whatever its description says. */
+        fun of(device: LanDevice, answered: Boolean, mayBeRouter: Boolean = false, cameraType: String? = null): StayHost {
             val upnp = device.profile.upnp
             val pages = device.profile.banners.flatMap { listOfNotNull(it.title, it.realm) }
             return StayHost(
@@ -36,7 +37,7 @@ data class StayHost(
                 isPhone = device.isLocalDevice,
                 answered = answered,
                 hasRtsp = device.profile.rtsp.isNotEmpty(),
-                upnpType = upnp?.deviceType,
+                upnpType = cameraType ?: upnp?.deviceType,
                 words = device.hostnames + device.services.flatMap { listOfNotNull(it.name, it.model) } +
                     listOfNotNull(upnp?.friendlyName, upnp?.model, upnp?.manufacturer) + pages,
                 maker = device.manufacturer,
