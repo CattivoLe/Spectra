@@ -677,8 +677,11 @@ private fun LanScanner.isStillOn(network: CheckupNetwork?): Boolean {
 private fun LanScanner.hasScanned(network: CheckupNetwork?): Boolean =
     network != null && lastScanned?.mayBe(network) == true && isStillOn(network)
 
-private fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? =
-    if (isStillOn(network)) devices.firstOrNull { CheckupRules.isSameDevice(it.fingerprints, subject.prints) } else null
+private fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? {
+    if (!isStillOn(network)) return null
+    val list = devices
+    return CheckupRules.indexOf(subject.prints, list.map { it.fingerprints })?.let(list::get)
+}
 
 /** An [old] one says only why: what the phone allows now is not what it allowed then. */
 private fun LazyListScope.missed(record: CheckupRecord, context: Context, old: Boolean, busy: Boolean, onAgain: () -> Unit) {

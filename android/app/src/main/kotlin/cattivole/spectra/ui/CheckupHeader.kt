@@ -54,7 +54,7 @@ fun LazyListScope.checkupHeader(model: SpectraModel, nav: AssistantNav) {
     val running = model.checkup.running
     val latest = model.checkups.latest
     item(key = "checkup-scene", contentType = "scene") {
-        val shown = if (running) model.checkup.soFar?.let(model.checkups::marked) else latest
+        val shown = if (running) model.checkup.soFar?.let { model.checkups.marked(it, model.checkup.hosts) } else latest
         CheckupScene(
             CheckupSceneLayout.of(shown, running),
             running,
