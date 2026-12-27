@@ -4,7 +4,7 @@ import SwiftUI
 /// puts the feature into the binding of `unlockSheet`, and the edition explains how to get it. The Full edition
 /// allows everything.
 nonisolated enum Feature: String, CaseIterable, Identifiable, Sendable {
-    case assistant, traceMap, unlimitedSites, export, fullHistory, fullPortScan, appLock
+    case assistant, traceMap, unlimitedSites, export, fullHistory, checkupReport, fullPortScan, appLock
 
     var id: String { rawValue }
 }

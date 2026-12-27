@@ -294,7 +294,7 @@ nonisolated enum CheckupRules {
         return !common.isEmpty && (!a.contains(where: isStrong) || !b.contains(where: isStrong))
     }
 
-    private static func isStrong(_ print: String) -> Bool { !print.hasPrefix("ip:") }
+    static func isStrong(_ print: String) -> Bool { !print.hasPrefix("ip:") }
 
     /// The one of `all` that is this device; a match by more than the address wins.
     static func index(of prints: [String], in all: [[String]]) -> Int? {
@@ -401,7 +401,7 @@ nonisolated enum CheckupRules {
         return unseen
     }
 
-    private static func isTag(_ print: String) -> Bool { print.hasPrefix("kind:") }
+    static func isTag(_ print: String) -> Bool { print.hasPrefix("kind:") }
 
     private static func compare(_ block: CheckupBlock, _ current: Checkup, with base: Checkup, isSeen: ([String]) -> Bool,
                                 into result: inout CheckupComparison) {
