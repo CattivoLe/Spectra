@@ -74,6 +74,9 @@ struct StayScanTests {
         var pages: [String: HTTPBanner] = [:]
         var subnet: SubnetInfo? = SubnetInfo(localIP: "192.0.2.5", netmask: "255.255.255.0", gateway: "192.0.2.1")
         var onTCP: (() -> Void)?
+        var onRTSP: (() -> Void)?
+        /// The Wi‑Fi has been away since the scan began.
+        var wasAway = false
 
         private(set) var tried: [(ip: String, port: UInt16)] = []
         private(set) var asked: [String] = []
@@ -92,6 +95,7 @@ struct StayScanTests {
                 bonjour: { BonjourFindings(names: self.names) },
                 rtsp: { ip, port in
                     self.asked.append("rtsp \(ip):\(port)")
+                    self.onRTSP?()
                     return self.streams.contains(ip) ? RTSPService(port: port) : nil
                 },
                 upnp: { ip in
@@ -102,7 +106,8 @@ struct StayScanTests {
                     self.asked.append("page \(ip):\(port)")
                     return self.pages[ip]
                 },
-                subnet: { self.subnet })
+                subnet: { self.subnet },
+                watch: { { self.wasAway } })
         }
 
         func scan(_ found: @escaping (StayNeighbours) -> Void = { _ in }) async -> StayNeighbours {
@@ -205,7 +210,7 @@ struct StayScanTests {
         #expect(StayRules.findings(StayFacts(hosts: hosts)).map(\.weight) == ["look", "look", "check", "check"])
     }
 
-    @Test(arguments: ["CCTV", "CCTV-Room3", "TVT camera"])
+    @Test(arguments: ["CCTV", "CCTV1", "CCTV-Room3", "TVT camera"])
     func nameOfACameraDoesNotTellTheKind(name: String) async {
         let net = Net()
         net.devices = ["192.0.2.20": [554]]
@@ -326,6 +331,30 @@ struct StayScanTests {
         gone.subnet = nil
         #expect(await gone.scan().trouble == .noAnswer)
         #expect(gone.tried.isEmpty)
+    }
+
+    /// Even when it is the same network again: those asked meanwhile could not answer, and it might have been another one.
+    @Test func wifiThatWentAwayAndCameBackEndsTheScan() async {
+        let net = Net()
+        net.devices = ["192.0.2.20": [80, 554], "192.0.2.21": [554]]
+        net.streams = ["192.0.2.20", "192.0.2.21"]
+        net.onTCP = { if net.tried.count >= 1_024 { net.wasAway = true } }
+        let early = await net.scan()
+        #expect(early.trouble == .noAnswer)
+        #expect(net.tried.count == 1_024)
+        #expect(net.asked.isEmpty)
+
+        // Among the last questions: what was found stays.
+        let late = Net()
+        late.devices = ["192.0.2.20": [554]]
+        late.streams = ["192.0.2.20"]
+        late.onRTSP = { late.wasAway = true }
+        var told = StayNeighbours()
+        let found = await late.scan { told = $0 }
+        #expect(found.trouble == .noAnswer)
+        #expect(found.isSwept)
+        #expect(told.hosts.map(\.ip) == ["192.0.2.20"])
+        #expect(StayRules.findings(StayFacts(hosts: found.hosts)).map(\.signs) == [["rtsp"]])
     }
 
     @Test func stopIsHeardBetweenTheSteps() async {

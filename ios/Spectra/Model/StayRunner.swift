@@ -201,11 +201,11 @@ final class StayRunner {
         guard !Task.isCancelled else { return }
         advance(.network, to: 1)
         if looked == .networkChanged { return dropNetwork() }
-        // Everybody answers: who else is there cannot be told, however the scan ended.
-        if answersForAll { return setNetwork(.answersForAll) }
         // The outer nil is the limit.
-        guard let looked else { return setNetwork(.timedOut) }
-        if let looked { return setNetwork(looked) }
+        if let looked, let looked { return setNetwork(looked) }
+        // Everybody answers: who else is there cannot be told, even when the time ran out after that.
+        if answersForAll { return setNetwork(.answersForAll) }
+        guard looked != nil else { return setNetwork(.timedOut) }
         // Nothing is asked any more. What has come up in the middle may have kept devices out of sight.
         let trouble = await troubleOfNetwork(agreed, within: min(Limits.phone, deadline - clock.now()))
         guard !Task.isCancelled else { return }

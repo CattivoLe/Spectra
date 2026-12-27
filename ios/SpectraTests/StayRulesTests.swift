@@ -73,10 +73,10 @@ struct StayRulesTests {
 
     // MARK: Whole words
 
-    @Test(arguments: ["Camera", "front-door camera", "IPCAM_01", "webcam", "NETCAM (2)", "My NVR", "DVR", "Doorbell", "Ring", "ring.local", "Axis Communications AB", "tapo c200", "камера camera", "CCTV", "CCTV-Room3", "TVT camera", "tvt"])
+    @Test(arguments: ["Camera", "front-door camera", "IPCAM_01", "webcam", "NETCAM (2)", "My NVR", "DVR", "Doorbell", "Ring", "ring.local", "Axis Communications AB", "tapo c200", "камера camera", "CCTV", "CCTV-Room3", "TVT camera", "tvt", "CCTV1", "camera2", "nvr8", "Camera 01", "IPCAM12_hall"])
     func cameraNames(text: String) { #expect(StayRules.isCameraName(text)) }
 
-    @Test(arguments: ["Cameraman2", "Camera1", "Murata Manufacturing", "String", "Springfield", "dvrs", "Axis", "ringö", "", "Printer", "CCTV2", "ATVT", "TV"])
+    @Test(arguments: ["Cameraman2", "camera2x", "2camera", "8nvr", "Ring2", "tapo1", "Murata Manufacturing", "String", "Springfield", "dvrs", "Axis", "ringö", "", "Printer", "ATVT", "TV"])
     func otherNames(text: String) { #expect(!StayRules.isCameraName(text)) }
 
     @Test func muratIsNoCameraAndRingIs() {
@@ -88,6 +88,7 @@ struct StayRulesTests {
         #expect(kind("Espressif Inc.") == .iot)
         // Words of this check alone: the list of makers stays as it was.
         #expect(kind("TVT") == nil)
+        #expect(kind("Ring2") == nil)
         #expect(found(host(maker: "Murata Manufacturing")).isEmpty)
     }
 

@@ -353,6 +353,19 @@ struct StayRunnerTests {
         #expect(stay.findings.isEmpty)
     }
 
+    /// The Wi‑Fi went away and came back, the same one.
+    @Test func brokenConnectionLeavesTheFindings() async throws {
+        for hosts in [[FakeRoom.camera], [FakeRoom.camera] + (100...250).map { StayHost(ip: "192.0.2.\($0)") }] {
+            let room = FakeRoom()
+            room.scan.hosts = hosts
+            room.scan.trouble = .noAnswer
+            let (stay, _) = try await room.check()
+            #expect(reasons(stay)[.network] == .noAnswer)
+            #expect(stay.findings.map(\.signs) == [["rtsp", "cameraName"]])
+            #expect(stay.network?.ssid == "Guest Example")
+        }
+    }
+
     @Test func silenceAtTheEndLeavesTheFindings() async throws {
         let room = FakeRoom()
         await room.run { room.runner.facts.isDone(.network) }

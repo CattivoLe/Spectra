@@ -18,12 +18,14 @@ nonisolated enum StayRules {
 
     /// What is not a camera even if it streams video: it has a reason to.
     private static let streamsByItself: Set<DeviceArt> = [.tv, .box, .console, .phone, .tablet, .laptop, .desktop, .storage, .router]
-    private static let cameraWords = ["camera", "ipcam", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt"] + SuspiciousOUI.cameraMakers
+    private static let cameraWords = ["camera", "ipcam", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt"]
 
     // MARK: Signs
 
     /// Whether someone named this after a camera or a company that makes them.
-    static func isCameraName(_ text: String) -> Bool { WholeWords.contains(cameraWords, in: text) }
+    static func isCameraName(_ text: String) -> Bool {
+        WholeWords.contains(cameraWords, in: text, mayBeNumbered: true) || WholeWords.contains(SuspiciousOUI.cameraMakers, in: text)
+    }
 
     static func signs(of host: StayHost) -> [StaySign] {
         guard !host.isPhone else { return [] }
@@ -149,13 +151,14 @@ nonisolated enum StayRules {
 /// Looks for words as people read them: "Ring" is in "Ring LLC" and not in "Manufacturing".
 nonisolated enum WholeWords {
     /// Whether one of these is there with nothing but a boundary on both sides: anything except a letter or a digit.
-    /// The words are in lower case.
-    static func contains(_ words: [String], in text: String) -> Bool {
+    /// The words are in lower case. `mayBeNumbered`: digits right after it do not hide a word, as in "camera2".
+    static func contains(_ words: [String], in text: String, mayBeNumbered: Bool = false) -> Bool {
         let text = text.lowercased()
         return words.contains { word in
             var rest = text.startIndex..<text.endIndex
             while let found = text.range(of: word, options: .literal, range: rest) {
-                let before = text.unicodeScalars[..<found.lowerBound].last, after = text.unicodeScalars[found.upperBound...].first
+                let before = text.unicodeScalars[..<found.lowerBound].last, tail = text.unicodeScalars[found.upperBound...]
+                let after = mayBeNumbered ? tail.first { $0.properties.generalCategory != .decimalNumber } : tail.first
                 if !isPart(before), !isPart(after) { return true }
                 rest = text.index(after: found.lowerBound)..<text.endIndex
             }

@@ -1,4 +1,6 @@
 import Foundation
+import Network
+import Synchronization
 
 /// Which addresses of the network are tried.
 nonisolated struct StayScope: Equatable, Sendable {
@@ -78,6 +80,8 @@ struct StayProbes {
     var page: (_ ip: String, _ port: Int) async -> HTTPBanner?
     /// The subnet the phone is on at the moment.
     var subnet: () -> SubnetInfo?
+    /// Watches the Wi‑Fi from now on; the answer is whether it has been away since, even for a moment.
+    var watch: () -> () -> Bool
 
     static let live = StayProbes(
         tcp: { await probeTCP($0, timeout: .milliseconds(1500), progress: $1) },
@@ -85,7 +89,31 @@ struct StayProbes {
         rtsp: { ip, port in await runInBackground { LANProbes.rtspServices(ip, ports: [port]).first } },
         upnp: { ip in await runInBackground { LANProbes.discoverUPnP(ip, avoiding: StayPorts.closed) } },
         page: { ip, port in await runInBackground { LANProbes.httpBanners(ip, ports: [port]).first } },
-        subnet: { SubnetInfo.current() })
+        subnet: { SubnetInfo.current() },
+        watch: {
+            let watch = WiFiWatch()
+            return { watch.wasAway }
+        })
+}
+
+/// Notices that the Wi‑Fi went away, also between two looks at it. Watches for as long as it is kept.
+nonisolated final class WiFiWatch: Sendable {
+    private let monitor = NWPathMonitor(requiredInterfaceType: .wifi)
+    private let seen = Mutex((here: false, away: false))
+
+    var wasAway: Bool { seen.withLock { $0.away } }
+
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            // Only what was there can go away: a network without the internet may never count as usable.
+            self?.seen.withLock { seen in
+                if path.status == .satisfied { seen.here = true } else if seen.here { seen.away = true }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "cattivole.stay-wifi"))
+    }
+
+    deinit { monitor.cancel() }
 }
 
 /// Looks at who is on someone else's network, gently: the ports of `StayPorts`, no shares, no passwords, no video, and
@@ -108,13 +136,20 @@ struct StayScan {
         let others = scope.addresses.filter { $0 != subnet.localIP }
         let hasOwn = others.count < scope.addresses.count
         var open: [String: Set<Int>] = [:]
+        let wasAway = probes.watch()
+
+        /// Whether the phone is still on the network it was asked about. The addresses of another one are nobody's to try.
+        func isHere() -> Bool {
+            known.trouble = trouble(wasAway: wasAway())
+            return known.trouble == nil
+        }
 
         /// Adds who has answered; false when the phone is not where it was, and nothing more may be sent.
         func sweep(_ addresses: [String], from start: Double, to end: Double, isFirst: Bool) async -> Bool {
             // A few at a time, to notice in between that the phone has moved to another network.
             let step = 64
             for first in stride(from: 0, to: addresses.count, by: step) {
-                guard !Task.isCancelled, isHere(&known) else { return false }
+                guard !Task.isCancelled, isHere() else { return false }
                 let part = addresses[first..<min(first + step, addresses.count)]
                 let targets = part.flatMap { ip in StayPorts.sweep.map { (ip: ip, port: $0) } }
                 let answers = await probes.tcp(targets) { _ in }
@@ -130,7 +165,7 @@ struct StayScan {
             return true
         }
 
-        guard !Task.isCancelled, isHere(&known) else { return known }
+        guard !Task.isCancelled, isHere() else { return known }
         async let names = probes.bonjour()
         guard await sweep(others, from: 0, to: 0.4, isFirst: true) else { return known }
         // The first connection to a device waits for its hardware address, which one asleep may not give in time.
@@ -169,42 +204,33 @@ struct StayScan {
             }
             for _ in 0..<Self.together { ask() }
             for await (ip, profile) in group {
-                guard !Task.isCancelled, isHere(&known) else {
+                // What it has said counts, whatever has happened to the network since.
+                if let index = known.hosts.firstIndex(where: { $0.ip == ip }) {
+                    known.hosts[index] = host(ip, open: open[ip], bonjour, profile)
+                }
+                guard !Task.isCancelled, isHere() else {
                     group.cancelAll()
                     return false
                 }
                 asked += 1
-                if let index = known.hosts.firstIndex(where: { $0.ip == ip }) {
-                    known.hosts[index] = host(ip, open: open[ip], bonjour, profile)
-                }
                 found(known)
                 progress(0.75 + 0.25 * Double(asked) / Double(queue.count))
                 ask()
             }
             return true
         }
-        if isDone, !Task.isCancelled { _ = isHere(&known) }
+        if isDone, !Task.isCancelled { _ = isHere() }
         return known
     }
 
-    /// Whether the phone is still on the subnet it was asked about. The addresses of another one are nobody's to try.
-    private func isHere(_ known: inout StayNeighbours) -> Bool {
-        guard let now = probes.subnet() else {
-            // Wi‑Fi is gone for now; whether for good is seen at the end.
-            known.trouble = .noAnswer
-            return false
-        }
-        guard now.networkLabel == subnet.networkLabel else {
-            known.trouble = .networkChanged
-            return false
-        }
-        // Many networks have the same range. A new address of the phone may mean another one, or only a new lease: the last
-        // look at the network tells which.
-        guard now.localIP == subnet.localIP else {
-            known.trouble = .noAnswer
-            return false
-        }
-        return true
+    /// Why nothing more may be sent.
+    private func trouble(wasAway: Bool) -> StayReason? {
+        // Wi‑Fi is gone for now; whether for good is seen at the end.
+        guard let now = probes.subnet() else { return .noAnswer }
+        guard now.networkLabel == subnet.networkLabel else { return .networkChanged }
+        // Many networks have the same range. A new address of the phone, or a Wi‑Fi that came back, may mean another one: the
+        // last look at the network tells. On the same one those asked meanwhile could not have been heard.
+        return now.localIP == subnet.localIP && !wasAway ? nil : .noAnswer
     }
 
     /// One question at a time: after Stop the next one is not asked.
