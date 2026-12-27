@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MoreVert
@@ -291,7 +292,18 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
     var hiding by rememberSaveable { mutableStateOf<HideQuestion?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var answering by rememberSaveable { mutableStateOf<CheckupNetwork?>(null) }
+    var reporting by rememberSaveable { mutableStateOf<String?>(null) }
+    /** One that was not saved is gone from the store once the next one ends. */
+    var reported by remember { mutableStateOf<CheckupRecord?>(null) }
 
+    reporting?.let { asked ->
+        val subject = checkups.reported(asked, reported)
+        if (subject == null) {
+            LaunchedEffect(asked, checkups.loaded) { if (checkups.loaded) reporting = null }
+            return@let
+        }
+        CheckupReportSheet(subject, comparison = { checkups.comparison(subject) }, onDismiss = { reporting = null })
+    }
     hiding?.let { asked ->
         val rule = asked.rule(checkups)
         if (rule == null) {
@@ -314,7 +326,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
         DeleteCheckup(onDismiss = { deleting = null }) {
             deleted = record?.let { it to old }
             nav.leaveDeletedCheckup()
-            checkups.delete(asked)
+            model.deleteCheckup(asked)
         }
     }
     val network = record?.network
@@ -342,6 +354,12 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
         title = tr("Checkup"),
         onBack = nav::back,
         actions = {
+            if (record != null && deleted == null) {
+                IconButton(onClick = {
+                    reporting = record.id
+                    reported = record
+                }) { Icon(Icons.Rounded.IosShare, contentDescription = tr("Share report")) }
+            }
             // One that was not saved has nothing to delete.
             if (record != null && deleted == null && checkups.isSaved(record.id)) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = tr("Checkup menu")) }
