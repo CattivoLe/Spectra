@@ -5,7 +5,10 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
-## Unreleased
+## 2.3.0 (2026-12-27)
+
+Reminders of the next checkup, and whole texts from the assistant. The sensor firmware is the
+same, 0.13.0: a sensor that has it needs no update.
 
 - Checkup reminders on iPhone and Android: a notification once a week, a month or three months
   that it is time for the next checkup. They are off until you turn them on: the
