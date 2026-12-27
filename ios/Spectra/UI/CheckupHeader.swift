@@ -48,13 +48,19 @@ nonisolated enum ReminderLanding {
     /// It is there already.
     case stay
 
-    /// `isAtResult`: nothing but the last result is open on the tab. `isCovered`: a window is over the app.
-    init(isRunning: Bool, hasCheckup: Bool, isAtRoot: Bool, isAtResult: Bool, isCovered: Bool) {
+    /// `isAtResult`: nothing but the last result is open on the tab. `isResultOnTop`: an earlier tap has put it on top of
+    /// something. `isCovered`: a window is over the app.
+    init(isRunning: Bool, hasCheckup: Bool, isAtRoot: Bool, isAtResult: Bool, isResultOnTop: Bool, isCovered: Bool) {
         if isRunning || !hasCheckup {
             self = isAtRoot ? .stay : isCovered ? .tabLater : .tab
         } else {
-            self = isAtResult ? .stay : isCovered && !isAtRoot ? .resultOnTop : .result
+            self = isAtResult || isCovered && isResultOnTop ? .stay : isCovered && !isAtRoot ? .resultOnTop : .result
         }
+    }
+
+    /// The window is closed: whether the tab itself is still wanted. Whoever has opened something else meanwhile stays there.
+    static func isStillWanted(from opened: NavigationPath, now path: NavigationPath, on tab: RootView.Tab?) -> Bool {
+        path == opened && tab == .assistant
     }
 }
 

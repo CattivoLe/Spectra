@@ -140,7 +140,7 @@ struct ProReminderTests {
 
     /// Pro was there, and the reminders were turned on.
     private func turnedOn() async {
-        pro.settle(owned: true, originalAppVersion: nil)
+        await pro.settle(owned: true, originalAppVersion: nil)
         await phone.turnOn()
         #expect(phone.center.pending.count == 3)
     }
@@ -153,36 +153,36 @@ struct ProReminderTests {
         return pro
     }
 
-    @Test func whatIsKnownAboutPro() {
+    @Test func whatIsKnownAboutPro() async {
         #expect(!pro.isKnown)
         // No purchase, and `AppTransaction` did not answer: the app may have been bought while it was paid.
-        pro.settle(owned: false, originalAppVersion: nil)
+        await pro.settle(owned: false, originalAppVersion: nil)
         #expect(!pro.isPro && !pro.isKnown)
         // The purchase is there, but could not be confirmed.
-        pro.settle(owned: nil, originalAppVersion: "3")
+        await pro.settle(owned: nil, originalAppVersion: "3")
         #expect(!pro.isPro && !pro.isKnown)
-        pro.settle(owned: false, originalAppVersion: "3")
+        await pro.settle(owned: false, originalAppVersion: "3")
         #expect(!pro.isPro && pro.isKnown)
-        pro.settle(owned: true, originalAppVersion: nil)
+        await pro.settle(owned: true, originalAppVersion: nil)
         #expect(pro.isPro && pro.isKnown)
         // Known once, the first installation does not change.
-        pro.settle(owned: false, originalAppVersion: nil)
+        await pro.settle(owned: false, originalAppVersion: nil)
         #expect(!pro.isPro && pro.isKnown)
     }
 
-    @Test func theEditionPassesItOn() {
+    @Test func theEditionPassesItOn() async {
         let edition = Edition(wifi: CurrentWiFi()), override = edition.pro.testOverride
         defer { edition.pro.setTestOverride(override) }
         edition.pro.setTestOverride(.newUser)
         #expect(CheckupReminders.Access(edition) == .unknown)
-        edition.pro.settle(owned: false, originalAppVersion: nil)
+        await edition.pro.settle(owned: false, originalAppVersion: nil)
         #expect(CheckupReminders.Access(edition) == .locked)
         edition.pro.setTestOverride(.pro)
         #expect(CheckupReminders.Access(edition) == .open)
     }
 
     @Test func withoutProThereIsNothingToTurnOn() async {
-        pro.settle(owned: false, originalAppVersion: "3")
+        await pro.settle(owned: false, originalAppVersion: "3")
         await phone.open()
         #expect(!phone.reminders.isAvailable)
         await phone.turnOn()
@@ -200,7 +200,7 @@ struct ProReminderTests {
         await phone.finishCheckup()
         #expect(phone.center.times.first == "2027-02-10 19:00")
         // No purchase, and `AppTransaction` did not answer: still not a no.
-        silent.settle(owned: false, originalAppVersion: nil)
+        await silent.settle(owned: false, originalAppVersion: nil)
         phone.reminders.refresh()
         await phone.reminders.settled()
         #expect(phone.center.pending.count == 3)
@@ -211,7 +211,7 @@ struct ProReminderTests {
         phone.now = phone.date("2027-01-27 19:01")
         _ = phone.center.deliver()
         let gone = await launchAgain()
-        gone.settle(owned: false, originalAppVersion: "3")
+        await gone.settle(owned: false, originalAppVersion: "3")
         phone.reminders.refresh()
         await phone.reminders.settled()
         #expect(phone.center.pending.isEmpty)
@@ -224,24 +224,46 @@ struct ProReminderTests {
         #expect(phone.center.pending.isEmpty)
     }
 
+    /// The answer about the first installation may take long, and Pro may be bought meanwhile.
+    @Test func aLateAnswerDoesNotTakeAwayWhatWasBoughtMeanwhile() async {
+        await pro.settle(owned: false) {
+            #expect(!pro.isKnown)
+            await turnedOn()
+            return "3"
+        }
+        #expect(pro.status == .purchased(familyShared: false))
+        phone.reminders.refresh()
+        await phone.reminders.settled()
+        #expect(phone.reminders.isOn)
+        #expect(phone.center.pending.count == 3)
+        #expect(phone.defaults.bool(forKey: CheckupReminders.openKey))
+        // The answer was not lost either.
+        await pro.settle(owned: false, originalAppVersion: nil)
+        #expect(!pro.isPro && pro.isKnown)
+    }
+
     @Test func whenProReturnsTheyDoTooAndTheCountBeginsAnew() async {
         await turnedOn()
-        pro.settle(owned: false, originalAppVersion: "3")
+        await pro.settle(owned: false, originalAppVersion: "3")
         await phone.open()
         #expect(phone.center.pending.isEmpty)
         phone.now = phone.date("2027-02-05 12:00")
-        pro.settle(owned: true, originalAppVersion: nil)
+        await pro.settle(owned: true, originalAppVersion: nil)
         phone.reminders.refresh()
         await phone.reminders.settled()
         #expect(phone.reminders.isOn)
         #expect(phone.center.times.first == "2027-03-05 19:00")
         // By the rule of turning on: from the last checkup, while its first date is ahead.
-        pro.settle(owned: false, originalAppVersion: "3")
+        await pro.settle(owned: false, originalAppVersion: "3")
         await phone.open()
         phone.last = phone.date("2027-02-01 10:00")
         phone.now = phone.date("2027-02-10 12:00")
-        pro.settle(owned: true, originalAppVersion: nil)
+        await pro.settle(owned: true, originalAppVersion: nil)
         await phone.open()
         #expect(phone.center.times.first == "2027-03-01 19:00")
     }
+}
+
+private extension ProAccess {
+    func settle(owned: Bool?, originalAppVersion: String?) async { await settle(owned: owned) { originalAppVersion } }
 }

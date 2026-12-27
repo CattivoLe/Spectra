@@ -23,6 +23,8 @@ struct AssistantView: View {
     @State private var resultAwaitedAfter: Set<String>?
     /// Waits for a window over the app to close, after a reminder was tapped.
     @State private var landing: Task<Void, Never>?
+    /// What was open once a tapped reminder had put the last result on top of it.
+    @State private var pathWithResult: NavigationPath?
     /// The folder shown; `nil` is every summary.
     @State private var shownFolder: UUID?
     @State private var showModels = false
@@ -152,10 +154,13 @@ struct AssistantView: View {
         landing?.cancel()
         let place = ReminderLanding(
             isRunning: checkupRunner.isRunning, hasCheckup: checkups.latest != nil, isAtRoot: path.isEmpty,
-            isAtResult: path == NavigationPath([CheckupRoute.result]), isCovered: UIApplication.shared.hasWindowOnTop)
+            isAtResult: path == NavigationPath([CheckupRoute.result]), isResultOnTop: path == pathWithResult,
+            isCovered: UIApplication.shared.hasWindowOnTop)
         switch place {
         case .result: path = NavigationPath([CheckupRoute.result])
-        case .resultOnTop: path.append(CheckupRoute.result)
+        case .resultOnTop:
+            path.append(CheckupRoute.result)
+            pathWithResult = path
         case .tab: path = NavigationPath()
         case .tabLater:
             let opened = path
@@ -163,8 +168,7 @@ struct AssistantView: View {
                 while UIApplication.shared.hasWindowOnTop {
                     do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
                 }
-                // Whoever has opened something else meanwhile stays there.
-                if path == opened, tabs.shown == .assistant { showCheckup() }
+                if ReminderLanding.isStillWanted(from: opened, now: path, on: tabs.shown) { showCheckup() }
             }
         case .stay: break
         }

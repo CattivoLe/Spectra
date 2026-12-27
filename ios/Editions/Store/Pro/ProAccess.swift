@@ -132,23 +132,23 @@ final class ProAccess {
             owned = true
             family = transaction.ownershipType == .familyShared
         }
+        await settle(owned: isUnclear && !owned ? nil : owned, familyShared: family) {
+            guard case .verified(let app)? = try? await AppTransaction.shared else { return nil }
+            return app.originalAppVersion
+        }
+    }
+
+    /// What the App Store said: `owned` is nil when the purchase could not be read, `firstInstallation` gives nil when there
+    /// was no answer. The purchase is kept before the wait for that answer: it may take long, and Pro may be bought meanwhile.
+    func settle(owned: Bool?, familyShared: Bool = false, firstInstallation: () async -> String?) async {
+        purchased = (owned == true, familyShared)
+        hasReadPurchases = owned != nil
         // The original purchase matters only without a purchase of Pro and without an override standing in for it.
         // Asked once: outside the App Store (a build run from Xcode without the StoreKit file) the question
         // shows an Apple Account sign-in.
-        var original: String?
-        if !owned, testOverride.originalBuild == nil, originalAppVersion == nil,
-           case .verified(let app)? = try? await AppTransaction.shared {
-            original = app.originalAppVersion
+        if owned != true, testOverride.originalBuild == nil, originalAppVersion == nil, let version = await firstInstallation() {
+            originalAppVersion = version
         }
-        settle(owned: isUnclear && !owned ? nil : owned, familyShared: family, originalAppVersion: original)
-    }
-
-    /// What the App Store said: `owned` is nil when the purchase could not be read, `originalAppVersion` when there was no
-    /// answer about the first installation.
-    func settle(owned: Bool?, familyShared: Bool = false, originalAppVersion: String?) {
-        purchased = (owned == true, familyShared)
-        hasReadPurchases = owned != nil
-        if let originalAppVersion { self.originalAppVersion = originalAppVersion }
         decide()
     }
 

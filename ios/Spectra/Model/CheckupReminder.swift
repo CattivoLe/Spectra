@@ -98,6 +98,15 @@ nonisolated struct CheckupReminder: Codable, Equatable, Sendable {
 nonisolated struct CheckupReminderNotice: Equatable, Sendable {
     static let identifiers = (1...CheckupReminder.count).map { "checkup-reminder-\($0)" }
 
+    static func identifiers(except kept: [String]) -> [String] { identifiers.filter { !kept.contains($0) } }
+
+    /// The reminders among the notifications on the screen that a newer one has taken the place of.
+    static func outdated(among shown: [(identifier: String, date: Date)]) -> [String] {
+        let reminders = shown.filter { identifiers.contains($0.identifier) }
+        guard let newest = reminders.max(by: { $0.date < $1.date }) else { return [] }
+        return reminders.map(\.identifier).filter { $0 != newest.identifier }
+    }
+
     var identifier: String
     /// Year, month, day, hour and minute on the clock of wherever the phone is by then.
     var time: DateComponents
@@ -175,8 +184,7 @@ struct SystemReminderCenter: ReminderCenter {
 
     func schedule(_ notices: [CheckupReminderNotice]) async {
         // One with the same identifier takes the place of the old.
-        let kept = Set(notices.map(\.identifier))
-        center.removePendingNotificationRequests(withIdentifiers: CheckupReminderNotice.identifiers.filter { !kept.contains($0) })
+        center.removePendingNotificationRequests(withIdentifiers: CheckupReminderNotice.identifiers(except: notices.map(\.identifier)))
         for notice in notices { try? await center.add(notice.request) }
         await Self.keepNewestShown()
     }
@@ -185,15 +193,14 @@ struct SystemReminderCenter: ReminderCenter {
 
     /// The one that is about to be shown takes the place of those before it. It is not among the shown ones yet.
     static func clearShown(before identifier: String) {
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: CheckupReminderNotice.identifiers.filter { $0 != identifier })
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: CheckupReminderNotice.identifiers(except: [identifier]))
     }
 
     /// Several may have come while the app was closed: the system shows them without asking it.
     static func keepNewestShown() async {
         let center = UNUserNotificationCenter.current()
-        let shown = await center.deliveredNotifications().filter { CheckupReminderNotice.identifiers.contains($0.request.identifier) }
-        guard let newest = shown.max(by: { $0.date < $1.date }) else { return }
-        center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier).filter { $0 != newest.request.identifier })
+        let shown = await center.deliveredNotifications().map { (identifier: $0.request.identifier, date: $0.date) }
+        center.removeDeliveredNotifications(withIdentifiers: CheckupReminderNotice.outdated(among: shown))
     }
 }
 
@@ -227,6 +234,8 @@ final class CheckupReminders {
     /// The system's question is on the screen, or its answer is on the way.
     private(set) var isTurningOn = false
     private var wasOpen: Bool
+    /// As of the last look, to tell that it was deleted.
+    @ObservationIgnored private var knownCheckup: Date?
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let center: any ReminderCenter
@@ -260,9 +269,7 @@ final class CheckupReminders {
         }
     }
 
-    /// The setting may have come from another phone, where the system had said yes. Here nothing would be shown until it
-    /// is asked, and it is asked when the switch is turned on.
-    var isOn: Bool { setting.on && isAvailable && permission != .notAsked }
+    var isOn: Bool { setting.on && isAvailable }
 
     var next: Date? { isOn ? setting.dates(in: zone()).first { $0 > now() } : nil }
 
@@ -318,7 +325,13 @@ final class CheckupReminders {
     /// The app was opened, or came back to the screen: the permission may have changed in Settings meanwhile.
     func appeared() async {
         refresh()
-        permission = await center.permission()
+        let found = await center.permission()
+        // Whoever is turning it on asks for themselves.
+        guard !isTurningOn else { return }
+        permission = found
+        // The setting came from another phone, where the system had said yes. Here it is off until it is turned on, even if
+        // the system is asked for the sake of other notifications.
+        if found == .notAsked, setting.on { turnOff() }
     }
 
     /// At launch, on coming back, after a checkup or its deletion, and when the edition's answer changes. Doing it once more
@@ -326,17 +339,21 @@ final class CheckupReminders {
     func refresh() {
         // Nothing was ever chosen, so nothing is scheduled either. Or it cannot be read yet, and is not to be taken off.
         guard read() else { return }
+        let last = lastCheckup()
+        // The one before it is the last now, or there is none. What is shown names the day of the deleted one.
+        let isDeleted = knownCheckup.map { known in last.map { $0 < known } ?? true } ?? false
+        knownCheckup = last
         let access = access(), hasReturned = access == .open && !wasOpen
         if access != .unknown { remember(isOpen: access == .open) }
         guard setting.on else { return clear() }
         switch access {
         case .open:
-            if hasReturned { setting.anchor = setting.startingAnchor(lastCheckup: lastCheckup(), now: now(), in: zone()) }
+            if hasReturned { setting.anchor = setting.startingAnchor(lastCheckup: last, now: now(), in: zone()) }
         case .locked: return clear()
         // What was scheduled goes on; what was taken off stays so.
         case .unknown: if !wasOpen { return }
         }
-        let now = now(), last = lastCheckup()
+        let now = now()
         var isAnswered = false
         if let last, last <= now, last.milliseconds > setting.anchor {
             setting.anchor = last.milliseconds
@@ -344,7 +361,7 @@ final class CheckupReminders {
         }
         if setting.isOver(at: now, in: zone()) { setting.anchor = now.milliseconds }
         save()
-        apply(.upcoming(setting, lastCheckup: last, now: now, in: zone()), clearsShown: isAnswered)
+        apply(.upcoming(setting, lastCheckup: last, now: now, in: zone()), clearsShown: isAnswered || isDeleted)
     }
 
     /// Once more: the system may start the app ahead of time, before the first unlock, when the settings read as empty.

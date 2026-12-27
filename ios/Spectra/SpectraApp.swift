@@ -117,7 +117,8 @@ final class TabOpener {
     var wanted: RootView.Tab?
     /// The one in front.
     fileprivate(set) var shown: RootView.Tab?
-    /// A reminder was tapped. It waits until the app is on the screen and unlocked.
+    /// A reminder was tapped. It waits until the app is on the screen, and after a cold start until it is unlocked. On the
+    /// way back from the background the lock closes in the same step: the tab may turn then, but under the cover.
     var isAskedForCheckup = false
     /// The Assistant tab is in front because of it and has yet to show the last checkup.
     private(set) var owesCheckup = false

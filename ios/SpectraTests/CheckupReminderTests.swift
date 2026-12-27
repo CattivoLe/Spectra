@@ -12,7 +12,9 @@ final class FakeReminderCenter: ReminderCenter {
     var saysYes = true
     private(set) var questions = 0
     private(set) var pending: [String: CheckupReminderNotice] = [:]
-    private(set) var shown: [String] = []
+    private var delivered: [(identifier: String, date: Date)] = []
+    /// Those the system shows on its own stay until the app looks after them, as on a phone.
+    var shown: [String] { delivered.map(\.identifier) }
     private(set) var schedulings = 0
 
     var times: [String] { pending.values.map(\.time.text).sorted() }
@@ -30,15 +32,18 @@ final class FakeReminderCenter: ReminderCenter {
         await Task.yield()
         schedulings += 1
         pending = Dictionary(uniqueKeysWithValues: notices.map { ($0.identifier, $0) })
+        remove(CheckupReminderNotice.outdated(among: delivered))
     }
 
-    func clearShown() { shown = [] }
+    func clearShown() { remove(CheckupReminderNotice.identifiers) }
+
+    private func remove(_ identifiers: [String]) { delivered.removeAll { identifiers.contains($0.identifier) } }
 
     /// The next one is due.
     func deliver() -> String? {
         guard let next = pending.values.min(by: { $0.identifier < $1.identifier }) else { return nil }
         pending[next.identifier] = nil
-        shown = [next.identifier]
+        delivered.append((next.identifier, Date(timeIntervalSince1970: Double(delivered.count))))
         return next.time.text
     }
 }
@@ -276,6 +281,77 @@ struct CheckupReminderTests {
         #expect(phone.reminders.isOn)
     }
 
+    /// The system is asked for the sake of new devices: that does not turn on what came from another phone.
+    @Test func aSettingFromAnotherPhoneIsNotTurnedOnByAPermissionForSomethingElse() async {
+        let old = ReminderPhone()
+        await old.turnOn()
+        let phone = ReminderPhone(permission: .notAsked)
+        phone.defaults.set(old.record, forKey: CheckupReminders.storageKey)
+        await phone.open()
+        #expect(!CheckupReminder(record: phone.record).on)
+        #expect(phone.center.pending.isEmpty)
+        phone.center.allowed = .allowed
+        await phone.open()
+        #expect(!phone.reminders.isOn)
+        #expect(phone.center.pending.isEmpty)
+        // How often and when is kept.
+        #expect(phone.reminders.setting.period == old.reminders.setting.period)
+    }
+
+    /// The screen was reached before the settings could be read: the answer about the permission changes nothing.
+    @Test func aSettingReadLateIsKept() async {
+        let phone = ReminderPhone()
+        await phone.turnOn()
+        let record = phone.record
+        phone.defaults.removeObject(forKey: CheckupReminders.storageKey)
+        await phone.open()
+        #expect(phone.record == nil)
+        #expect(phone.center.pending.count == 3)
+        phone.defaults.set(record, forKey: CheckupReminders.storageKey)
+        await phone.reminders.appeared()
+        await phone.reminders.settled()
+        #expect(phone.reminders.isOn)
+        #expect(phone.center.pending.count == 3)
+    }
+
+    @Test func severalChangesAndThenOffLeaveNothing() async {
+        let phone = ReminderPhone()
+        await phone.turnOn()
+        phone.reminders.set(.week)
+        phone.reminders.set(.quarter)
+        phone.reminders.set(hour: 8, minute: 30)
+        phone.reminders.set(.month)
+        phone.reminders.turnOff()
+        await phone.reminders.settled()
+        #expect(phone.center.pending.isEmpty)
+        #expect(!CheckupReminder(record: phone.record).on)
+        #expect(phone.center.schedulings == 6)
+    }
+
+    /// What the system is told to take off the screen. The rest of the app's notifications are not the reminders' to touch.
+    @Test func onlyTheNewestReminderStaysOnTheScreen() {
+        let day = Date(timeIntervalSince1970: 0)
+        func outdated(_ shown: [(identifier: String, date: Date)]) -> [String] { CheckupReminderNotice.outdated(among: shown).sorted() }
+        #expect(outdated([]) == [])
+        #expect(outdated([("checkup-reminder-3", day)]) == [])
+        // By when they came: after a checkup the numbers begin anew.
+        #expect(outdated([("checkup-reminder-3", day), ("new-devices-1", day + 9), ("checkup-reminder-1", day + 5), ("checkup-reminder-2", day + 2)])
+            == ["checkup-reminder-2", "checkup-reminder-3"])
+        // The one that is about to be shown is not among them yet.
+        #expect(CheckupReminderNotice.identifiers(except: ["checkup-reminder-2"]) == ["checkup-reminder-1", "checkup-reminder-3"])
+        #expect(CheckupReminderNotice.identifiers(except: []) == CheckupReminderNotice.identifiers)
+    }
+
+    @Test func thoseThatCameWhileTheAppWasClosedAreReducedToOne() async {
+        let phone = ReminderPhone()
+        await phone.turnOn()
+        for _ in 0..<3 { _ = phone.center.deliver() }
+        #expect(phone.center.shown.count == 3)
+        phone.now = phone.date("2027-03-27 19:01")
+        await phone.open()
+        #expect(phone.center.shown == ["checkup-reminder-3"])
+    }
+
     @Test func allowedWithNowhereToShowIsForbidden() {
         #expect(ReminderPermission(.notDetermined, places: [.disabled]) == .notAsked)
         #expect(ReminderPermission(.denied, places: [.enabled]) == .denied)
@@ -443,6 +519,33 @@ struct CheckupReminderTests {
         #expect(phone.center.times == times)
     }
 
+    /// It names the day of the deleted one. An older checkup is not in it.
+    @Test(arguments: [false, true])
+    func deletingTheLastCheckupTakesTheReminderAway(allAtOnce: Bool) async {
+        let store = CheckupStore(file: FileManager.default.temporaryDirectory.appending(path: "reminders-\(UUID().uuidString).json"))
+        let phone = ReminderPhone()
+        store.onChanged = {
+            phone.last = store.checkups.first?.finished
+            phone.reminders.refresh()
+        }
+        let ids = ["2026-12-01 10:00", "2026-12-10 10:00", "2026-12-20 10:00"].map {
+            store.record(CheckupSample.facts(), startedAt: phone.date($0), finishedAt: phone.date($0)).id
+        }
+        await phone.turnOn()
+        let first = phone.center.deliver()
+        #expect(first == "2027-01-20 19:00")
+        phone.now = phone.date("2027-01-20 19:01")
+        await phone.open()
+        store.delete(ids[0])
+        await phone.reminders.settled()
+        #expect(phone.center.shown == ["checkup-reminder-1"])
+        if allAtOnce { store.deleteAll() } else { store.delete(ids[2]) }
+        await phone.reminders.settled()
+        #expect(phone.center.shown.isEmpty)
+        #expect(phone.center.pending.count == 2)
+        #expect(phone.reminders.isOn)
+    }
+
     /// Straight from the store, without any screen.
     @Test func theStoreTellsOfEveryChange() async {
         let store = CheckupStore(file: FileManager.default.temporaryDirectory.appending(path: "reminders-\(UUID().uuidString).json"))
@@ -554,8 +657,8 @@ struct CheckupReminderTests {
 /// From the notification to the screen.
 @MainActor
 struct CheckupReminderTapTests {
-    private func land(isRunning: Bool = false, hasCheckup: Bool = true, isAtRoot: Bool = true, isAtResult: Bool = false, isCovered: Bool = false) -> ReminderLanding {
-        ReminderLanding(isRunning: isRunning, hasCheckup: hasCheckup, isAtRoot: isAtRoot, isAtResult: isAtResult, isCovered: isCovered)
+    private func land(isRunning: Bool = false, hasCheckup: Bool = true, isAtRoot: Bool = true, isAtResult: Bool = false, isResultOnTop: Bool = false, isCovered: Bool = false) -> ReminderLanding {
+        ReminderLanding(isRunning: isRunning, hasCheckup: hasCheckup, isAtRoot: isAtRoot, isAtResult: isAtResult, isResultOnTop: isResultOnTop, isCovered: isCovered)
     }
 
     private func presenter(_ tabs: TabOpener, isRunning: Bool = false) -> NewDeviceNotifier.Presenter {
@@ -583,6 +686,34 @@ struct CheckupReminderTapTests {
         #expect(land(isAtRoot: false, isCovered: true) == .resultOnTop)
         #expect(land(isAtRoot: false, isAtResult: true, isCovered: true) == .stay)
         #expect(land(isRunning: true, isAtRoot: false, isCovered: true) == .tabLater)
+    }
+
+    /// The window stays open, and the next reminder is tapped too.
+    @Test func theResultIsPutOnTopOnce() {
+        #expect(land(isAtRoot: false, isResultOnTop: true, isCovered: true) == .stay)
+        #expect(land(isRunning: true, isAtRoot: false, isResultOnTop: true, isCovered: true) == .tabLater)
+        // Without the window it is left alone on the tab, as by any other tap.
+        #expect(land(isAtRoot: false, isResultOnTop: true) == .result)
+        // The tab tells by the path as a whole.
+        var path = NavigationPath([CheckupRoute.history])
+        path.append(CheckupRoute.result)
+        let pathWithResult = path
+        #expect(path == pathWithResult)
+        path.removeLast()
+        #expect(path != pathWithResult)
+        path.append(CheckupRoute.checkup("1"))
+        #expect(path != pathWithResult)
+    }
+
+    @Test func whoeverHasOpenedSomethingElseStaysThere() {
+        let opened = NavigationPath([CheckupRoute.history])
+        var further = opened
+        further.append(CheckupRoute.checkup("1"))
+        #expect(ReminderLanding.isStillWanted(from: opened, now: NavigationPath([CheckupRoute.history]), on: .assistant))
+        #expect(!ReminderLanding.isStillWanted(from: opened, now: further, on: .assistant))
+        #expect(!ReminderLanding.isStillWanted(from: opened, now: NavigationPath(), on: .assistant))
+        #expect(!ReminderLanding.isStillWanted(from: opened, now: opened, on: .lan))
+        #expect(!ReminderLanding.isStillWanted(from: opened, now: opened, on: nil))
     }
 
     /// At a cold start the tap comes before there is a window.
