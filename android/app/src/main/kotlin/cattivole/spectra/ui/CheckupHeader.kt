@@ -79,6 +79,7 @@ fun LazyListScope.checkupHeader(model: SpectraModel, nav: AssistantNav) {
             }
         },
     )
+    stayRow(model, nav)
 }
 
 /** The clock in the tab's top bar: the checkups made before. */
@@ -129,11 +130,11 @@ internal fun awaitedResult(before: Set<String>?, underway: Boolean, watched: Boo
     else -> AwaitedResult.DROP
 }
 
-/** The screen stays on while a checkup runs, whatever tab is open: a dark one would end the checkup. */
+/** The screen stays on while a checkup or a hotel check runs, whatever tab is open: a dark one would end the checkup. */
 @Composable
 fun CheckupKeepsScreenOn(model: SpectraModel) {
     model.generation
-    val on = model.checkup.running
+    val on = model.checkup.running || model.stay.running
     val view = LocalView.current
     DisposableEffect(on) {
         view.keepScreenOn = on
@@ -185,8 +186,8 @@ private fun StateRow(model: SpectraModel, latest: CheckupRecord?, nav: Assistant
                     Text(tr("Stop"), maxLines = 1, softWrap = false)
                 }
             }
-            latest == null -> FilledTonalButton(onClick = start) { Text(tr("Start##checkup"), maxLines = 1, softWrap = false) }
-            else -> FilledTonalIconButton(onClick = start) { Icon(Icons.Rounded.Refresh, contentDescription = tr("Repeat the checkup")) }
+            latest == null -> FilledTonalButton(onClick = start, enabled = !model.stay.running) { Text(tr("Start##checkup"), maxLines = 1, softWrap = false) }
+            else -> FilledTonalIconButton(onClick = start, enabled = !model.stay.running) { Icon(Icons.Rounded.Refresh, contentDescription = tr("Repeat the checkup")) }
         }
     }
     val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)

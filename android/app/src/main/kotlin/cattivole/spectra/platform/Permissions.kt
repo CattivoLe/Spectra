@@ -38,6 +38,16 @@ object Permissions {
             granted(context, Manifest.permission.BLUETOOTH_CONNECT)
     }
 
+    /** Without which no tag is heard. Before Android 12 that is the location. */
+    fun missingForTags(context: Context): List<String> {
+        val wanted = if (Build.VERSION.SDK_INT >= 31) {
+            listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        return wanted.filterNot { granted(context, it) }
+    }
+
     /** Nearby Wi-Fi on API 33+, and location on every release. Either gap yields an empty scan. */
     fun canScanWifi(context: Context): Boolean {
         val nearby = Build.VERSION.SDK_INT < 33 || granted(context, Manifest.permission.NEARBY_WIFI_DEVICES)

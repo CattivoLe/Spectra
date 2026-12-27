@@ -1356,7 +1356,7 @@ The system did not share Wi‑Fi details	Система не сообщила д
 Not connected to Wi‑Fi	Нет подключения к Wi‑Fi
 Only mobile data is on	Включена только мобильная сеть
 Wired connection	Подключение по кабелю
-Other people's networks are not scanned	Чужую сеть не сканируем
+The usual checkup does not scan other people's networks	Обычный осмотр чужую сеть не сканирует
 IPv6-only network##checkup	Сеть работает только по IPv6
 A VPN is in the way	Мешает VPN
 No internet. The network may be waiting for a sign-in	Нет интернета. Возможно, сеть ждёт входа на своей странице
@@ -1496,7 +1496,7 @@ There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked.
 Keep Spectra open until the checkup ends: it stops when the app goes to the background.	Не сворачивайте Spectra до конца осмотра: в фоне он прервётся.
 Is this your network?	Это ваша сеть?
 Wi‑Fi “%s”	Wi‑Fi «%s»
-In your own network Spectra looks for devices and open ports. Other people's networks are not scanned.	В своей сети Spectra ищет устройства и открытые порты. Чужие сети не сканируются.
+In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check.	В своей сети осмотр ищет устройства и открытые порты. Чужие сети он не сканирует: для отеля и съёмного жилья есть отдельная проверка.
 Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.	Своя — та, за которую отвечаете вы: дома или в своём офисе. В отеле, кафе или у друзей — чужая.
 Yes, it is mine	Да, моя
 No, someone else's	Нет, чужая
@@ -1505,7 +1505,7 @@ Your network	Ваша сеть
 Someone else's network	Чужая сеть
 Change	Изменить
 The new answer applies from the next checkup.	Новый ответ подействует со следующего осмотра.
-On someone else's network only your connection, Bluetooth and the phone itself are checked.	В чужой сети проверяем только ваше соединение, Bluetooth и сам телефон.
+On someone else's network the usual checkup looks only at your connection, Bluetooth and the phone itself. To look for cameras, choose “Hotel or rental”.	В чужой сети обычный осмотр проверяет только ваше соединение, Bluetooth и сам телефон. Чтобы поискать камеры, выберите «Отель или съёмное жильё».
 Wi‑Fi protection	Защита Wi‑Fi
 Wi‑Fi protection##inline	защита Wi‑Fi
 Devices on the network	Устройства в сети
@@ -2359,3 +2359,65 @@ Time for a checkup	Пора сделать осмотр
 The last one was on %s	Последний был %s
 Check your network and phone	Проверьте сеть и телефон
 Checkup reminders	Напоминания об осмотре
+You chose not to check it	Вы решили её не проверять
+Only the router is visible: there are no devices, or the network hides them from each other	Кроме роутера, никого не видно: устройств нет или сеть прячет их друг от друга
+The network answers for every address, so real devices cannot be told apart	Сеть сама отвечает за все адреса, настоящих устройств не разглядеть
+No sensor##stay	Датчика нет
+The sensor's firmware cannot do this	Прошивка датчика этого не умеет
+The air	Эфир
+Something here looks like a camera	Есть похожее на камеру
+A few things are worth a look	Кое-что стоит проверить
+Nothing suspicious noticed, but not everything was checked	Подозрительного не заметили, но проверили не всё
+Nothing suspicious noticed	Подозрительного не заметили
+Read the listing and house rules: cameras may be mentioned there	Прочитайте объявление и правила: камеры могли указать там
+Look at what faces the bed and the shower: smoke detectors, clocks, vents, shelves	Посмотрите, что направлено на кровать и душ: датчики дыма, часы, вентиляция, полки
+Check chargers, sockets and power strips, above all ones that seem out of place	Осмотрите зарядки, розетки и удлинители, особенно лишние
+Turn off the lights and move a flashlight slowly: a lens gives a small bright glint	Выключите свет и медленно посветите фонариком: объектив даёт точечный блик
+Check the pockets of your bags for a tag that is not yours	Проверьте карманы сумок и чемодана: нет ли чужой метки
+Hotel or rental	Отель или съёмное жильё
+Look for cameras and tags	Поискать камеры и метки
+Spectra looks at what is visible on the Wi‑Fi and which tags are nearby. It cannot find everything, so look around the room too.	Spectra посмотрит, что видно в Wi‑Fi и какие метки рядом. Найдёт не всё, поэтому осмотрите комнату и сами.
+Check this network and Bluetooth	Проверить эту сеть и Bluetooth
+Spectra asks the devices on this network what they are, without passwords or video. If the network's rules forbid this, choose “Bluetooth only”.	Spectra спросит устройства в этой сети, кто они, без паролей и просмотра видео. Если правила сети это запрещают, выберите «Только Bluetooth».
+Bluetooth only	Только Bluetooth
+Bluetooth and the sensor	Bluetooth и датчик
+The sensor listens for devices nearby that keep sending. It does not join this network.	Датчик послушает, кто рядом всё время что-то передаёт. К этой сети он не подключается.
+To look for cameras, join the Wi‑Fi of this place.	Чтобы искать камеры, подключитесь к Wi‑Fi этого жилья.
+Looking at who is on the network	Смотрим, кто есть в сети
+Listening to the air	Слушаем эфир
+Looking for tags nearby	Ищем метки рядом
+There may still be cameras: go through the room with the list below.	Камеры всё равно могут быть: осмотрите комнату по списку ниже.
+Devices visible: %d. The network may not show all of them.	Видно устройств: %d. Сеть может показывать не все.
+A large network: checked %d addresses of %d	Сеть большая: проверили адресов %d из %d
+Look now	Посмотрите сейчас
+Worth checking	Стоит проверить
+Good to know	К сведению
+Answers like a video camera. An intercom or a video recorder may do so too.	Отвечает как видеокамера. Бывает и у домофона или видеорегистратора.
+Calls itself a camera.	Само называет себя камерой.
+Has a camera's name.	Называется как камера.
+Made by a company that makes cameras, among other things.	Сделано фирмой, которая выпускает камеры, но не только их.
+It also looks like: %s.	При этом похоже на: %s.
+Keeps sending over Wi‑Fi, as a camera, a backup or a live broadcast does.	Всё время что-то отправляет по Wi‑Fi, как камера, резервная копия или трансляция.
+Probably not far, but it may be behind a wall.	Скорее всего, недалеко, но может быть и за стеной.
+Probably not in this room.	Скорее всего, не в этой комнате.
+A tag away from its owner: %s. The phone cannot tell whose it is.	Метка без хозяина: %s. Чья она, телефон не знает.
+A tag nearby: %s. It may be on your keys or a neighbour's things.	Рядом метка: %s. Это могут быть ваши ключи или вещи соседа.
+Several cameras at once. It may be the building's own surveillance.	Камер сразу несколько. Это может быть общее наблюдение здания.
+Sorted out	Разобрались
+What to do	Что делать
+Find the thing by eye. Do not break it, sign in to it or guess its password.	Найдите вещь глазами. Не ломайте её, не пытайтесь войти в неё и подобрать пароль.
+Ask the host or the front desk what it is. The listing may mention a doorbell or an outdoor camera.	Спросите хозяина или администратора, что это. Звонок и камеру снаружи могли указать в объявлении.
+If a lens points into the room, cover it and take photos of the thing and where it is.	Если объектив направлен в комнату, накройте его и сфотографируйте вещь и место.
+If there is no clear answer, ask for another room or leave, and contact the booking service and the police.	Нет понятного ответа — попросите другой номер или уезжайте, напишите в сервис бронирования и обратитесь в полицию.
+Look around the room yourself	Осмотрите комнату сами
+Looked	Осмотрено
+Something is odd	Есть вопрос
+What this cannot find	Чего так не найти
+A camera that records to a memory card and stays offline	Камеру, которая пишет на карту памяти без сети
+A camera on a cable, a SIM card or another network	Камеру на кабеле, на SIM‑карте или в другой сети
+A camera that is off	Выключенную камеру
+A camera on 5 GHz: the sensor hears 2.4 GHz only	Камеру на 5 ГГц: датчик слышит только 2,4 ГГц
+New place	Новое место
+The usual checkup	Обычный осмотр
+Delete this check	Удалить проверку
+The check of a hotel or a rental is erased too.	Проверка отеля или съёмного жилья тоже сотрётся.

@@ -253,7 +253,7 @@ private fun LazyListScope.question(network: CheckupNetwork?, onAnswer: (own: Boo
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr("Is this your network?"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             network?.ssid?.let { Text(tr("Wi‑Fi “%s”", it), style = MaterialTheme.typography.titleMedium) }
-            Text(tr("In your own network Spectra looks for devices and open ports. Other people's networks are not scanned."), style = MaterialTheme.typography.bodyMedium)
+            Text(tr("In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check."), style = MaterialTheme.typography.bodyMedium)
             Quiet(OWN_HINT)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilledTonalButton(onClick = { onAnswer(true) }) { Text(tr("Yes, it is mine")) }
@@ -381,7 +381,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                     model.beginCheckup(opensResult = true, prepare = nav::checkupPreparation)
                 },
                 Modifier.padding(top = 10.dp),
-                enabled = !model.checkup.running,
+                enabled = !model.checkup.running && !model.stay.running,
             ) { Text(tr("Check up now")) }
         }
         verdict(record)
@@ -421,7 +421,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                 }
             },
         )
-        missed(record, context, old, busy = model.checkup.running) {
+        missed(record, context, old, busy = model.checkup.running || model.stay.running) {
             nav.checkupHeader()
             model.beginCheckup(prepare = nav::checkupPreparation)
         }
@@ -553,7 +553,7 @@ private fun LazyListScope.verdict(record: CheckupRecord) = card(
             }
         }
         if (record.place == CheckupPlace.FOREIGN.code) add {
-            Words(tr("On someone else's network only your connection, Bluetooth and the phone itself are checked."))
+            Words(tr("On someone else's network the usual checkup looks only at your connection, Bluetooth and the phone itself. To look for cameras, choose “Hotel or rental”."))
         }
         if (!record.isWorthSaving) add {
             Words(tr("Nothing could be checked except the phone itself, so this checkup was not saved."))
@@ -744,7 +744,7 @@ private fun isWorthRetrying(reason: CheckupReason): Boolean = when (reason) {
 }
 
 /** Which access to allow for [block]. Up to Android 11 Bluetooth is heard only with the location. */
-private fun hint(block: CheckupBlock, context: Context): String? = when {
+internal fun hint(block: CheckupBlock, context: Context): String? = when {
     !Permissions.hasLocation(context) && (block == CheckupBlock.WIFI || Build.VERSION.SDK_INT < 31) ->
         tr("Allow precise location in the app's settings: without it the system does not share Wi‑Fi details.")
     block == CheckupBlock.TRACKERS && !Permissions.hasNearby(context) ->

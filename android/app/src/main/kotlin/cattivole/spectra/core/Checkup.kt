@@ -26,7 +26,7 @@ enum class CheckupReason(val code: String, val text: String) {
     NO_WIFI("noWifi", "Not connected to Wi‑Fi"),
     MOBILE_ONLY("mobileOnly", "Only mobile data is on"),
     WIRED("wired", "Wired connection"),
-    FOREIGN_NETWORK("foreignNetwork", "Other people's networks are not scanned"),
+    FOREIGN_NETWORK("foreignNetwork", "The usual checkup does not scan other people's networks"),
     IPV6_ONLY("ipv6Only", "IPv6-only network##checkup"),
     VPN("vpn", "A VPN is in the way"),
     NO_INTERNET("noInternet", "No internet. The network may be waiting for a sign-in"),
