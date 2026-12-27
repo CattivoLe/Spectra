@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import Network
 import Observation
+import Synchronization
 
 // Constants from <net/route.h> that are not bridged to Swift.
 private nonisolated(unsafe) let RTF_GATEWAY: Int32 = 0x2
@@ -219,18 +220,31 @@ nonisolated private func readARPTable() -> [ARPEntry] {
 }
 
 /// The one way out for the hotel check: the Wi‑Fi, under the address the phone had there when the scan began.
-nonisolated struct LANRoute: Sendable {
-    var interface = SubnetInfo.wifi
-    var address: String
+nonisolated final class LANRoute: Sendable {
+    let interface: String
+    let address: String
+    private let failed = Mutex(false)
+
+    init(interface: String = SubnetInfo.wifi, address: String) {
+        (self.interface, self.address) = (interface, address)
+    }
+
+    /// Something could not be sent. Whoever it was for has not been asked, so their silence says nothing.
+    var hasFailed: Bool { failed.withLock { $0 } }
 
     /// Whether the phone still has that address there. Elsewhere nobody has agreed to be asked.
-    var isThere: Bool { SubnetInfo.current(interface)?.localIP == address }
+    func isThere() -> Bool { note(SubnetInfo.current(interface)?.localIP == address) }
 
-    /// Keeps the socket to the interface: a VPN or the mobile network may have the same range. When it cannot be, nothing
-    /// may be sent through it.
+    /// Keeps a new socket to the interface: a VPN or the mobile network may have the same range. When it cannot be, or there
+    /// is no socket, nothing may be sent.
     func holds(_ sock: Int32) -> Bool {
         var index = if_nametoindex(interface)
-        return index != 0 && setsockopt(sock, IPPROTO_IP, IP_BOUND_IF, &index, socklen_t(MemoryLayout<UInt32>.size)) == 0
+        return note(sock >= 0 && index != 0 && setsockopt(sock, IPPROTO_IP, IP_BOUND_IF, &index, socklen_t(MemoryLayout<UInt32>.size)) == 0)
+    }
+
+    private func note(_ isRight: Bool) -> Bool {
+        if !isRight { failed.withLock { $0 = true } }
+        return isRight
     }
 }
 
@@ -250,18 +264,18 @@ nonisolated enum TCPProbe: Sendable {
 /// target. Blocking — call off the main thread.
 nonisolated private func probeTCP(_ targets: [(ip: String, port: UInt16)], timeout: Duration, through route: LANRoute?) -> [TCPProbe] {
     var outcomes = [TCPProbe](repeating: .silent, count: targets.count)
-    if let route, !route.isThere { return outcomes }
+    if let route, !route.isThere() { return outcomes }
     var pending: [pollfd] = []
     var pendingIndex: [Int] = []
 
     for (index, target) in targets.enumerated() {
         guard let ipVal = parseIP(target.ip) else { continue }
         let sock = socket(AF_INET, SOCK_STREAM, 0)
-        guard sock >= 0 else { continue }
         if let route, !route.holds(sock) {
-            close(sock)
+            if sock >= 0 { close(sock) }
             continue
         }
+        guard sock >= 0 else { continue }
 
         let flags = fcntl(sock, F_GETFL, 0)
         _ = fcntl(sock, F_SETFL, flags | O_NONBLOCK)

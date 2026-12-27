@@ -97,15 +97,16 @@ struct LANProbesTests {
     @Test func routeKeepsSocketsToItsInterface() {
         let sock = socket(AF_INET, SOCK_STREAM, 0)
         defer { close(sock) }
-        #expect(here.isThere)
+        #expect(here.isThere())
         #expect(here.holds(sock))
         var index: UInt32 = 0, length = socklen_t(MemoryLayout<UInt32>.size)
         getsockopt(sock, IPPROTO_IP, IP_BOUND_IF, &index, &length)
         #expect(index != 0 && index == if_nametoindex("lo0"))
         #expect(!LANRoute(interface: "none0", address: ip).holds(sock))
-        #expect(!LANRoute(interface: "none0", address: ip).isThere)
-        #expect(!LANRoute(interface: "lo0", address: "127.0.0.2").isThere)
+        #expect(!LANRoute(interface: "none0", address: ip).isThere())
+        #expect(!LANRoute(interface: "lo0", address: "127.0.0.2").isThere())
         #expect(LANRoute(address: ip).interface == "en0")
+        #expect(!here.hasFailed)
     }
 
     /// The phone is on another network, or the interface is gone: not one packet, whatever the system would offer.
@@ -120,7 +121,11 @@ struct LANProbesTests {
             #expect(await probes.tcp([(ip, camera.port), (ip, page.port)], { _ in }) == [.silent, .silent])
             #expect(await probes.rtsp(ip, Int(camera.port)) == nil)
             #expect(await probes.page(ip, Int(page.port)) == nil)
-            #expect(LANProbes.discoverUPnP(ip, port: speaker.port, through: route) == nil)
+            #expect(await runInBackground { LANProbes.searchUPnP(ip, port: speaker.port, through: route) }.isEmpty)
+            #expect(await probes.description(ip, "http://127.0.0.1:\(page.port)/d.xml") == nil)
+            // Whoever was not asked has not kept silent.
+            #expect(route.hasFailed)
+            #expect(probes.watch()())
         }
         #expect(camera.requests.isEmpty)
         #expect(page.requests.isEmpty)
@@ -130,10 +135,25 @@ struct LANProbesTests {
         #expect(await probes.tcp([(ip, camera.port)], { _ in }) == [.open])
         #expect(await probes.rtsp(ip, Int(camera.port))?.methods == "OPTIONS")
         #expect(await probes.page(ip, Int(page.port))?.title == "Example")
-        #expect(LANProbes.discoverUPnP(ip, port: speaker.port, through: here)?.server == "Example")
+        #expect(await runInBackground { LANProbes.searchUPnP(ip, port: speaker.port, through: here) }.map(\.server) == ["Example"])
+        #expect(await probes.description(ip, "http://127.0.0.1:\(page.port)/d.xml") != nil)
+        // A silence and a refusal are answers of the other side.
+        #expect(await probes.tcp([(ip, 1)], { _ in }) == [.refused])
+        #expect(!here.hasFailed)
         // The usual scan of the LAN tab names no route.
         #expect(await probeTCP([(ip, camera.port)], timeout: .seconds(2)) == [.open])
-        #expect(LANProbes.httpBanners(ip, ports: [Int(page.port)]).first?.title == "Example")
+        #expect(await runInBackground { LANProbes.httpBanners(ip, ports: [Int(page.port)]).first }?.title == "Example")
+    }
+
+    /// One question of many that could not be sent is enough.
+    @Test func whatWasNotSentIsRemembered() {
+        let route = LANRoute(interface: "lo0", address: ip)
+        #expect(route.isThere())
+        #expect(!route.hasFailed)
+        #expect(!route.holds(-1))
+        #expect(route.hasFailed)
+        #expect(route.isThere())
+        #expect(route.hasFailed)
     }
 
     // MARK: RTSP
@@ -166,28 +186,34 @@ struct LANProbesTests {
         "HTTP/1.1 200 OK\r\nLOCATION: http://127.0.0.1\(port)/d.xml\r\nSERVER: Example\r\nST: urn:x:device:Example:1\r\n\r\n"
     }
 
-    @Test func descriptionIsNotReadFromAClosedPort() throws {
+    @Test func descriptionIsReadFromTheDeviceItself() throws {
         let page = try LoopbackDevice.tcp { say("HTTP/1.0 200 OK\r\n\r\n<root><friendlyName>Example Speaker</friendlyName></root>", to: $0) }
         let speaker = try LoopbackDevice.udp(description(at: ":\(page.port)"))
-        let closed = LANProbes.discoverUPnP(ip, port: speaker.port, avoiding: [Int(page.port)], through: here)
-        #expect(closed?.server == "Example")
-        #expect(closed?.friendlyName == nil)
+        #expect(LANProbes.describeUPnP("http://127.0.0.2:\(page.port)/d.xml", ip: ip, through: here) == nil)
         #expect(page.requests.isEmpty)
-        #expect(LANProbes.discoverUPnP(ip, port: speaker.port, avoiding: StayPorts.closed, through: here)?.friendlyName == "Example Speaker")
+        let location = try #require(LANProbes.searchUPnP(ip, port: speaker.port, through: here).first?.location)
+        #expect(LANProbes.describeUPnP(location, ip: ip, through: here)?.friendlyName == "Example Speaker")
         #expect(page.requests.count == 1)
-        #expect(!LANIdentity.locationIsOnHost("http://192.0.2.21/description.xml", ip: "192.0.2.20"))
+        // The usual scan does both at once.
+        #expect(LANProbes.discoverUPnP(ip, port: speaker.port)?.friendlyName == "Example Speaker")
+    }
+
+    @Test func descriptionIsNotReadFromAClosedPort() {
+        func mayRead(_ location: String) -> Bool { StayPorts.mayRead(location, of: "192.0.2.20") }
+        #expect(mayRead("http://192.0.2.20/d.xml"))
+        #expect(mayRead("http://192.0.2.20:49152/d.xml"))
+        for wrong in [":23", ":137", ":445", ":5555", ":0", ":70000", ":99999999999999999999"] { #expect(!mayRead("http://192.0.2.20\(wrong)/d.xml"), "\(wrong)") }
+        #expect(!mayRead("http://192.0.2.21/d.xml"))
+        #expect(!mayRead("ftp://192.0.2.20/d.xml"))
     }
 
     @Test(arguments: [":70000", ":0", ":65536", ":99999999999999999999"])
     func impossiblePortInTheAddressOfTheDescription(port: String) throws {
         let speaker = try LoopbackDevice.udp(description(at: port))
-        // As the usual scan asks, and as the hotel check does.
-        for route in [nil, here] {
-            let found = LANProbes.discoverUPnP(ip, port: speaker.port, through: route)
-            #expect(found?.server == "Example")
-            #expect(found?.friendlyName == nil)
-        }
-        #expect(speaker.requests.count == 2)
+        let found = LANProbes.discoverUPnP(ip, port: speaker.port)
+        #expect(found?.server == "Example")
+        #expect(found?.friendlyName == nil)
+        #expect(LANProbes.describeUPnP("http://127.0.0.1\(port)/d.xml", ip: ip, through: here) == nil)
     }
 
     @Test func portOfAnAddress() throws {

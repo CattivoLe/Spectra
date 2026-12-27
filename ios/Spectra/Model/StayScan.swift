@@ -38,6 +38,13 @@ nonisolated enum StayPorts {
     static let web: Set<Int> = [80, 443, 8000, 8080]
     /// Never, even when the device itself sends there for its description.
     static let closed: Set<Int> = [23, 137, 445, 5555]
+
+    /// Whether the description of itself that a device names may be read: on that device, from a port that is one.
+    static func mayRead(_ location: String, of ip: String) -> Bool {
+        guard LANIdentity.locationIsOnHost(location, ip: ip), let port = URL(string: location).flatMap(LANIdentity.port) else { return false }
+        return !closed.contains(Int(port))
+    }
+
     /// Where the network answers for everybody, an open video port still says something while it is open at no more
     /// addresses than this.
     static let mostStreams = 16
@@ -76,11 +83,15 @@ struct StayProbes {
     var tcp: (_ targets: [(ip: String, port: UInt16)], _ progress: @escaping @MainActor (Double) -> Void) async -> [TCPProbe]
     var bonjour: () async -> BonjourFindings
     var rtsp: (_ ip: String, _ port: Int) async -> RTSPService?
-    var upnp: (_ ip: String) async -> UPnPIdentity?
+    /// The answers of one address to the UPnP search.
+    var search: (_ ip: String) async -> [LANIdentity.SSDPReply]
+    /// The description at the address one of them names.
+    var description: (_ ip: String, _ location: String) async -> UPnPIdentity?
     var page: (_ ip: String, _ port: Int) async -> HTTPBanner?
     /// The subnet the phone is on at the moment.
     var subnet: () -> SubnetInfo?
-    /// Watches the Wi‑Fi from now on; the answer is whether it has been away since, even for a moment.
+    /// Watches from now on; the answer is whether the Wi‑Fi has been away since, even for a moment, or something could not be
+    /// sent.
     var watch: () -> () -> Bool
 
     static func live(_ route: LANRoute) -> StayProbes {
@@ -88,12 +99,13 @@ struct StayProbes {
             tcp: { await probeTCP($0, timeout: .milliseconds(1500), through: route, progress: $1) },
             bonjour: { await discoverBonjourHosts(timeout: 5, discreet: true) },
             rtsp: { ip, port in await runInBackground { LANProbes.rtspService(ip, port: port, through: route) } },
-            upnp: { ip in await runInBackground { LANProbes.discoverUPnP(ip, avoiding: StayPorts.closed, through: route) } },
+            search: { ip in await runInBackground { LANProbes.searchUPnP(ip, through: route) } },
+            description: { ip, location in await runInBackground { LANProbes.describeUPnP(location, ip: ip, through: route) } },
             page: { ip, port in await runInBackground { LANProbes.httpBanners(ip, ports: [port], through: route).first } },
             subnet: { SubnetInfo.current() },
             watch: {
                 let watch = WiFiWatch()
-                return { watch.wasAway }
+                return { watch.wasAway || route.hasFailed }
             })
     }
 }
@@ -156,6 +168,8 @@ struct StayScan {
 
     /// How many devices are asked who they are at a time.
     private static let together = 8
+    /// How many descriptions of one device are read.
+    private static let descriptions = 4
 
     init(subnet: SubnetInfo, probes: StayProbes? = nil) {
         self.subnet = subnet
@@ -180,6 +194,9 @@ struct StayScan {
             return place.isSame()
         }
 
+        /// The ports that kept silent the first time.
+        var silent: [String: [UInt16]] = [:]
+
         /// Adds who has answered; false when the phone is not where it was, and nothing more may be sent.
         func sweep(_ addresses: [String], from start: Double, to end: Double, isFirst: Bool) async -> Bool {
             // A few at a time, to notice in between that the phone has moved to another network.
@@ -187,14 +204,21 @@ struct StayScan {
             for first in stride(from: 0, to: addresses.count, by: step) {
                 guard !Task.isCancelled, isHere() else { return false }
                 let part = addresses[first..<min(first + step, addresses.count)]
-                let targets = part.flatMap { ip in StayPorts.sweep.map { (ip: ip, port: $0) } }
+                let targets = part.flatMap { ip in (isFirst ? StayPorts.sweep : silent[ip] ?? []).map { (ip: ip, port: $0) } }
                 let answers = await probes.tcp(targets) { _ in }
                 guard !Task.isCancelled else { return false }
-                for (target, answer) in zip(targets, answers) where answer != .silent {
-                    open[target.ip, default: []].formUnion(answer == .open ? [Int(target.port)] : [])
+                for (target, answer) in zip(targets, answers) {
+                    if answer != .silent {
+                        open[target.ip, default: []].formUnion(answer == .open ? [Int(target.port)] : [])
+                    } else if isFirst {
+                        silent[target.ip, default: []].append(target.port)
+                    }
                 }
                 if isFirst { known.swept = first + part.count + (hasOwn ? 1 : 0) }
-                known.hosts += part.filter { open[$0] != nil }.map { host($0, open: open[$0]) }
+                for ip in part where open[ip] != nil {
+                    let host = host(ip, open: open[ip])
+                    if let index = known.hosts.firstIndex(where: { $0.ip == ip }) { known.hosts[index] = host } else { known.hosts.append(host) }
+                }
                 found(known)
                 progress(start + (end - start) * Double(first + part.count) / Double(addresses.count))
             }
@@ -205,7 +229,8 @@ struct StayScan {
         async let names = probes.bonjour()
         guard await sweep(others, from: 0, to: 0.4, isFirst: true) else { return known }
         // The first connection to a device waits for its hardware address, which one asleep may not give in time.
-        guard await sweep(others.filter { open[$0] == nil }, from: 0.4, to: 0.75, isFirst: false) else { return known }
+        // The same goes for a slow port of one that has answered on another.
+        guard await sweep(others.filter { silent[$0] != nil }, from: 0.4, to: 0.75, isFirst: false) else { return known }
         var bonjour = await names
         guard !Task.isCancelled else { return known }
         bonjour.names = bonjour.names.filter { subnet.contains($0.key) }
@@ -267,11 +292,34 @@ struct StayScan {
             if let service = await probes.rtsp(ip, port) { profile.rtsp.append(service) }
         }
         if onlyStream { return profile }
-        if mayAsk() { profile.upnp = await probes.upnp(ip) }
+        if mayAsk() { profile.upnp = await upnp(of: ip, while: mayAsk) }
         for port in open.intersection(StayPorts.web).sorted() where mayAsk() {
             if let page = await probes.page(ip, port) { profile.banners.append(page) }
         }
         return profile
+    }
+
+    /// What a device says of itself over UPnP. It may stand for several, each with a description of its own: the camera among
+    /// them matters most.
+    private func upnp(of ip: String, while mayAsk: () -> Bool) async -> UPnPIdentity? {
+        let replies = await probes.search(ip)
+        guard !replies.isEmpty else { return nil }
+        var locations: [String] = []
+        for case let location? in replies.map(\.location) where !locations.contains(location) && StayPorts.mayRead(location, of: ip) {
+            locations.append(location)
+        }
+        var found = UPnPIdentity()
+        for location in locations.prefix(Self.descriptions) where mayAsk() {
+            guard let described = await probes.description(ip, location) else { continue }
+            let isCamera = NotableDevice.isCameraType(described.deviceType)
+            if isCamera || found == UPnPIdentity() { found = described }
+            if isCamera { break }
+        }
+        // Without a description the answer itself still says what answers.
+        let types = replies.compactMap(LANIdentity.deviceType)
+        found.deviceType = found.deviceType ?? types.first(where: NotableDevice.isCameraType) ?? types.first
+        found.server = replies.lazy.compactMap(\.server).first
+        return found
     }
 
     private func host(_ ip: String, open: Set<Int>?, _ bonjour: BonjourFindings = BonjourFindings(), _ profile: LANProfile = LANProfile()) -> StayHost {
@@ -284,16 +332,26 @@ extension StayHost {
     /// iOS tells no hardware addresses of others, so there is no maker.
     init(ip: String, names: [String], services: [ServiceAdvertisement], ports: Set<Int>, profile: LANProfile, isRouter: Bool, isPhone: Bool) {
         let upnp = profile.upnp, pages = profile.banners
+        let written = pages.flatMap { [$0.title, $0.realm].compactMap(\.self) }
         let words = names + services.flatMap { [$0.name, $0.model].compactMap(\.self) }
-            + [upnp?.friendlyName, upnp?.model, upnp?.manufacturer].compactMap(\.self) + pages.flatMap { [$0.title, $0.realm].compactMap(\.self) }
+            + [upnp?.friendlyName, upnp?.model, upnp?.manufacturer].compactMap(\.self) + written
         func device(_ profile: LANProfile, _ names: [String], _ services: [ServiceAdvertisement]) -> LANDevice {
             LANDevice(ipAddress: ip, hostnames: names, openPorts: ports.sorted().map { DiscoveredPort(number: $0, service: DiscoveredPort.serviceName(for: $0)) },
                       services: services, isGateway: isRouter, isLocalDevice: isPhone, profile: profile)
         }
         let shown = device(profile, names, services).displayName
+        // Of a page only what is the sign itself, and a router's is none.
+        let sign = isRouter ? nil : written.first(where: StayRules.isCameraName)
+        // Only the words go: what kind of service it is still tells the kind of device.
+        let plainServices = services.map { service in
+            var service = service
+            if !Self.isPlain(service.name) { service.name = "" }
+            if !Self.isPlain(service.model) { service.model = nil }
+            return service
+        }
         self.init(
-            ip: ip, name: shown != ip ? shown : pages.compactMap { $0.title ?? $0.realm }.first, words: words,
-            kind: device(Self.plain(profile), names.filter(Self.isPlain), services.filter { Self.isPlain($0.name) && Self.isPlain($0.model) }).art,
+            ip: ip, name: shown != ip ? shown : sign, words: words,
+            kind: device(Self.plain(profile), names.filter(Self.isPlain), plainServices).art,
             upnpType: upnp?.deviceType, hasRTSP: !profile.rtsp.isEmpty, isRouter: isRouter, isPhone: isPhone)
     }
 

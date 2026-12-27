@@ -225,7 +225,15 @@ nonisolated enum LANIdentity {
         Data(("M-SEARCH * HTTP/1.1\r\nHOST: \(host):1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n").utf8)
     }
 
-    static func parseSSDP(_ data: Data) -> (location: String?, server: String?, searchTarget: String?)? {
+    typealias SSDPReply = (location: String?, server: String?, searchTarget: String?)
+
+    /// The type of device an answer is for, as a description gives it. Services, the UUID and the root device are no type.
+    static func deviceType(of reply: SSDPReply) -> String? {
+        guard let target = reply.searchTarget?.lowercased(), target.hasPrefix("urn:"), target.contains(":device:") else { return nil }
+        return reply.searchTarget.map(shortDeviceType)
+    }
+
+    static func parseSSDP(_ data: Data) -> SSDPReply? {
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
             return nil
         }

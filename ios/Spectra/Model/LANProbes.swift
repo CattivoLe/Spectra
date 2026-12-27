@@ -41,14 +41,10 @@ nonisolated enum LANProbes {
 
     // MARK: UPnP
 
-    /// The description is not read from a port in `closed`, whatever the device says.
-    static func discoverUPnP(_ ip: String, port: UInt16 = 1900, avoiding closed: Set<Int> = [], through route: LANRoute? = nil) -> UPnPIdentity? {
-        let replies = exchangeUDP(ip: ip, port: port, payload: LANIdentity.ssdpSearch(host: ip), timeout: .milliseconds(800), through: route)
-        guard let hit = replies.compactMap(LANIdentity.parseSSDP).first else { return nil }
+    static func discoverUPnP(_ ip: String, port: UInt16 = 1900) -> UPnPIdentity? {
+        guard let hit = searchUPnP(ip, port: port).first else { return nil }
         var identity = UPnPIdentity(friendlyName: nil, manufacturer: nil, model: nil, deviceType: shortType(hit.searchTarget), server: hit.server)
-        if let location = hit.location, LANIdentity.locationIsOnHost(location, ip: ip),
-           let body = fetch(location, ip: ip, avoiding: closed, through: route) {
-            var described = LANIdentity.parseUPnPDescription(body)
+        if let location = hit.location, var described = describeUPnP(location, ip: ip) {
             described.server = hit.server ?? described.server
             if described.deviceType == nil { described.deviceType = identity.deviceType }
             identity = described
@@ -57,6 +53,18 @@ nonisolated enum LANProbes {
             return hit.server == nil ? nil : identity
         }
         return identity
+    }
+
+    /// Every answer to the search: one device may stand for several.
+    static func searchUPnP(_ ip: String, port: UInt16 = 1900, through route: LANRoute? = nil) -> [LANIdentity.SSDPReply] {
+        exchangeUDP(ip: ip, port: port, payload: LANIdentity.ssdpSearch(host: ip), timeout: .milliseconds(800), through: route)
+            .compactMap(LANIdentity.parseSSDP)
+    }
+
+    /// The description at that address, when it is on the device itself.
+    static func describeUPnP(_ location: String, ip: String, through route: LANRoute? = nil) -> UPnPIdentity? {
+        guard LANIdentity.locationIsOnHost(location, ip: ip) else { return nil }
+        return fetch(location, ip: ip, through: route).map(LANIdentity.parseUPnPDescription)
     }
 
     private static func shortType(_ target: String?) -> String? {
@@ -188,11 +196,10 @@ nonisolated enum LANProbes {
     // MARK: Sockets
 
     static func exchangeUDP(ip: String, port: UInt16, payload: Data, timeout: Duration, through route: LANRoute? = nil) -> [Data] {
-        guard let ipVal = parseIP(ip), route?.isThere ?? true else { return [] }
+        guard let ipVal = parseIP(ip), route?.isThere() ?? true else { return [] }
         let sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        guard sock >= 0 else { return [] }
-        defer { close(sock) }
-        if let route, !route.holds(sock) { return [] }
+        defer { if sock >= 0 { close(sock) } }
+        guard route?.holds(sock) ?? (sock >= 0) else { return [] }
         var destination = sockaddr_in()
         destination.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         destination.sin_family = sa_family_t(AF_INET)
@@ -231,9 +238,9 @@ nonisolated enum LANProbes {
         return readUntilClose(sock, limit: limit, timeout: timeout)
     }
 
-    private static func fetch(_ location: String, ip: String, avoiding closed: Set<Int>, through route: LANRoute?) -> String? {
+    private static func fetch(_ location: String, ip: String, through route: LANRoute?) -> String? {
         guard let url = URL(string: location), let host = url.host, host == ip || host == "[\(ip)]",
-              let port = LANIdentity.port(of: url), !closed.contains(Int(port)) else { return nil }
+              let port = LANIdentity.port(of: url) else { return nil }
         let path = url.path.isEmpty ? "/" : url.path
         let request = Data("GET \(path) HTTP/1.0\r\nHost: \(ip)\r\nUser-Agent: Spectra\r\nConnection: close\r\n\r\n".utf8)
         let data = url.scheme == "https"
@@ -246,16 +253,15 @@ nonisolated enum LANProbes {
     }
 
     private static func connectTCP(_ ip: String, port: UInt16, timeout: Duration, through route: LANRoute? = nil) -> Int32? {
-        guard let ipVal = parseIP(ip), route?.isThere ?? true else { return nil }
+        guard let ipVal = parseIP(ip), route?.isThere() ?? true else { return nil }
         let sock = socket(AF_INET, SOCK_STREAM, 0)
-        guard sock >= 0 else { return nil }
+        guard route?.holds(sock) ?? (sock >= 0) else {
+            if sock >= 0 { close(sock) }
+            return nil
+        }
         // Without it, writing to a device that has just hung up ends the app.
         var on: Int32 = 1
         setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-        if let route, !route.holds(sock) {
-            close(sock)
-            return nil
-        }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -362,7 +368,7 @@ nonisolated enum LANProbes {
 
     /// On the Wi‑Fi in any case.
     private static func exchangeTLS(ip: String, port: UInt16, payload: Data, through route: LANRoute?) -> Data? {
-        guard let port = NWEndpoint.Port(rawValue: port), route?.isThere ?? true else { return nil }
+        guard let port = NWEndpoint.Port(rawValue: port), route?.isThere() ?? true else { return nil }
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = 2
         let tls = NWProtocolTLS.Options()

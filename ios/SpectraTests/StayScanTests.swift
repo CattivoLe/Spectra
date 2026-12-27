@@ -68,13 +68,29 @@ struct StayScanTests {
         var devices: [String: [UInt16]] = [:]
         /// Answers only the second time.
         var sleepy: Set<String> = []
+        /// This port of it does.
+        var slow: [String: UInt16] = [:]
         var names: [String: [String]] = [:]
         var streams: Set<String> = []
-        var upnp: [String: UPnPIdentity] = [:]
+        var services: [String: [ServiceAdvertisement]] = [:]
+        /// What each answer to the UPnP search comes with: the address of the description and the type.
+        var replies: [String: [(location: String?, type: String?)]] = [:]
+        /// By the address.
+        var descriptions: [String: UPnPIdentity] = [:]
+        /// For a device with one answer.
+        var upnp: [String: UPnPIdentity] = [:] {
+            didSet {
+                for (ip, identity) in upnp {
+                    replies[ip] = [("http://\(ip)/d.xml", nil)]
+                    descriptions["http://\(ip)/d.xml"] = identity
+                }
+            }
+        }
         var pages: [String: HTTPBanner] = [:]
         var subnet: SubnetInfo? = SubnetInfo(localIP: "192.0.2.5", netmask: "255.255.255.0", gateway: "192.0.2.1")
         var onTCP: (() -> Void)?
         var onRTSP: (() -> Void)?
+        var onDescription: (() -> Void)?
         /// The phone has just been asked where it is, and has answered.
         var onLook: (() -> Void)?
         /// The Wi‑Fi has been away since the scan began.
@@ -90,19 +106,25 @@ struct StayScanTests {
                     self.tried += targets
                     self.onTCP?()
                     return targets.map { target in
-                        guard let open = self.devices[target.ip], !self.sleepy.contains(target.ip) || before.contains(target.ip) else { return .silent }
+                        guard let open = self.devices[target.ip], !self.sleepy.contains(target.ip) || before.contains(target.ip),
+                              self.slow[target.ip] != target.port || before.contains(target.ip) else { return .silent }
                         return open.contains(target.port) ? .open : .refused
                     }
                 },
-                bonjour: { BonjourFindings(names: self.names) },
+                bonjour: { BonjourFindings(names: self.names, services: self.services) },
                 rtsp: { ip, port in
                     self.asked.append("rtsp \(ip):\(port)")
                     self.onRTSP?()
                     return self.streams.contains(ip) ? RTSPService(port: port) : nil
                 },
-                upnp: { ip in
+                search: { ip in
                     self.asked.append("upnp \(ip)")
-                    return self.upnp[ip]
+                    return (self.replies[ip] ?? []).map { ($0.location, nil, $0.type) }
+                },
+                description: { ip, location in
+                    self.asked.append("description \(location)")
+                    self.onDescription?()
+                    return self.descriptions[location]
                 },
                 page: { ip, port in
                     self.asked.append("page \(ip):\(port)")
@@ -173,6 +195,18 @@ struct StayScanTests {
         #expect(await net.scan().seen == 1)
     }
 
+    /// The first connection may be lost on any port, and that port may be the camera's.
+    @Test func slowPortOfADeviceThatHasAnsweredIsTriedAgain() async {
+        let net = Net()
+        net.devices = ["192.0.2.20": [80, 554]]
+        net.slow = ["192.0.2.20": 554]
+        net.streams = ["192.0.2.20"]
+        let found = await net.scan()
+        #expect(net.tried.filter { $0.ip == "192.0.2.20" }.map(\.port) == StayPorts.sweep + [554])
+        #expect(found.hosts.map(\.ip) == ["192.0.2.20"])
+        #expect(StayRules.findings(StayFacts(hosts: found.hosts)).map(\.signs) == [["rtsp"]])
+    }
+
     @Test func announcementAloneMakesANeighbour() async {
         let net = Net()
         net.names = ["192.0.2.40": ["Webcam"], "203.0.113.9": ["Elsewhere"]]
@@ -234,6 +268,100 @@ struct StayScanTests {
         net.devices = ["192.0.2.20": [80]]
         net.upnp = ["192.0.2.20": UPnPIdentity(friendlyName: "Hall camera", deviceType: "urn:schemas-upnp-org:device:BinaryLight:1")]
         #expect(await net.scan().hosts.map(\.kind) == [.hub])
+    }
+
+    /// Only the field with the word in it is left out: the type of the service and the other field still count.
+    @Test func wordOfACameraHidesNothingButItself() async throws {
+        func kind(_ service: ServiceAdvertisement) async throws -> DeviceArt {
+            let net = Net()
+            net.devices = ["192.0.2.20": [80]]
+            net.services = ["192.0.2.20": [service]]
+            let host = try #require(await net.scan().hosts.first)
+            #expect(StayRules.signs(of: host) == [.cameraName])
+            return host.kind
+        }
+        #expect(try await kind(ServiceAdvertisement(type: "_companion-link._tcp", name: "Camera room", model: nil)) == .laptop)
+        #expect(try await kind(ServiceAdvertisement(type: "_apple-mobdev2._tcp", name: "Hall", model: "Webcam 2")) == .phone)
+        #expect(try await kind(ServiceAdvertisement(type: "_example._tcp", name: "Webcam", model: "AppleTV11,1")) == .box)
+        #expect(try await kind(ServiceAdvertisement(type: "_example._tcp", name: "Hall iPad", model: "CCTV")) == .tablet)
+        #expect(try await kind(ServiceAdvertisement(type: "_example._tcp", name: "CCTV", model: "TVT")) == .unknown)
+    }
+
+    /// By what the device calls itself; of a page only by the words that make it a finding.
+    @Test func nameOfAFinding() async {
+        func name(ip: String = "192.0.2.20", _ change: (Net) -> Void) async -> [String?] {
+            let net = Net()
+            net.devices = [ip: [80, 554]]
+            net.streams = [ip]
+            change(net)
+            return StayRules.findings(StayFacts(hosts: await net.scan().hosts)).map(\.name)
+        }
+        func page(_ title: String?, _ realm: String?) -> [String: HTTPBanner] {
+            ["192.0.2.20": HTTPBanner(port: 80, secure: false, title: title, realm: realm), "192.0.2.1": HTTPBanner(port: 80, secure: false, title: title, realm: realm)]
+        }
+        #expect(await name { $0.names = ["192.0.2.20": ["Hall"]]; $0.pages = page("Webcam", nil) } == ["Hall"])
+        #expect(await name { $0.upnp = ["192.0.2.20": UPnPIdentity(friendlyName: "Porch")]; $0.pages = page("Webcam", nil) } == ["Porch"])
+        #expect(await name { $0.pages = page("Webcam login", nil) } == ["Webcam login"])
+        #expect(await name { $0.pages = page("Welcome", "IP Camera") } == ["IP Camera"])
+        #expect(await name { $0.pages = page("Welcome", "Sign in") } == [nil])
+        #expect(await name { _ in } == [nil])
+        // The page of a router is no sign.
+        #expect(await name(ip: "192.0.2.1") { $0.pages = page("Webcam login", nil) } == [nil])
+    }
+
+    /// One device may answer as several, each with a description of its own.
+    @Test func cameraAmongTheDescriptions() async {
+        func check(_ types: [String?], _ replies: [(location: String?, type: String?)]? = nil) async -> (asked: [String], host: StayHost?) {
+            let net = Net()
+            net.devices = ["192.0.2.20": [80]]
+            for (index, type) in types.enumerated() {
+                net.descriptions["http://192.0.2.20/\(index).xml"] = UPnPIdentity(friendlyName: "Example \(index)", deviceType: type)
+            }
+            net.replies["192.0.2.20"] = replies ?? types.indices.flatMap { index in
+                // A device repeats itself for each of its services.
+                [("http://192.0.2.20/\(index).xml", nil), ("http://192.0.2.20/\(index).xml", nil)]
+            }
+            let host = await net.scan().hosts.first
+            return (net.asked.filter { $0.hasPrefix("description") }.map { String($0.dropFirst(12)) }, host)
+        }
+        func address(_ index: Int) -> String { "http://192.0.2.20/\(index).xml" }
+        let camera = "DigitalSecurityCamera"
+
+        let third = await check(["Basic", nil, camera, "Basic"])
+        #expect(third.asked == (0...2).map(address))
+        #expect(third.host?.upnpType == camera)
+        #expect(third.host?.name == "Example 2")
+        // Four at most, and without a camera the first counts.
+        let fifth = await check(["Basic", "Basic", "Basic", "Basic", camera])
+        #expect(fifth.asked == (0...3).map(address))
+        #expect(fifth.host?.upnpType == "Basic")
+        #expect(fifth.host?.name == "Example 0")
+        // One that cannot be read does not stand in the way.
+        #expect(await check([], [(address(7), nil), (nil, nil)]).host?.upnpType == nil)
+        // Nor does one elsewhere or on a closed port, and it is not read.
+        let foreign = await check([camera], [
+            ("http://192.0.2.21/0.xml", nil), ("http://192.0.2.20:23/0.xml", nil), ("http://192.0.2.20:70000/0.xml", nil), (address(0), nil),
+        ])
+        #expect(foreign.asked == [address(0)])
+        #expect(foreign.host?.upnpType == camera)
+
+        // Without a description by what it answered as.
+        let type = "urn:schemas-upnp-org:device:DigitalSecurityCamera:1", basic = "urn:schemas-upnp-org:device:Basic:1"
+        #expect(await check([], [(nil, "upnp:rootdevice"), (nil, basic), (nil, type)]).host?.upnpType == camera)
+        #expect(await check([], [(address(7), type)]).host?.upnpType == camera)
+        #expect(await check([], [(nil, "upnp:rootdevice"), (nil, "uuid:example"), (nil, "urn:schemas-upnp-org:service:Example:1")]).host?.upnpType == nil)
+        #expect(await check([], [(nil, basic)]).host?.upnpType == "Basic")
+        // The description has the last word.
+        #expect(await check(["Basic"], [(address(0), type)]).host?.upnpType == "Basic")
+    }
+
+    @Test func networkIsLookedAtBeforeEachDescription() async {
+        let net = Net()
+        net.devices = ["192.0.2.20": [80]]
+        net.replies = ["192.0.2.20": [("http://192.0.2.20/0.xml", nil), ("http://192.0.2.20/1.xml", nil)]]
+        net.onDescription = { net.wasAway = true }
+        #expect(await net.scan().trouble == .noAnswer)
+        #expect(net.asked == ["upnp 192.0.2.20", "description http://192.0.2.20/0.xml"])
     }
 
     @Test func networkThatAnswersForEverybody() async {
