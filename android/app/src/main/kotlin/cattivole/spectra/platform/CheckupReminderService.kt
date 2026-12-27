@@ -154,9 +154,12 @@ class CheckupReminderDesk(context: Context) : CheckupReminders.Desk {
 
         /** The page of the system's settings where what is in the way is turned on. */
         fun settings(context: Context): Intent =
-            Intent(if (appAllowed(context)) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+            if (appAllowed(context)) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+            } else {
+                // Without the channel: named here too, Android opens a page whose switch turns on the channel and leaves the app forbidden.
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            }.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
     }
 }
 

@@ -31,7 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -148,7 +151,12 @@ private fun TimeDialog(setting: CheckupReminder, onDismiss: () -> Unit, onChoose
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Time")) },
-        text = { Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) { TimePicker(state) } },
+        text = {
+            Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+                // On its own the clock lies on its side in landscape and is wider than a dialog; a low screen has no room for it upright.
+                if (LocalConfiguration.current.screenHeightDp < 480) TimeInput(state) else TimePicker(state, layoutType = TimePickerLayoutType.Vertical)
+            }
+        },
         confirmButton = {
             TextButton(onClick = {
                 onDismiss()
