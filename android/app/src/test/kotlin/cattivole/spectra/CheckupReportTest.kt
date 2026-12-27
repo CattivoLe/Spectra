@@ -413,6 +413,46 @@ class CheckupReportTest {
         assertEquals(listOf("Yard camera", "Old camera"), called(now, second, bare)[0])
     }
 
+    /** Two of the last checkup that may both be the one of now: neither gets its name, whichever comes first. */
+    @Test
+    fun aDeviceThatTwoMayHaveBeenIsNeither() {
+        fun old(name: String, last: Int, vararg prints: String) = device(last, name, "camera", prints.toList() + "ip:192.0.2.$last")
+        val mac = hall.prints[0]
+        val byHardware = listOf(old("Old A", 50, mac, "name:a"), old("Old B", 51, mac, "name:b"))
+        val byName = listOf(old("Old A", 20, "name:ipcam"), old("Old B", 20, "name:ipcam", "name:b"))
+        for (last in listOf(byHardware, byName).flatMap { listOf(it, it.reversed()) }) {
+            assertEquals(listOf(last.map { it.name }, listOf("Camera 2", "Camera 3")), called(listOf(hall), *last.toTypedArray()))
+        }
+        // The hardware is the same, but only one of them had its address too.
+        val near = old("Old C", 20, mac, "name:c")
+        assertEquals(listOf(listOf("Hall camera", "Old B"), listOf("Camera 1", "Camera 2")), called(listOf(hall), near, byHardware[1]))
+        assertEquals(listOf(listOf("Old B", "Hall camera"), listOf("Camera 2", "Camera 1")), called(listOf(hall), byHardware[1], near))
+    }
+
+    /** Two of now that answer with one hardware address are told apart by the other one. */
+    @Test
+    fun oneHardwareAddressOfTwoIsToldByTheOtherAddress() {
+        val beside = yard.copy(prints = listOf(hall.prints[0], "name:yard", "ip:192.0.2.21"))
+        val old = yard.copy(name = "Old camera", prints = listOf(hall.prints[0], "name:old", "ip:192.0.2.21"))
+        assertEquals(listOf(listOf("Yard camera"), listOf("Camera 2")), called(listOf(hall, beside), old))
+        assertEquals(listOf(listOf("Yard camera"), listOf("Camera 1")), called(listOf(beside, hall), old))
+    }
+
+    @Test
+    fun everyKindHasItsWord() {
+        val kinds = listOf("camera", "router", "tv", "storage", "printer", "console", "laptop", "desktop", "phone", "tablet", "speaker", null)
+        fun words() = kinds.map { kind -> report(record(action(CheckupRule.TELNET, device(20, "Secret", kind)))).titles().single().substringAfterLast(if (Locale.getDefault() == Locale.US) '“' else '«').dropLast(1) }
+        assertEquals(
+            listOf("Camera 1", "Router 1", "TV 1", "Storage 1", "Printer 1", "Game console 1", "Computer 1", "Computer 1", "Phone or tablet 1", "Phone or tablet 1", "Device 1", "Device 1"),
+            words(),
+        )
+        russian()
+        assertEquals(
+            listOf("Камера 1", "Роутер 1", "Телевизор 1", "Хранилище 1", "Принтер 1", "Приставка 1", "Компьютер 1", "Компьютер 1", "Телефон или планшет 1", "Телефон или планшет 1", "Устройство 1", "Устройство 1"),
+            words(),
+        )
+    }
+
     @Test
     fun twoDevicesOfOneChangeAreTwo() {
         val one = device(20, "IPCamera", "camera")
@@ -437,8 +477,12 @@ class CheckupReportTest {
         val report = report(record(action(CheckupRule.FTP, device(20))), later, names = true)
         assertTrue(report.titles().single().contains("“Device 2”"))
         assertEquals(listOf("Device 1"), report.changes())
+        // It only has to look the same.
+        assertTrue(report(record(action(CheckupRule.FTP, device(20, kind = "camera"), device(21, "Ｃamera １"))), names = true).titles().single().contains("“Camera 2 and Ｃamera １”"))
         russian()
-        assertTrue(report(record(action(CheckupRule.FTP, device(20), device(21, "Устройство 1"))), names = true).titles().single().contains("«Устройство 2 и Устройство 1»"))
+        for (name in listOf("Устройство 1", "УСТРОИ\u0306СТВО 1")) {
+            assertTrue(report(record(action(CheckupRule.FTP, device(20), device(21, name))), names = true).titles().single().contains("«Устройство 2 и $name»"))
+        }
     }
 
     @Test
@@ -547,6 +591,8 @@ class CheckupReportTest {
             "Hall \u200B camera\u2028two\u0007" to "Hall camera two", "Ｈａｌｌ" to "Ｈａｌｌ", "Example™  №½" to "Example™ №½",
             // One picture made of several stays one; between letters there is nothing to join.
             "👩\u200D💻" to "👩\u200D💻", "👩🏽\u200D💻 Mac" to "👩🏽\u200D💻 Mac", "❤\uFE0F\u200D🔥" to "❤\uFE0F\u200D🔥", "a\u200Db👩\u200D" to "ab👩",
+            "🙂\u200D↔\uFE0F" to "🙂\u200D↔\uFE0F", "🙂\u200D↕\uFE0F" to "🙂\u200D↕\uFE0F", "👁\uFE0F\u200D🗨\uFE0F" to "👁\uFE0F\u200D🗨\uFE0F", "⛹🏽\u200D♀\uFE0F" to "⛹🏽\u200D♀\uFE0F",
+            "1\u200D+\u200D1" to "1+1",
             "Камера у двери й" to "Камера у двери й", "كاميرا" to "كاميرا",
         )
         for ((name, shown) in names) {

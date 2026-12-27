@@ -197,7 +197,7 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
         val title = name ?: number
     }
 
-    private val taken: Set<String> = named.filterNot { it.isTag }.mapNotNullTo(HashSet()) { it.name?.let(::shown)?.lowercase() }
+    private val taken: Set<String> = named.filterNot { it.isTag }.mapNotNullTo(HashSet()) { it.name?.let(::shown)?.let(ReportName::key) }
 
     /** Everything the devices so far were recognised by; one may be there more than once. */
     private val met = mutableListOf<Pair<List<String>, Device>>()
@@ -211,25 +211,27 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
      *
      * Within one checkup a device has the same prints everywhere, and a name in common proves nothing. One of an [earlier]
      * checkup may have others by now, so it is also looked for by its hardware, and then as in a comparison but at the
-     * same address, each time only if one device can be meant. What was fixed is often not in the report by itself: with
-     * the maker's name alone it would be taken for its neighbour, and a number too many is better than that. All of them
-     * go through each step before the next one, or the first would take the name of the one beside it.
+     * same address, each time only if one device can be meant and by one of them alone. What was fixed is often not in the
+     * report by itself: with the maker's name alone it would be taken for its neighbour, and a number too many is better
+     * than that. All of them go through each step before the next one, or the first would take the name of the one beside it.
      */
     fun shown(subjects: List<CheckupSubject>, earlier: Boolean = false): List<CheckupSubject> {
         val found = arrayOfNulls<Device>(subjects.size)
-        fun find(device: (List<String>, Map<Device, List<List<String>>>) -> Device?) {
-            val free = met.filter { it.second !in found }.groupBy({ it.second }, { it.first })
-            subjects.forEachIndexed { at, subject ->
-                if (found[at] == null && !subject.isTag) found[at] = device(subject.prints, free)?.takeIf { it !in found }
-            }
+        subjects.forEachIndexed { at, subject ->
+            if (!subject.isTag) found[at] = met.firstOrNull { (prints, device) -> prints == subject.prints && device !in found }?.second
         }
-        find { prints, all -> all.entries.firstOrNull { (device, sets) -> device !in found && prints in sets }?.key }
+        /** Nobody gets a device until all have been asked: which of them comes first must not matter. */
+        fun find(isSame: (prints: List<String>, sets: List<List<String>>) -> Boolean) {
+            val free = met.filter { it.second !in found }.groupBy({ it.second }, { it.first }).entries
+            val meant = subjects.mapIndexed { at, subject ->
+                if (found[at] != null || subject.isTag) null else free.singleOrNull { (_, sets) -> isSame(subject.prints, sets) }?.key
+            }
+            meant.forEachIndexed { at, device -> if (device != null && meant.count { it == device } == 1) found[at] = device }
+        }
         if (earlier) {
-            find { prints, all -> all.entries.singleOrNull { (_, sets) -> sets.any { it.shares(HARDWARE, prints) } }?.key }
-            find { prints, all ->
-                all.entries.singleOrNull { (_, sets) ->
-                    sets.any { it.shares(ADDRESS, prints) && CheckupRules.isSameDevice(prints, it) } && !isOtherHardware(prints, sets.flatten())
-                }?.key
+            find { prints, sets -> sets.any { it.shares(HARDWARE, prints) } }
+            find { prints, sets ->
+                sets.any { it.shares(ADDRESS, prints) && CheckupRules.isSameDevice(prints, it) } && !isOtherHardware(prints, sets.flatten())
             }
         }
         return subjects.mapIndexed { at, subject ->
@@ -264,7 +266,7 @@ private class CheckupReportCast(private val names: Boolean, named: List<CheckupS
         while (true) {
             val number = (numbers[title] ?: 0) + 1
             numbers[title] = number
-            words.say(title, number).let { if (it.lowercase() !in taken) return it }
+            words.say(title, number).let { if (ReportName.key(it) !in taken) return it }
         }
     }
 
@@ -309,6 +311,9 @@ internal object ReportName {
         return line.takeUnless { it.isEmpty() || DIGITS.containsMatchIn(plain) || GROUPS.containsMatchIn(plain) }
     }
 
+    /** The same for names that look the same: "Ｃamera １" is "Camera 1". */
+    fun key(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFKC).lowercase()
+
     /** Without the signs that are not seen but hide something or turn the line round. An emoji of several is held together by one. */
     private fun visible(text: String): String {
         val points = text.codePoints().toArray()
@@ -321,7 +326,7 @@ internal object ReportName {
         }
     }
 
-    private fun isEmoji(point: Int?) = point != null && Character.getType(point) == Character.OTHER_SYMBOL.toInt()
+    private fun isEmoji(point: Int?) = point != null && (Character.getType(point) == Character.OTHER_SYMBOL.toInt() || point in OTHER_EMOJI)
 
     /** Digits of any script as ours, and the letters that look like a colon as one. */
     private fun plain(text: String): String = buildString {
@@ -335,6 +340,9 @@ internal object ReportName {
     private const val JOINER = 0x200D
     private const val EMOJI_STYLE = 0xFE0F
     private val SKIN = 0x1F3FB..0x1F3FF
+
+    /** Emoji that Unicode counts as punctuation, letters or mathematics: ‼ ⁉ ℹ ↔ ◽ ◾ ⤴ ⤵ 〰. */
+    private val OTHER_EMOJI = setOf(0x203C, 0x2049, 0x2139, 0x2194, 0x25FD, 0x25FE, 0x2934, 0x2935, 0x3030)
 
     /** U+A789 is a sign, but these two are letters. */
     private val COLONS = setOf(0xA78F, 0x02D0)
