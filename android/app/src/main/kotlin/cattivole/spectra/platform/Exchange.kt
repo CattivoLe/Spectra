@@ -12,6 +12,7 @@ import java.net.Socket
 /** Ends blocking work on sockets from another thread: closes the one in use and lets no other be opened. */
 internal class Halt {
     private var isOn = false
+    val isPulled: Boolean @Synchronized get() = isOn
     private var socket: Closeable? = null
 
     /** Watches over [socket] from now on. False, with the socket closed, when the work is to end. */
@@ -32,7 +33,14 @@ internal class Halt {
 /** Blocking [work] that ends at once when the coroutine is cancelled: no more is sent after the user has said stop. */
 internal suspend fun <T> halting(work: (Halt) -> T): T = coroutineScope {
     val halt = Halt()
-    val task = async(Dispatchers.IO) { work(halt) }
+    val task = async(Dispatchers.IO) {
+        try {
+            work(halt)
+        } catch (e: IOException) {
+            // The socket was closed under it on purpose: that is the end that was asked for, not a failure.
+            throw if (halt.isPulled) CancellationException("halted", e) else e
+        }
+    }
     try {
         task.await()
     } catch (e: CancellationException) {

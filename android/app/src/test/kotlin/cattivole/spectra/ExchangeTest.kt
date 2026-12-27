@@ -6,7 +6,10 @@ import cattivole.spectra.platform.endsHeaders
 import cattivole.spectra.platform.endsHttp
 import cattivole.spectra.platform.exchange
 import cattivole.spectra.platform.halting
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -14,11 +17,14 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -82,6 +88,15 @@ class ExchangeTest {
         assertTrue("$took", took < 4000)
     }
 
+    /** An answer to `HEAD` has no body, whatever length it names: nobody waits for one. */
+    @Test
+    fun headersAloneAreAWholeAnswer() {
+        val answer = "HTTP/1.1 200 OK\r\nServer: Example\r\nContent-Length: 500\r\n\r\n"
+        val (reply, took) = timed { withDevice(say(answer)) { exchange(it, LanIdentity.httpRequest("192.0.2.20", "HEAD"), 5000, 4096, ::endsHeaders) } }
+        assertEquals("Example", LanIdentity.parseHttp(reply!!)!!.server)
+        assertTrue("$took", took < 4000)
+    }
+
     @Test
     fun aDrippingAnswerIsCutOff() {
         val drip: (Socket) -> Unit = { socket ->
@@ -116,6 +131,37 @@ class ExchangeTest {
         assertTrue(ends("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n1\r\na\r\n0\r\n\r\n"))
         assertFalse(ends("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n"))
         assertFalse(ends("HTTP/1.1 200 OK\r\n\r\nabc"))
+    }
+
+    /** The socket may be closed between any two calls: what they throw then must not bring the app down. */
+    @Test
+    fun whatAClosedSocketThrowsAfterStopIsNoFailure() {
+        val failures = AtomicInteger()
+        val thrown = AtomicInteger()
+        runBlocking {
+            val begun = CountDownLatch(1)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> failures.incrementAndGet() })
+            val job = scope.launch {
+                halting { halt ->
+                    val socket = DatagramSocket()
+                    halt.watch(socket)
+                    begun.countDown()
+                    while (!socket.isClosed) Thread.sleep(5)
+                    try {
+                        socket.soTimeout = 100
+                    } catch (e: SocketException) {
+                        thrown.incrementAndGet()
+                        throw e
+                    }
+                }
+            }
+            assertTrue(begun.await(5, TimeUnit.SECONDS))
+            job.cancelAndJoin()
+            assertTrue(job.isCancelled)
+        }
+        assertEquals(1 to 0, thrown.get() to failures.get())
+        // Without a stop it is a failure like any other.
+        assertThrows(SocketException::class.java) { runBlocking { halting { throw SocketException("example") } } }
     }
 
     /** After "stop" the exchange that is on ends at once, and no other begins. */
