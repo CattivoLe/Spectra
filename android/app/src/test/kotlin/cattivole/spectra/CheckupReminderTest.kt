@@ -1,12 +1,16 @@
 package cattivole.spectra
 
+import cattivole.spectra.core.CheckupBlock
+import cattivole.spectra.core.CheckupBlockState
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupReminder
 import cattivole.spectra.core.CheckupReminder.Period
 import cattivole.spectra.core.CheckupReminder.Task
 import cattivole.spectra.core.CheckupReminders
+import cattivole.spectra.core.CheckupStore
 import cattivole.spectra.core.MemoryTextStore
 import cattivole.spectra.core.ReminderTap
+import cattivole.spectra.core.ReminderTap.Landing
 import cattivole.spectra.ui.fullDate
 import cattivole.spectra.ui.nextReminder
 import cattivole.spectra.ui.reminderText
@@ -99,7 +103,8 @@ class CheckupReminderTest {
         return desk.shown.size > before
     }
 
-    private fun checkup(id: String, finishedAt: Long) = CheckupRecord(id, finishedAt - minute, finishedAt, rules = 1, place = "own", blocks = emptyMap())
+    private fun checkup(id: String, finishedAt: Long, vararg blocks: CheckupBlock = CheckupBlock.entries.toTypedArray()) =
+        CheckupRecord(id, finishedAt - minute, finishedAt, rules = 1, place = "own", blocks = blocks.associate { it.code to CheckupBlockState.done })
 
     // Dates
 
@@ -188,7 +193,7 @@ class CheckupReminderTest {
         val reminders = reminders()
         assertFalse(reminders.setting.on)
         reminders.opened(at("2026-12-20T12:00"))
-        reminders.checkupSaved(now)
+        reminders.checkupFinished(checkup("new", now))
         reminders.change(null, period = Period.WEEK)
         assertNull(desk.task)
         assertNull(reminders.next)
@@ -252,7 +257,7 @@ class CheckupReminderTest {
         now = at("2027-01-27T19:05")
         assertTrue(run())
         now = at("2027-01-28T12:00")
-        reminders.checkupSaved(now)
+        reminders.checkupFinished(checkup("new", now))
         assertEquals(1, desk.clears)
         assertEquals(Task(now, 1, at("2027-02-28T19:00")) to now, desk.task)
         // Kept: the next start of the app reads the same.
@@ -295,6 +300,59 @@ class CheckupReminderTest {
         reminders.opened(last = null)
         assertEquals(now, reminders.setting.anchor)
         assertEquals(at("2026-07-01T19:00"), desk.task?.first?.at)
+    }
+
+    @Test
+    fun aClockSetBackAndForthCountsFromTheLastCheckupAgain() {
+        val last = at("2026-12-20T10:00")
+        val reminders = reminders()
+        reminders.turn(on = true, last)
+        now = at("2026-12-19T12:00")
+        reminders.opened(last)
+        assertEquals(now, reminders.setting.anchor)
+        now = at("2026-12-27T15:00")
+        reminders.opened(last)
+        assertEquals(last, reminders.setting.anchor)
+        assertEquals(Task(last, 1, at("2027-01-20T19:00")) to last, desk.task)
+        // And stays so.
+        val puts = desk.puts
+        reminders.opened(last)
+        assertEquals(last to puts, reminders.setting.anchor to desk.puts)
+        // One that ended this very moment counts, one still ahead does not, and from one long ago all dates have passed.
+        fun anchor(last: String, today: String) = monthly("2026-12-19T12:00").opened(at(last), at(today), zone).anchor
+        assertEquals(at("2026-12-20T10:00"), anchor("2026-12-20T10:00", today = "2026-12-20T10:00"))
+        assertEquals(at("2026-12-19T12:00"), anchor("2026-12-20T10:01", today = "2026-12-20T10:00"))
+        assertEquals(at("2027-06-01T12:00"), anchor("2026-12-20T10:00", today = "2027-06-01T12:00"))
+        // Turned on after a checkup too old to count from: that one is earlier than the anchor.
+        assertEquals(at("2026-12-19T12:00"), anchor("2026-10-01T10:00", today = "2026-12-27T15:00"))
+        // Off, nothing is counted.
+        val off = CheckupReminder(anchor = 5)
+        assertEquals(off, off.opened(last, now, zone))
+    }
+
+    @Test
+    fun aCheckupThatIsNotSavedAnswersNothing() {
+        val saved = checkup("1", at("2026-12-20T10:00"))
+        val reminders = reminders()
+        val checkups = CheckupStore()
+        checkups.add(saved, emptyList())
+        reminders.turn(on = true, saved.finishedAt)
+        now = at("2027-01-20T19:05")
+        assertTrue(run())
+        val (setting, task) = reminders.setting to desk.task
+        // Only the phone itself was checked.
+        val passing = checkup("2", now, CheckupBlock.PHONE)
+        checkups.add(passing, emptyList())
+        reminders.checkupFinished(passing)
+        reminders.opened(checkups.document.checkups.firstOrNull()?.finishedAt)
+        assertEquals("2", checkups.latest?.id)
+        assertEquals(setting, reminders.setting)
+        assertEquals(task, desk.task)
+        assertEquals(0, desk.clears)
+        // One that is saved does both.
+        reminders.checkupFinished(checkup("3", now, CheckupBlock.PHONE, CheckupBlock.WIFI))
+        assertEquals(now, reminders.setting.anchor)
+        assertEquals(1, desk.clears)
     }
 
     @Test
@@ -527,6 +585,21 @@ class CheckupReminderTest {
         tap.arrived(fromReminder = true, restored = true)
         assertTrue(tap.take())
         assertFalse(tap.take())
+    }
+
+    @Test
+    fun aTapOpensTheLastResult() {
+        assertEquals(Landing.RESULT, ReminderTap.landing(underway = false, hasCheckup = true, atResult = false))
+        assertEquals(Landing.STAY, ReminderTap.landing(underway = false, hasCheckup = true, atResult = true))
+    }
+
+    @Test
+    fun withoutACheckupOrDuringOneItIsTheTabItself() {
+        for (atResult in listOf(false, true)) {
+            assertEquals(Landing.TAB, ReminderTap.landing(underway = false, hasCheckup = false, atResult))
+            assertEquals(Landing.TAB, ReminderTap.landing(underway = true, hasCheckup = true, atResult))
+            assertEquals(Landing.TAB, ReminderTap.landing(underway = true, hasCheckup = false, atResult))
+        }
     }
 
     // Words

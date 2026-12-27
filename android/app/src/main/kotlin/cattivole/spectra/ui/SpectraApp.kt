@@ -76,6 +76,7 @@ import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.FirstTab
 import cattivole.spectra.core.HistoryArea
 import cattivole.spectra.core.MacAddress
+import cattivole.spectra.core.ReminderTap
 import cattivole.spectra.platform.Permissions
 import kotlinx.coroutines.launch
 
@@ -163,13 +164,14 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     /** When and how often to be reminded of a checkup. */
     fun checkupReminders() = nav.navigate("assistant/reminders") { launchSingleTop = true }
 
-    /** The reminder was tapped: the checkup's tab and, with [result], what the last checkup came to. Nothing starts. */
-    fun checkupFromReminder(result: Boolean) {
-        if (result && nav.currentBackStackEntry?.destination?.route == CHECKUP) return
+    /** The reminder was tapped: the checkup's tab and, if there is one, what the last checkup came to. Nothing starts. */
+    fun checkupFromReminder(underway: Boolean, hasCheckup: Boolean) {
+        val landing = ReminderTap.landing(underway, hasCheckup, atResult = nav.currentBackStackEntry?.destination?.route == CHECKUP)
+        if (landing == ReminderTap.Landing.STAY) return
         if (currentTab() != Tab.Assistant) openTab(nav, Tab.Assistant)
         // The tab comes back as it was left; now its first screen is wanted.
         openTab(nav, Tab.Assistant)
-        if (result) checkupResult()
+        if (landing == ReminderTap.Landing.RESULT) checkupResult()
     }
 
     /** Back to the checkup at the top of its tab. */
@@ -562,7 +564,7 @@ private fun OpenFromReminder(model: SpectraModel, navigator: Navigator, ready: B
     LaunchedEffect(tapped, ready, inFront, lock.locked, model.checkups.loaded) {
         val locked = model.lock.state.value.locked && !model.demo
         if (!ready || !inFront || locked || !model.checkups.loaded || !model.reminderTap.take()) return@LaunchedEffect
-        navigator.checkupFromReminder(result = !model.checkupUnderway && model.checkups.latest != null)
+        navigator.checkupFromReminder(model.checkupUnderway, hasCheckup = model.checkups.latest != null)
     }
 }
 

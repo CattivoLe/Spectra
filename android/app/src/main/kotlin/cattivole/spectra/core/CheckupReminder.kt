@@ -59,9 +59,15 @@ data class CheckupReminder(
         return copy(anchor = from ?: now)
     }
 
-    /** The app is on the screen: the count begins anew when all three dates have passed, or the clock was set back. */
-    fun opened(now: Long, zone: ZoneId): CheckupReminder =
-        if (on && (anchor > now || next(now, zone) == null)) copy(anchor = now) else this
+    /**
+     * The app is on the screen: the count begins anew when all three dates have passed, or the clock was set back. Once
+     * the clock is right again, it goes on from the [last] saved checkup, which is then later than the anchor.
+     */
+    fun opened(last: Long?, now: Long, zone: ZoneId): CheckupReminder {
+        if (!on) return this
+        val counted = if (last != null && last in anchor + 1..now) copy(anchor = last) else this
+        return if (counted.anchor > now || counted.next(now, zone) == null) copy(anchor = now) else counted
+    }
 
     /** One planned reminder: which of the three from which [anchor], and when it is due. */
     data class Task(val anchor: Long, val number: Int, val at: Long)
@@ -189,8 +195,13 @@ class CheckupReminders(
         plan(last)
     }
 
+    /** One that is not worth saving, of the phone alone, answers nothing: the count and the reminder on the screen stay. */
+    fun checkupFinished(record: CheckupRecord) {
+        if (record.isWorthSaving) checkupSaved(record.finishedAt)
+    }
+
     /** A checkup was saved: it answers the reminder on the screen, and the count begins from its end. */
-    fun checkupSaved(finishedAt: Long) {
+    private fun checkupSaved(finishedAt: Long) {
         desk.clear()
         if (!setting.on) return
         keep(setting.copy(anchor = finishedAt))
@@ -221,7 +232,7 @@ class CheckupReminders(
 
     /** The app is on the screen. */
     fun opened(last: Long?) {
-        keep(setting.opened(now(), zone()))
+        keep(setting.opened(last, now(), zone()))
         plan(last)
     }
 
@@ -253,4 +264,25 @@ class ReminderTap {
 
     /** True once for each tap. */
     fun take(): Boolean = _waiting.compareAndSet(expect = true, update = false)
+
+    /** Where a tap leads. */
+    enum class Landing {
+        /** The last checkup's result is open already. */
+        STAY,
+
+        /** The first screen of the checkup's tab. */
+        TAB,
+
+        /** What the last checkup came to, over the tab. */
+        RESULT,
+    }
+
+    companion object {
+        /** A checkup that is [underway] is shown on the tab itself, and so is that there has been none. */
+        fun landing(underway: Boolean, hasCheckup: Boolean, atResult: Boolean): Landing = when {
+            underway || !hasCheckup -> Landing.TAB
+            atResult -> Landing.STAY
+            else -> Landing.RESULT
+        }
+    }
 }

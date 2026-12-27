@@ -123,7 +123,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, checkupProbes, known = checkups::known, time = android.os.SystemClock::elapsedRealtime,
         finished = { record, hosts ->
             checkups.add(record, hosts)
-            if (record.isWorthSaving) reminders.checkupSaved(record.finishedAt)
+            reminders.checkupFinished(record)
         },
     )
 
