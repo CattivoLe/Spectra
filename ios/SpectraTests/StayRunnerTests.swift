@@ -608,6 +608,68 @@ struct StayRunnerTests {
         #expect(try #require(room.store.latest).isDone(.trackers))
     }
 
+    /// While the sensor or the scan is at work the run goes on, and Bluetooth may come back.
+    @Test func bluetoothThatCameBackIsHeardOut() async throws {
+        func seconds(_ room: FakeRoom) -> Double { room.time.now / .seconds(1) }
+        // The network is ready by the time Bluetooth goes, and the sensor is lost as it comes back.
+        let room = FakeRoom()
+        room.scanTakes = 5
+        room.hasSensor = true
+        room.ignoresAsks = true
+        await room.run { room.time.now >= .seconds(7) }
+        room.radioTrouble = .bluetoothOff
+        await room.time.pass { room.time.now >= .seconds(20) }
+        #expect(room.runner.facts.isDone(.network))
+        (room.radioTrouble, room.hasSensor) = (nil, false)
+        await room.time.pass { !room.runner.isRunning }
+        let stay = try #require(room.store.latest)
+        #expect(stay.isDone(.trackers))
+        #expect(reasons(stay) == [.air: .noAnswer])
+        #expect((42...45).contains(seconds(room)))
+
+        // It was off from the start.
+        let late = FakeRoom()
+        late.hasSensor = true
+        late.ignoresAsks = true
+        late.radioTrouble = .bluetoothOff
+        await late.run(withNetwork: false) { late.time.now >= .seconds(31) }
+        late.radioTrouble = nil
+        await late.time.pass { late.time.now >= .seconds(33) }
+        late.hasSensor = false
+        await late.time.pass { !late.runner.isRunning }
+        #expect(try #require(late.store.latest).isDone(.trackers))
+        #expect((61...62).contains(seconds(late)))
+
+        // With nothing else to do it is not waited for.
+        let alone = FakeRoom()
+        alone.radioTrouble = .bluetoothOff
+        let (record, passed) = try await alone.check(withNetwork: false)
+        #expect(reasons(record) == [.network: .notAgreed, .air: .noSensor, .trackers: .bluetoothOff])
+        #expect(passed < 1)
+    }
+
+    @Test func lastTroubleOfBluetoothIsNamed() async throws {
+        func room() async -> FakeRoom {
+            let room = FakeRoom()
+            room.hasSensor = true
+            room.ignoresAsks = true
+            room.radioTrouble = .bluetoothOff
+            await room.run(withNetwork: false) { room.time.now >= .seconds(10) }
+            return room
+        }
+        let changed = await room()
+        changed.radioTrouble = .noPermission
+        await changed.time.pass { !changed.runner.isRunning }
+        #expect(reasons(try #require(changed.store.latest))[.trackers] == .noPermission)
+
+        // Back again, and then stopped: that is why there was not enough.
+        let stopped = await room()
+        stopped.radioTrouble = nil
+        await stopped.time.pass { stopped.time.now >= .seconds(15) }
+        stopped.runner.stop()
+        #expect(reasons(try #require(stopped.store.latest))[.trackers] == .stopped)
+    }
+
     @Test func tagKeepsItsStrongestSignal() async throws {
         let room = FakeRoom()
         room.tags = [StayTag(kind: "tile", name: "Tile", rssi: -60)]

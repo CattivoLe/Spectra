@@ -39,6 +39,7 @@ final class StayRunner {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var radio: CheckupRadio?
+    @ObservationIgnored private var radioSince: Duration = .zero
     @ObservationIgnored private var startedAt = Date.now
     /// Everything heard in this run, each with its strongest signal.
     @ObservationIgnored private var tags: [UUID: StayTag] = [:]
@@ -152,8 +153,9 @@ final class StayRunner {
 
     private func run(_ agreed: CheckupLink?) async {
         // Step 0, to the end of the run.
-        let radio = CheckupRadio(), start = clock.now()
+        let radio = CheckupRadio()
         self.radio = radio
+        radioSince = clock.now()
         let listening = Task { await listen(radio) }
         var isFollowing = true
         let following = Task {
@@ -170,16 +172,19 @@ final class StayRunner {
             guard !Task.isCancelled else { return }
         }
 
-        // Step 3: hear the air for as long as it takes.
-        step = facts.blocks[.air] == nil ? .air : .trackers
-        await hearOut(radio, since: start)
-        guard !Task.isCancelled else { return }
-        // Beyond the three scans too, while somebody may still prove to keep sending.
-        while isFollowing, clock.now() < deadline {
-            step = .air
+        // Step 3: hear the air for as long as it takes. The sensor goes on beyond the three scans too, while somebody may
+        // still prove to keep sending. Bluetooth may come back meanwhile; for that alone nothing waits.
+        while clock.now() < deadline {
+            hear(radio)
+            let isHeard = facts.isDone(.trackers)
+            if !isFollowing, isHeard || trouble(of: radio) != nil { break }
+            step = isHeard || facts.blocks[.air] == nil ? .air : .trackers
             await clock.sleep(.milliseconds(500))
             guard !Task.isCancelled else { return }
         }
+        hear(radio)
+        // What is in the way now, not what was at first.
+        if !facts.isDone(.trackers) { facts.blocks[.trackers] = .unchecked(stay: trouble(of: radio) ?? .timedOut) }
         if facts.blocks[.air] == nil { facts.blocks[.air] = .unchecked(stay: .timedOut) }
         if let agreed { await checkNetworkIsStill(agreed) }
     }
@@ -343,7 +348,9 @@ final class StayRunner {
     // MARK: Bluetooth
 
     private func trouble(of radio: CheckupRadio) -> StayReason? {
-        radio.isSettled ? checks.listeningTrouble().flatMap { StayReason(rawValue: $0.rawValue) } : nil
+        // The radio may take a moment to say it is on.
+        guard radio.isSettled else { return clock.now() - radioSince >= Limits.phone ? .noAnswer : nil }
+        return checks.listeningTrouble().flatMap { StayReason(rawValue: $0.rawValue) }
     }
 
     private func listen(_ radio: CheckupRadio) async {
@@ -369,19 +376,6 @@ final class StayRunner {
         if facts.tags != known { facts.tags = known }
         advance(.trackers, to: radio.heard / Limits.listening)
         if radio.heard >= Limits.listening, !facts.isDone(.trackers) { facts.blocks[.trackers] = .done }
-    }
-
-    private func hearOut(_ radio: CheckupRadio, since start: Duration) async {
-        while !Task.isCancelled {
-            hear(radio)
-            if facts.isDone(.trackers) { return }
-            if let trouble = trouble(of: radio) { return facts.blocks[.trackers] = .unchecked(stay: trouble) }
-            let now = clock.now()
-            // The radio may take a moment to say it is on.
-            if !radio.isSettled, now - start >= Limits.phone { return facts.blocks[.trackers] = .unchecked(stay: .noAnswer) }
-            if now >= deadline { return facts.blocks[.trackers] = .unchecked(stay: .timedOut) }
-            await clock.sleep(.milliseconds(500))
-        }
     }
 
     // MARK: The sensor
