@@ -5,7 +5,11 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
-## Unreleased
+## 2.2.0 (2026-12-27)
+
+A checkup of the network and the phone with one button, a report of it to share as a PDF, and
+JWT and Base64 opened in place in the traffic. The sensor firmware is the same, 0.13.0: a
+sensor that has it needs no update.
 
 New license. The code stays public: you can read it, check it and build the apps for
 yourself. Copying it into other products, publishing changed versions and selling it now
