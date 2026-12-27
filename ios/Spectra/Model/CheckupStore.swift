@@ -17,6 +17,9 @@ final class CheckupStore {
     /// place of one that was not kept, or pushed out the hundredth.
     private(set) var deleted: Set<String> = []
 
+    /// Told after a checkup was kept or deleted, and when a file that could not be read at first has been.
+    @ObservationIgnored var onChanged: (() -> Void)?
+
     static let limit = 100
 
     /// The file is there, but could not be read: the phone has not been unlocked since it was turned on. Or it could be
@@ -114,6 +117,7 @@ final class CheckupStore {
         checkups.insert(checkup, at: 0)
         checkups = Array(checkups.prefix(Self.limit))
         save(again)
+        onChanged?()
         return checkup
     }
 
@@ -151,6 +155,7 @@ final class CheckupStore {
         // Whichever checkup it is of: its folder does not say.
         report.delete()
         save { $0.delete(id) }
+        onChanged?()
     }
 
     /// The answers about networks outlive checkups deleted one by one. A file that cannot be read may hold anything.
@@ -173,6 +178,7 @@ final class CheckupStore {
         queue.async { [file] in
             for copy in Self.copies(of: file) { try? FileManager.default.removeItem(at: copy) }
         }
+        onChanged?()
     }
 
     private nonisolated static func copies(of file: URL) -> [URL] {
@@ -298,6 +304,7 @@ final class CheckupStore {
         missed = []
         for change in changes { change(self) }
         if erases { save() }
+        onChanged?()
     }
 
     /// What the file holds, empty when there is none. Nil: it is there, but can be neither read nor set aside.

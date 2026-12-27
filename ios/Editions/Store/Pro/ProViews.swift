@@ -10,6 +10,7 @@ extension Feature {
         case .export: "Export to JSON and CSV"
         case .fullHistory: "All of History and past checkups"
         case .checkupReport: "Checkup report"
+        case .checkupReminders: "Checkup reminders"
         case .fullPortScan: "Every port"
         case .appLock: "Face ID lock"
         }
@@ -23,6 +24,7 @@ extension Feature {
         case .export: "Share the full data with another phone or open the summary in a spreadsheet."
         case .fullHistory: "Without Pro, History and past checkups show the last \(ProAccess.freeHistoryDays) days. Older ones are kept and come back with Pro."
         case .checkupReport: "A PDF for a technician or your provider, without names unless you turn them on"
+        case .checkupReminders: "A notification when it is time for the next checkup: once a week, a month or three months"
         case .fullPortScan: "All 65535 TCP ports of a device, not only the common ones."
         case .appLock: "Spectra opens only with your face or the passcode."
         }
@@ -36,6 +38,7 @@ extension Feature {
         case .export: "square.and.arrow.up"
         case .fullHistory: "clock.arrow.circlepath"
         case .checkupReport: "doc.richtext"
+        case .checkupReminders: "bell"
         case .fullPortScan: "checklist"
         case .appLock: "faceid"
         }

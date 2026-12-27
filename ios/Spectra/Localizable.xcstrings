@@ -621,6 +621,16 @@
         }
       }
     },
+    "Check your network and phone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте сеть и телефон"
+          }
+        }
+      }
+    },
     "Checked %lld of %lld": {
       "localizations": {
         "ru": {
@@ -667,6 +677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Меню осмотра"
+          }
+        }
+      }
+    },
+    "Checkup reminders": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминания об осмотре"
           }
         }
       }
@@ -2298,6 +2318,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ассистент на телефоне"
+          }
+        }
+      }
+    },
+    "Once a week": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в неделю"
+          }
+        }
+      }
+    },
+    "Once a month": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в месяц"
+          }
+        }
+      }
+    },
+    "Once in three months": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в три месяца"
           }
         }
       }
@@ -5214,6 +5264,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сеть, по которой постоянно идут данные, может передавать поток с камеры или микрофона. Откройте её ниже, чтобы увидеть подключённые устройства."
+          }
+        }
+      }
+    },
+    "A notification on this phone. It opens the app; a checkup does not start by itself. After a checkup the time is counted anew. After three reminders in a row without a checkup they stop until you open the app.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомление на этом телефоне. Оно открывает приложение, сам осмотр не начинается. После осмотра срок отсчитывается заново. После трёх напоминаний подряд без осмотра они прекратятся, пока вы не откроете приложение."
+          }
+        }
+      }
+    },
+    "A notification when it is time for the next checkup: once a week, a month or three months": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомление, когда пора сделать следующий осмотр: раз в неделю, в месяц или в три месяца"
           }
         }
       }
@@ -9533,6 +9603,16 @@
         }
       }
     },
+    "How often": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как часто"
+          }
+        }
+      }
+    },
     "How to search": {
       "localizations": {
         "ru": {
@@ -13651,6 +13731,26 @@
         }
       }
     },
+    "Reminders": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминания"
+          }
+        }
+      }
+    },
+    "Remind me about a checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминать об осмотре"
+          }
+        }
+      }
+    },
     "Remote Desktop": {
       "extractionState": "manual",
       "localizations": {
@@ -15771,6 +15871,16 @@
         }
       }
     },
+    "The last one was on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний был %@"
+          }
+        }
+      }
+    },
     "The last redirect leaves the web for a %@: link.": {
       "localizations": {
         "ru": {
@@ -16612,6 +16722,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Время"
+          }
+        }
+      }
+    },
+    "Time for a checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пора сделать осмотр"
           }
         }
       }
@@ -18561,6 +18681,16 @@
         }
       }
     },
+    "Notifications are off in Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления выключены в настройках"
+          }
+        }
+      }
+    },
     "This app": {
       "localizations": {
         "ru": {
@@ -19604,6 +19734,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Следующие шаги"
+          }
+        }
+      }
+    },
+    "Next: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующее: %@"
           }
         }
       }
