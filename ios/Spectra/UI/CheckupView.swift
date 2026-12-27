@@ -137,6 +137,7 @@ struct CheckupResultView: View {
     @Environment(CheckupStore.self) private var store
     @Environment(CheckupRunner.self) private var runner
     @Environment(Edition.self) private var edition
+    @Environment(CheckupReminders.self) private var reminders
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var showsAll = false
@@ -151,6 +152,7 @@ struct CheckupResultView: View {
     @State private var made: URL?
     @State private var shareItem: ShareItem?
     @State private var locked: Feature?
+    @State private var showsReminders = false
 
     private var checkup: Checkup? { store.checkup(id) }
     private var asksToHide: Bool { hiding?.isOpen(in: store) ?? false }
@@ -171,7 +173,10 @@ struct CheckupResultView: View {
                 checked(checkup)
                 network(checkup)
                 if id == nil {
-                    Section { NavigationLink("Past checkups", value: CheckupRoute.history) }
+                    Section {
+                        NavigationLink("Past checkups", value: CheckupRoute.history)
+                        CheckupReminderRow { if reminders.isAvailable { showsReminders = true } else { locked = .checkupReminders } }
+                    }
                 }
             }
         }
@@ -197,6 +202,7 @@ struct CheckupResultView: View {
         }
         .shareSheet(item: $shareItem)
         .unlockSheet($locked)
+        .checkupReminderSheet($showsReminders)
         .checkupDeletion($deleting) { checkup in
             isDeleted = true
             store.delete(checkup.id)
@@ -609,7 +615,7 @@ private struct CheckupDevicesView: View {
 // MARK: - Pieces
 
 /// A sign and a word close together: a `Label` in a list keeps the sign in a wide column.
-private struct MarkedText: View {
+struct MarkedText: View {
     var text: Text
     var symbol: String
 
