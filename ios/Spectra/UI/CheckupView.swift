@@ -136,6 +136,7 @@ struct CheckupResultView: View {
     @Binding var resultAwaitedAfter: Set<String>?
     @Environment(CheckupStore.self) private var store
     @Environment(CheckupRunner.self) private var runner
+    @Environment(Edition.self) private var edition
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var showsAll = false
@@ -145,6 +146,11 @@ struct CheckupResultView: View {
     @State private var answering: CheckupNetwork?
     /// Deleted here, so the way out is already chosen.
     @State private var isDeleted = false
+    @State private var reporting: CheckupReportRequest?
+    /// A report that is ready, until its sheet is gone and the share sheet can open.
+    @State private var made: URL?
+    @State private var shareItem: ShareItem?
+    @State private var locked: Feature?
 
     private var checkup: Checkup? { store.checkup(id) }
     private var asksToHide: Bool { hiding?.isOpen(in: store) ?? false }
@@ -172,6 +178,9 @@ struct CheckupResultView: View {
         .navigationTitle("Checkup")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if let checkup {
+                ToolbarItem(placement: .primaryAction) { reportButton(checkup) }
+            }
             // One that was not kept is not in the list to be deleted from.
             if let checkup, checkup.id != store.unsaved?.id {
                 ToolbarItem(placement: .primaryAction) {
@@ -183,6 +192,11 @@ struct CheckupResultView: View {
                 }
             }
         }
+        .sheet(item: $reporting, onDismiss: { shareItem = made.map { ShareItem(url: $0) } }) { request in
+            CheckupReportSheet(request: request) { made = $0 }
+        }
+        .shareSheet(item: $shareItem)
+        .unlockSheet($locked)
         .checkupDeletion($deleting) { checkup in
             isDeleted = true
             store.delete(checkup.id)
@@ -216,6 +230,20 @@ struct CheckupResultView: View {
             Button("No, someone else's") { store.answer(own: false, for: network) }
         } message: { _ in
             Text("Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.")
+        }
+    }
+
+    private func reportButton(_ checkup: Checkup) -> some View {
+        let isOpen = edition.allows(.checkupReport)
+        return Button {
+            guard isOpen else { return locked = .checkupReport }
+            made = nil
+            reporting = CheckupReportRequest(checkup: checkup, comparison: store.comparison(of: checkup))
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "square.and.arrow.up").accessibilityLabel(Text("Share report"))
+                if !isOpen { Edition.LockBadge() }
+            }
         }
     }
 

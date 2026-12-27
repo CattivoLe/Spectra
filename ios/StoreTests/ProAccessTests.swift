@@ -101,8 +101,26 @@ struct ProRuleTests {
         #expect(CheckupStore(file: file).checkups.count == 3)
     }
 
+    /// Without Pro there is no report, whatever the button did: the question is asked once more when the file is made.
+    @MainActor
+    @Test func reportNeedsPro() async {
+        let edition = Edition(wifi: CurrentWiFi()), pro = edition.pro.testOverride
+        defer { edition.pro.setTestOverride(pro) }
+        let file = CheckupReportFile(folder: FileManager.default.temporaryDirectory.appending(path: "no-pro-\(UUID().uuidString)"))
+        defer { file.delete() }
+        let request = CheckupReportRequest(checkup: CheckupSample.checkup(CheckupSample.facts()))
+        func make() async -> URL? {
+            try? await request.make(showsNames: false, file: file, isAllowed: edition.allows(.checkupReport))
+        }
+        edition.pro.setTestOverride(.newUser)
+        #expect(await make() == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.folder.path))
+        edition.pro.setTestOverride(.pro)
+        #expect(await make() != nil)
+    }
+
     @Test func everyFeatureHasAPlaceOnThePaywall() {
-        #expect(Feature.allCases.count == 7)
+        #expect(Feature.allCases.count == 8)
         #expect(!Feature.allCases.map(\.rawValue).contains("whoTalks"))
         #expect(Set(Feature.allCases.map(\.systemImage)).count == Feature.allCases.count)
     }

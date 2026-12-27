@@ -2,6 +2,7 @@ package cattivole.spectra.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
@@ -18,21 +19,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import cattivole.spectra.R
+import cattivole.spectra.core.CheckupComparison
+import cattivole.spectra.core.CheckupRecord
+import cattivole.spectra.core.CheckupReport
 import cattivole.spectra.core.Exporter
 import cattivole.spectra.core.HistoryEntry
 import cattivole.spectra.core.HistoryStore
+import cattivole.spectra.platform.CheckupPdf
 import cattivole.spectra.platform.phoneName
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
+
+private fun appVersion(context: Context): String =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0"
 
 /** Device fields for the WiGLE header, read from the running app. */
 private fun exportDevice(context: Context): Exporter.Device {
-    val version = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull() ?: "0"
-    return Exporter.Device(appVersion = version, model = Build.MODEL ?: "Android", release = Build.VERSION.RELEASE ?: "", brand = Build.BRAND ?: "")
+    return Exporter.Device(appVersion = appVersion(context), model = Build.MODEL ?: "Android", release = Build.VERSION.RELEASE ?: "", brand = Build.BRAND ?: "")
 }
 
 /**
@@ -115,6 +129,86 @@ fun shareTextFile(context: Context, name: String, contents: String, mime: String
     }
     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
+
+/** Draws the report of a checkup into cacheDir/exports, off the main thread. */
+internal suspend fun createCheckupReport(
+    context: Context,
+    record: CheckupRecord,
+    comparison: CheckupComparison?,
+    names: Boolean,
+    whenWritten: suspend () -> Unit,
+): File =
+    writeReport(exports(context), CheckupReport.fileName(record), whenWritten = whenWritten) {
+        // The system and the app; not the phone's model or name.
+        val about = "Android ${Build.VERSION.RELEASE} · Spectra ${appVersion(context)}"
+        CheckupPdf.draw(
+            CheckupReport.of(record, comparison, names, about, ReportWords()),
+            // Null when it cannot be read: the report is made all the same.
+            BitmapFactory.decodeResource(context.resources, R.drawable.report_icon),
+        )
+    }
+
+/** Hands a finished report to a share chooser. */
+internal fun shareCheckupReport(context: Context, report: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", report)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+/** Erases the report left from the last time, whichever checkup it is of. */
+internal suspend fun eraseCheckupReports(context: Context) = eraseReports(exports(context))
+
+private fun exports(context: Context) = File(context.cacheDir, "exports")
+
+/** One at a time: a report being written while a checkup is erased must not outlive it. */
+private val reports = Mutex()
+
+/**
+ * Only the last report is kept, and none that was not finished or is not waited for any more. Each is in a folder of its
+ * own: an app that was given one report may still read its address, and must not find the next one there, with names.
+ * [whenWritten] may put off giving it away; cancelled then, it is erased too.
+ */
+internal suspend fun writeReport(
+    dir: File,
+    name: String,
+    open: (File) -> OutputStream = { it.outputStream() },
+    whenWritten: suspend () -> Unit = {},
+    draw: () -> ByteArray,
+): File {
+    val own = File(dir, UUID.randomUUID().toString())
+    try {
+        val report = withContext(Dispatchers.IO) {
+            reports.withLock {
+                ensureActive()
+                oldReports(dir).forEach(File::deleteRecursively)
+                val contents = draw()
+                own.mkdirs()
+                File(own, name).also { file -> open(file).use { it.write(contents) } }
+            }
+        }
+        whenWritten()
+        return report
+    } catch (e: Throwable) {
+        // Out here, as it may also be cancelled after it is written, on the way back.
+        withContext(NonCancellable + Dispatchers.IO) { own.deleteRecursively() }
+        throw e
+    }
+}
+
+internal suspend fun eraseReports(dir: File) = withContext(Dispatchers.IO) {
+    reports.withLock { oldReports(dir).forEach(File::deleteRecursively) }
+}
+
+/** The folders of the reports, and reports without one. Other exports are files right in [dir]. */
+private fun oldReports(dir: File): List<File> = dir.listFiles().orEmpty().filter {
+    if (it.isDirectory) UUID_NAME.matches(it.name) else it.name.startsWith(CheckupReport.FILE_START) && it.name.endsWith(CheckupReport.FILE_END)
+}
+
+private val UUID_NAME = Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 /** A share button that opens a menu of export formats. */
 @Composable

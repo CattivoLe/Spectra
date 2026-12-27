@@ -63,6 +63,10 @@ for how you use this software.
   asks the network's own DNS for a few well-known names, and opens a TLS connection to
   Apple, Google, Cloudflare and Wikipedia to look at the certificate, without loading a
   page. When DNS answers differ it also opens one to the address DNS gave.
+- A checkup's PDF report is made on the phone, without any network request, and leaves it
+  only when the user shares it. It is not encrypted. By default it has no names of networks
+  or devices and no addresses; with names turned on it has them and the local IP addresses.
+  Hardware (MAC) addresses are never in it.
 - Wi-Fi passwords entered on the sensor's **Join** screen are stored in the
   ESP32's NVS flash in plain text, so anyone with physical access to the
   board can read them. Erase the flash before giving a sensor away.

@@ -9,6 +9,7 @@ extension Feature {
         case .unlimitedSites: "Any number of sites"
         case .export: "Export to JSON and CSV"
         case .fullHistory: "All of History and past checkups"
+        case .checkupReport: "Checkup report"
         case .fullPortScan: "Every port"
         case .appLock: "Face ID lock"
         }
@@ -21,6 +22,7 @@ extension Feature {
         case .unlimitedSites: "Resources holds \(ProAccess.freeSiteLimit) sites without Pro."
         case .export: "Share the full data with another phone or open the summary in a spreadsheet."
         case .fullHistory: "Without Pro, History and past checkups show the last \(ProAccess.freeHistoryDays) days. Older ones are kept and come back with Pro."
+        case .checkupReport: "A PDF for a technician or your provider, without names unless you turn them on"
         case .fullPortScan: "All 65535 TCP ports of a device, not only the common ones."
         case .appLock: "Spectra opens only with your face or the passcode."
         }
@@ -33,6 +35,7 @@ extension Feature {
         case .unlimitedSites: "globe"
         case .export: "square.and.arrow.up"
         case .fullHistory: "clock.arrow.circlepath"
+        case .checkupReport: "doc.richtext"
         case .fullPortScan: "checklist"
         case .appLock: "faceid"
         }

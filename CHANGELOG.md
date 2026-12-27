@@ -7,6 +7,16 @@ notes name.
 
 ## Unreleased
 
+Devices with the same maker's name, such as two cameras of one model, are told apart, on iPhone
+and Android: the second one is marked as new, Android sends a notification about it, the checkup
+reports it, and it no longer gets the name, the note or the "trusted" of the first.
+
+## 2.2.0 (2026-12-27)
+
+A checkup of the network and the phone with one button, a report of it to share as a PDF, and
+JWT and Base64 opened in place in the traffic. The sensor firmware is the same, 0.13.0: a
+sensor that has it needs no update.
+
 New license. The code stays public: you can read it, check it and build the apps for
 yourself. Copying it into other products, publishing changed versions and selling it now
 need permission. The sensor firmware stays under MIT.
@@ -23,6 +33,8 @@ connection, DNS, the tracking tags nearby and the phone itself.
 - Past checkups: the clock on the Assistant tab lists the last 100 by day, each opens with the
   verdict it had, and one or all of them can be deleted. In the App Store edition without Pro
   the list shows the last 7 days; older ones are kept.
+- A checkup, the last or a past one, can be shared as a PDF report; the names of devices and of the
+  network and their addresses are left out unless you turn them on (in the App Store edition, with Pro).
 - The app asks whose network it is. Someone else's is not scanned.
 - A checklist for what an app cannot see, such as the router's password.
 - It works without the assistant's model, and in the App Store edition without Pro. Opening

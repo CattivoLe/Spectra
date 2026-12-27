@@ -120,10 +120,19 @@ enum CheckupTexts {
 
     /// A tag's kind is kept by its code, so it reads in the language of the app.
     static func name(_ subject: CheckupSubject) -> String {
-        switch subject.prints.first {
+        subject.prints.first.flatMap { tag($0) } ?? subject.name ?? subject.ip ?? ""
+    }
+
+    /// A tag by the print of its kind; nil when this version does not know it.
+    static func tag(_ print: String) -> String? {
+        switch print {
         case "kind:findMy": TrackerAssessment.Kind.findMy.label
         case "kind:findMyDevice": TrackerAssessment.Kind.findMyDevice.label
-        default: subject.name ?? subject.ip ?? ""
+        case "kind:tile": TrackerAssessment.Kind.tile.label
+        case "kind:smartTag": TrackerAssessment.Kind.smartTag.label
+        case "kind:chipolo": TrackerAssessment.Kind.chipolo.label
+        case "kind:pebblebee": "Pebblebee"
+        default: nil
         }
     }
 
@@ -394,16 +403,19 @@ enum CheckupTexts {
 
     // MARK: Comparison
 
-    /// "Since the last checkup (Dec 12): 1 fixed, 2 new".
-    static func comparison(_ comparison: CheckupComparison) -> String {
+    /// "Since the last checkup (Dec 12): 1 fixed, 2 new". `day` writes the date in full where the text outlives the day.
+    static func comparison(_ comparison: CheckupComparison, day write: (Date) -> String = { shortDay($0) }) -> String {
         guard let since = comparison.since else {
             if comparison.fixed.isEmpty, comparison.new.isEmpty { return String(localized: "First checkup of this network: nothing to compare yet") }
             return String(localized: "First checkup of this network. Apart from it: \(comparison.fixed.count) fixed, \(comparison.new.count) new")
         }
-        let day = Date(milliseconds: since)
-        let date = isThisYear(day) ? day.formatted(.dateTime.day().month(.abbreviated)) : day.formatted(date: .abbreviated, time: .omitted)
+        let date = write(Date(milliseconds: since))
         if comparison.fixed.isEmpty, comparison.new.isEmpty, comparison.gone.isEmpty { return String(localized: "No changes since \(date)") }
         return String(localized: "Since the last checkup (\(date)): \(comparison.fixed.count) fixed, \(comparison.new.count) new")
+    }
+
+    private static func shortDay(_ day: Date) -> String {
+        isThisYear(day) ? day.formatted(.dateTime.day().month(.abbreviated)) : day.formatted(date: .abbreviated, time: .omitted)
     }
 
     /// What was to be done about it says what it was.

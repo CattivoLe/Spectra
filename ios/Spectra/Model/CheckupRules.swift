@@ -494,7 +494,7 @@ nonisolated enum CheckupRules {
         return unseen
     }
 
-    private static func isTag(_ print: String) -> Bool { print.hasPrefix("kind:") }
+    static func isTag(_ print: String) -> Bool { print.hasPrefix("kind:") }
 
     private static func compare(_ block: CheckupBlock, _ current: Checkup, with base: Checkup, isSeen: ([String]) -> Bool,
                                 into result: inout CheckupComparison) {
