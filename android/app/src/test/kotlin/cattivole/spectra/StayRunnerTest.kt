@@ -262,6 +262,14 @@ class StayRunnerTest {
         assertEquals(StayReason.IPV6_ONLY, check { link = { wifi.copy(ipv6Only = true) } }.record.reason(StayBlock.NETWORK))
     }
 
+    /** The VPN came up while the devices were asked: what is found stays, but the network was not checked. */
+    @Test
+    fun aVpnDuringTheQuestionsIsNotAQuietNetwork() {
+        val done = check { scan = { _, found -> found(whole(router, neighbour)); delay(5000); StayReason.VPN } }
+        assertEquals(StayReason.VPN, done.record.reason(StayBlock.NETWORK))
+        assertEquals(StayVerdict.PARTIAL, StayRules.verdict(done.record))
+    }
+
     // It ends early
 
     /** AC-14: a camera that was noticed must not be hidden by a limit. */
@@ -295,6 +303,33 @@ class StayRunnerTest {
         val done = check(during = { runner, _ -> advanceTimeBy(3000); runner.interrupt() }) { sensor.isConnected = true }
         assertEquals(StayBlock.entries.associateWith { StayReason.INTERRUPTED }, reasons(done.record))
         assertFalse(done.record.isWorthSaving)
+    }
+
+    /** One thing runs at a time: not a packet is sent while the usual checkup is on. */
+    @Test
+    fun notWhileTheCheckupIsOn() = runTest {
+        val probes = Probes(this)
+        var checkup = true
+        var ended = 0
+        val runner = StayRunner(backgroundScope, probes, time = { testScheduler.currentTime }, finished = { ended += 1 }, isBusy = { checkup })
+        assertFalse(runner.start(wifi, agreed = true))
+        advanceTimeBy(StayRunner.TOTAL + 1)
+        assertFalse(runner.running || probes.listening)
+        assertEquals(0 to 0, ended to probes.sent.size)
+        checkup = false
+        assertTrue(runner.start(wifi, agreed = true))
+        assertFalse(runner.start(wifi, agreed = true))
+        advanceTimeBy(StayRunner.TOTAL + 1)
+        assertEquals(1, ended)
+    }
+
+    /** A rotation or a fold does not let go of the sensor that listens; leaving the app does, and so does everything else. */
+    @Test
+    fun theSensorStaysOverARotation() {
+        assertTrue(keepsSensor(leaving = false, isStayRunning = true))
+        assertFalse(keepsSensor(leaving = false, isStayRunning = false))
+        assertFalse(keepsSensor(leaving = true, isStayRunning = true))
+        assertFalse(keepsSensor(leaving = true, isStayRunning = false))
     }
 
     @Test

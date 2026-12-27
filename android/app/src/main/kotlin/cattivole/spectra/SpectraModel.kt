@@ -126,6 +126,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     private fun checkupRunner() = CheckupRunner(
         viewModelScope, checkupProbes, known = checkups::known, time = android.os.SystemClock::elapsedRealtime,
+        isBusy = { stay.running },
         finished = { record, hosts ->
             checkups.add(record, hosts)
             reminders.checkupFinished(record)
@@ -146,7 +147,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private fun stayRunner() = StayRunner(
-        viewModelScope, stayProbes, time = android.os.SystemClock::elapsedRealtime, finished = stays::add,
+        viewModelScope, stayProbes, time = android.os.SystemClock::elapsedRealtime, isBusy = { checkupUnderway }, finished = stays::add,
     )
 
     /** The network the phone is on, for the question before a hotel check. Sends nothing. */
@@ -157,9 +158,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
      * begin anew. One thing runs at a time: false when a checkup is on.
      */
     fun startStay(link: CheckupLink, agreed: Boolean, newPlace: Boolean): Boolean {
-        if (checkupUnderway || stay.running) return false
+        if (!stay.start(link, agreed)) return false
         stays.begin(newPlace)
-        stay.start(link, agreed)
         return true
     }
 
@@ -572,7 +572,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         }
         autosave()
         ble.suspend()
-        link.releaseForBackground()
+        // Letting go of it would end the listening to the air, although nobody has left.
+        if (!keepsSensor(leaving, stay.running)) link.releaseForBackground()
     }
 
     override fun onCleared() {
@@ -603,3 +604,6 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         const val NOTIFY_NEW = "notifyNewDevices"
     }
 }
+
+/** Whether the sensor stays connected while the screen is gone: only over a rebuilding of it, and only for a hotel check. */
+internal fun keepsSensor(leaving: Boolean, isStayRunning: Boolean): Boolean = !leaving && isStayRunning

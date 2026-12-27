@@ -85,6 +85,8 @@ class StayRunner(
     /** Milliseconds that only grow, for the limits. */
     private val time: () -> Long,
     private val finished: (StayRecord) -> Unit,
+    /** The usual checkup is on: one thing runs at a time. */
+    private val isBusy: () -> Boolean = { false },
 ) {
     private class Run(val asked: CheckupLink, val agreed: Boolean, val hasSensor: Boolean, val startedAt: Long, val began: Long) {
         val id = UUID.randomUUID().toString()
@@ -142,9 +144,9 @@ class StayRunner(
 
     private fun publish() = listeners.toList().forEach { it() }
 
-    /** [asked] is the network the user was shown; without [agreed] nothing is sent to it. */
-    fun start(asked: CheckupLink, agreed: Boolean) {
-        if (running) return
+    /** [asked] is the network the user was shown; without [agreed] nothing is sent to it. False when something else is on. */
+    fun start(asked: CheckupLink, agreed: Boolean): Boolean {
+        if (running || isBusy()) return false
         val mine = Run(asked, agreed && asked.isLocal, probes.sensor.isConnected, clock(), time())
         run = mine
         busy = StayStep.entries.toSet()
@@ -153,6 +155,7 @@ class StayRunner(
             finish(mine, StayReason.TIMED_OUT)
         }
         publish()
+        return true
     }
 
     /** The user had enough: what is found is kept. */
@@ -306,7 +309,7 @@ class StayRunner(
             )
         }
         val sweep = mine.sweep ?: StaySweep()
-        val reason = if (scan == null) StayReason.TIMED_OUT else scan.value ?: StayRules.missed(sweep.swept, sweep.hosts, probes.hasVpn(), trouble)
+        val reason = if (scan == null) StayReason.TIMED_OUT else scan.value ?: StayRules.missed(sweep.asked, sweep.hosts, probes.hasVpn(), trouble)
         when (reason) {
             null -> mine.done(StayBlock.NETWORK)
             StayReason.NETWORK_CHANGED -> mine.lose()
