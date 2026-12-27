@@ -394,6 +394,22 @@ struct StayRunnerTests {
         #expect(reasons(try #require(room.store.latest))[.network] == .networkChanged)
     }
 
+    /// The name in the record is the one the person was asked about, whatever the phone says by the time of the scan.
+    @Test func networkIsNamedAsThePersonWasAsked() async throws {
+        func network(_ change: (FakeRoom) -> Void) async throws -> StayNetwork? {
+            let room = FakeRoom()
+            await room.prepare()
+            change(room)
+            room.runner.start(withNetwork: true, inSamePlace: false)
+            await room.time.pass { !room.runner.isRunning }
+            return try #require(room.store.latest).network
+        }
+        let asked = StayNetwork(ssid: "Guest Example", subnet: "192.0.2.0/24")
+        #expect(try await network { $0.link.ssid = nil } == asked)
+        #expect(try await network { $0.link = CheckupLink(kind: .wifi) } == asked)
+        #expect(try await network { $0.linkTakes = 1_000 } == asked)
+    }
+
     @Test func networkWithoutANameIsKnownByItsSubnet() async throws {
         let room = FakeRoom()
         room.link.ssid = nil

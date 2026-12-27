@@ -95,7 +95,12 @@ final class StayRunner {
         isRunning = true
         facts = StayFacts()
         tags = [:]
-        if agreed == nil { facts.blocks[.network] = .unchecked(stay: blocked) }
+        if let agreed {
+            // It is named as the person was asked about it, even when the phone does not say its name again.
+            facts.network = StayNetwork(ssid: agreed.ssid, subnet: agreed.subnet)
+        } else {
+            facts.blocks[.network] = .unchecked(stay: blocked)
+        }
         step = agreed == nil ? .trackers : .network
         progress = 0
         shares = [.trackers: 0]
@@ -252,7 +257,7 @@ final class StayRunner {
     private func look(for agreed: CheckupLink) async -> (now: CheckupLink?, trouble: StayReason?) {
         guard let now = await limited(Limits.phone, { await self.checks.link() }) else { return (nil, .noAnswer) }
         let trouble = trouble(of: now, against: agreed)
-        if trouble == nil, !Task.isCancelled { facts.network = StayNetwork(ssid: now.ssid ?? agreed.ssid, subnet: now.subnet) }
+        if trouble == nil, !Task.isCancelled { facts.network = StayNetwork(ssid: agreed.ssid ?? now.ssid, subnet: now.subnet) }
         return (now, trouble)
     }
 

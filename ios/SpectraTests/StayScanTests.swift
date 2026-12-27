@@ -351,8 +351,31 @@ struct StayScanTests {
         #expect(await check([], [(address(7), type)]).host?.upnpType == camera)
         #expect(await check([], [(nil, "upnp:rootdevice"), (nil, "uuid:example"), (nil, "urn:schemas-upnp-org:service:Example:1")]).host?.upnpType == nil)
         #expect(await check([], [(nil, basic)]).host?.upnpType == "Basic")
-        // The description has the last word.
-        #expect(await check(["Basic"], [(address(0), type)]).host?.upnpType == "Basic")
+        // Any other type only without a description.
+        #expect(await check(["Basic"], [(address(0), "urn:schemas-upnp-org:device:Example:1")]).host?.upnpType == "Basic")
+        #expect(await check([nil], [(address(0), basic)]).host?.upnpType == nil)
+    }
+
+    /// The description tells of the device around the camera, and the camera only answers the search.
+    @Test func cameraInsideAnotherDevice() async throws {
+        func host(_ type: String, _ target: String) async throws -> StayHost {
+            let net = Net()
+            net.devices = ["192.0.2.20": [80]]
+            net.upnp = ["192.0.2.20": UPnPIdentity(friendlyName: "Hall", deviceType: type)]
+            net.replies["192.0.2.20"] = [("http://192.0.2.20/d.xml", "upnp:rootdevice"), ("http://192.0.2.20/d.xml", target)]
+            return try #require(await net.scan().hosts.first)
+        }
+        let camera = "urn:schemas-upnp-org:device:DigitalSecurityCamera:1"
+        let basic = try await host("Basic", camera)
+        #expect(StayRules.signs(of: basic) == [.upnpCamera])
+        #expect(StayRules.findings(StayFacts(hosts: [basic])).map(\.weight) == ["look"])
+        #expect(basic.name == "Hall")
+        // What it is besides is still told by the description.
+        #expect(try await host("BinaryLight", camera).kind == .hub)
+        // A service or a name of its own is no type of a device.
+        for target in ["urn:schemas-upnp-org:service:DigitalSecurityCamera:1", "uuid:camera", "upnp:rootdevice"] {
+            #expect(StayRules.signs(of: try await host("Basic", target)).isEmpty, "\(target)")
+        }
     }
 
     @Test func networkIsLookedAtBeforeEachDescription() async {

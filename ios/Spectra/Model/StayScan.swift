@@ -255,19 +255,19 @@ struct StayScan {
             ? (streams.count <= StayPorts.mostStreams ? streams : streams.filter(named.contains)) + neighbours.filter { named.contains($0) && !mayStream($0) }
             : streams + neighbours.filter { !mayStream($0) }
         var next = 0, asked = 0
-        let isDone = await withTaskGroup(of: (ip: String, profile: LANProfile).self) { group in
+        let isDone = await withTaskGroup(of: (ip: String, answers: Answers).self) { group in
             func ask() {
                 guard next < queue.count else { return }
                 let ip = queue[next], ports = open[queue[next]] ?? []
                 next += 1
                 let onlyStream = isCrowd && !named.contains(ip)
-                group.addTask { await (ip, profile(of: ip, open: ports, onlyStream: onlyStream, in: place)) }
+                group.addTask { await (ip, answers(of: ip, open: ports, onlyStream: onlyStream, in: place)) }
             }
             for _ in 0..<Self.together { ask() }
-            for await (ip, profile) in group {
+            for await (ip, answers) in group {
                 // What it has said counts, whatever has happened to the network since.
                 if let index = known.hosts.firstIndex(where: { $0.ip == ip }) {
-                    known.hosts[index] = host(ip, open: open[ip], bonjour, profile)
+                    known.hosts[index] = host(ip, open: open[ip], bonjour, answers)
                 }
                 guard !Task.isCancelled, isHere() else {
                     group.cancelAll()
@@ -284,26 +284,33 @@ struct StayScan {
         return known
     }
 
-    /// One question at a time: after Stop, or on another network, the next one is not asked.
-    private func profile(of ip: String, open: Set<Int>, onlyStream: Bool, in place: StayPlace) async -> LANProfile {
-        func mayAsk() -> Bool { !Task.isCancelled && place.isSame() }
+    /// What one device has said for itself.
+    private struct Answers: Sendable {
         var profile = LANProfile()
+        /// The type of the camera it has answered the UPnP search as, whatever its description says.
+        var cameraType: String?
+    }
+
+    /// One question at a time: after Stop, or on another network, the next one is not asked.
+    private func answers(of ip: String, open: Set<Int>, onlyStream: Bool, in place: StayPlace) async -> Answers {
+        func mayAsk() -> Bool { !Task.isCancelled && place.isSame() }
+        var answers = Answers()
         for port in open.intersection(StayPorts.rtsp).sorted() where mayAsk() {
-            if let service = await probes.rtsp(ip, port) { profile.rtsp.append(service) }
+            if let service = await probes.rtsp(ip, port) { answers.profile.rtsp.append(service) }
         }
-        if onlyStream { return profile }
-        if mayAsk() { profile.upnp = await upnp(of: ip, while: mayAsk) }
+        if onlyStream { return answers }
+        if mayAsk() { (answers.profile.upnp, answers.cameraType) = await upnp(of: ip, while: mayAsk) }
         for port in open.intersection(StayPorts.web).sorted() where mayAsk() {
-            if let page = await probes.page(ip, port) { profile.banners.append(page) }
+            if let page = await probes.page(ip, port) { answers.profile.banners.append(page) }
         }
-        return profile
+        return answers
     }
 
     /// What a device says of itself over UPnP. It may stand for several, each with a description of its own: the camera among
     /// them matters most.
-    private func upnp(of ip: String, while mayAsk: () -> Bool) async -> UPnPIdentity? {
+    private func upnp(of ip: String, while mayAsk: () -> Bool) async -> (UPnPIdentity?, cameraType: String?) {
         let replies = await probes.search(ip)
-        guard !replies.isEmpty else { return nil }
+        guard !replies.isEmpty else { return (nil, nil) }
         var locations: [String] = []
         for case let location? in replies.map(\.location) where !locations.contains(location) && StayPorts.mayRead(location, of: ip) {
             locations.append(location)
@@ -315,22 +322,23 @@ struct StayScan {
             if isCamera || found == UPnPIdentity() { found = described }
             if isCamera { break }
         }
-        // Without a description the answer itself still says what answers.
         let types = replies.compactMap(LANIdentity.deviceType)
-        found.deviceType = found.deviceType ?? types.first(where: NotableDevice.isCameraType) ?? types.first
+        // Without a description the answer itself still says what answers.
+        if found == UPnPIdentity() { found.deviceType = types.first { !NotableDevice.isCameraType($0) } }
         found.server = replies.lazy.compactMap(\.server).first
-        return found
+        // A camera may be inside another device, whose description tells of that one alone.
+        return (found, types.first(where: NotableDevice.isCameraType))
     }
 
-    private func host(_ ip: String, open: Set<Int>?, _ bonjour: BonjourFindings = BonjourFindings(), _ profile: LANProfile = LANProfile()) -> StayHost {
-        StayHost(ip: ip, names: bonjour.names[ip] ?? [], services: bonjour.services[ip] ?? [], ports: open ?? [], profile: profile,
+    private func host(_ ip: String, open: Set<Int>?, _ bonjour: BonjourFindings = BonjourFindings(), _ answers: Answers = Answers()) -> StayHost {
+        StayHost(ip: ip, names: bonjour.names[ip] ?? [], services: bonjour.services[ip] ?? [], ports: open ?? [], profile: answers.profile, cameraType: answers.cameraType,
                  isRouter: ip == subnet.gateway, isPhone: ip == subnet.localIP)
     }
 }
 
 extension StayHost {
     /// iOS tells no hardware addresses of others, so there is no maker.
-    init(ip: String, names: [String], services: [ServiceAdvertisement], ports: Set<Int>, profile: LANProfile, isRouter: Bool, isPhone: Bool) {
+    init(ip: String, names: [String], services: [ServiceAdvertisement], ports: Set<Int>, profile: LANProfile, cameraType: String?, isRouter: Bool, isPhone: Bool) {
         let upnp = profile.upnp, pages = profile.banners
         let written = pages.flatMap { [$0.title, $0.realm].compactMap(\.self) }
         let words = names + services.flatMap { [$0.name, $0.model].compactMap(\.self) }
@@ -352,7 +360,7 @@ extension StayHost {
         self.init(
             ip: ip, name: shown != ip ? shown : sign, words: words,
             kind: device(Self.plain(profile), names.filter(Self.isPlain), plainServices).art,
-            upnpType: upnp?.deviceType, hasRTSP: !profile.rtsp.isEmpty, isRouter: isRouter, isPhone: isPhone)
+            upnpType: cameraType ?? upnp?.deviceType, hasRTSP: !profile.rtsp.isEmpty, isRouter: isRouter, isPhone: isPhone)
     }
 
     /// Without what speaks for a camera: the kind has to say what else it may be.
