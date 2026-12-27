@@ -26,6 +26,9 @@ nonisolated struct DeviceLabel: Codable, Equatable, Sendable {
     var note: String?
     /// The hardware address to wake the host by. iOS rarely shows one, so the user types it in.
     var wakeAddress: String?
+    /// What the device was known by when it got the label. Two devices can share a name, so this tells whose label it is.
+    /// Nil in those saved before.
+    var prints: [String]?
 
     var isEmpty: Bool { name == nil && trust == .unknown && note == nil && wakeAddress == nil }
 
@@ -47,6 +50,8 @@ final class DeviceLabels {
     private(set) var labels: [String: DeviceLabel]
     private let defaults: UserDefaults
     private let storageKey = "deviceLabels"
+    /// The devices of the last scan.
+    @ObservationIgnored private var present: [LANDevice] = []
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -60,22 +65,67 @@ final class DeviceLabels {
 
     /// The label for this host. A match on the address alone only counts
     /// when the address is all the host has: another device that took over
-    /// the address must not inherit a "trusted".
+    /// the address must not inherit a "trusted". Nor must another device of
+    /// the same name: while it cannot be told whose label it is, it is nobody's.
     func label(for device: LANDevice) -> DeviceLabel? {
-        let prints = device.fingerprints
-        let onlyAddress = prints.allSatisfy { $0.hasPrefix("ip:") }
-        for print in prints {
-            if print.hasPrefix("ip:"), !onlyAddress { continue }
-            if let label = labels[print] { return label }
+        let devices = around(device)
+        guard let index = devices.firstIndex(where: { $0 === device }), var label = labels(of: devices)[index] else { return nil }
+        label.prints = nil
+        return label
+    }
+
+    /// The devices it is told from: those of its scan. A saved host has none.
+    private func around(_ device: LANDevice) -> [LANDevice] {
+        present.contains { $0 === device } ? present : [device]
+    }
+
+    /// The label of each of the devices that are on the network together.
+    private func labels(of devices: [LANDevice]) -> [DeviceLabel?] {
+        guard !labels.isEmpty else { return devices.map { _ in nil } }
+        let found = devices.map(\.fingerprints)
+        /// One saved before labels said whose they are.
+        func old(_ print: String?) -> DeviceLabel? {
+            guard let label = print.flatMap({ labels[$0] }), label.prints == nil else { return nil }
+            return label
         }
-        return nil
+        var result = found.map { old($0.first(where: CheckupRules.isHardware)) }
+
+        let owned = Dictionary(labels.values.compactMap { label in label.prints.map { ($0, label) } }, uniquingKeysWith: { first, _ in first })
+        let owners = owned.keys.sorted { $0.lexicographicallyPrecedes($1) }
+        let rest = found.indices.filter { result[$0] == nil }
+        for (index, owner) in zip(rest, CheckupRules.match(rest.map { found[$0] }, to: owners, namesakes: .single)) {
+            guard let owner = owner.map({ owners[$0] }) else { continue }
+            guard owner.contains(where: CheckupRules.isStrong) || !found[index].contains(where: CheckupRules.isStrong) else { continue }
+            result[index] = owned[owner]
+        }
+
+        let sure = result
+        for index in found.indices where sure[index] == nil {
+            let prints = found[index], address = old(prints.last)
+            guard prints.contains(where: CheckupRules.isStrong) else {
+                result[index] = address
+                continue
+            }
+            for name in prints where !CheckupRules.isHardware(name) && CheckupRules.isStrong(name) {
+                guard let label = old(name) else { continue }
+                let isShared = found.indices.contains { other in
+                    other != index && found[other].contains(name) && (sure[other] == nil || sure[other] == label)
+                        && !found[other].contains { CheckupRules.isHardware($0) && prints.contains($0) }
+                }
+                guard label == address || !isShared else { continue }
+                result[index] = label
+                break
+            }
+        }
+        return result
     }
 
     /// Stores the label under every fingerprint of the host, replacing what
-    /// those fingerprints had, and writes it onto the host.
+    /// it had, and writes it onto the host.
     func set(_ label: DeviceLabel, for device: LANDevice) {
         keep(label, for: device)
-        apply(to: device)
+        // Who the other labels belong to may be clear now.
+        if around(device).count > 1 { apply(to: present) } else { apply(to: device) }
     }
 
     /// The address the user gave to wake this host by.
@@ -91,16 +141,44 @@ final class DeviceLabels {
     }
 
     private func keep(_ label: DeviceLabel, for device: LANDevice) {
-        let cleaned = label.trimmed()
-        for print in device.fingerprints {
-            labels[print] = cleaned.isEmpty ? nil : cleaned
+        let own = device.fingerprints, devices = around(device)
+        var kept = labels
+        // The others keep their labels. An old one is told whose it is now: the name they share is about to be taken.
+        var others: Set<[String]> = []
+        for (other, theirs) in zip(devices, labels(of: devices)) where other !== device {
+            guard var theirs else { continue }
+            let prints = theirs.prints ?? other.fingerprints
+            if theirs.prints == nil {
+                guard prints.contains(where: own.contains) else { continue }
+                theirs.prints = prints
+                for print in prints { kept[print] = theirs }
+            }
+            others.insert(prints)
         }
+        func isTheirs(_ label: DeviceLabel?) -> Bool { label?.prints.map(others.contains) ?? false }
+        // What this one had, also under an address it has left.
+        kept = kept.filter { _, label in label.prints.map { others.contains($0) || !CheckupRules.isSameDevice(own, $0) } ?? true }
+
+        var cleaned = label.trimmed()
+        cleaned.prints = own
+        for print in own {
+            if !cleaned.isEmpty { kept[print] = cleaned } else if !isTheirs(kept[print]) { kept[print] = nil }
+        }
+        labels = kept
         persist()
     }
 
+    /// Copies the stored labels onto the devices of one scan. They go
+    /// together, so that of two with one name only the labelled one gets it.
+    func apply(to devices: [LANDevice]) {
+        present = devices
+        for (device, label) in zip(devices, labels(of: devices)) { write(label, onto: device) }
+    }
+
     /// Copies the stored label, if any, onto the host.
-    func apply(to device: LANDevice) {
-        let label = label(for: device)
+    func apply(to device: LANDevice) { write(label(for: device), onto: device) }
+
+    private func write(_ label: DeviceLabel?, onto device: LANDevice) {
         device.customName = label?.name
         device.trust = label?.trust ?? .unknown
         device.note = label?.note

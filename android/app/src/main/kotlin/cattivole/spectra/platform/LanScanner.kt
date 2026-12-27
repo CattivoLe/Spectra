@@ -527,9 +527,9 @@ class LanScanner(
             for ((ip, address) in own) {
                 val device = known[ip]?.takeIf { !it.isGateway } ?: continue
                 device.macAddress = address
-                // A name the user gave may have been kept under this address.
-                labels.apply(device)
             }
+            // A name the user gave may have been kept under one of these addresses.
+            labels.apply(known.values)
             publish()
         }
     }
@@ -674,16 +674,16 @@ class LanScanner(
                 device.openPorts = (ports + previous.openPorts).distinctBy { it.number }.sortedBy { it.number }
             }
             device.isNew = previous?.isNew == true
-            labels.apply(device)
             next[ip] = device
         }
+        labels.apply(next.values)
         known.clear()
         known.putAll(next)
         devices = next.values.toList()
         // The gateway's address keys the network, so the list is in place first.
         lastVerdict = networkKey?.let { knownHosts.classify(next.values, it) }
         datesChanged()
-        next.values.forEach { labels.apply(it) }
+        labels.apply(next.values)
         // This phone, the gateway, then newcomers, then everything else by address.
         devices = next.values.sortedWith(
             compareBy<LanDevice> { !it.isLocalDevice }.thenBy { !it.isGateway }.thenBy { !it.isNew }.thenBy { ipv4(it.ipAddress) ?: 0L },

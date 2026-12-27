@@ -460,9 +460,9 @@ object CheckupRules {
 
     // Recognising
 
-    private fun isStrong(print: String) = !print.startsWith("ip:")
+    fun isStrong(print: String) = !print.startsWith("ip:")
 
-    private fun isHardware(print: String) = print.startsWith("mac:")
+    fun isHardware(print: String) = print.startsWith("mac:")
 
     private fun isTag(print: String) = print.startsWith("kind:")
 
@@ -500,13 +500,24 @@ object CheckupRules {
     fun indexOf(prints: List<String>, all: List<List<String>>): Int? =
         all.mapIndexedNotNull { index, other -> likeness(prints, other)?.let { index to it } }.maxByOrNull { it.second }?.first
 
+    /** When a name alone is enough to be the known device. */
+    enum class Namesakes {
+        /** Always: the first one is it, the others are not. */
+        FIRST,
+
+        /** When there are known ones for all that have it, whichever is which. */
+        ENOUGH,
+
+        /** When only one device has it and only one is known. */
+        SINGLE,
+    }
+
     /**
      * For each device [found] on the network at one time, which of [known] it is. A known one is only one of them, so
      * of two with the same name the second is another device; the surest matches go first. Only one hardware address may
-     * stand for several: behind a repeater devices share it. With [whenSure], a name alone does not count while more
-     * devices have it than there are known ones to be.
+     * stand for several: behind a repeater devices share it.
      */
-    fun match(found: List<List<String>>, known: List<List<String>>, whenSure: Boolean = false): List<Int?> {
+    fun match(found: List<List<String>>, known: List<List<String>>, namesakes: Namesakes = Namesakes.FIRST): List<Int?> {
         val having = HashMap<String, MutableList<Int>>()
         known.forEachIndexed { index, prints -> for (print in prints) having.getOrPut(print) { mutableListOf() }.add(index) }
         // By the known ones in their order.
@@ -524,9 +535,9 @@ object CheckupRules {
                 if (result[device] != null) continue
                 val free = options[device].filter { (index, likeness) -> likeness == level && isFree(index, device) }.map { it.first }
                 val first = free.firstOrNull() ?: continue
-                if (whenSure && level == Likeness.NAME) {
+                if (namesakes != Namesakes.FIRST && level == Likeness.NAME) {
                     val rivals = found.indices.count { other -> result[other] == null && (first to level) in options[other] }
-                    if (rivals > free.size) continue
+                    if (rivals > free.size || (namesakes == Namesakes.SINGLE && free.size > 1)) continue
                 }
                 result[device] = first
                 takers.putIfAbsent(first, device)
@@ -548,6 +559,15 @@ object CheckupRules {
     /** No more devices than this are remembered in one network. */
     const val DEVICE_LIMIT = 500
 
+    /**
+     * What a device is known by once it was met as [found]. Names add up; of the addresses, the hardware one too, only
+     * the last one is the device's.
+     */
+    fun prints(known: List<String>, found: List<String>): List<String> {
+        val (strong, address) = found.partition(::isStrong)
+        return strong + known.filter { isStrong(it) && it !in strong && !(isHardware(it) && strong.any(::isHardware)) } + address
+    }
+
     /** The network's devices after a run that saw [hosts]. */
     fun devices(known: List<CheckupKnownDevice>, hosts: List<CheckupHost>, now: Long): List<CheckupKnownDevice> {
         val list = known.toMutableList()
@@ -556,10 +576,7 @@ object CheckupRules {
             if (index == null) {
                 list.add(CheckupKnownDevice(host.prints, now, now))
             } else {
-                // Names add up; of the addresses, the hardware one too, only the last one is the device's.
-                val (strong, address) = host.prints.partition(::isStrong)
-                val kept = list[index].prints.filter { isStrong(it) && it !in strong && !(isHardware(it) && strong.any(::isHardware)) }
-                list[index] = list[index].copy(prints = strong + kept + address, lastSeen = now)
+                list[index] = list[index].copy(prints = prints(list[index].prints, host.prints), lastSeen = now)
             }
         }
         return if (list.size <= DEVICE_LIMIT) list else list.sortedByDescending { it.lastSeen }.take(DEVICE_LIMIT)
@@ -585,7 +602,7 @@ object CheckupRules {
         // Tags are told by their kind alone: any number of them is one.
         val covered = entries.map { entry ->
             val devices = split(entry.prints)
-            val found = match(present, devices, whenSure = true)
+            val found = match(present, devices, Namesakes.ENOUGH)
             entry to present.filterIndexed { index, prints ->
                 found[index] != null || (prints.any(::isTag) && devices.any { isSameDevice(prints, it) })
             }

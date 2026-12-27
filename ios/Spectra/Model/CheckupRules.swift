@@ -312,9 +312,9 @@ nonisolated enum CheckupRules {
     /// side, `match` tells them apart.
     static func isSameDevice(_ a: [String], _ b: [String]) -> Bool { likeness(a, b) != nil }
 
-    private static func isStrong(_ print: String) -> Bool { !print.hasPrefix("ip:") }
+    static func isStrong(_ print: String) -> Bool { !print.hasPrefix("ip:") }
 
-    private static func isHardware(_ print: String) -> Bool { print.hasPrefix("mac:") }
+    static func isHardware(_ print: String) -> Bool { print.hasPrefix("mac:") }
 
     /// The one of `all` that is this device: the surest match wins.
     static func index(of prints: [String], in all: [[String]]) -> Int? {
@@ -325,11 +325,20 @@ nonisolated enum CheckupRules {
         return best?.index
     }
 
+    /// When a name alone is enough to be the known device.
+    enum Namesakes {
+        /// Always: the first one is it, the others are not.
+        case first
+        /// When there are known ones for all that have it, whichever is which.
+        case enough
+        /// When only one device has it and only one is known.
+        case single
+    }
+
     /// For each device `found` on the network at one time, which of `known` it is. A known one is only one of them, so of
     /// two with the same name the second is another device; the surest matches go first. Only one hardware address may
-    /// stand for several: behind a repeater devices share it. With `whenSure`, a name alone does not count while more
-    /// devices have it than there are known ones to be.
-    static func match(_ found: [[String]], to known: [[String]], whenSure: Bool = false) -> [Int?] {
+    /// stand for several: behind a repeater devices share it.
+    static func match(_ found: [[String]], to known: [[String]], namesakes: Namesakes = .first) -> [Int?] {
         var having: [String: [Int]] = [:]
         for (index, prints) in known.enumerated() { for print in prints { having[print, default: []].append(index) } }
         // By the known ones in their order.
@@ -346,11 +355,11 @@ nonisolated enum CheckupRules {
             for device in found.indices where result[device] == nil {
                 let free = options[device].filter { $0.likeness == level && isFree($0.index, for: device) }
                 guard let first = free.first else { continue }
-                if whenSure, level == .name {
+                if namesakes != .first, level == .name {
                     let rivals = found.indices.count { other in
                         result[other] == nil && options[other].contains { $0.index == first.index && $0.likeness == level }
                     }
-                    if rivals > free.count { continue }
+                    if rivals > free.count || namesakes == .single && free.count > 1 { continue }
                 }
                 result[device] = first.index
                 takers[first.index] = takers[first.index] ?? device
@@ -367,16 +376,21 @@ nonisolated enum CheckupRules {
         return alike.contains { $0.likeness == best && $0.isSeen }
     }
 
+    /// What a device is known by once it was met as `found`. Names add up; of the addresses, the hardware one too, only
+    /// the last one is the device's.
+    static func prints(_ known: [String], adding found: [String]) -> [String] {
+        let hasHardware = found.contains(where: isHardware)
+        let kept = known.filter { isStrong($0) && !found.contains($0) && !(hasHardware && isHardware($0)) }
+        return found.filter(isStrong) + kept + found.filter { !isStrong($0) }
+    }
+
     /// The network's devices after a run that saw `hosts`.
     static func devices(_ known: [CheckupKnownDevice], seeing hosts: [CheckupHost], at now: Int) -> [CheckupKnownDevice] {
         let found = match(hosts.map(\.prints), to: known.map(\.prints))
         var known = known
         for (host, index) in zip(hosts, found) {
             if let index {
-                // Names add up; of the addresses, the hardware one too, only the last one is the device's.
-                let hasHardware = host.prints.contains(where: isHardware)
-                let kept = known[index].prints.filter { isStrong($0) && !host.prints.contains($0) && !(hasHardware && isHardware($0)) }
-                known[index].prints = host.prints.filter(isStrong) + kept + host.prints.filter { !isStrong($0) }
+                known[index].prints = prints(known[index].prints, adding: host.prints)
                 known[index].lastSeen = now
             } else {
                 known.append(CheckupKnownDevice(prints: host.prints, firstSeen: now, lastSeen: now))
@@ -407,7 +421,7 @@ nonisolated enum CheckupRules {
         // Tags are told by their kind alone: any number of them is one.
         let covered = entries.map { entry -> (entry: CheckupHidden, prints: [[String]]) in
             let devices = devices(in: entry)
-            let found = match(present, to: devices, whenSure: true)
+            let found = match(present, to: devices, namesakes: .enough)
             return (entry, present.indices.filter { index in
                 found[index] != nil || present[index].contains(where: isTag) && devices.contains { isSameDevice(present[index], $0) }
             }.map { present[$0] })
