@@ -34,6 +34,30 @@ nonisolated enum AwaitedResult {
     }
 }
 
+/// What a tapped reminder does on the Assistant tab. In step with ReminderLanding in CheckupHeader.kt.
+nonisolated enum ReminderLanding {
+    /// The last result, with only the tab behind it.
+    case result
+    /// The last result, on top of what is open there: a window over the app may belong to one of those screens and would
+    /// close with it, whatever was typed into it.
+    case resultOnTop
+    /// The tab itself.
+    case tab
+    /// The tab itself, once that window is closed.
+    case tabLater
+    /// It is there already.
+    case stay
+
+    /// `isAtResult`: nothing but the last result is open on the tab. `isCovered`: a window is over the app.
+    init(isRunning: Bool, hasCheckup: Bool, isAtRoot: Bool, isAtResult: Bool, isCovered: Bool) {
+        if isRunning || !hasCheckup {
+            self = isAtRoot ? .stay : isCovered ? .tabLater : .tab
+        } else {
+            self = isAtResult ? .stay : isCovered && !isAtRoot ? .resultOnTop : .result
+        }
+    }
+}
+
 /// The checkup at the top of the Assistant tab: the scene and the card under it, as the first sections of the list.
 struct CheckupHeader: View {
     @Binding var path: NavigationPath
