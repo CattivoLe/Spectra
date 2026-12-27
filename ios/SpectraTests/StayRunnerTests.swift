@@ -18,6 +18,8 @@ private final class FakeRoom {
     var isLANScanning = false
     var mayUseLocalNetwork = true
     var onLocalNetwork: (() -> Void)?
+    /// While the devices are being asked.
+    var onScan: (() -> Void)?
     var scan = StayNeighbours(hosts: [FakeRoom.camera], swept: 254, total: 254, isSwept: true)
     /// Told before the scan ends.
     var known: StayNeighbours?
@@ -79,6 +81,7 @@ private final class FakeRoom {
             if let known = self.known { found(known) }
             progress(0.5)
             await self.time.sleep(.seconds(self.scanTakes))
+            self.onScan?()
             return self.scan
         },
         listen: { self.log.append("listen") },
@@ -228,13 +231,43 @@ struct StayRunnerTests {
         #expect(try await reason { $0.vpn = true; $0.internet = false } == .vpn)
     }
 
-    /// With somebody there, neither a tunnel nor a sign-in page is in the way.
+    /// With somebody there a sign-in page is not in the way.
     @Test func neighboursAreEnough() async throws {
         let room = FakeRoom()
-        room.vpn = true
         room.internet = false
         let (stay, _) = try await room.check()
         #expect(stay.isDone(.network))
+    }
+
+    /// The last look comes after everybody has been asked: what came up in the middle may have hidden devices.
+    @Test func troubleThatCameUpDuringTheScan() async throws {
+        func check(_ change: @escaping (FakeRoom) -> Void) async throws -> Stay {
+            let room = FakeRoom()
+            room.scan.hosts = [StayHost(ip: "192.0.2.30", name: "Neighbour")]
+            room.onScan = { change(room) }
+            let stay = try await room.check().stay
+            #expect(StayRules.verdict(stay) == .partial)
+            return stay
+        }
+        #expect(reasons(try await check { $0.vpn = true })[.network] == .vpn)
+        #expect(reasons(try await check { $0.link.ssid = "Example Cafe" })[.network] == .networkChanged)
+        #expect(reasons(try await check { $0.link = CheckupLink(kind: .mobile) })[.network] == .networkChanged)
+        #expect(reasons(try await check { $0.link.subnet = nil; $0.link.ssid = nil })[.network] == .noAnswer)
+
+        // What has shown itself stays.
+        let room = FakeRoom()
+        room.onScan = { room.vpn = true }
+        let stay = try await room.check().stay
+        #expect(reasons(stay)[.network] == .vpn)
+        #expect(StayRules.verdict(stay) == .look)
+
+        // Stopped right after the scan, while the tags are still listened for: the change has been noticed already.
+        let left = FakeRoom()
+        left.onScan = { left.link.ssid = "Example Cafe" }
+        await left.run { left.runner.facts.blocks[.network] != nil }
+        left.runner.stop()
+        #expect(reasons(try #require(left.store.latest))[.network] == .networkChanged)
+        #expect(left.store.latest?.findings.isEmpty == true)
     }
 
     @Test func networkThatAnswersForAll() async throws {
@@ -470,7 +503,10 @@ struct StayRunnerTests {
         #expect(stay.findings.map(\.name) == [nil])
         #expect(room.asks == 3)
         #expect((30...32).contains(seconds))
+        // By the sensor that is connected when it is shown.
         #expect(room.runner.hearsOnly24)
+        room.hasSensor = false
+        #expect(!room.runner.hearsOnly24)
     }
 
     @Test func twoScansAreNotEnough() async throws {

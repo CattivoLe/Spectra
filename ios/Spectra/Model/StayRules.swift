@@ -10,14 +10,15 @@ nonisolated enum StayRules {
     static let streamWeight = StayWeight.note
     /// From this signal on a thing is probably in the room: "Close by" in `Proximity`.
     static let nearby = -72
-    /// From this many addresses on, an answer from more than half of them is the network's own.
+    /// From this many addresses on, an answer from more than half of them is the network's own; of fewer, an answer from all
+    /// but one.
     static let manyAddresses = 64
     /// This many cameras at once are more likely the building's.
     static let severalCameras = 3
 
     /// What is not a camera even if it streams video: it has a reason to.
     private static let streamsByItself: Set<DeviceArt> = [.tv, .box, .console, .phone, .tablet, .laptop, .desktop, .storage, .router]
-    private static let cameraWords = ["camera", "ipcam", "webcam", "netcam", "nvr", "dvr", "doorbell"] + SuspiciousOUI.cameraMakers
+    private static let cameraWords = ["camera", "ipcam", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt"] + SuspiciousOUI.cameraMakers
 
     // MARK: Signs
 
@@ -89,11 +90,12 @@ nonisolated enum StayRules {
     }
 
     /// One for each kind, by its strongest signal: the address of a tag changes, so tags of a kind cannot be told apart.
+    /// With some away from their owner it is about those alone: the others may be the person's own.
     private static func tagFindings(_ tags: [StayTag]) -> [Ranked] {
         let away = tags.filter { $0.separated != false }
-        return Dictionary(grouping: away) { $0.kind == "other" ? "other:" + $0.name : $0.kind }.values.compactMap { same in
-            let isLost = same.contains { $0.separated == true }
-            guard let first = same.first, var found = ranked([isLost ? .trackerLost : .trackerNearby], rssi: same.map(\.rssi).max()) else { return nil }
+        return Dictionary(grouping: away) { $0.kind == "other" ? "other:" + $0.name : $0.kind }.values.compactMap { all in
+            let lost = all.filter { $0.separated == true }, same = lost.isEmpty ? all : lost
+            guard let first = same.first, var found = ranked([lost.isEmpty ? .trackerNearby : .trackerLost], rssi: same.map(\.rssi).max()) else { return nil }
             found.finding.kind = DeviceArt.tag.rawValue
             found.finding.value = first.kind
             found.finding.count = same.count
@@ -104,7 +106,8 @@ nonisolated enum StayRules {
 
     /// Many devices put their hardware address into their name, and it is not to be kept. Nil when nothing else is left.
     static func withoutAddress(_ name: String) -> String? {
-        let address = #"(?i)(?<![0-9a-f])[0-9a-f]{2}([-:_. ]?)[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}(?![0-9a-f])"#
+        // By twos, by fours or in one piece, and not a part of a longer word.
+        let address = #"(?i)(?<![\p{L}\p{Nd}])(?:[0-9a-f]{2}([-:_. ]?)[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2})(?![\p{L}\p{Nd}])"#
         guard name.range(of: address, options: .regularExpression) != nil else { return name }
         let rest = name.replacingOccurrences(of: address, with: "", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: " -:_.()[]"))
@@ -137,8 +140,10 @@ nonisolated enum StayRules {
         visible(stay).count { !$0.isExplained && $0.knownWeight == .look } >= severalCameras
     }
 
-    /// More answered than there can be devices: something answers for all.
-    static func answersForAll(swept: Int, answered: Int) -> Bool { swept >= manyAddresses && answered * 2 > swept }
+    /// More answered than there can be devices: something answers for all. The phone is in neither number.
+    static func answersForAll(tried: Int, answered: Int) -> Bool {
+        tried >= manyAddresses ? answered * 2 > tried : tried > 0 && answered >= tried - 1
+    }
 }
 
 /// Looks for words as people read them: "Ring" is in "Ring LLC" and not in "Manufacturing".

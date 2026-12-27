@@ -39,12 +39,14 @@ struct StayView: View {
                 }
             }
         }
-        .confirmationDialog("Delete this check", isPresented: $asksToDelete, titleVisibility: .visible) {
+        .confirmationDialog("Delete this check?", isPresented: $asksToDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 guard let stay = store.latest else { return }
                 store.delete(stay.id)
                 if !path.isEmpty { path.removeLast() }
             }
+        } message: {
+            Text("The result and the marks of the room are erased.")
         }
         // Again on the way back from Settings: the person may have joined the network there.
         .task(id: scenePhase) {
@@ -137,7 +139,7 @@ private struct StayResultView: View {
         }
         StayRoomView()
         unchecked
-        StayLimitsView()
+        StayLimitsView(hasAir: stay.isDone(.air))
         Section {
             Button("Check again", action: again)
             Button("New place", action: newPlace)
@@ -295,11 +297,13 @@ private struct StayRoomView: View {
 
 /// Always open: what a quiet result says nothing about.
 private struct StayLimitsView: View {
+    /// The sensor has taken part in what is on the screen.
+    var hasAir = false
     @Environment(StayRunner.self) private var runner
 
     var body: some View {
         Section("What this cannot find") {
-            ForEach(StayTexts.limits(hearsOnly24: runner.hearsOnly24), id: \.self) { Text($0).font(.subheadline) }
+            ForEach(StayTexts.limits(hearsOnly24: hasAir && runner.hearsOnly24), id: \.self) { Text($0).font(.subheadline) }
         }
     }
 }

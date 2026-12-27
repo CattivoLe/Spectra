@@ -26205,6 +26205,26 @@
           }
         }
       }
+    },
+    "Delete this check?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить проверку?"
+          }
+        }
+      }
+    },
+    "The result and the marks of the room are erased.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Итог и отметки комнаты сотрутся."
+          }
+        }
+      }
     }
   },
   "version": "1.1"

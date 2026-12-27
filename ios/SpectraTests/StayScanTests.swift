@@ -106,9 +106,12 @@ struct StayScanTests {
         }
 
         func scan(_ found: @escaping (StayNeighbours) -> Void = { _ in }) async -> StayNeighbours {
-            await StayScan(subnet: SubnetInfo(localIP: "192.0.2.5", netmask: "255.255.255.0", gateway: "192.0.2.1", gatewayIsGuess: isGuess), probes: probes).run(found: found)
+            await StayScan(subnet: SubnetInfo(localIP: "192.0.2.5", netmask: mask, gateway: "192.0.2.1", gatewayIsGuess: isGuess), probes: probes).run(found: found)
         }
         var isGuess = false
+        var mask = "255.255.255.0" {
+            didSet { subnet = SubnetInfo(localIP: "192.0.2.5", netmask: mask, gateway: "192.0.2.1") }
+        }
     }
 
     @Test func onlyPortsOfTheContractAreTriedAndSilentOnesTwice() async {
@@ -202,21 +205,99 @@ struct StayScanTests {
         #expect(StayRules.findings(StayFacts(hosts: hosts)).map(\.weight) == ["look", "look", "check", "check"])
     }
 
+    @Test(arguments: ["CCTV", "CCTV-Room3", "TVT camera"])
+    func nameOfACameraDoesNotTellTheKind(name: String) async {
+        let net = Net()
+        net.devices = ["192.0.2.20": [554]]
+        net.streams = ["192.0.2.20"]
+        net.names = ["192.0.2.20": [name]]
+        let findings = StayRules.findings(StayFacts(hosts: await net.scan().hosts))
+        #expect(findings.map(\.weight) == ["look"])
+        #expect(findings.map(\.signs) == [["rtsp", "cameraName"]])
+        #expect(findings.map(\.kind) == ["camera"])
+        #expect(findings.map(\.name) == [name])
+    }
+
+    /// Only what speaks for a camera is left out: a home gadget stays one.
+    @Test func gadgetWithTheNameOfACameraStaysAGadget() async {
+        let net = Net()
+        net.devices = ["192.0.2.20": [80]]
+        net.upnp = ["192.0.2.20": UPnPIdentity(friendlyName: "Hall camera", deviceType: "urn:schemas-upnp-org:device:BinaryLight:1")]
+        #expect(await net.scan().hosts.map(\.kind) == [.hub])
+    }
+
     @Test func networkThatAnswersForEverybody() async {
         let net = Net()
         for last in 1...200 { net.devices["192.0.2.\(last)"] = [] }
         let found = await net.scan()
         #expect(found.answersForAll)
         #expect(found.isSwept)
+        // Hundreds of made-up devices are not asked who they are.
+        #expect(net.asked.isEmpty)
+    }
+
+    /// A camera is still found there: by what it says of itself, or by a video port that is not open everywhere.
+    @Test func videoIsAskedAboutWhereTheNetworkAnswersForEverybody() async {
+        func crowd(_ streams: Int) async -> (net: Net, found: StayNeighbours) {
+            let net = Net()
+            for last in 1...200 { net.devices["192.0.2.\(last)"] = [80] }
+            for last in 0..<streams { net.devices["192.0.2.\(100 + last)"] = last.isMultiple(of: 2) ? [80, 554] : [80, 8554] }
+            net.streams = ["192.0.2.100"]
+            net.names = ["192.0.2.30": ["Webcam"]]
+            return (net, await net.scan())
+        }
+        let few = await crowd(16)
+        #expect(few.found.answersForAll)
+        #expect(few.net.asked.filter { $0.hasPrefix("rtsp") }.count == 16)
+        #expect(Set(few.net.asked.filter { !$0.hasPrefix("rtsp") }) == ["upnp 192.0.2.30", "page 192.0.2.30:80"])
+        #expect(StayRules.findings(StayFacts(hosts: few.found.hosts)).map(\.signs) == [["rtsp"], ["cameraName"]])
+        let many = await crowd(17)
+        #expect(Set(many.net.asked) == ["upnp 192.0.2.30", "page 192.0.2.30:80"])
+    }
+
+    /// Of fewer than 64 addresses all but one have to answer. The phone counts neither way.
+    @Test func smallNetworkThatAnswersForEverybody() async {
+        func found(_ answering: ClosedRange<Int>) async -> StayNeighbours {
+            let net = Net()
+            net.mask = "255.255.255.240"
+            for last in answering where last != 5 { net.devices["192.0.2.\(last)"] = [] }
+            return await net.scan()
+        }
+        // Thirteen besides the phone.
+        #expect(await found(1...14).answersForAll)
+        #expect(await found(1...13).answersForAll)
+        #expect(await !found(1...12).answersForAll)
+        // Whether there are neighbours comes first.
+        let pair = Net()
+        pair.mask = "255.255.255.252"
+        pair.devices = ["192.0.2.6": [80]]
+        let other = await pair.scan()
+        #expect(other.seen == 0)
+        #expect(!other.answersForAll)
+    }
+
+    /// The router may answer under a second address, at an end of the subnet.
+    @Test func onlyNeighbourAtAnEndIsTheRouter() async {
+        let net = Net()
+        net.devices = ["192.0.2.1": [80], "192.0.2.254": [80]]
+        #expect(await net.scan().seen == 0)
+        net.devices["192.0.2.30"] = []
+        #expect(await net.scan().seen == 2)
+        // Something speaks for a camera.
+        net.devices = ["192.0.2.1": [80], "192.0.2.254": [554]]
+        net.streams = ["192.0.2.254"]
+        #expect(await net.scan().seen == 1)
+        net.devices = ["192.0.2.1": [80], "192.0.2.253": [80]]
+        #expect(await net.scan().seen == 1)
     }
 
     /// iOS did not name the router, and nobody is at the usual address: the only one there is most likely it.
     @Test func oneAnswerWithoutAKnownRouterIsTheRouter() async {
         let net = Net()
         net.isGuess = true
-        net.devices = ["192.0.2.254": [80]]
+        net.devices = ["192.0.2.100": [80]]
         #expect(await net.scan().seen == 0)
-        net.devices = ["192.0.2.254": [80], "192.0.2.30": []]
+        net.devices = ["192.0.2.100": [80], "192.0.2.30": []]
         #expect(await net.scan().seen == 2)
         net.devices = ["192.0.2.1": [80], "192.0.2.30": []]
         #expect(await net.scan().seen == 1)
@@ -266,20 +347,45 @@ struct StayScanTests {
         #expect(!LANIdentity.locationIsOnHost("http://192.0.2.21/description.xml", ip: "192.0.2.20"))
     }
 
-    /// Nothing the hotel check meets goes to the list of the LAN tab or to what is known of networks.
+    /// Nothing the hotel check meets goes to the list of the LAN tab, to History or to what is known of networks.
     @Test func listOfTheLANTabStaysAsItWas() async throws {
         let suite = "stay-scan-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let lan = LANScanner(knownHosts: KnownHosts(defaults: defaults)), store = NetworkStore(), ble = BLEScanner()
-        let link = SensorLink(store: store, history: HistoryStore())
-        let checks = StayChecks.app(.app(lan: lan, ble: ble, networks: store, sensor: link, defaults: defaults), lan: lan, ble: ble, networks: store, sensor: link)
-        let found = await checks.scan(await checks.link(), { _ in }, { _ in })
-        #expect(found.seen > 0)
+        let known = KnownHosts(defaults: defaults)
+        // The same range at home, scanned before.
+        known.classify([LANDevice(ipAddress: "192.0.2.9", hostnames: ["Example Printer"])], network: "192.0.2.0/24")
+        let lan = LANScanner(knownHosts: known), store = NetworkStore(), ble = BLEScanner(), history = HistoryStore()
+        let networks = known.networks, kept = defaults.data(forKey: KnownHosts.storageKey), entries = history.entries.map(\.id)
+        #expect(networks.count == 1)
+
+        // The scan itself, over a made-up network.
+        let net = Net(), time = FakeTime()
+        net.devices = ["192.0.2.1": [80], "192.0.2.9": [80], "192.0.2.20": [554]]
+        net.streams = ["192.0.2.20"]
+        net.names = ["192.0.2.9": ["Example Printer"]]
+        let link = SensorLink(store: store, history: history)
+        var checks = StayChecks.app(.app(lan: lan, ble: ble, networks: store, sensor: link, defaults: defaults), lan: lan, ble: ble, networks: store, sensor: link)
+        checks.scan = { _, _, found in await net.scan(found) }
+        checks.listen = {}
+        checks.listeningTrouble = { nil }
+        checks.isBluetoothAsked = { true }
+        let stays = StayStore(file: FileManager.default.temporaryDirectory.appending(path: "\(suite).json"))
+        let runner = StayRunner(store: stays, checks: checks, clock: time.clock)
+        await runner.prepare()
+        runner.start(withNetwork: true, inSamePlace: false)
+        await time.pass { !runner.isRunning }
+
+        let stay = try #require(stays.latest)
+        #expect(stay.isDone(.network))
+        #expect(stay.seen == 2)
         #expect(lan.devices.isEmpty)
+        #expect(lan.state == .idle)
         #expect(lan.scanCount == 0)
         #expect(lan.lastFinish == nil)
         #expect(lan.lastVerdict == nil)
-        #expect(lan.knownHosts.networks.isEmpty)
+        #expect(known.networks == networks)
+        #expect(defaults.data(forKey: KnownHosts.storageKey) == kept)
+        #expect(history.entries.map(\.id) == entries)
     }
 }

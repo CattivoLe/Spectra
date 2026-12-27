@@ -30,8 +30,6 @@ final class StayRunner {
     private(set) var progress = 0.0
     /// What is known so far.
     private(set) var facts = StayFacts()
-    /// The sensor of the last run has no 5 GHz.
-    private(set) var heardOnly24 = false
 
     private let store: StayStore
     private let checks: StayChecks
@@ -53,8 +51,8 @@ final class StayRunner {
     }
 
     var hasSensor: Bool { checks.sensor.isConnected() }
-    /// The sensor that listens now, or the one that did, would not hear a camera on 5 GHz.
-    var hearsOnly24: Bool { heardOnly24 || (hasSensor && checks.sensor.hearsOnly24()) }
+    /// The sensor that is connected would not hear a camera on 5 GHz.
+    var hearsOnly24: Bool { hasSensor && checks.sensor.hearsOnly24() }
 
     /// The preparation screen has opened: which network there is to ask about. Sends nothing.
     func prepare() async {
@@ -97,7 +95,6 @@ final class StayRunner {
         progress = 0
         shares = [.trackers: 0]
         if agreed != nil { shares[.network] = 0 }
-        heardOnly24 = false
         startedAt = clock.date()
         deadline = clock.now() + Limits.total - Limits.phone
         store.begin(inSamePlace: inSamePlace)
@@ -209,6 +206,14 @@ final class StayRunner {
         // The outer nil is the limit.
         guard let looked else { return setNetwork(.timedOut) }
         if let looked { return setNetwork(looked) }
+        // Nothing is asked any more. What has come up in the middle may have kept devices out of sight.
+        let trouble = await troubleOfNetwork(agreed, within: min(Limits.phone, deadline - clock.now()))
+        guard !Task.isCancelled else { return }
+        let hasVPNNow = await limited(Limits.phone) { await self.checks.isVPNOn() } == true
+        guard !Task.isCancelled else { return }
+        if trouble == .networkChanged { return dropNetwork() }
+        if hasVPNNow { return setNetwork(.vpn) }
+        if let trouble { return setNetwork(trouble) }
         if (facts.seen ?? 0) > 0 {
             facts.blocks[.network] = .done
         } else {
@@ -267,15 +272,23 @@ final class StayRunner {
     private func checkNetworkIsStill(_ agreed: CheckupLink) async {
         // Not one packet went out: there is nothing to take back.
         guard facts.swept != nil else { return }
-        let now = await clock.limited(deadline + Limits.phone - clock.now()) { await self.checks.link() }
+        let trouble = await troubleOfNetwork(agreed, within: deadline + Limits.phone - clock.now())
         guard !Task.isCancelled else { return }
-        switch now.map({ $0.kind == agreed.kind ? $0.likeness(to: agreed) : .other }) {
-        case .same: break
-        case .other: dropNetwork()
-        case .unclear, nil:
-            // A name that has gone silent since is not a change while the subnet is the same.
-            if let now, now.subnet != nil, now.subnet == agreed.subnet { break }
-            if facts.isDone(.network) { setNetwork(.noAnswer) }
+        if trouble == .networkChanged {
+            dropNetwork()
+        } else if let trouble, facts.isDone(.network) {
+            setNetwork(trouble)
+        }
+    }
+
+    /// Why what was found may be of another network; nil when the phone is where it was.
+    private func troubleOfNetwork(_ agreed: CheckupLink, within limit: Duration) async -> StayReason? {
+        guard let now = await clock.limited(limit, { await self.checks.link() }) else { return .noAnswer }
+        switch now.kind == agreed.kind ? now.likeness(to: agreed) : .other {
+        case .same: return nil
+        case .other: return .networkChanged
+        // A name that has gone silent since is not a change while the subnet is the same.
+        case .unclear: return now.subnet != nil && now.subnet == agreed.subnet ? nil : .noAnswer
         }
     }
 
@@ -333,7 +346,6 @@ final class StayRunner {
         let sensor = checks.sensor
         guard sensor.isConnected() else { return facts.blocks[.air] = .unchecked(stay: .noSensor) }
         shares[.air] = 0
-        heardOnly24 = sensor.hearsOnly24()
         let end = min(clock.now() + Limits.sensor, deadline)
         var last = sensor.sweep()?.number
         // One that is on its way has begun before the run, maybe in another place.

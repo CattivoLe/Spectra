@@ -73,10 +73,10 @@ struct StayRulesTests {
 
     // MARK: Whole words
 
-    @Test(arguments: ["Camera", "front-door camera", "IPCAM_01", "webcam", "NETCAM (2)", "My NVR", "DVR", "Doorbell", "Ring", "ring.local", "Axis Communications AB", "tapo c200", "камера camera"])
+    @Test(arguments: ["Camera", "front-door camera", "IPCAM_01", "webcam", "NETCAM (2)", "My NVR", "DVR", "Doorbell", "Ring", "ring.local", "Axis Communications AB", "tapo c200", "камера camera", "CCTV", "CCTV-Room3", "TVT camera", "tvt"])
     func cameraNames(text: String) { #expect(StayRules.isCameraName(text)) }
 
-    @Test(arguments: ["Cameraman2", "Camera1", "Murata Manufacturing", "String", "Springfield", "dvrs", "Axis", "ringö", "", "Printer"])
+    @Test(arguments: ["Cameraman2", "Camera1", "Murata Manufacturing", "String", "Springfield", "dvrs", "Axis", "ringö", "", "Printer", "CCTV2", "ATVT", "TV"])
     func otherNames(text: String) { #expect(!StayRules.isCameraName(text)) }
 
     @Test func muratIsNoCameraAndRingIs() {
@@ -86,6 +86,8 @@ struct StayRulesTests {
         #expect(kind("Ring LLC") == .camera)
         #expect(kind("Axis Communications AB") == .camera)
         #expect(kind("Espressif Inc.") == .iot)
+        // Words of this check alone: the list of makers stays as it was.
+        #expect(kind("TVT") == nil)
         #expect(found(host(maker: "Murata Manufacturing")).isEmpty)
     }
 
@@ -99,6 +101,7 @@ struct StayRulesTests {
         // The sensor hears the neighbours too: a maker of cameras changes nothing.
         #expect(near.map(\.signs) == [["stream"]])
         #expect(near.map(\.rate) == [40_000])
+        #expect(near.map(\.kind) == [nil])
         #expect(StayRules.row([.stream], rssi: -90)?.weight == .note)
     }
 
@@ -113,17 +116,23 @@ struct StayRulesTests {
         #expect(weight(false, -40) == [])
     }
 
+    /// Once some are away from their owner, the finding is about those alone.
     @Test func tagsOfAKindAreOneFindingByTheStrongest() {
         let findings = StayRules.findings(StayFacts(tags: [
             StayTag(kind: "findMyDevice", name: "Find My Device tag", separated: nil, rssi: -50),
             StayTag(kind: "findMyDevice", name: "Find My Device tag", separated: true, rssi: -80),
+            StayTag(kind: "findMyDevice", name: "Find My Device tag", separated: true, rssi: -75),
+            StayTag(kind: "tile", name: "Tile", separated: nil, rssi: -88),
+            StayTag(kind: "findMy", name: "Find My", separated: false, rssi: -40),
             StayTag(kind: "tile", name: "Tile", separated: nil, rssi: -60),
             StayTag(kind: "other", name: "Example Tag", separated: nil, rssi: -90),
         ]))
-        #expect(findings.map(\.value) == ["findMyDevice", "tile", "other"])
-        #expect(findings.map(\.count) == [2, 1, 1])
-        #expect(findings.map(\.signs) == [["trackerLost"], ["trackerNearby"], ["trackerNearby"]])
-        #expect(findings.map(\.rssi) == [-50, -60, -90])
+        #expect(findings.map(\.value) == ["tile", "findMyDevice", "other"])
+        #expect(findings.map(\.count) == [2, 2, 1])
+        #expect(findings.map(\.signs) == [["trackerNearby"], ["trackerLost"], ["trackerNearby"]])
+        #expect(findings.map(\.rssi) == [-60, -75, -90])
+        #expect(findings.map(\.weight) == ["note", "note", "note"])
+        #expect(findings.map(\.kind) == ["tag", "tag", "tag"])
         #expect(findings.map(\.name) == [nil, nil, "Example Tag"])
     }
 
@@ -205,11 +214,17 @@ struct StayRulesTests {
     }
 
     @Test func networkThatAnswersForAll() {
-        #expect(!StayRules.answersForAll(swept: 63, answered: 63))
-        #expect(!StayRules.answersForAll(swept: 64, answered: 32))
-        #expect(StayRules.answersForAll(swept: 64, answered: 33))
-        #expect(!StayRules.answersForAll(swept: 254, answered: 127))
-        #expect(StayRules.answersForAll(swept: 254, answered: 128))
+        #expect(!StayRules.answersForAll(tried: 64, answered: 32))
+        #expect(StayRules.answersForAll(tried: 64, answered: 33))
+        #expect(!StayRules.answersForAll(tried: 253, answered: 126))
+        #expect(StayRules.answersForAll(tried: 253, answered: 127))
+        // Of a small one more than half may well be devices.
+        #expect(!StayRules.answersForAll(tried: 63, answered: 61))
+        #expect(StayRules.answersForAll(tried: 63, answered: 62))
+        #expect(StayRules.answersForAll(tried: 63, answered: 63))
+        #expect(!StayRules.answersForAll(tried: 5, answered: 3))
+        #expect(StayRules.answersForAll(tried: 5, answered: 4))
+        #expect(!StayRules.answersForAll(tried: 0, answered: 0))
     }
 
     // MARK: Hardware addresses
@@ -220,6 +235,14 @@ struct StayRulesTests {
         #expect(StayRules.withoutAddress("camera [aa:bb:cc:00:00:01]") == "camera")
         #expect(StayRules.withoutAddress("AA-BB-CC-00-00-01") == nil)
         #expect(StayRules.withoutAddress("Example 2024") == "Example 2024")
+        for address in ["AA:BB:CC:00:00:01", "aa-bb-cc-00-00-01", "AA.BB.CC.00.00.01", "AA_BB_CC_00_00_01", "AA BB CC 00 00 01", "aabb.cc00.0001", "AABBCC000001"] {
+            #expect(StayRules.withoutAddress("Hall \(address)") == "Hall", "\(address)")
+            #expect(StayRules.withoutAddress(address) == nil, "\(address)")
+        }
+        // A part of a longer word or number is something else.
+        for name in ["CamAABBCC000001", "AABBCC000001x", "AABBCC0000012", "яAABBCC000001", "AABBCC00001", "aabb.cc00.00012"] {
+            #expect(StayRules.withoutAddress(name) == name)
+        }
         #expect(found(host("192.0.2.20", "IPCAM_AABBCC000001")).map(\.name) == ["IPCAM"])
     }
 

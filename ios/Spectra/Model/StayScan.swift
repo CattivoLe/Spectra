@@ -9,17 +9,20 @@ nonisolated struct StayScope: Equatable, Sendable {
     var addresses: [String]
     /// All the subnet has.
     var total: Int
+    /// The first and the last address of the subnet, where routers stand.
+    var edges: Set<String>
 
     init(ip: String, netmask: String) {
         guard let address = parseIP(ip), let mask = parseIP(netmask), mask.nonzeroBitCount <= 30 else {
             // A subnet of one or two addresses has no neighbours.
-            (addresses, total) = ([], 0)
+            (addresses, total, edges) = ([], 0, [])
             return
         }
         let widest = ~UInt32(0) << (32 - UInt32(Self.prefix))
         let first = address & max(mask, widest), last = first | ~max(mask, widest)
         addresses = ((first + 1)..<last).map(formatIP)
         total = Int(~mask) - 1
+        edges = [formatIP(address & mask + 1), formatIP(address | ~mask - 1)]
     }
 }
 
@@ -33,6 +36,9 @@ nonisolated enum StayPorts {
     static let web: Set<Int> = [80, 443, 8000, 8080]
     /// Never, even when the device itself sends there for its description.
     static let closed: Set<Int> = [23, 137, 445, 5555]
+    /// Where the network answers for everybody, an open video port still says something while it is open at no more
+    /// addresses than this.
+    static let mostStreams = 16
 }
 
 /// What the scan has met so far.
@@ -48,14 +54,19 @@ nonisolated struct StayNeighbours: Equatable, Sendable {
     var trouble: StayReason?
     /// The router's address is a guess, and nobody answers there: somebody else is the router then.
     var hasUnknownRouter = false
+    /// The first and the last address of the subnet.
+    var edges: Set<String> = []
 
-    /// How many answered besides the phone and the router.
+    /// How many answered besides the phone and the router. The only one there is may be the router too, under its second
+    /// address, unless something speaks for a camera.
     var seen: Int {
-        let others = hosts.count { !$0.isPhone && !$0.isRouter }
-        return hasUnknownRouter && others == 1 ? 0 : others
+        let others = hosts.filter { !$0.isPhone && !$0.isRouter }
+        if others.count == 1, hasUnknownRouter || edges.contains(others[0].ip), StayRules.signs(of: others[0]).isEmpty { return 0 }
+        return others.count
     }
 
-    var answersForAll: Bool { StayRules.answersForAll(swept: swept, answered: hosts.count { !$0.isPhone }) }
+    /// Without neighbours there is nobody to answer for.
+    var answersForAll: Bool { seen > 0 && StayRules.answersForAll(tried: max(swept - 1, 0), answered: hosts.count { !$0.isPhone }) }
 }
 
 /// How the scan reaches the network. The tests put in their own.
@@ -89,7 +100,7 @@ struct StayScan {
     /// `found` is told each time more is known: whatever ends the scan early, that stays.
     func run(progress: @escaping (Double) -> Void = { _ in }, found: @escaping (StayNeighbours) -> Void = { _ in }) async -> StayNeighbours {
         let scope = StayScope(ip: subnet.localIP, netmask: subnet.netmask)
-        var known = StayNeighbours(total: scope.total)
+        var known = StayNeighbours(total: scope.total, edges: scope.edges)
         guard !scope.addresses.isEmpty else {
             known.isSwept = true
             return known
@@ -131,7 +142,7 @@ struct StayScan {
 
         // Everybody who accepted or refused a connection, or announced themselves. The phone's memory of hardware addresses
         // does not count: a network may answer that for others.
-        let answered = Set(open.keys).union(bonjour.names.keys).union(bonjour.services.keys)
+        let named = Set(bonjour.names.keys).union(bonjour.services.keys), answered = named.union(open.keys)
         known.hosts = answered.sorted { (parseIP($0) ?? 0) < (parseIP($1) ?? 0) }.map { host($0, open: open[$0], bonjour) }
         known.isSwept = true
         known.hasUnknownRouter = subnet.gatewayIsGuess && !known.hosts.contains(where: \.isRouter)
@@ -140,14 +151,21 @@ struct StayScan {
         // Those that may stream video first: the time may run out.
         let neighbours = known.hosts.filter { !$0.isPhone }.map(\.ip)
         func mayStream(_ ip: String) -> Bool { !StayPorts.rtsp.isDisjoint(with: open[ip] ?? []) }
-        let queue = neighbours.filter(mayStream) + neighbours.filter { !mayStream($0) }
+        let streams = neighbours.filter(mayStream)
+        // Hundreds of made-up devices are not asked who they are: only those that spoke for themselves are, and a few with an
+        // open video port whether they stream.
+        let isCrowd = known.answersForAll
+        let queue = isCrowd
+            ? (streams.count <= StayPorts.mostStreams ? streams : streams.filter(named.contains)) + neighbours.filter { named.contains($0) && !mayStream($0) }
+            : streams + neighbours.filter { !mayStream($0) }
         var next = 0, asked = 0
         let isDone = await withTaskGroup(of: (ip: String, profile: LANProfile).self) { group in
             func ask() {
                 guard next < queue.count else { return }
                 let ip = queue[next], ports = open[queue[next]] ?? []
                 next += 1
-                group.addTask { await (ip, profile(of: ip, open: ports)) }
+                let onlyStream = isCrowd && !named.contains(ip)
+                group.addTask { await (ip, profile(of: ip, open: ports, onlyStream: onlyStream)) }
             }
             for _ in 0..<Self.together { ask() }
             for await (ip, profile) in group {
@@ -190,11 +208,12 @@ struct StayScan {
     }
 
     /// One question at a time: after Stop the next one is not asked.
-    private func profile(of ip: String, open: Set<Int>) async -> LANProfile {
+    private func profile(of ip: String, open: Set<Int>, onlyStream: Bool) async -> LANProfile {
         var profile = LANProfile()
         for port in open.intersection(StayPorts.rtsp).sorted() where !Task.isCancelled {
             if let service = await probes.rtsp(ip, port) { profile.rtsp.append(service) }
         }
+        if onlyStream { return profile }
         if !Task.isCancelled { profile.upnp = await probes.upnp(ip) }
         for port in open.intersection(StayPorts.web).sorted() where !Task.isCancelled {
             if let page = await probes.page(ip, port) { profile.banners.append(page) }
@@ -236,8 +255,5 @@ extension StayHost {
     }
 
     /// "CCTV" has a TV in it.
-    private static func isPlain(_ text: String?) -> Bool {
-        guard let text else { return true }
-        return !StayRules.isCameraName(text) && !text.lowercased().contains("cctv")
-    }
+    private static func isPlain(_ text: String?) -> Bool { !(text.map(StayRules.isCameraName) ?? false) }
 }
