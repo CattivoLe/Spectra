@@ -2,6 +2,7 @@ package cattivole.spectra.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import cattivole.spectra.R
 import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupReport
@@ -139,7 +141,11 @@ internal suspend fun createCheckupReport(
     writeReport(exports(context), CheckupReport.fileName(record), whenWritten = whenWritten) {
         // The system and the app; not the phone's model or name.
         val about = "Android ${Build.VERSION.RELEASE} · Spectra ${appVersion(context)}"
-        CheckupPdf.draw(CheckupReport.of(record, comparison, names, about, ReportWords()))
+        CheckupPdf.draw(
+            CheckupReport.of(record, comparison, names, about, ReportWords()),
+            // Null when it cannot be read: the report is made all the same.
+            BitmapFactory.decodeResource(context.resources, R.drawable.report_icon),
+        )
     }
 
 /** Hands a finished report to a share chooser. */

@@ -12,18 +12,29 @@ data class PageRow<T>(
 
 data class PlacedRow<T>(val content: T, val top: Float)
 
+/** [rows] as one, which is never torn: with room [above] and [below] them for what is drawn around. */
+fun <T> together(rows: List<PageRow<T>>, above: Float = 0f, below: Float = 0f): PageRow<List<PlacedRow<T>>> {
+    var bottom = above
+    val placed = rows.mapIndexed { index, row ->
+        val top = bottom + if (index == 0) 0f else row.gap
+        bottom = top + row.height
+        PlacedRow(row.content, top)
+    }
+    return PageRow(placed, bottom + below, rows.firstOrNull()?.gap ?: 0f, rows.lastOrNull()?.leads == true)
+}
+
 /**
- * Lays rows out on pages of [height]. A block stays on one page when a page has room for it. A longer one goes on to the
+ * Lays rows out on pages of [height]; the [first] one may have less room. A block stays on one page when a page has room for it. A longer one goes on to the
  * next page between rows; a row is never cut, and none is lost.
  */
-fun <T> pages(blocks: List<List<PageRow<T>>>, height: Float): List<List<PlacedRow<T>>> {
+fun <T> pages(blocks: List<List<PageRow<T>>>, height: Float, first: Float = height): List<List<PlacedRow<T>>> {
     val pages = mutableListOf(mutableListOf<PlacedRow<T>>())
     var bottom = 0f
 
     fun end(rows: List<PageRow<T>>, from: Float): Float =
         rows.fold(from) { at, row -> at + (if (at == 0f) 0f else row.gap) + row.height }
 
-    fun fits(rows: List<PageRow<T>>, from: Float = bottom) = end(rows, from) <= height
+    fun fits(rows: List<PageRow<T>>, from: Float = bottom, room: Float = if (pages.size == 1) first else height) = end(rows, from) <= room
 
     fun turn() {
         if (pages.last().isNotEmpty()) pages.add(mutableListOf())
@@ -31,7 +42,7 @@ fun <T> pages(blocks: List<List<PageRow<T>>>, height: Float): List<List<PlacedRo
     }
 
     for (block in blocks) {
-        if (!fits(block) && fits(block, from = 0f)) turn()
+        if (!fits(block) && fits(block, from = 0f, room = height)) turn()
         for (piece in block.pieces()) {
             if (!fits(piece)) turn()
             // One row at a time: a heading may be longer than a page.

@@ -17,8 +17,10 @@ import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupReport
 import cattivole.spectra.core.CheckupReport.Style
 import cattivole.spectra.core.CheckupRule
+import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupStore
 import cattivole.spectra.core.CheckupSubject
+import cattivole.spectra.core.CheckupVerdict
 import cattivole.spectra.core.MemoryTextStore
 import cattivole.spectra.ui.ReportWords
 import cattivole.spectra.ui.eraseReports
@@ -168,6 +170,19 @@ class CheckupReportTest {
         assertTrue(clear.sections.all { section -> section.blocks.isNotEmpty() && section.blocks.all { it.isNotEmpty() } })
         val nothing = record(missed = CheckupBlock.entries.associateWith { CheckupReason.STOPPED })
         assertEquals(listOf("Network and phone checkup", "Not checked"), report(nothing).headings())
+    }
+
+    /** What its colour is chosen by; "No problems" must not look like "Nothing to fix". */
+    @Test
+    fun theVerdictIsMarkedAsWhatItIs() {
+        val missed = mapOf(CheckupBlock.DNS to CheckupReason.TIMED_OUT)
+        val records = listOf(record(action(CheckupRule.WIFI_OPEN)), record(action(CheckupRule.TR069)), record(missed = missed), record())
+        assertEquals(CheckupVerdict.entries, records.map(CheckupRules::verdict))
+        for (record in records) {
+            val lines = report(record).sections.flatMap { it.blocks.flatten() }
+            assertEquals(listOf(CheckupRules.verdict(record)), lines.mapNotNull { it.verdict })
+            assertEquals(CheckupRules.verdict(record).text, lines.single { it.style == Style.VERDICT }.text)
+        }
     }
 
     @Test
