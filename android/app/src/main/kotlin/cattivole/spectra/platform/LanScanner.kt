@@ -44,7 +44,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
-import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -167,7 +166,7 @@ class LanScanner(
                 if (!LanIdentity.locationIsOnHost(url.toString(), ip)) continue
                 val port = if (url.port > 0) url.port else 80
                 fun call(action: String, arguments: List<Pair<String, String>> = emptyList()) =
-                    exchangeTcp(ip, port, control.soapRequest(url, service.serviceType, action, arguments), 2000, 65_536)
+                    exchangeTcp(ip, port, control.soapRequest(url, service.serviceType, action, arguments), 2000, 65_536, isWhole = ::endsHttp)
                         ?.let { control.soapOutcome(it) }
                 // The external address doubles as the check that the service is live.
                 val first = call("GetExternalIPAddress") ?: continue
@@ -272,7 +271,7 @@ class LanScanner(
      * on refuses that but leaves the local network alone: then probes go out unbound.
      */
     @Volatile private var routeNetwork: Network? = null
-    private val guard = VpnGuard(app)
+    private val guard by lazy { VpnGuard(app) }
 
     /**
      * The VPN that is on takes the local network into its tunnel and lets nothing go around it. A sweep would ask the
@@ -582,7 +581,7 @@ class LanScanner(
             tvTokensOf(app),
             object : SamsungTvWaker.Line {
                 override suspend fun ask(ip: String): SamsungTv.Info? = withContext(Dispatchers.IO) {
-                    exchangeTcp(ip, SamsungTv.INFO_PORT, SamsungTv.INFO_REQUEST.toByteArray(), 2000, limit = 64 * 1024)
+                    exchangeTcp(ip, SamsungTv.INFO_PORT, SamsungTv.INFO_REQUEST.toByteArray(), 2000, limit = 64 * 1024, isWhole = ::endsHttp)
                         ?.let { SamsungTv.info(String(it, Charsets.UTF_8)) }
                 }
 
@@ -646,19 +645,28 @@ class LanScanner(
         try {
             // Android 8 lets an app have only a thousand sockets and files open.
             val atOnce = if (android.os.Build.VERSION.SDK_INT < 28) StayScan.AT_ONCE / 2 else StayScan.AT_ONCE
-            return StayScan(GentleLine(isSame), atOnce, found).run(route.subnet)
+            return lookGently(route.subnet, GentleLine(isSame), atOnce, found)
         } finally {
             lock?.release()
         }
     }
 
+    /** With [line] in place of the network in a test. */
+    internal suspend fun lookGently(subnet: SubnetInfo, line: StayScan.Line, atOnce: Int, found: (StaySweep) -> Unit): StayReason? =
+        StayScan(line, atOnce, found).run(subnet)
+
     private inner class GentleLine(private val isSame: suspend () -> Boolean) : StayScan.Line {
         private var aimed: Network? = null
+        private var walked: String? = null
 
         override suspend fun trouble(): StayReason? {
             val route = lanRoute() ?: return StayReason.NETWORK_CHANGED
             if (route.network != aimed && !isSame()) return StayReason.NETWORK_CHANGED
             aimed = route.network
+            // The same connection may have been given addresses of another subnet.
+            val here = route.subnet.networkLabel
+            if (here != (walked ?: here)) return StayReason.NETWORK_CHANGED
+            walked = here
             val path = pathTo(route)
             routeNetwork = route.network.takeUnless { path is VpnGuard.Path.Around }
             return if (path == VpnGuard.Path.Held) StayReason.VPN else null
@@ -674,11 +682,13 @@ class LanScanner(
             }
         }
 
-        override suspend fun searchEverybody(): Map<String, List<LanIdentity.Ssdp>> = withContext(Dispatchers.IO) {
+        override suspend fun searchEverybody(): Map<String, List<LanIdentity.Ssdp>> = halting { halt ->
+            // Not tied to the network because of a VPN that leaves it alone: a question to everybody could still go into the tunnel.
+            if (routeNetwork == null) return@halting emptyMap()
             val found = linkedMapOf<String, MutableList<LanIdentity.Ssdp>>()
             runCatching {
                 DatagramSocket().use { socket ->
-                    if (!bindToRoute(socket)) return@use
+                    if (!halt.watch(socket) || !bindToRoute(socket)) return@use
                     val everybody = "239.255.255.250"
                     val question = LanIdentity.ssdpSearch(everybody)
                     socket.send(DatagramPacket(question, question.size, InetAddress.getByName(everybody), 1900))
@@ -699,19 +709,19 @@ class LanScanner(
             found
         }
 
-        override suspend fun search(ip: String): List<LanIdentity.Ssdp> = withContext(Dispatchers.IO) {
-            exchangeUdp(ip, 1900, LanIdentity.ssdpSearch(ip), 800).mapNotNull(LanIdentity::parseSsdp)
+        override suspend fun search(ip: String): List<LanIdentity.Ssdp> = halting { halt ->
+            exchangeUdp(ip, 1900, LanIdentity.ssdpSearch(ip), 800, halt).mapNotNull(LanIdentity::parseSsdp)
         }
 
-        override suspend fun description(location: String): String? = withContext(Dispatchers.IO) { fetchUrl(location) }
+        override suspend fun description(location: String): String? = halting { fetchUrl(location, it) }
 
         override suspend fun announced(): Announced = discoverMdns()
 
         override suspend fun rtsp(ip: String, port: Int): RtspService? =
-            withContext(Dispatchers.IO) { rtsp(ip, setOf(port)).firstOrNull() }
+            halting { rtsp(ip, setOf(port), it).firstOrNull() }
 
         override suspend fun page(ip: String, port: Int): HttpBanner? =
-            withContext(Dispatchers.IO) { httpBanners(ip, setOf(port)).firstOrNull() }
+            halting { httpBanners(ip, setOf(port), it).firstOrNull() }
 
         override suspend fun hardwareAddresses(): Map<String, MacAddress> = withContext(Dispatchers.IO) {
             runCatching { readArp() }.getOrDefault(emptyMap()).mapNotNull { (ip, mac) -> MacAddress.parse(mac)?.let { ip to it } }.toMap()
@@ -1087,22 +1097,22 @@ class LanScanner(
         return LanProfile(upnp = upnp, banners = banners, rtsp = rtsp, windows = windows)
     }
 
-    private fun httpBanners(ip: String, ports: Set<Int>): List<HttpBanner> {
+    private fun httpBanners(ip: String, ports: Set<Int>, halt: Halt? = null): List<HttpBanner> {
         val plain = setOf(80, 81, 8000, 8001, 8080, 8081, 8888, 5000)
         val secure = setOf(443, 8443, 5001)
         return ports.sorted().mapNotNull { port ->
             val https = port in secure
             if (!https && port !in plain) return@mapNotNull null
-            val head = if (https) exchangeTls(ip, port, LanIdentity.httpRequest(ip, "HEAD"))
-            else exchangeTcp(ip, port, LanIdentity.httpRequest(ip, "HEAD"), 2000)
+            val head = if (https) exchangeTls(ip, port, LanIdentity.httpRequest(ip, "HEAD"), halt)
+            else exchangeTcp(ip, port, LanIdentity.httpRequest(ip, "HEAD"), 2000, halt = halt)
             val body = head ?: return@mapNotNull null
             var parsed = LanIdentity.parseHttp(body) ?: return@mapNotNull null
             for (version in listOf("1.0", "1.1")) {
                 val rejected = LanIdentity.httpMethodRejected(parsed.status)
                 val empty = parsed.server == null && parsed.title == null
                 if (if (version == "1.1") !rejected else !(rejected || empty)) continue
-                val get = if (https) exchangeTls(ip, port, LanIdentity.httpRequest(ip, "GET", version))
-                else exchangeTcp(ip, port, LanIdentity.httpRequest(ip, "GET", version), 2000, 65_536)
+                val get = if (https) exchangeTls(ip, port, LanIdentity.httpRequest(ip, "GET", version), halt, ::endsHttp)
+                else exchangeTcp(ip, port, LanIdentity.httpRequest(ip, "GET", version), 2000, 65_536, halt, ::endsHttp)
                 val richer = get?.let { LanIdentity.parseHttp(it) } ?: continue
                 if (LanIdentity.httpPrefers(richer.status, richer.title, parsed.status, parsed.title)) parsed = richer
                 if (!LanIdentity.httpMethodRejected(parsed.status)) break
@@ -1112,9 +1122,9 @@ class LanScanner(
         }
     }
 
-    private fun rtsp(ip: String, ports: Set<Int>): List<RtspService> =
+    private fun rtsp(ip: String, ports: Set<Int>, halt: Halt? = null): List<RtspService> =
         listOf(554, 8554).filter { it in ports }.mapNotNull { port ->
-            val data = exchangeTcp(ip, port, LanIdentity.rtspOptions(), 2000) ?: return@mapNotNull null
+            val data = exchangeTcp(ip, port, LanIdentity.rtspOptions(), 2000, halt = halt, isWhole = ::endsHeaders) ?: return@mapNotNull null
             val parsed = LanIdentity.parseRtsp(data) ?: return@mapNotNull null
             RtspService(port, parsed.server, parsed.methods)
         }
@@ -1388,7 +1398,7 @@ class LanScanner(
         }
     }
 
-    private fun fetchUrl(location: String): String? {
+    private fun fetchUrl(location: String, halt: Halt? = null): String? {
         val uri = try {
             java.net.URI(location)
         } catch (_: Exception) {
@@ -1399,7 +1409,8 @@ class LanScanner(
         val port = if (uri.port > 0) uri.port else if (https) 443 else 80
         val path = uri.rawPath?.ifEmpty { "/" } ?: "/"
         val request = "GET $path HTTP/1.0\r\nHost: $host\r\nUser-Agent: Spectra\r\nConnection: close\r\n\r\n".encodeToByteArray()
-        val data = if (https) exchangeTls(host, port, request) else exchangeTcp(host, port, request, 2000, 65_536)
+        val data = if (https) exchangeTls(host, port, request, halt, ::endsHttp)
+        else exchangeTcp(host, port, request, 2000, 65_536, halt, ::endsHttp)
         val text = data?.toString(Charsets.UTF_8) ?: return null
         val split = text.indexOf("\r\n\r\n")
         return if (split >= 0) text.substring(split + 4) else text
@@ -1417,8 +1428,9 @@ class LanScanner(
         }
     }
 
-    private fun connect(ip: String, port: Int, timeoutMs: Int): Socket? {
+    private fun connect(ip: String, port: Int, timeoutMs: Int, halt: Halt? = null): Socket? {
         val socket = Socket()
+        if (halt?.watch(socket) == false) return null
         return try {
             bindToRoute(socket)
             socket.apply { connect(InetSocketAddress(ip, port), timeoutMs) }
@@ -1428,31 +1440,28 @@ class LanScanner(
         }
     }
 
-    private fun exchangeTcp(ip: String, port: Int, payload: ByteArray, timeoutMs: Int, limit: Int = 4096): ByteArray? {
-        val socket = connect(ip, port, timeoutMs) ?: return null
-        socket.use {
-            it.soTimeout = timeoutMs
-            if (!writeAll(it, payload)) return null
-            return readSome(it, limit)
-        }
-    }
+    private fun exchangeTcp(
+        ip: String, port: Int, payload: ByteArray, timeoutMs: Int, limit: Int = 4096, halt: Halt? = null, isWhole: (ByteArray) -> Boolean = { false },
+    ): ByteArray? = connect(ip, port, timeoutMs, halt)?.use { exchange(it, payload, timeoutMs, limit, isWhole) }
 
-    private fun exchangeTls(ip: String, port: Int, payload: ByteArray): ByteArray? = try {
+    private fun exchangeTls(
+        ip: String, port: Int, payload: ByteArray, halt: Halt? = null, isWhole: (ByteArray) -> Boolean = { false },
+    ): ByteArray? = try {
         // Over a socket bound like every other one: a fresh SSL socket would go into the VPN.
-        val plain = connect(ip, port, 2000) ?: return null
+        val plain = connect(ip, port, 2000, halt) ?: return null
         plain.soTimeout = 2000
         val socket = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(plain, ip, port, true) as SSLSocket
         socket.use {
             it.startHandshake()
-            if (!writeAll(it, payload)) return null
-            readSome(it, 65_536)
+            exchange(it, payload, 2000, 65_536, isWhole)
         }
     } catch (_: Exception) {
         null
     }
 
-    private fun exchangeUdp(ip: String, port: Int, payload: ByteArray, timeoutMs: Int): List<ByteArray> {
+    private fun exchangeUdp(ip: String, port: Int, payload: ByteArray, timeoutMs: Int, halt: Halt? = null): List<ByteArray> {
         val socket = DatagramSocket()
+        if (halt?.watch(socket) == false) return emptyList()
         socket.soTimeout = timeoutMs
         val replies = mutableListOf<ByteArray>()
         try {
@@ -1478,20 +1487,6 @@ class LanScanner(
         true
     } catch (_: Exception) {
         false
-    }
-
-    private fun readSome(socket: Socket, limit: Int): ByteArray? = try {
-        val input = socket.getInputStream()
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(1024)
-        while (out.size() < limit) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            out.write(buffer, 0, count)
-        }
-        out.toByteArray().takeIf { it.isNotEmpty() }
-    } catch (_: Exception) {
-        null
     }
 
     private fun readFrame(socket: Socket): ByteArray? {
