@@ -20,6 +20,8 @@ notes name.
   the LAN tab too.
 - The answer of a camera that does not close the connection is no longer lost when the network is
   scanned. (Android)
+- A scan of the network no longer closes the app when a device gives an impossible port in the
+  address of its description, or hangs up while it is being asked. (iOS)
 
 ## 2.3.0 (2026-12-27)
 
