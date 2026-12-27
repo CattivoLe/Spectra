@@ -105,7 +105,7 @@ nonisolated func parseIP(_ ip: String) -> UInt32? {
     return UInt32(bigEndian: addr.s_addr)
 }
 
-nonisolated private func formatIP(_ value: UInt32) -> String {
+nonisolated func formatIP(_ value: UInt32) -> String {
     let addr = in_addr(s_addr: value.bigEndian)
     return formatAddr(addr)
 }
@@ -316,7 +316,7 @@ nonisolated private let probeBatchSize: Int = {
     return min(512, max(64, Int(limit.rlim_cur) - 192))
 }()
 
-nonisolated private func runInBackground<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+nonisolated func runInBackground<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
     await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
             continuation.resume(returning: work())
@@ -325,7 +325,7 @@ nonisolated private func runInBackground<T: Sendable>(_ work: @escaping @Sendabl
 }
 
 /// Probes in batches that fit the socket budget, reporting progress in 0...1.
-nonisolated private func probeTCP(
+nonisolated func probeTCP(
     _ targets: [(ip: String, port: UInt16)],
     timeout: Duration,
     progress: @MainActor (Double) -> Void = { _ in }
@@ -379,6 +379,9 @@ nonisolated let bonjourServiceTypes = [
 /// IPv4 address. All state is touched only on `queue`, which also runs the
 /// browser and connection handlers.
 nonisolated private final class BonjourDiscovery: @unchecked Sendable {
+    /// Nothing but the names is asked for: no service hears from the phone. Without it a connection to the service tells
+    /// the address, as the scan of the LAN tab does.
+    private let isDiscreet: Bool
     private let queue = DispatchQueue(label: "Spectra.Bonjour")
     private var browsers: [NWBrowser] = []
     private var connections: [NWConnection] = []
@@ -392,6 +395,8 @@ nonisolated private final class BonjourDiscovery: @unchecked Sendable {
     private var unresolved: [NWEndpoint: Unresolved] = [:]
     private var completion: (@Sendable (BonjourFindings) -> Void)?
     private var finished = false
+
+    init(isDiscreet: Bool) { self.isDiscreet = isDiscreet }
 
     func start(timeout: TimeInterval, completion: @escaping @Sendable (BonjourFindings) -> Void) {
         queue.async { [self] in
@@ -468,7 +473,7 @@ nonisolated private final class BonjourDiscovery: @unchecked Sendable {
         }
 
         let params: NWParameters
-        if service.hasSuffix("._udp") || service.hasPrefix("_workstation.") {
+        if isDiscreet || service.hasSuffix("._udp") || service.hasPrefix("_workstation.") {
             // A UDP service (miIO) has no handshake: the connection is ready once the name resolves.
             // A workstation names the discard port, where a TCP connection is always refused.
             params = NWParameters.udp
@@ -579,15 +584,15 @@ private extension BonjourDiscovery {
     }
 }
 
-nonisolated private struct BonjourFindings: Sendable {
+nonisolated struct BonjourFindings: Sendable {
     var names: [String: [String]] = [:]
     var services: [String: [ServiceAdvertisement]] = [:]
     var addresses: [String: MACAddress] = [:]
 }
 
-/// Bonjour instance names by IPv4 address, gathered for `timeout` seconds.
-nonisolated private func discoverBonjourHosts(timeout: TimeInterval) async -> BonjourFindings {
-    let discovery = BonjourDiscovery()
+/// Bonjour instance names by IPv4 address, gathered for `timeout` seconds. A `discreet` one connects to no service.
+nonisolated func discoverBonjourHosts(timeout: TimeInterval, discreet: Bool = false) async -> BonjourFindings {
+    let discovery = BonjourDiscovery(isDiscreet: discreet)
     return await withTaskCancellationHandler {
         await withCheckedContinuation { continuation in
             discovery.start(timeout: timeout) { continuation.resume(returning: $0) }

@@ -41,12 +41,13 @@ nonisolated enum LANProbes {
 
     // MARK: UPnP
 
-    private static func discoverUPnP(_ ip: String) -> UPnPIdentity? {
+    /// The description is not read from a port in `closed`, whatever the device says.
+    static func discoverUPnP(_ ip: String, avoiding closed: Set<Int> = []) -> UPnPIdentity? {
         let replies = exchangeUDP(ip: ip, port: 1900, payload: LANIdentity.ssdpSearch(host: ip), timeout: .milliseconds(800))
         guard let hit = replies.compactMap(LANIdentity.parseSSDP).first else { return nil }
         var identity = UPnPIdentity(friendlyName: nil, manufacturer: nil, model: nil, deviceType: shortType(hit.searchTarget), server: hit.server)
         if let location = hit.location, LANIdentity.locationIsOnHost(location, ip: ip),
-           let body = fetch(location, ip: ip) {
+           !closed.contains(URL(string: location)?.port ?? 80), let body = fetch(location, ip: ip) {
             var described = LANIdentity.parseUPnPDescription(body)
             described.server = hit.server ?? described.server
             if described.deviceType == nil { described.deviceType = identity.deviceType }
@@ -70,7 +71,7 @@ nonisolated enum LANProbes {
     static let plainWeb: Set<Int> = [80, 81, 8000, 8001, 8008, 8080, 8081, 8123, 8888, 9000, 9090, 32400, 5000, 1400]
     static let secureWeb: Set<Int> = [443, 8443, 5001]
 
-    private static func httpBanners(_ ip: String, ports: Set<Int>) -> [HTTPBanner] {
+    static func httpBanners(_ ip: String, ports: Set<Int>) -> [HTTPBanner] {
         var banners: [HTTPBanner] = []
         for port in ports.sorted() {
             let secure = secureWeb.contains(port)
@@ -104,7 +105,7 @@ nonisolated enum LANProbes {
 
     // MARK: RTSP
 
-    private static func rtspServices(_ ip: String, ports: Set<Int>) -> [RTSPService] {
+    static func rtspServices(_ ip: String, ports: Set<Int>) -> [RTSPService] {
         [554, 8554].filter(ports.contains).compactMap { port in
             guard let data = exchangeTCP(ip: ip, port: UInt16(port), payload: LANIdentity.rtspOptions(), timeout: .seconds(2)),
                   let parsed = LANIdentity.parseRTSP(data) else { return nil }

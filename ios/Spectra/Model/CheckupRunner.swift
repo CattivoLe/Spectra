@@ -12,6 +12,43 @@ struct CheckupClock {
         let start = ContinuousClock.now
         return CheckupClock(now: { ContinuousClock.now - start }, sleep: { try? await Task.sleep(for: $0) }, date: { .now })
     }
+
+    /// The answer, or nil when it did not come in time. The work is not waited for after that: some of the system's
+    /// calls cannot be cancelled and would hold the checkup for as long as they please.
+    func limited<T>(_ time: Duration, _ work: @escaping () async -> T) async -> T? {
+        guard time > .zero else { return nil }
+        let (answers, answer) = AsyncStream.makeStream(of: Answer<T>.self)
+        let job = Task { answer.yield(Answer(value: await work())) }
+        let timer = Task {
+            await sleep(time)
+            if !Task.isCancelled { answer.yield(Answer(value: nil)) }
+        }
+        defer {
+            job.cancel()
+            timer.cancel()
+        }
+        // Stopping the checkup ends the wait too.
+        for await first in answers { return first.value }
+        return nil
+    }
+
+    private struct Answer<T> { var value: T? }
+}
+
+/// How long the air was really heard: the radio may be turned off and on again on the way.
+final class CheckupRadio {
+    /// It has been turned on, or has said why it cannot be.
+    var isSettled = false
+    private(set) var heard: Duration = .zero
+    /// When it was last found hearing; nil while something is in the way.
+    private var last: Duration?
+
+    func hear(at now: Duration) {
+        if let last { heard += now - last }
+        last = now
+    }
+
+    func lose() { last = nil }
 }
 
 /// Goes through the app's own checks one after another and hands what they found to the store. In step with
@@ -60,9 +97,11 @@ final class CheckupRunner {
     private let clock: CheckupClock
     /// Told at the very end, with the checkup already recorded.
     @ObservationIgnored var onFinished: (() -> Void)?
+    /// Whether the check of a hotel room is on its way: only one of the two at a time.
+    @ObservationIgnored var isOtherRunning: () -> Bool = { false }
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var preparing: Task<Void, Never>?
-    @ObservationIgnored private var radio: Radio?
+    @ObservationIgnored private var radio: CheckupRadio?
     @ObservationIgnored private var startedAt = Date.now
     /// Everything ends by then, except the last look at the network: it has `Limits.phone` more.
     @ObservationIgnored private var deadline: Duration = .zero
@@ -100,7 +139,7 @@ final class CheckupRunner {
 
     /// Starts at once when everything is settled and the network is known. False: the preparation has to be shown.
     func startIfReady() async -> Bool {
-        guard !isRunning, task == nil else { return true }
+        guard !isRunning, task == nil, !isOtherRunning() else { return true }
         let link = await checks.link()
         guard !isRunning, task == nil else { return true }
         self.link = link
@@ -181,7 +220,7 @@ final class CheckupRunner {
 
     /// `answer` is what was said about the network of `link`, just now or before.
     func start(answer: (own: Bool, link: CheckupLink)?) {
-        guard !isRunning else { return }
+        guard !isRunning, !isOtherRunning() else { return }
         preparation = nil
         isRunning = true
         quietScan = nil
@@ -236,7 +275,7 @@ final class CheckupRunner {
         // Step 0: what the phone knows, and the radio goes on until the end.
         facts.hasScreenLock = checks.hasScreenLock()
         facts.blocks[.phone] = .done
-        let radio = Radio()
+        let radio = CheckupRadio()
         self.radio = radio
         let listening = Task { await listen(radio) }
         defer { listening.cancel() }
@@ -429,19 +468,10 @@ final class CheckupRunner {
 
     // MARK: Bluetooth
 
-    /// How long the air was really heard: the radio may be turned off and on again on the way.
-    private final class Radio {
-        /// It has been turned on, or has said why it cannot be.
-        var isSettled = false
-        var heard: Duration = .zero
-        /// When it was last found hearing; nil while something is in the way.
-        var last: Duration?
-    }
-
-    private func trouble(of radio: Radio) -> CheckupReason? { radio.isSettled ? checks.listeningTrouble() : nil }
+    private func trouble(of radio: CheckupRadio) -> CheckupReason? { radio.isSettled ? checks.listeningTrouble() : nil }
 
     /// Goes on beside all the steps, to the end of the run.
-    private func listen(_ radio: Radio) async {
+    private func listen(_ radio: CheckupRadio) async {
         await checks.listen()
         radio.isSettled = true
         while self.radio === radio {
@@ -451,19 +481,17 @@ final class CheckupRunner {
     }
 
     /// Once enough was heard the block is done, however the run ends. The tags are those of the last moment it heard.
-    private func hear(_ radio: Radio) {
+    private func hear(_ radio: CheckupRadio) {
         guard radio.isSettled else { return }
-        guard checks.listeningTrouble() == nil else { return radio.last = nil }
-        let now = clock.now()
-        if let last = radio.last { radio.heard += now - last }
-        radio.last = now
+        guard checks.listeningTrouble() == nil else { return radio.lose() }
+        radio.hear(at: clock.now())
         guard radio.heard >= Limits.listening else { return }
         let tags = checks.tags()
         if facts.tags != tags { facts.tags = tags }
         if !facts.isDone(.trackers) { facts.blocks[.trackers] = .done }
     }
 
-    private func hearOut(_ radio: Radio) async {
+    private func hearOut(_ radio: CheckupRadio) async {
         let start = clock.now()
         while !Task.isCancelled {
             hear(radio)
@@ -482,25 +510,8 @@ final class CheckupRunner {
         for block in blocks { facts.blocks[block] = .unchecked(reason) }
     }
 
-    /// The answer, or nil when it did not come in time. The work is not waited for after that: some of the system's
-    /// calls cannot be cancelled and would hold the checkup for as long as they please.
+    /// The answer, or nil when it did not come in time.
     private func limited<T>(_ limit: Duration, by end: Duration? = nil, _ work: @escaping () async -> T) async -> T? {
-        let left = min(limit, (end ?? deadline) - clock.now())
-        guard left > .zero else { return nil }
-        let (answers, answer) = AsyncStream.makeStream(of: Answer<T>.self)
-        let job = Task { answer.yield(Answer(value: await work())) }
-        let timer = Task {
-            await clock.sleep(left)
-            if !Task.isCancelled { answer.yield(Answer(value: nil)) }
-        }
-        defer {
-            job.cancel()
-            timer.cancel()
-        }
-        // Stopping the checkup ends the wait too.
-        for await first in answers { return first.value }
-        return nil
+        await clock.limited(min(limit, (end ?? deadline) - clock.now()), work)
     }
-
-    private struct Answer<T> { var value: T? }
 }

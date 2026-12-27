@@ -107,6 +107,18 @@ final class NetworkStore {
 
     /// What each client sent in the latest scan. Empty with a sensor that does not count by client.
     private(set) var clientTraffic: [ClientTraffic] = []
+    /// The latest whole scan, for whoever counts scans of their own.
+    struct Sweep: Equatable {
+        /// Goes up with each one.
+        var number: Int
+        /// Whether the sensor counts by client at all.
+        var countsClients: Bool
+        var traffic: [ClientTraffic]
+    }
+
+    private(set) var lastSweep: Sweep?
+    @ObservationIgnored private var sweeps = 0
+
     /// Clients that sent like a camera or a microphone in recent scans, steady or not yet.
     private(set) var senders: [BSSID: TrackedSender] = [:]
     /// Those that kept it up, busiest first.
@@ -185,6 +197,8 @@ final class NetworkStore {
                 clientTraffic = pendingClientTraffic
                 senders = clientCount == nil ? [:] : TrackedSender.next(senders, sweep: pendingClientTraffic)
                 pendingClientTraffic = []
+                sweeps += 1
+                lastSweep = Sweep(number: sweeps, countsClients: clientCount != nil, traffic: clientTraffic)
             }
             currentScanID = nil
             isScanning = false
@@ -201,6 +215,7 @@ final class NetworkStore {
         deauthEvents = []
         clientTraffic = []
         senders = [:]
+        lastSweep = nil
         lastScanFinished = nil
         lastScanDuration = nil
         scanCount = 0
