@@ -18,6 +18,8 @@ private final class FakeRoom {
     var internet = true
     var isLANScanning = false
     var localNetwork = LocalNetworkAccess.granted
+    /// So many times the question itself fails first.
+    var accessFailures = 0
     /// How long the person thinks, in seconds.
     var accessTakes = 0
     var onLocalNetwork: (() -> Void)?
@@ -30,6 +32,7 @@ private final class FakeRoom {
     var radioTrouble: CheckupReason?
     var isBluetoothAsked = true
     var tags: [StayTag] = []
+    var radioTakes = 0
     var isAwake = false
 
     // The sensor.
@@ -40,6 +43,8 @@ private final class FakeRoom {
     var sweeps: [[ClientTraffic]] = [[]]
     var countsClients = true
     var ignoresAsks = false
+    /// Which of the scans asked for end before their time.
+    var torn: Set<Int> = []
     private var sweep: NetworkStore.Sweep?
 
     static let camera = StayHost(ip: "192.0.2.20", name: "IPCAM Example", words: ["IPCAM Example"], hasRTSP: true)
@@ -53,11 +58,11 @@ private final class FakeRoom {
     private func ask() {
         asks += 1
         guard !ignoresAsks else { return }
-        let heard = sweeps[min(asks, sweeps.count) - 1]
+        let heard = sweeps[min(asks, sweeps.count) - 1], isTorn = torn.contains(asks)
         isSweeping = true
         Task {
-            await time.sleep(.seconds(10))
-            finishSweep(heard)
+            await time.sleep(.seconds(isTorn ? 4 : 10))
+            if isTorn { isSweeping = false } else { finishSweep(heard) }
         }
     }
 
@@ -81,6 +86,10 @@ private final class FakeRoom {
             self.log.append("net access")
             if self.accessTakes > 0 { await self.time.sleep(.seconds(self.accessTakes)) }
             self.onLocalNetwork?()
+            if self.accessFailures > 0 {
+                self.accessFailures -= 1
+                return .failed
+            }
             return self.localNetwork
         },
         scan: { _, progress, found in
@@ -91,9 +100,14 @@ private final class FakeRoom {
             self.onScan?()
             return self.scan
         },
-        listen: { self.log.append("listen") },
+        listen: {
+            self.log.append("listen")
+            if self.radioTakes > 0 { await self.time.sleep(.seconds(self.radioTakes)) }
+        },
         listeningTrouble: { self.radioTrouble },
-        tags: { _ in self.tags },
+        tags: { _ in
+            Dictionary(uniqueKeysWithValues: self.tags.enumerated().map { (UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8($0))), $1) })
+        },
         endListening: { self.log.append("endListening") },
         isBluetoothAsked: { self.isBluetoothAsked },
         askBluetooth: {
@@ -312,7 +326,25 @@ struct StayRunnerTests {
         #expect(reasons(stay)[.network] == .answersForAll)
         // What has shown itself stays.
         #expect(stay.findings.count == 1)
+        // How many devices there are is not known, so no number is kept.
+        #expect(stay.seen == nil)
+        #expect(stay.swept == 254)
         room.scan.hosts = (1...200).map { StayHost(ip: "192.0.2.\($0)") }
+        #expect(StayRules.verdict(try await room.check().stay) == .partial)
+
+        // That says more than that the time ran out, once everybody has been tried.
+        for (isSwept, reason) in [(true, StayReason.answersForAll), (false, .timedOut)] {
+            let slow = FakeRoom()
+            slow.scanTakes = 1_000
+            slow.known = StayNeighbours(hosts: room.scan.hosts, swept: 254, total: 254, isSwept: isSwept)
+            #expect(reasons(try await slow.check().stay)[.network] == reason)
+        }
+    }
+
+    /// A small network that was not tried whole is no less in part.
+    @Test func partOfASmallNetwork() async throws {
+        let room = FakeRoom()
+        room.scan = StayNeighbours(hosts: [StayHost(ip: "192.0.2.7")], swept: 128, total: 254, isSwept: true)
         #expect(StayRules.verdict(try await room.check().stay) == .partial)
     }
 
@@ -338,15 +370,28 @@ struct StayRunnerTests {
         #expect(reasons(try #require(room.store.latest))[.network] == .networkChanged)
     }
 
-    /// The name may go silent, and then the network cannot be told for sure.
-    @Test func networkThatCannotBeRecognisedIsNotTouched() async throws {
+    /// The name may go silent or come up at any moment: the same subnet is the same network.
+    @Test func nameMissingOnOneSideIsNoOtherNetwork() async throws {
+        for (before, after) in [("Guest Example", nil), (nil, "Guest Example")] as [(String?, String?)] {
+            let room = FakeRoom()
+            room.link.ssid = before
+            await room.prepare()
+            room.link.ssid = after
+            room.runner.start(withNetwork: true, inSamePlace: false)
+            await room.time.pass { !room.runner.isRunning }
+            #expect(room.sent == ["net internet", "net access", "net scan"])
+            let stay = try #require(room.store.latest)
+            #expect(stay.isDone(.network))
+            #expect(stay.network == StayNetwork(ssid: "Guest Example", subnet: "192.0.2.0/24"))
+        }
+        // Another subnet is another network, whatever is known of the names.
         let room = FakeRoom()
         await room.prepare()
-        room.link.ssid = nil
+        room.link = CheckupLink(kind: .wifi, subnet: "198.51.100.0/24")
         room.runner.start(withNetwork: true, inSamePlace: false)
         await room.time.pass { !room.runner.isRunning }
         #expect(room.sent == [])
-        #expect(reasons(try #require(room.store.latest))[.network] == .noAnswer)
+        #expect(reasons(try #require(room.store.latest))[.network] == .networkChanged)
     }
 
     @Test func networkWithoutANameIsKnownByItsSubnet() async throws {
@@ -467,6 +512,122 @@ struct StayRunnerTests {
         await never.time.pass { false }
         #expect(never.sent == ["net internet", "net access"])
         #expect(never.store.latest == stay)
+    }
+
+    /// The question itself may fail. Nobody has refused anything then, and it is asked again while the step lasts.
+    @Test func failureToAskAboutTheLocalNetworkIsNoRefusal() async throws {
+        let once = FakeRoom()
+        once.accessFailures = 2
+        #expect(try await once.check().stay.isDone(.network))
+        #expect(once.sent == ["net internet", "net access", "net access", "net access", "net scan"])
+
+        let always = FakeRoom()
+        always.accessFailures = .max
+        let (stay, seconds) = try await always.check()
+        #expect(reasons(stay)[.network] == .noAnswer)
+        #expect((120...122).contains(seconds))
+        #expect(!always.sent.contains("net scan"))
+
+        // On another network it is not asked any more.
+        let moved = FakeRoom()
+        moved.accessFailures = 1
+        moved.onLocalNetwork = { moved.link.ssid = "Example Cafe" }
+        #expect(reasons(try await moved.check().stay)[.network] == .networkChanged)
+        #expect(moved.sent == ["net internet", "net access"])
+
+        // Failed, then refused.
+        let refused = FakeRoom()
+        refused.accessFailures = 1
+        refused.localNetwork = .denied
+        #expect(reasons(try await refused.check().stay)[.network] == .noPermission)
+    }
+
+    /// Five seconds for each answer of the phone itself.
+    @Test func phoneThatKeepsSilent() async throws {
+        let first = FakeRoom()
+        await first.prepare()
+        first.linkTakes = 1_000
+        first.runner.start(withNetwork: true, inSamePlace: false)
+        await first.time.pass { first.runner.facts.blocks[.network] != nil }
+        #expect(first.time.now == .seconds(5))
+        #expect(first.runner.facts.blocks[.network] == .unchecked(stay: .noAnswer))
+        #expect(first.sent == [])
+
+        // Silent after the question about the local network.
+        let later = FakeRoom()
+        later.onLocalNetwork = { later.linkTakes = 1_000 }
+        await later.run { later.runner.facts.blocks[.network] != nil }
+        #expect(later.time.now <= .seconds(7))
+        #expect(later.runner.facts.blocks[.network] == .unchecked(stay: .noAnswer))
+        #expect(later.sent == ["net internet", "net access"])
+
+        // It has not said which network it is on, so there was nothing to agree about.
+        let never = FakeRoom()
+        never.runner.start(withNetwork: true, inSamePlace: false)
+        await never.time.pass { !never.runner.isRunning }
+        #expect(reasons(try #require(never.store.latest))[.network] == .noAnswer)
+        #expect(never.sent == [])
+
+        let radio = FakeRoom()
+        radio.radioTakes = 1_000
+        let (stay, seconds) = try await radio.check(withNetwork: false)
+        #expect(reasons(stay)[.trackers] == .noAnswer)
+        #expect((5...6).contains(seconds))
+    }
+
+    /// Thirty seconds in all: what is in the way stops the count, and it goes on afterwards.
+    @Test func bluetoothThatWentAwayAndCameBack() async throws {
+        let room = FakeRoom()
+        room.scanTakes = 60
+        await room.run { room.time.now >= .seconds(20) }
+        room.radioTrouble = .bluetoothOff
+        await room.time.pass { room.time.now >= .seconds(40) }
+        #expect(!room.runner.facts.isDone(.trackers))
+        room.radioTrouble = nil
+        await room.time.pass { room.time.now >= .seconds(48) }
+        #expect(!room.runner.facts.isDone(.trackers))
+        await room.time.pass { room.time.now >= .seconds(52) }
+        #expect(room.runner.facts.isDone(.trackers))
+        await room.time.pass { !room.runner.isRunning }
+        #expect(try #require(room.store.latest).isDone(.trackers))
+    }
+
+    @Test func tagKeepsItsStrongestSignal() async throws {
+        let room = FakeRoom()
+        room.tags = [StayTag(kind: "tile", name: "Tile", rssi: -60)]
+        await room.run(withNetwork: false) { room.time.now >= .seconds(5) }
+        room.tags[0].rssi = -90
+        await room.time.pass { room.time.now >= .seconds(10) }
+        // Out of the list, and still heard in this check.
+        room.tags = []
+        await room.time.pass { !room.runner.isRunning }
+        #expect(try #require(room.store.latest).findings.map(\.rssi) == [-60])
+        // The next check begins anew.
+        #expect(try await room.check(withNetwork: false).stay.findings.isEmpty)
+    }
+
+    /// The time ran out, but the VPN was there from the start.
+    @Test func vpnIsNamedEvenWhenTheTimeRanOut() async throws {
+        for before in [true, false] {
+            let room = FakeRoom()
+            room.vpn = before
+            room.scanTakes = 1_000
+            room.known = StayNeighbours(hosts: [FakeRoom.camera], swept: 254, total: 254, isSwept: true)
+            await room.run { room.sent.contains("net scan") }
+            room.vpn = !before
+            await room.time.pass { !room.runner.isRunning }
+            let stay = try #require(room.store.latest)
+            #expect(reasons(stay)[.network] == .vpn)
+            #expect(stay.findings.count == 1)
+        }
+        // The scan's own trouble says less.
+        let room = FakeRoom()
+        room.vpn = true
+        room.scan.trouble = .noAnswer
+        #expect(reasons(try await room.check().stay)[.network] == .vpn)
+        // Nobody was asked at all: the refusal alone is why.
+        room.localNetwork = .denied
+        #expect(reasons(try await room.check().stay)[.network] == .noPermission)
     }
 
     @Test func scanThatTakesTooLongLeavesWhatItHasFound() async throws {
@@ -600,6 +761,51 @@ struct StayRunnerTests {
         #expect(stay.findings.map(\.signs) == [["stream"]])
         #expect(room.asks == 5)
         #expect((50...53).contains(seconds))
+    }
+
+    /// Another is asked for instead, within the five.
+    @Test func scanCutShortDoesNotCount() async throws {
+        let room = FakeRoom()
+        room.hasSensor = true
+        room.sweeps = [[traffic()]]
+        room.torn = [1, 3]
+        let (stay, seconds) = try await room.check(withNetwork: false)
+        #expect(stay.isDone(.air))
+        #expect(stay.findings.map(\.signs) == [["stream"]])
+        #expect(room.asks == 5)
+        #expect((38...42).contains(seconds))
+
+        let few = FakeRoom()
+        few.hasSensor = true
+        few.sweeps = [[traffic()]]
+        few.torn = [1, 2, 3]
+        let short = try await few.check(withNetwork: false)
+        #expect(reasons(short.stay)[.air] == .timedOut)
+        #expect(short.stay.findings.isEmpty)
+        #expect(few.asks == 5)
+        #expect((90...91).contains(short.seconds))
+
+        // One begun before the run was cut short: it is over all the same.
+        let foreign = FakeRoom()
+        foreign.hasSensor = true
+        foreign.isSweeping = true
+        foreign.sweeps = [[traffic()]]
+        await foreign.run(withNetwork: false) { foreign.time.now >= .seconds(3) }
+        #expect(foreign.asks == 0)
+        foreign.isSweeping = false
+        await foreign.time.pass { !foreign.runner.isRunning }
+        #expect(foreign.asks == 3)
+        #expect(try #require(foreign.store.latest).findings.count == 1)
+    }
+
+    /// The fourth and the fifth are for somebody who is not named yet.
+    @Test func namedSenderNeedsNoMoreScans() async throws {
+        let room = FakeRoom()
+        room.hasSensor = true
+        room.sweeps = [[traffic(1)], [traffic(1), traffic(2)], [traffic(1), traffic(2)], [traffic(2)]]
+        let stay = try await room.check(withNetwork: false).stay
+        #expect(room.asks == 4)
+        #expect(stay.findings.count == 2)
     }
 
     @Test func scanBegunBeforeTheRunDoesNotCount() async throws {

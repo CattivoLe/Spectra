@@ -40,6 +40,8 @@ final class StayRunner {
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var radio: CheckupRadio?
     @ObservationIgnored private var startedAt = Date.now
+    /// Everything heard in this run, each with its strongest signal.
+    @ObservationIgnored private var tags: [UUID: StayTag] = [:]
     @ObservationIgnored private var shares: [StayBlock: Double] = [:]
     /// Everything ends by then, except the last look at the network: it has `Limits.phone` more.
     @ObservationIgnored private var deadline: Duration = .zero
@@ -74,7 +76,9 @@ final class StayRunner {
         let blocked: StayReason = switch link?.kind {
         case .mobile: .mobileOnly
         case .none?, .wired: .noWifi
-        case .wifi, nil: .notAgreed
+        case .wifi: .notAgreed
+        // The phone has not said which network it is on, so there was nothing to agree about.
+        case nil: .noAnswer
         }
         guard !checks.isBluetoothAsked() else { return begin(agreed, blocked, inSamePlace: inSamePlace) }
         isAsking = true
@@ -90,6 +94,7 @@ final class StayRunner {
         guard !isRunning, !isOtherRunning() else { return }
         isRunning = true
         facts = StayFacts()
+        tags = [:]
         if agreed == nil { facts.blocks[.network] = .unchecked(stay: blocked) }
         step = agreed == nil ? .trackers : .network
         progress = 0
@@ -142,7 +147,7 @@ final class StayRunner {
 
     private func run(_ agreed: CheckupLink?) async {
         // Step 0, to the end of the run.
-        let radio = CheckupRadio()
+        let radio = CheckupRadio(), start = clock.now()
         self.radio = radio
         let listening = Task { await listen(radio) }
         var isFollowing = true
@@ -162,7 +167,7 @@ final class StayRunner {
 
         // Step 3: hear the air for as long as it takes.
         step = facts.blocks[.air] == nil ? .air : .trackers
-        await hearOut(radio)
+        await hearOut(radio, since: start)
         guard !Task.isCancelled else { return }
         // Beyond the three scans too, while somebody may still prove to keep sending.
         while isFollowing, clock.now() < deadline {
@@ -185,35 +190,35 @@ final class StayRunner {
     /// Steps 1 and 2. Nothing goes out before the network has proved to be the one the person has agreed about.
     private func checkNetwork(_ agreed: CheckupLink) async {
         step = .network
-        let now = await limited(Limits.phone) { await self.checks.link() }
+        let (found, trouble) = await look(for: agreed)
         guard !Task.isCancelled else { return }
-        guard let now else { return setNetwork(.noAnswer) }
-        if let trouble = trouble(of: now, against: agreed) { return setNetwork(trouble) }
-        facts.network = StayNetwork(ssid: now.ssid, subnet: now.subnet)
+        guard let now = found, trouble == nil else { return setNetwork(trouble ?? .noAnswer) }
 
         async let vpn = limited(Limits.phone) { await self.checks.isVPNOn() }
         async let internet = limited(Limits.internet) { await self.checks.internet(now) }
         let (hadVPN, hasInternet) = await (vpn, internet == true)
         guard !Task.isCancelled else { return }
 
+        (hasBegun, answersForAll, accessTrouble) = (false, false, nil)
         let end = min(clock.now() + Limits.scan, deadline)
         let looked = await clock.limited(end - clock.now()) { await self.lookAround(agreed) }
         guard !Task.isCancelled else { return }
         advance(.network, to: 1)
         if looked == .networkChanged { return dropNetwork() }
-        // The outer nil is the limit.
-        if let looked, let looked { return setNetwork(looked) }
-        // Everybody answers: who else is there cannot be told, even when the time ran out after that.
-        guard looked != nil else { return setNetwork(answersForAll ? .answersForAll : isWaitingForAccess ? .noPermission : .timedOut) }
+        // Nobody was asked, and that alone is why. The outer nil is the limit.
+        guard hasBegun else { return setNetwork(looked.flatMap(\.self) ?? accessTrouble ?? .timedOut) }
         // Nothing is asked any more. What has come up in the middle may have kept devices out of sight.
-        let trouble = await troubleOfNetwork(agreed, within: min(Limits.phone, deadline - clock.now()))
+        let lost = await troubleOfNetwork(agreed, within: min(Limits.phone, deadline - clock.now()))
         guard !Task.isCancelled else { return }
         let hasVPN = await limited(Limits.phone) { await self.checks.isVPNOn() }
         guard !Task.isCancelled else { return }
-        if trouble == .networkChanged { return dropNetwork() }
+        if lost == .networkChanged { return dropNetwork() }
         // At either end: it may have kept devices out of sight, whoever else has answered.
         if hadVPN == true || hasVPN == true { return setNetwork(.vpn) }
-        if let trouble { return setNetwork(trouble) }
+        if let looked, let looked { return setNetwork(looked) }
+        // Everybody answers: who else is there cannot be told, even when the time ran out after that.
+        guard looked != nil else { return setNetwork(answersForAll ? .answersForAll : .timedOut) }
+        if let lost { return setNetwork(lost) }
         if answersForAll { return setNetwork(.answersForAll) }
         // The phone did not say whether there was one.
         guard hadVPN != nil, hasVPN != nil else { return setNetwork(.noAnswer) }
@@ -224,9 +229,11 @@ final class StayRunner {
         }
     }
 
+    /// The first question to the devices is about to go out.
+    @ObservationIgnored private var hasBegun = false
     @ObservationIgnored private var answersForAll = false
-    /// iOS has not said yet whether the local network may be used.
-    @ObservationIgnored private var isWaitingForAccess = false
+    /// Why the local network may not be used yet: iOS has not said, or could not be asked.
+    @ObservationIgnored private var accessTrouble: StayReason?
 
     /// Why this network cannot be scanned; nil when it is the one that was agreed about.
     private func trouble(of now: CheckupLink, against agreed: CheckupLink) -> StayReason? {
@@ -235,29 +242,44 @@ final class StayRunner {
         case .other: return .networkChanged
         // Without IPv4 there is no subnet to know it by, and none to scan either.
         case _ where now.subnet == nil: return checks.hasIPv6() ? .ipv6Only : .noAnswer
-        case .unclear: return .noAnswer
+        // A name missing on one side changes nothing while the subnet is the same.
+        case .unclear: return now.subnet == agreed.subnet ? nil : .noAnswer
         case .same: return nil
         }
     }
 
+    /// Which network the phone is on right now, and why that one may not be touched.
+    private func look(for agreed: CheckupLink) async -> (now: CheckupLink?, trouble: StayReason?) {
+        guard let now = await limited(Limits.phone, { await self.checks.link() }) else { return (nil, .noAnswer) }
+        let trouble = trouble(of: now, against: agreed)
+        if trouble == nil, !Task.isCancelled { facts.network = StayNetwork(ssid: now.ssid ?? agreed.ssid, subnet: now.subnet) }
+        return (now, trouble)
+    }
+
     /// The scan with what has to come before it. Nil: it has got to the end.
     private func lookAround(_ agreed: CheckupLink) async -> StayReason? {
-        (answersForAll, isWaitingForAccess) = (false, false)
         // Two scans at once would get in each other's way, and that one is the person's own.
         while checks.isLANScanning() {
             await clock.sleep(.milliseconds(500))
             guard !Task.isCancelled else { return .stopped }
         }
-        // Without a clear yes iOS drops every packet, and the network would look empty. While it asks, the phone may move.
-        isWaitingForAccess = true
-        let access = await checks.localNetwork()
-        guard !Task.isCancelled else { return .stopped }
-        isWaitingForAccess = false
+        // Without a clear yes iOS drops every packet, and the network would look empty. The phone may move while it asks, and
+        // to ask, iOS announces a service on the network: that too is only for the one agreed about.
+        var access = LocalNetworkAccess.failed
+        while access == .failed {
+            if accessTrouble != nil { await clock.sleep(.seconds(1)) }
+            guard !Task.isCancelled else { return .stopped }
+            if let trouble = await look(for: agreed).trouble { return trouble }
+            accessTrouble = .noPermission
+            access = await checks.localNetwork()
+            guard !Task.isCancelled else { return .stopped }
+            if access == .failed { accessTrouble = .noAnswer }
+        }
         guard access == .granted else { return .noPermission }
-        let now = await checks.link()
+        let (found, trouble) = await look(for: agreed)
         guard !Task.isCancelled else { return .stopped }
-        if let trouble = trouble(of: now, against: agreed) { return trouble }
-        facts.network = StayNetwork(ssid: now.ssid, subnet: now.subnet)
+        guard let now = found, trouble == nil else { return trouble }
+        hasBegun = true
         let all = await checks.scan(now, { share in
             if !Task.isCancelled { self.advance(.network, to: share) }
         }, { known in
@@ -301,7 +323,11 @@ final class StayRunner {
         }
     }
 
-    private func setNetwork(_ reason: StayReason) { facts.blocks[.network] = .unchecked(stay: reason) }
+    private func setNetwork(_ reason: StayReason) {
+        facts.blocks[.network] = .unchecked(stay: reason)
+        // When something answers for every address, the number says nothing.
+        if reason == .answersForAll { facts.seen = nil }
+    }
 
     private func dropNetwork() {
         facts.hosts = []
@@ -329,21 +355,26 @@ final class StayRunner {
         guard radio.isSettled else { return }
         guard checks.listeningTrouble() == nil else { return radio.lose() }
         radio.hear(at: clock.now())
-        let tags = checks.tags(startedAt)
-        if facts.tags != tags { facts.tags = tags }
+        for (id, tag) in checks.tags(startedAt) {
+            var tag = tag
+            tag.rssi = max(tag.rssi, tags[id]?.rssi ?? tag.rssi)
+            tags[id] = tag
+        }
+        let known = tags.sorted { $0.key.uuidString < $1.key.uuidString }.map(\.value)
+        if facts.tags != known { facts.tags = known }
         advance(.trackers, to: radio.heard / Limits.listening)
         if radio.heard >= Limits.listening, !facts.isDone(.trackers) { facts.blocks[.trackers] = .done }
     }
 
-    private func hearOut(_ radio: CheckupRadio) async {
-        let start = clock.now()
+    private func hearOut(_ radio: CheckupRadio, since start: Duration) async {
         while !Task.isCancelled {
             hear(radio)
             if facts.isDone(.trackers) { return }
             if let trouble = trouble(of: radio) { return facts.blocks[.trackers] = .unchecked(stay: trouble) }
             let now = clock.now()
             // The radio may take a moment to say it is on.
-            if now >= deadline || (!radio.isSettled && now - start >= Limits.listening) { return facts.blocks[.trackers] = .unchecked(stay: .timedOut) }
+            if !radio.isSettled, now - start >= Limits.phone { return facts.blocks[.trackers] = .unchecked(stay: .noAnswer) }
+            if now >= deadline { return facts.blocks[.trackers] = .unchecked(stay: .timedOut) }
             await clock.sleep(.milliseconds(500))
         }
     }
@@ -358,7 +389,7 @@ final class StayRunner {
         let end = min(clock.now() + Limits.sensor, deadline)
         var last = sensor.sweep()?.number
         // One that is on its way has begun before the run, maybe in another place.
-        var skipsOne = sensor.isScanning()
+        var skipsOne = sensor.isScanning(), wasScanning = skipsOne
         var asks = 0, counted = 0
         var senders: [BSSID: TrackedSender] = [:], steady: [BSSID: StaySender] = [:], strongest: [BSSID: Int] = [:]
         func ask() {
@@ -366,9 +397,9 @@ final class StayRunner {
             asks += 1
             sensor.ask()
         }
-        /// Someone may still reach three scans in those that are left.
+        /// Someone who is not named yet may still reach three scans in those that are left.
         func isWorthMore() -> Bool {
-            senders.values.contains { !$0.isSteady && $0.score + Limits.asks - counted >= Threats.streamingScans }
+            senders.values.contains { steady[$0.id] == nil && $0.score + Limits.asks - asks >= Threats.streamingScans }
         }
 
         if !skipsOne { ask() }
@@ -394,10 +425,16 @@ final class StayRunner {
                     facts.senders = steady.sorted { $0.key.description < $1.key.description }.map(\.value)
                     advance(.air, to: Double(counted) / Double(Limits.sweeps))
                     if counted >= Limits.sweeps { facts.blocks[.air] = .done }
-                    if counted >= Limits.asks || (counted >= Limits.sweeps && !isWorthMore()) { return }
+                    if counted >= Limits.sweeps, !isWorthMore() { return }
                 }
                 ask()
+            } else if wasScanning, !sensor.isScanning() {
+                // Cut short: it does not count, and another is asked for instead.
+                skipsOne = false
+                if counted >= Limits.sweeps, !isWorthMore() { return }
+                ask()
             }
+            wasScanning = sensor.isScanning()
             if !sensor.isConnected() || clock.now() >= end {
                 if facts.blocks[.air] == nil { facts.blocks[.air] = .unchecked(stay: sensor.isConnected() ? .timedOut : .noAnswer) }
                 return

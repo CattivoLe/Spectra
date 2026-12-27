@@ -8,7 +8,7 @@ struct StaySensor {
     var isScanning: () -> Bool
     /// The last whole scan.
     var sweep: () -> NetworkStore.Sweep?
-    /// It has no 5 GHz.
+    /// It has said which bands it hears, and 5 GHz is not among them.
     var hearsOnly24: () -> Bool
 }
 
@@ -22,7 +22,7 @@ struct StayChecks {
     var internet: (CheckupLink) async -> Bool
     /// The person's own scan of the LAN tab is on its way.
     var isLANScanning: () -> Bool
-    /// Has iOS ask about the local network when it has not yet, and waits for the answer.
+    /// Has iOS ask about the local network when it has not yet, and waits for the answer. A failure may be tried again.
     var localNetwork: () async -> LocalNetworkAccess
     /// Who is on this network. `found` is told what is known so far.
     var scan: (_ link: CheckupLink, _ progress: @escaping (Double) -> Void, _ found: @escaping (StayNeighbours) -> Void) async -> StayNeighbours
@@ -31,8 +31,9 @@ struct StayChecks {
     var listen: () async -> Void
     /// What is in the way now; nil while it hears.
     var listeningTrouble: () -> CheckupReason?
-    /// The tags heard since then, each with its strongest signal.
-    var tags: (_ since: Date) -> [StayTag]
+    /// The tags heard since then, by the device: that tells them apart here and goes no further. The signal is the strongest
+    /// of the last seconds at least.
+    var tags: (_ since: Date) -> [UUID: StayTag]
     var endListening: () -> Void
     var isBluetoothAsked: () -> Bool
     var askBluetooth: () async -> Void
@@ -48,7 +49,7 @@ extension StayChecks {
             isVPNOn: checkup.isVPNOn,
             internet: checkup.internet,
             isLANScanning: { lan.isUnderway },
-            localNetwork: { await LocalNetworkAccess.check(timeout: StayRunner.Limits.scan) },
+            localNetwork: { await LocalNetworkAccess.attempt(timeout: StayRunner.Limits.scan) },
             scan: { link, progress, found in
                 guard let subnet = SubnetInfo.current() else { return StayNeighbours(trouble: .noAnswer) }
                 guard subnet.networkLabel == link.subnet else { return StayNeighbours(trouble: .networkChanged) }
@@ -56,15 +57,7 @@ extension StayChecks {
             },
             listen: checkup.listen,
             listeningTrouble: checkup.listeningTrouble,
-            tags: { since in
-                ble.heard.values.filter { $0.lastSeen >= since }.compactMap { device in
-                    TrackerDetector.assess(device, now: .now).map { tag in
-                        let known = CheckupTag(tag)
-                        let signal = device.samples.filter { $0.date >= since }.map(\.rssi).max() ?? device.rssi
-                        return StayTag(kind: known.kind, name: known.name, separated: tag.separated, rssi: signal)
-                    }
-                }
-            },
+            tags: { since in tags(in: Array(ble.heard.values), since: since, now: .now) },
             endListening: checkup.endListening,
             isBluetoothAsked: { checkup.bluetooth() != .notAsked },
             askBluetooth: checkup.askBluetooth,
@@ -73,12 +66,26 @@ extension StayChecks {
                 ask: { sensor.scanNow() },
                 isScanning: { networks.isScanning },
                 sweep: { networks.lastSweep },
-                hearsOnly24: { sensor.info.map { !$0.bands.contains("5") } ?? false }),
+                hearsOnly24: { hearsOnly24(bands: sensor.info?.bands) }),
             keepAwake: checkup.keepAwake)
         #if targetEnvironment(simulator)
         checks.pretend()
         #endif
         return checks
+    }
+
+    /// One that does not say which bands it hears is not spoken of.
+    static func hearsOnly24(bands: [String]?) -> Bool { bands.map { !$0.isEmpty && !$0.contains("5") } ?? false }
+
+    static func tags(in heard: [BLEDevice], since: Date, now: Date) -> [UUID: StayTag] {
+        var tags: [UUID: StayTag] = [:]
+        // The list still holds what was heard a while ago, maybe on the way here.
+        for device in heard where device.lastSeen >= since {
+            guard let tag = TrackerDetector.assess(device, now: now) else { continue }
+            let known = CheckupTag(tag), signal = device.samples.filter { $0.date >= since }.map(\.rssi).max() ?? device.rssi
+            tags[device.id] = StayTag(kind: known.kind, name: known.name, separated: tag.separated, rssi: signal)
+        }
+        return tags
     }
 
     #if targetEnvironment(simulator)
