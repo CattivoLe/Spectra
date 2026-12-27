@@ -6,6 +6,7 @@ import cattivole.spectra.core.CheckupChange
 import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupPlace
 import cattivole.spectra.core.CheckupRecord
+import cattivole.spectra.core.CheckupReportWords
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupWeight
@@ -140,3 +141,22 @@ internal fun CheckupRecord.counts(comparison: CheckupComparison?): String = list
 /** Above an old result. A date may end in a full stop of its own, as the Russian one with a year does. */
 internal fun CheckupRecord.oldNote(day: (Long) -> String = { fullDate(it) }): String =
     tr("Checkup from %s. Things may be different now", day(finishedAt).removeSuffix("."))
+
+// Report
+
+/** The report speaks as the screen does, only its dates are whole: it is read elsewhere and later. */
+internal class ReportWords(
+    private val date: (Long) -> String = ::longDate,
+    private val dateAndTime: (Long) -> String = ::longDateTime,
+) : CheckupReportWords {
+    override fun say(english: String, vararg args: Any?): String = if (args.isEmpty()) tr(english) else tr(english, *args)
+    override fun title(weight: CheckupWeight): String = weight.title()
+    override fun title(block: CheckupBlock): String = block.title()
+    override fun note(block: CheckupBlock): String? = block.note()
+    override fun title(action: CheckupAction): String = action.title()
+    override fun title(change: CheckupChange): String = change.title()
+    override fun title(comparison: CheckupComparison): String = comparison.title(date)
+    override fun where(record: CheckupRecord): String? = record.where()
+    override fun day(millis: Long): String = date(millis)
+    override fun moment(millis: Long): String = dateAndTime(millis)
+}

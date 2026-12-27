@@ -862,7 +862,7 @@ class CheckupStoreTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         val SAMPLE = """
 {
   "format": "spectra-checkups",
