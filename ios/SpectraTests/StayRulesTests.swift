@@ -1,0 +1,243 @@
+import Foundation
+import Testing
+@testable import Spectra
+
+/// The table of rules of the hotel check, row by row. The same cases are in StayRulesTest.kt.
+struct StayRulesTests {
+    private func host(_ ip: String = "192.0.2.20", _ name: String? = nil, words: [String]? = nil, kind: DeviceArt = .unknown,
+                      maker: String? = nil, upnp: String? = nil, rtsp: Bool = false, router: Bool = false, phone: Bool = false) -> StayHost {
+        StayHost(ip: ip, name: name, words: words ?? [name].compactMap(\.self), kind: kind, maker: maker, upnpType: upnp,
+                 hasRTSP: rtsp, isRouter: router, isPhone: phone)
+    }
+
+    private func found(_ hosts: StayHost...) -> [StayFinding] { StayRules.findings(StayFacts(hosts: hosts)) }
+
+    private func judge(_ facts: StayFacts) -> Stay {
+        Stay(id: "1", startedAt: 0, finishedAt: 0, rules: 1, blocks: Dictionary(uniqueKeysWithValues: facts.blocks.map { ($0.key.rawValue, $0.value) }),
+             swept: facts.swept, total: facts.total, seen: facts.seen, findings: StayRules.findings(facts), room: [:])
+    }
+
+    private let allDone: [StayBlock: CheckupBlockState] = [.network: .done, .trackers: .done, .air: .unchecked(stay: .noSensor)]
+
+    // MARK: Rows
+
+    @Test(arguments: [DeviceArt.tv, .box, .console, .phone, .tablet, .laptop, .desktop, .storage, .router])
+    func deviceWithAReasonToStreamIsOnlyWorthChecking(kind: DeviceArt) {
+        #expect(found(host(kind: kind, rtsp: true)).map(\.weight) == ["check"])
+        #expect(found(host(kind: kind, upnp: "DigitalSecurityCamera")).map(\.weight) == ["check"])
+    }
+
+    @Test func videoStreamIsLookedAtNow() {
+        #expect(found(host(rtsp: true)).map(\.weight) == ["look"])
+        #expect(found(host(upnp: "DigitalSecurityCamera")).map(\.signs) == [["upnpCamera"]])
+        for type in ["urn:x:device:VideoSurveillance:1", "Doorbell"] { #expect(found(host(upnp: type)).map(\.weight) == ["look"]) }
+        for kind in [DeviceArt.unknown, .board, .speaker, .hub, .plug, .printer, .camera] {
+            #expect(found(host(kind: kind, rtsp: true)).map(\.weight) == ["look"], "\(kind)")
+        }
+    }
+
+    @Test func televisionWithRTSPIsNoCamera() throws {
+        let finding = try #require(found(host("192.0.2.30", "Living Room TV", kind: .tv, rtsp: true)).first)
+        #expect(finding.weight == "check")
+        #expect(finding.kind == "tv")
+    }
+
+    @Test func nameOrMakerIsWorthChecking() {
+        #expect(found(host("192.0.2.20", "IPCAM Example")).map(\.weight) == ["check"])
+        #expect(found(host("192.0.2.20", "IPCAM Example")).map(\.kind) == ["camera"])
+        #expect(found(host(maker: "Ring LLC")).map(\.signs) == [["cameraMaker"]])
+        #expect(found(host(maker: "Ring LLC")).map(\.weight) == ["check"])
+        // The same companies make sockets and locks.
+        #expect(found(host(maker: "Ring LLC")).map(\.kind) == [nil])
+        #expect(found(host("192.0.2.20", "Thermostat")).isEmpty)
+    }
+
+    @Test func oneFindingWithAllTheSigns() throws {
+        let findings = found(host("192.0.2.20", "Hikvision Doorbell", maker: "Hikvision", upnp: "Doorbell", rtsp: true))
+        #expect(findings.count == 1)
+        #expect(findings.first?.signs == ["rtsp", "upnpCamera", "cameraName", "cameraMaker"])
+        #expect(findings.first?.weight == "look")
+    }
+
+    @Test func routerCountsOnlyByWhatItAnswers() {
+        #expect(found(host("192.0.2.1", "Camera Router", maker: "Dahua", router: true)).isEmpty)
+        let streaming = found(host("192.0.2.1", "Camera Router", maker: "Dahua", rtsp: true, router: true))
+        #expect(streaming.map(\.signs) == [["rtsp"]])
+        #expect(streaming.map(\.weight) == ["check"])
+        #expect(streaming.map(\.kind) == ["router"])
+    }
+
+    @Test func phoneIsNeverAFinding() {
+        #expect(found(host("192.0.2.5", "Webcam", maker: "Ring", upnp: "camera", rtsp: true, phone: true)).isEmpty)
+    }
+
+    // MARK: Whole words
+
+    @Test(arguments: ["Camera", "front-door camera", "IPCAM_01", "webcam", "NETCAM (2)", "My NVR", "DVR", "Doorbell", "Ring", "ring.local", "Axis Communications AB", "tapo c200", "камера camera"])
+    func cameraNames(text: String) { #expect(StayRules.isCameraName(text)) }
+
+    @Test(arguments: ["Cameraman2", "Camera1", "Murata Manufacturing", "String", "Springfield", "dvrs", "Axis", "ringö", "", "Printer"])
+    func otherNames(text: String) { #expect(!StayRules.isCameraName(text)) }
+
+    @Test func muratIsNoCameraAndRingIs() {
+        func kind(_ maker: String) -> NotableDevice? { NotableDevice.classify(manufacturer: maker, oui: nil, upnpType: nil, hasRTSP: false) }
+        #expect(kind("Murata Manufacturing") == nil)
+        #expect(kind("Ring") == .camera)
+        #expect(kind("Ring LLC") == .camera)
+        #expect(kind("Axis Communications AB") == .camera)
+        #expect(kind("Espressif Inc.") == .iot)
+        #expect(found(host(maker: "Murata Manufacturing")).isEmpty)
+    }
+
+    // MARK: The air
+
+    /// Until it is tried on real cameras in a room. Whoever changes this has the measurements written down.
+    @Test func streamIsOnlyGoodToKnowUntilCalibrated() {
+        #expect(StayRules.streamWeight == .note)
+        let near = StayRules.findings(StayFacts(senders: [StaySender(maker: "Hikvision", rate: 40_000, rssi: -40)]))
+        #expect(near.map(\.weight) == [StayRules.streamWeight.rawValue])
+        // The sensor hears the neighbours too: a maker of cameras changes nothing.
+        #expect(near.map(\.signs) == [["stream"]])
+        #expect(near.map(\.rate) == [40_000])
+        #expect(StayRules.row([.stream], rssi: -90)?.weight == .note)
+    }
+
+    @Test func lostTagNearbyIsWorthChecking() {
+        func weight(_ separated: Bool?, _ rssi: Int) -> [String] {
+            StayRules.findings(StayFacts(tags: [StayTag(kind: "tile", name: "Tile", separated: separated, rssi: rssi)])).map(\.weight)
+        }
+        #expect(weight(true, -72) == ["check"])
+        #expect(weight(true, -73) == ["note"])
+        #expect(weight(nil, -40) == ["note"])
+        // With its owner.
+        #expect(weight(false, -40) == [])
+    }
+
+    @Test func tagsOfAKindAreOneFindingByTheStrongest() {
+        let findings = StayRules.findings(StayFacts(tags: [
+            StayTag(kind: "findMyDevice", name: "Find My Device tag", separated: nil, rssi: -50),
+            StayTag(kind: "findMyDevice", name: "Find My Device tag", separated: true, rssi: -80),
+            StayTag(kind: "tile", name: "Tile", separated: nil, rssi: -60),
+            StayTag(kind: "other", name: "Example Tag", separated: nil, rssi: -90),
+        ]))
+        #expect(findings.map(\.value) == ["findMyDevice", "tile", "other"])
+        #expect(findings.map(\.count) == [2, 1, 1])
+        #expect(findings.map(\.signs) == [["trackerLost"], ["trackerNearby"], ["trackerNearby"]])
+        #expect(findings.map(\.rssi) == [-50, -60, -90])
+        #expect(findings.map(\.name) == [nil, nil, "Example Tag"])
+    }
+
+    // MARK: Order
+
+    @Test func order() {
+        let facts = StayFacts(
+            hosts: [
+                host("192.0.2.9", "b camera"), host("192.0.2.40", "A camera"), host("192.0.2.10", "a camera"),
+                host("192.0.2.30", "TV", kind: .tv, rtsp: true), host("192.0.2.20", "Example", rtsp: true),
+            ],
+            senders: [StaySender(rate: 9_000, rssi: -80), StaySender(rate: 9_000, rssi: -55)],
+            tags: [StayTag(kind: "tile", name: "Tile", separated: true, rssi: -60), StayTag(kind: "chipolo", name: "Chipolo", separated: nil, rssi: -70)])
+        let findings = StayRules.findings(facts)
+        #expect(findings.map { $0.ip ?? $0.value ?? "\($0.rssi ?? 0)" }
+            == ["192.0.2.20", "192.0.2.30", "192.0.2.10", "192.0.2.40", "192.0.2.9", "tile", "-55", "chipolo", "-80"])
+        #expect(findings.map(\.id) == (1...9).map(String.init))
+        var turned = facts
+        turned.hosts.reverse()
+        turned.senders.reverse()
+        turned.tags.reverse()
+        #expect(StayRules.findings(turned) == findings)
+    }
+
+    // MARK: Verdict
+
+    @Test func verdicts() {
+        var facts = StayFacts(blocks: allDone, swept: 254, total: 254, seen: 3)
+        #expect(StayRules.verdict(judge(facts)) == .quiet)
+        facts.tags = [StayTag(kind: "tile", name: "Tile", rssi: -50)]
+        #expect(StayRules.verdict(judge(facts)) == .quiet)
+        facts.hosts = [host("192.0.2.20", "IPCAM Example")]
+        #expect(StayRules.verdict(judge(facts)) == .check)
+        facts.hosts = [host(rtsp: true)]
+        #expect(StayRules.verdict(judge(facts)) == .look)
+    }
+
+    @Test func whatWasNotCheckedIsNeverQuiet() {
+        for block in [StayBlock.network, .trackers] {
+            var facts = StayFacts(blocks: allDone)
+            facts.blocks[block] = .unchecked(stay: .noNeighbours)
+            #expect(StayRules.verdict(judge(facts)) == .partial)
+            facts.blocks[block] = nil
+            #expect(StayRules.verdict(judge(facts)) == .partial)
+        }
+        #expect(StayRules.verdict(judge(StayFacts(blocks: allDone, swept: 1022, total: 2046))) == .partial)
+        // The sensor is an extra.
+        for air in [CheckupBlockState.done, .unchecked(stay: .sensorOld), .unchecked(stay: .noAnswer)] {
+            var facts = StayFacts(blocks: allDone)
+            facts.blocks[.air] = air
+            #expect(StayRules.verdict(judge(facts)) == .quiet)
+        }
+    }
+
+    @Test func explainedDoesNotCount() {
+        var stay = judge(StayFacts(blocks: allDone, hosts: [host(rtsp: true), host("192.0.2.21", "webcam")]))
+        #expect(StayRules.verdict(stay) == .look)
+        stay.findings[0].explained = true
+        #expect(StayRules.verdict(stay) == .check)
+        stay.findings[1].explained = true
+        #expect(StayRules.verdict(stay) == .quiet)
+        #expect(StayRules.visible(stay).count == 2)
+    }
+
+    @Test func threeCamerasMayBeTheBuildings() {
+        func several(_ count: Int) -> Stay { judge(StayFacts(blocks: allDone, hosts: (0..<count).map { host("192.0.2.\(20 + $0)", rtsp: true) })) }
+        #expect(!StayRules.hasSeveralCameras(several(2)))
+        #expect(StayRules.hasSeveralCameras(several(3)))
+        var stay = several(3)
+        stay.findings[0].explained = true
+        #expect(!StayRules.hasSeveralCameras(stay))
+    }
+
+    @Test func unknownCodesAreSkipped() {
+        var stay = judge(StayFacts(blocks: allDone))
+        stay.findings = [StayFinding(id: "1", signs: ["onvif"], weight: "later")]
+        #expect(StayRules.visible(stay).isEmpty)
+        #expect(StayRules.verdict(stay) == .quiet)
+    }
+
+    @Test func networkThatAnswersForAll() {
+        #expect(!StayRules.answersForAll(swept: 63, answered: 63))
+        #expect(!StayRules.answersForAll(swept: 64, answered: 32))
+        #expect(StayRules.answersForAll(swept: 64, answered: 33))
+        #expect(!StayRules.answersForAll(swept: 254, answered: 127))
+        #expect(StayRules.answersForAll(swept: 254, answered: 128))
+    }
+
+    // MARK: Hardware addresses
+
+    @Test func namesLoseHardwareAddresses() {
+        #expect(StayRules.withoutAddress("IPCAM Example") == "IPCAM Example")
+        #expect(StayRules.withoutAddress("IPCAM-AABBCC000001") == "IPCAM")
+        #expect(StayRules.withoutAddress("camera [aa:bb:cc:00:00:01]") == "camera")
+        #expect(StayRules.withoutAddress("AA-BB-CC-00-00-01") == nil)
+        #expect(StayRules.withoutAddress("Example 2024") == "Example 2024")
+        #expect(found(host("192.0.2.20", "IPCAM_AABBCC000001")).map(\.name) == ["IPCAM"])
+    }
+
+    @Test func outsideTagIsNeverMoreForStaying() {
+        // Ten minutes nearby raise the level of the Bluetooth tab and of the usual checkup, not this.
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        func tags(_ minutes: Double) -> [StayFinding] {
+            let device = BLEDevice(id: UUID(), rssi: -60, seen: now.addingTimeInterval(-minutes * 60))
+            for step in stride(from: 0, through: minutes * 60, by: 10) {
+                device.absorb(BLEAdvertisement.parse(BLEFields(serviceData: ["FEED": Data([0x02, 0x00])])), peripheralName: nil, rssi: -60,
+                              at: now.addingTimeInterval(step - minutes * 60))
+            }
+            let assessment = TrackerDetector.assess(device, now: now)
+            #expect(assessment?.level == (minutes >= 10 ? .alert : .watch))
+            let tag = assessment.map(CheckupTag.init)
+            return StayRules.findings(StayFacts(tags: [StayTag(kind: tag?.kind ?? "", name: "", separated: assessment?.separated, rssi: device.rssi)]))
+        }
+        #expect(tags(11) == tags(1))
+        #expect(tags(11).map(\.weight) == ["note"])
+    }
+}

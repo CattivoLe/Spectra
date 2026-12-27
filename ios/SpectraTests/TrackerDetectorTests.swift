@@ -104,6 +104,18 @@ struct TrackerDetectorTests {
         #expect(TrackerDetector.assess(longTile, now: start.addingTimeInterval(11 * 60))?.level == .alert)
     }
 
+    @Test func findHubTagSaysWhetherItIsAwayFromItsOwner() {
+        func assess(_ type: UInt8) -> TrackerAssessment? {
+            let fields = BLEFields(serviceData: ["FEAA": Data([type] + [UInt8](repeating: 0x11, count: 21))])
+            return TrackerDetector.assess(device(fields, heardFor: 0), now: start)
+        }
+        #expect(assess(0x40)?.kind == .findMyDevice)
+        #expect(assess(0x40)?.separated == nil)
+        #expect(assess(0x41)?.kind == .findMyDevice)
+        #expect(assess(0x41)?.separated == true)
+        for eddystone in [0x00, 0x10, 0x20, 0x30] as [UInt8] { #expect(assess(eddystone) == nil) }
+    }
+
     @Test func beaconDecodeNamesTheNewFamilies() {
         #expect(BeaconDecode.decode(uuid: "FD5A", data: Data([0x10]))?.title == "Samsung SmartTag")
         let frame = BeaconDecode.decode(uuid: "FE2C", data: Data([0x40] + [UInt8](repeating: 0x11, count: 20) + [0x00]))

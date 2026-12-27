@@ -163,10 +163,8 @@ nonisolated enum NotableDevice: Equatable, Sendable {
     /// its maker is not in the vendor list.
     static func classify(manufacturer: String?, oui: String?, upnpType: String?, hasRTSP: Bool) -> NotableDevice? {
         if hasRTSP { return .camera }
+        if isCameraType(upnpType) { return .camera }
         let type = (upnpType ?? "").lowercased()
-        if type.contains("camera") || type.contains("videosurveillance") || type.contains("doorbell") {
-            return .camera
-        }
         if let fromVendor = vendorKind(manufacturer) ?? vendorKind(oui.flatMap { SuspiciousOUI.names[$0.uppercased()] }) {
             return fromVendor
         }
@@ -177,10 +175,16 @@ nonisolated enum NotableDevice: Equatable, Sendable {
         return nil
     }
 
+    static func isCameraType(_ upnpType: String?) -> Bool {
+        let type = (upnpType ?? "").lowercased()
+        return ["camera", "videosurveillance", "doorbell"].contains(where: type.contains)
+    }
+
     private static func vendorKind(_ name: String?) -> NotableDevice? {
         guard let name else { return nil }
+        // Whole words: "ring" is in every "Manufacturing".
+        if WholeWords.contains(SuspiciousOUI.cameraMakers, in: name) { return .camera }
         let folded = name.lowercased()
-        if SuspiciousOUI.cameraMakers.contains(where: { folded.contains($0) }) { return .camera }
         if SuspiciousOUI.iotMakers.contains(where: { folded.contains($0) }) { return .iot }
         return nil
     }

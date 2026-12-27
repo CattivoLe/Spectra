@@ -11,12 +11,30 @@ nonisolated enum BeaconDecode {
     /// Decodes the service data for a UUID, or nil when the format is unknown.
     static func decode(uuid: String, data: Data) -> BeaconInfo? {
         switch BLENumbers.canonical(uuid) {
-        case "FEAA": return eddystone([UInt8](data))
+        case "FEAA": return findHub(uuid: uuid, data: data) ?? eddystone([UInt8](data))
         case "FE2C": return fastPair([UInt8](data))
         case "FD6F": return BeaconInfo(title: String(localized: "Exposure Notification"), detail: nil)
         case "FEED", "FEEC": return BeaconInfo(title: "Tile", detail: nil)
         case "FD5A": return BeaconInfo(title: "Samsung SmartTag", detail: nil)
         default: return nil
+        }
+    }
+
+    // MARK: Find Hub (Google)
+
+    /// The type of a tag's frame in Google's network, which shares its service with Eddystone: `0x40`, or `0x41` once the
+    /// tag has been away from its owner and turned its protection from stalking on. An identifier of 20 bytes follows, or
+    /// of 32. Nil for anything else.
+    static func findHubFrame(uuid: String, data: Data) -> UInt8? {
+        guard BLENumbers.canonical(uuid) == "FEAA", data.count >= 21, let type = data.first, type == 0x40 || type == 0x41 else { return nil }
+        return type
+    }
+
+    static func isLostFindHub(uuid: String, data: Data) -> Bool { findHubFrame(uuid: uuid, data: data) == 0x41 }
+
+    private static func findHub(uuid: String, data: Data) -> BeaconInfo? {
+        findHubFrame(uuid: uuid, data: data).map { type in
+            BeaconInfo(title: String(localized: "Find My Device network"), detail: type == 0x41 ? String(localized: "Away from its owner") : nil)
         }
     }
 
