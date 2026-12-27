@@ -46,6 +46,7 @@ class CheckupReport(
         /** What stands before the text: how urgent it is, or the number of a step. */
         val lead: String = "",
         val weight: CheckupWeight? = null,
+        val verdict: CheckupVerdict? = null,
     )
 
     /** [blocks] are lines that stay on one page when it has room for them. */
@@ -81,6 +82,7 @@ class CheckupReport(
     private class Writer(private val names: Boolean, private val cast: CheckupReportCast, private val words: CheckupReportWords) {
         fun write(record: CheckupRecord, comparison: CheckupComparison?, about: String): CheckupReport {
             val title = words.say("Network and phone checkup")
+            val verdict = CheckupRules.verdict(record)
             // In the order they are read: devices are numbered as they come up.
             val sections = listOfNotNull(
                 Section(
@@ -97,7 +99,7 @@ class CheckupReport(
                     null,
                     listOf(
                         listOf(
-                            Line(Style.VERDICT, words.say(CheckupRules.verdict(record).text)),
+                            Line(Style.VERDICT, words.say(verdict.text), verdict = verdict),
                             Line(Style.TEXT, words.say("Checked %d of %d", record.doneCount, CheckupBlock.entries.size)),
                         ),
                     ),
