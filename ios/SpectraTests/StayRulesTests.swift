@@ -73,10 +73,10 @@ struct StayRulesTests {
 
     // MARK: Whole words
 
-    @Test(arguments: ["Camera", "front-door camera", "IPCAM_01", "webcam", "NETCAM (2)", "My NVR", "DVR", "Doorbell", "Ring", "ring.local", "Axis Communications AB", "tapo c200", "камера camera", "CCTV", "CCTV-Room3", "TVT camera", "tvt", "CCTV1", "camera2", "nvr8", "Camera 01", "IPCAM12_hall"])
+    @Test(arguments: ["Camera", "front-door camera", "IPCAM_01", "webcam", "NETCAM (2)", "My NVR", "DVR", "Doorbell", "Ring", "ring.local", "Axis Communications AB", "tapo c200", "камера camera", "CCTV", "CCTV-Room3", "TVT camera", "tvt", "CCTV1", "camera2", "nvr8", "Camera 01", "IPCAM12_hall", "IPCamera", "ipcamera4", "Intelbras"])
     func cameraNames(text: String) { #expect(StayRules.isCameraName(text)) }
 
-    @Test(arguments: ["Cameraman2", "camera2x", "2camera", "8nvr", "Ring2", "tapo1", "Murata Manufacturing", "String", "Springfield", "dvrs", "Axis", "ringö", "", "Printer", "ATVT", "TV"])
+    @Test(arguments: ["Cameraman2", "camera2x", "2camera", "8nvr", "1CCTV1", "cameras2", "myipcamera", "Ring2", "tapo1", "Murata Manufacturing", "String", "Springfield", "dvrs", "Axis", "ringö", "", "Printer", "ATVT", "TV"])
     func otherNames(text: String) { #expect(!StayRules.isCameraName(text)) }
 
     @Test func muratIsNoCameraAndRingIs() {
@@ -156,6 +156,24 @@ struct StayRulesTests {
         turned.senders.reverse()
         turned.tags.reverse()
         #expect(StayRules.findings(turned) == findings)
+    }
+
+    /// The case of a name does not matter, those without one come last; then the address as a number, the value, the maker.
+    @Test func orderOfEqualFindings() {
+        let hosts = [
+            host("192.0.2.5", rtsp: true), host("192.0.2.100", "beta", rtsp: true), host("192.0.2.20", "Beta", rtsp: true),
+            host("192.0.2.30", "alpha", rtsp: true), host("192.0.2.31", "Gamma", rtsp: true), host("192.0.2.4", maker: "Arlo", rtsp: true),
+        ]
+        for all in [hosts, hosts.reversed()] {
+            // A maker does not stand in for a name.
+            #expect(StayRules.findings(StayFacts(hosts: all)).map(\.ip) == [30, 20, 100, 31, 4, 5].map { "192.0.2.\($0)" })
+        }
+        // In one row, of one strength: a tag has a value, a sender only a maker, if that.
+        let senders = [StaySender(rate: 1, rssi: -80), StaySender(maker: "Ring", rate: 1, rssi: -80), StaySender(maker: "Arlo", rate: 1, rssi: -80)]
+        let tags = [StayTag(kind: "tile", name: "Tile", rssi: -80), StayTag(kind: "chipolo", name: "Chipolo", rssi: -80)]
+        for facts in [StayFacts(senders: senders, tags: tags), StayFacts(senders: senders.reversed(), tags: tags.reversed())] {
+            #expect(StayRules.findings(facts).map { $0.value ?? $0.maker } == ["chipolo", "tile", "Arlo", "Ring", nil])
+        }
     }
 
     // MARK: Verdict
@@ -240,8 +258,16 @@ struct StayRulesTests {
             #expect(StayRules.withoutAddress("Hall \(address)") == "Hall", "\(address)")
             #expect(StayRules.withoutAddress(address) == nil, "\(address)")
         }
-        // A part of a longer word or number is something else.
-        for name in ["CamAABBCC000001", "AABBCC000001x", "AABBCC0000012", "яAABBCC000001", "AABBCC00001", "aabb.cc00.00012"] {
+        // Whatever stands around it, even at the price of a letter of the name.
+        #expect(StayRules.withoutAddress("CameraAABBCC000001") == "Camer")
+        #expect(StayRules.withoutAddress("SN0AABBCC0000012") == "SN")
+        #expect(StayRules.withoutAddress("AABBCC0000012") == nil)
+        #expect(StayRules.withoutAddress("Hall AA:BB:CC:00:00:012") == "Hall 2")
+        #expect(StayRules.withoutAddress("CamAABBCC000001") == "Cam")
+        #expect(StayRules.withoutAddress("Cam_AABBCC000001x") == "Cam_x")
+        #expect(StayRules.withoutAddress("КамераAA:BB:CC:00:00:01") == "Камера")
+        #expect(StayRules.withoutAddress("AABBCC000001-Camera") == "Camera")
+        for name in ["Camera 192.0.2.20", "Camera AABBCC0001", "AABBCC00001", "aabb.cc00.001", "Камера 2"] {
             #expect(StayRules.withoutAddress(name) == name)
         }
         #expect(found(host("192.0.2.20", "IPCAM_AABBCC000001")).map(\.name) == ["IPCAM"])

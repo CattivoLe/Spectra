@@ -106,7 +106,7 @@ enum StayTexts {
             case .trackerNearby: lines.append(String(localized: "A tag nearby: \(tag(finding)). It may be on your keys or a neighbour's things."))
             }
         }
-        if !finding.isTag, let kind = finding.kind.flatMap(DeviceArt.init), kind != .camera, let name = kind.stayName {
+        if let name = StayRules.otherKind(finding)?.stayName {
             lines.append(String(localized: "It also looks like: \(name)."))
         }
         if let rssi = finding.rssi {

@@ -125,6 +125,21 @@ struct StayStoreTests {
         #expect(!text.contains(#""mac""#))
     }
 
+    /// Some routers name the network after their hardware address.
+    @Test func nameOfTheNetworkIsCleaned() async throws {
+        let store = StayStore(file: file)
+        func kept(_ ssid: String) -> StayNetwork? {
+            var facts = facts
+            facts.network?.ssid = ssid
+            return record(store, facts).network
+        }
+        #expect(kept("Guest Example") == StayNetwork(ssid: "Guest Example", subnet: "192.0.2.0/24"))
+        #expect(kept("AA:BB:CC:00:00:01") == StayNetwork(subnet: "192.0.2.0/24"))
+        #expect(kept("GuestAABBCC000001") == StayNetwork(ssid: "Guest", subnet: "192.0.2.0/24"))
+        await store.flush()
+        #expect(try !String(contentsOf: file, encoding: .utf8).uppercased().contains("AABBCC"))
+    }
+
     @Test func nothingCheckedAndNothingFoundIsShownNotKept() async throws {
         let store = StayStore(file: file)
         let kept = record(store)
@@ -213,14 +228,50 @@ struct StayStoreTests {
         #expect(try !files.contains { $0.hasPrefix("spectra-stays") })
     }
 
-    /// The two never write into each other's file.
+    /// The checkups, their file, the date of the reminder and what the system is to show are the same after a hotel check
+    /// and everything done with it.
     @Test func checkupsStayAsTheyWere() async throws {
-        let other = folder.appending(path: "spectra-checkups.json"), text = Data("{}".utf8)
-        try text.write(to: other)
-        let store = StayStore(file: file)
-        record(store)
-        await store.flush()
-        #expect(try Data(contentsOf: other) == text)
         #expect(Edition.storage.stays != Edition.storage.checkups)
+        let other = folder.appending(path: "spectra-checkups.json"), stays = StayStore(file: file)
+        let checkups = CheckupStore(file: other, stays: stays), phone = ReminderPhone(now: "2026-12-27 15:00")
+        checkups.onChanged = {
+            phone.last = checkups.checkups.first?.finished
+            phone.reminders.refresh()
+        }
+        let day = phone.date("2026-12-20 10:00")
+        checkups.record(CheckupSample.facts([CheckupSample.host()]), startedAt: day, finishedAt: day)
+        await phone.turnOn()
+        await checkups.flush()
+
+        func state() async throws -> [String?] {
+            // As when the app comes back to the screen.
+            phone.last = checkups.checkups.first?.finished
+            phone.reminders.refresh()
+            await phone.reminders.settled()
+            await stays.flush()
+            await checkups.flush()
+            return [String(decoding: try Data(contentsOf: other), as: UTF8.self), "\(checkups.checkups)", checkups.latest?.id, phone.record,
+                    phone.reminders.next?.description, phone.center.times.joined(separator: ","), phone.center.body]
+        }
+        let before = try await state()
+        #expect(phone.center.times.first == "2027-01-20 19:00")
+
+        stays.begin(inSamePlace: false)
+        stays.mark(.facing, .odd)
+        let start = phone.now.timeIntervalSince1970
+        let first = record(stays, at: start)
+        #expect(try await state() == before)
+        stays.explain("1", in: first.id, true)
+        stays.mark(.lens, .ok)
+        let second = record(stays, at: start + 600)
+        #expect(try await state() == before)
+        stays.delete(second.id)
+        #expect(try await state() == before)
+
+        // One more checkup does move all of it.
+        checkups.record(CheckupSample.facts(), startedAt: phone.now, finishedAt: phone.now)
+        let after = try await state()
+        #expect(zip(before, after).allSatisfy { $0 != $1 })
+        #expect(phone.center.times.first == "2027-01-27 19:00")
     }
 }

@@ -12,6 +12,10 @@ struct StayTextsTests {
         #expect(StayTexts.reasons(finding([.cameraName, .rtsp], kind: "tv")) == [
             "Answers like a video camera. An intercom or a video recorder may do so too.", "Has a camera's name.", "It also looks like: TV.",
         ])
+        // Only where it answers like a camera and has a reason to: a name alone calls nothing into question.
+        #expect(StayTexts.reasons(finding([.upnpCamera], kind: "storage")) == ["Calls itself a camera.", "It also looks like: Storage."])
+        #expect(StayTexts.reasons(finding([.cameraName], kind: "tv")) == ["Has a camera's name."])
+        #expect(StayTexts.reasons(finding([.rtsp], kind: "hub")) == ["Answers like a video camera. An intercom or a video recorder may do so too."])
         #expect(StayTexts.reasons(finding([.cameraName], kind: "camera")) == ["Has a camera's name."])
         #expect(StayTexts.reasons(finding([.stream], rssi: -72)).last == "Probably not far, but it may be behind a wall.")
         #expect(StayTexts.reasons(finding([.stream], rssi: -73)).last == "Probably not in this room.")

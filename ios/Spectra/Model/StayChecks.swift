@@ -22,8 +22,8 @@ struct StayChecks {
     var internet: (CheckupLink) async -> Bool
     /// The person's own scan of the LAN tab is on its way.
     var isLANScanning: () -> Bool
-    /// Has iOS ask about the local network when it has not yet; false when it is not allowed.
-    var mayUseLocalNetwork: () async -> Bool
+    /// Has iOS ask about the local network when it has not yet, and waits for the answer.
+    var localNetwork: () async -> LocalNetworkAccess
     /// Who is on this network. `found` is told what is known so far.
     var scan: (_ link: CheckupLink, _ progress: @escaping (Double) -> Void, _ found: @escaping (StayNeighbours) -> Void) async -> StayNeighbours
 
@@ -48,7 +48,7 @@ extension StayChecks {
             isVPNOn: checkup.isVPNOn,
             internet: checkup.internet,
             isLANScanning: { lan.isUnderway },
-            mayUseLocalNetwork: { await LocalNetworkAccess.check() != .denied },
+            localNetwork: { await LocalNetworkAccess.check(timeout: StayRunner.Limits.scan) },
             scan: { link, progress, found in
                 guard let subnet = SubnetInfo.current() else { return StayNeighbours(trouble: .noAnswer) }
                 guard subnet.networkLabel == link.subnet else { return StayNeighbours(trouble: .networkChanged) }
@@ -88,7 +88,7 @@ extension StayChecks {
         link = { guest }
         isVPNOn = { false }
         internet = { _ in true }
-        mayUseLocalNetwork = { true }
+        localNetwork = { .granted }
         scan = { _, progress, found in
             var known = StayNeighbours(total: 254)
             for step in 1...10 {

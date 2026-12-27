@@ -193,7 +193,7 @@ final class StayRunner {
 
         async let vpn = limited(Limits.phone) { await self.checks.isVPNOn() }
         async let internet = limited(Limits.internet) { await self.checks.internet(now) }
-        let (hasVPN, hasInternet) = await (vpn == true, internet == true)
+        let (hadVPN, hasInternet) = await (vpn, internet == true)
         guard !Task.isCancelled else { return }
 
         let end = min(clock.now() + Limits.scan, deadline)
@@ -204,24 +204,29 @@ final class StayRunner {
         // The outer nil is the limit.
         if let looked, let looked { return setNetwork(looked) }
         // Everybody answers: who else is there cannot be told, even when the time ran out after that.
-        if answersForAll { return setNetwork(.answersForAll) }
-        guard looked != nil else { return setNetwork(.timedOut) }
+        guard looked != nil else { return setNetwork(answersForAll ? .answersForAll : isWaitingForAccess ? .noPermission : .timedOut) }
         // Nothing is asked any more. What has come up in the middle may have kept devices out of sight.
         let trouble = await troubleOfNetwork(agreed, within: min(Limits.phone, deadline - clock.now()))
         guard !Task.isCancelled else { return }
-        let hasVPNNow = await limited(Limits.phone) { await self.checks.isVPNOn() } == true
+        let hasVPN = await limited(Limits.phone) { await self.checks.isVPNOn() }
         guard !Task.isCancelled else { return }
         if trouble == .networkChanged { return dropNetwork() }
-        if hasVPNNow { return setNetwork(.vpn) }
+        // At either end: it may have kept devices out of sight, whoever else has answered.
+        if hadVPN == true || hasVPN == true { return setNetwork(.vpn) }
         if let trouble { return setNetwork(trouble) }
+        if answersForAll { return setNetwork(.answersForAll) }
+        // The phone did not say whether there was one.
+        guard hadVPN != nil, hasVPN != nil else { return setNetwork(.noAnswer) }
         if (facts.seen ?? 0) > 0 {
             facts.blocks[.network] = .done
         } else {
-            setNetwork(hasVPN ? .vpn : !hasInternet ? .noInternet : .noNeighbours)
+            setNetwork(hasInternet ? .noNeighbours : .noInternet)
         }
     }
 
     @ObservationIgnored private var answersForAll = false
+    /// iOS has not said yet whether the local network may be used.
+    @ObservationIgnored private var isWaitingForAccess = false
 
     /// Why this network cannot be scanned; nil when it is the one that was agreed about.
     private func trouble(of now: CheckupLink, against agreed: CheckupLink) -> StayReason? {
@@ -237,14 +242,18 @@ final class StayRunner {
 
     /// The scan with what has to come before it. Nil: it has got to the end.
     private func lookAround(_ agreed: CheckupLink) async -> StayReason? {
-        answersForAll = false
+        (answersForAll, isWaitingForAccess) = (false, false)
         // Two scans at once would get in each other's way, and that one is the person's own.
         while checks.isLANScanning() {
             await clock.sleep(.milliseconds(500))
             guard !Task.isCancelled else { return .stopped }
         }
-        // iOS may ask, and the phone may have moved by the time of the answer.
-        guard await checks.mayUseLocalNetwork() else { return .noPermission }
+        // Without a clear yes iOS drops every packet, and the network would look empty. While it asks, the phone may move.
+        isWaitingForAccess = true
+        let access = await checks.localNetwork()
+        guard !Task.isCancelled else { return .stopped }
+        isWaitingForAccess = false
+        guard access == .granted else { return .noPermission }
         let now = await checks.link()
         guard !Task.isCancelled else { return .stopped }
         if let trouble = trouble(of: now, against: agreed) { return trouble }

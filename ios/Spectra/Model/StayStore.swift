@@ -44,9 +44,12 @@ final class StayStore {
 
     @discardableResult
     func record(_ facts: StayFacts, id: UUID = UUID(), startedAt: Date, finishedAt: Date) -> Stay {
+        var network = facts.network
+        // Some routers name the network after their hardware address.
+        network?.ssid = facts.network?.ssid.flatMap(StayRules.withoutAddress)
         let stay = Stay(
             id: id.uuidString, startedAt: startedAt.milliseconds, finishedAt: finishedAt.milliseconds, rules: StayRules.version,
-            network: facts.network, blocks: Dictionary(uniqueKeysWithValues: facts.blocks.map { ($0.key.rawValue, $0.value) }),
+            network: network, blocks: Dictionary(uniqueKeysWithValues: facts.blocks.map { ($0.key.rawValue, $0.value) }),
             swept: facts.swept, total: facts.total, seen: facts.seen, findings: StayRules.findings(facts), room: draft ?? [:])
         draft = nil
         put(stay)

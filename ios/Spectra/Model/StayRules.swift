@@ -18,7 +18,7 @@ nonisolated enum StayRules {
 
     /// What is not a camera even if it streams video: it has a reason to.
     private static let streamsByItself: Set<DeviceArt> = [.tv, .box, .console, .phone, .tablet, .laptop, .desktop, .storage, .router]
-    private static let cameraWords = ["camera", "ipcam", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt"]
+    private static let cameraWords = ["camera", "ipcam", "ipcamera", "webcam", "netcam", "nvr", "dvr", "doorbell", "cctv", "tvt", "intelbras"]
 
     // MARK: Signs
 
@@ -49,6 +49,11 @@ nonisolated enum StayRules {
         if isNear, signs.contains(.trackerLost) { return (4, .check) }
         if isNear, signs.contains(.stream), streamWeight == .check { return (4, .check) }
         return signs.isEmpty ? nil : (5, .note)
+    }
+
+    /// What else a device that answers like a camera may be: told only of those the first row is about.
+    static func otherKind(_ finding: StayFinding) -> DeviceArt? {
+        finding.kind.flatMap(DeviceArt.init).flatMap { row(finding.knownSigns, kind: $0)?.number == 1 ? $0 : nil }
     }
 
     // MARK: Findings
@@ -108,11 +113,12 @@ nonisolated enum StayRules {
 
     /// Many devices put their hardware address into their name, and it is not to be kept. Nil when nothing else is left.
     static func withoutAddress(_ name: String) -> String? {
-        // By twos, by fours or in one piece, and not a part of a longer word.
-        let address = #"(?i)(?<![\p{L}\p{Nd}])(?:[0-9a-f]{2}([-:_. ]?)[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2})(?![\p{L}\p{Nd}])"#
+        // By twos, by fours, or twelve digits and more in a row, whatever stands around: better a letter of the name less than
+        // an address kept.
+        let address = #"(?i)[0-9a-f]{2}(?:[-:_. ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}|[0-9a-f]{12,}"#
         guard name.range(of: address, options: .regularExpression) != nil else { return name }
         let rest = name.replacingOccurrences(of: address, with: "", options: .regularExpression)
-            .trimmingCharacters(in: CharacterSet(charactersIn: " -:_.()[]"))
+            .trimmingCharacters(in: .alphanumerics.inverted)
         return rest.isEmpty ? nil : rest
     }
 
@@ -121,9 +127,16 @@ nonisolated enum StayRules {
         if a.row != b.row { return a.row < b.row }
         let (left, right) = (a.finding, b.finding)
         if left.rssi != right.rssi { return (left.rssi ?? .min) > (right.rssi ?? .min) }
-        let names = [left, right].map { ($0.name ?? $0.maker ?? $0.value ?? $0.ip ?? "").lowercased() }
-        if names[0] != names[1] { return names[0] < names[1] }
-        return (left.ip.flatMap(parseIP) ?? 0) < (right.ip.flatMap(parseIP) ?? 0)
+        return isBefore(left.name?.lowercased(), right.name?.lowercased())
+            ?? isBefore(left.ip.flatMap(parseIP), right.ip.flatMap(parseIP))
+            ?? isBefore(left.value, right.value) ?? isBefore(left.maker, right.maker) ?? false
+    }
+
+    /// What is not there comes last. Nil: equal, the next thing decides.
+    private static func isBefore<Value: Comparable>(_ a: Value?, _ b: Value?) -> Bool? {
+        guard a != b else { return nil }
+        guard let a else { return false }
+        return b.map { a < $0 } ?? true
     }
 
     // MARK: Verdict

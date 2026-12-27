@@ -13,10 +13,13 @@ private final class FakeRoom {
     var link = CheckupLink(kind: .wifi, ssid: "Guest Example", subnet: "192.0.2.0/24")
     var linkTakes: Int?
     var ipv6 = false
-    var vpn = false
+    /// Nil: the system does not answer.
+    var vpn: Bool? = false
     var internet = true
     var isLANScanning = false
-    var mayUseLocalNetwork = true
+    var localNetwork = LocalNetworkAccess.granted
+    /// How long the person thinks, in seconds.
+    var accessTakes = 0
     var onLocalNetwork: (() -> Void)?
     /// While the devices are being asked.
     var onScan: (() -> Void)?
@@ -64,17 +67,21 @@ private final class FakeRoom {
             return self.link
         },
         hasIPv6: { self.ipv6 },
-        isVPNOn: { self.vpn },
+        isVPNOn: {
+            if self.vpn == nil { await self.time.sleep(.seconds(1_000)) }
+            return self.vpn == true
+        },
         internet: { _ in
             self.log.append("net internet")
             await self.time.sleep(.seconds(1))
             return self.internet
         },
         isLANScanning: { self.isLANScanning },
-        mayUseLocalNetwork: {
+        localNetwork: {
             self.log.append("net access")
+            if self.accessTakes > 0 { await self.time.sleep(.seconds(self.accessTakes)) }
             self.onLocalNetwork?()
-            return self.mayUseLocalNetwork
+            return self.localNetwork
         },
         scan: { _, progress, found in
             self.log.append("net scan")
@@ -270,6 +277,34 @@ struct StayRunnerTests {
         #expect(left.store.latest?.findings.isEmpty == true)
     }
 
+    /// On at the start or at the end: devices may have been out of sight, whoever else has answered.
+    @Test func vpnAtEitherEnd() async throws {
+        func check(_ before: Bool?, _ after: Bool?, hosts: [StayHost] = [FakeRoom.camera], internet: Bool = true) async throws -> Stay {
+            let room = FakeRoom()
+            room.vpn = before
+            room.internet = internet
+            room.scan.hosts = hosts
+            room.onScan = { room.vpn = after }
+            return try await room.check().stay
+        }
+        for (before, after) in [(true, false), (false, true), (true, nil), (nil, true)] as [(Bool?, Bool?)] {
+            let stay = try await check(before, after)
+            #expect(reasons(stay)[.network] == .vpn)
+            #expect(stay.findings.count == 1)
+        }
+        // The system kept silent: whether there was one is not known.
+        for (before, after) in [(nil, false), (false, nil), (nil, nil)] as [(Bool?, Bool?)] {
+            let stay = try await check(before, after)
+            #expect(reasons(stay)[.network] == .noAnswer)
+            #expect(stay.findings.count == 1)
+            #expect(reasons(try await check(before, after, hosts: [], internet: false))[.network] == .noAnswer)
+        }
+        let everybody = (1...200).map { StayHost(ip: "192.0.2.\($0)") }
+        #expect(reasons(try await check(true, false, hosts: everybody))[.network] == .vpn)
+        #expect(reasons(try await check(false, nil, hosts: everybody))[.network] == .answersForAll)
+        #expect(try await check(false, false).isDone(.network))
+    }
+
     @Test func networkThatAnswersForAll() async throws {
         let room = FakeRoom()
         room.scan.hosts = (1...200).map { StayHost(ip: "192.0.2.\($0)") } + [FakeRoom.camera]
@@ -397,7 +432,7 @@ struct StayRunnerTests {
 
     @Test func refusals() async throws {
         let room = FakeRoom()
-        room.mayUseLocalNetwork = false
+        room.localNetwork = .denied
         room.radioTrouble = .noPermission
         let (stay, _) = try await room.check()
         #expect(!room.sent.contains("net scan"))
@@ -407,6 +442,31 @@ struct StayRunnerTests {
         #expect(room.store.stays == [])
         room.radioTrouble = .bluetoothOff
         #expect(reasons(try await room.check().stay)[.trackers] == .bluetoothOff)
+    }
+
+    /// Until iOS has a clear yes every packet is dropped, and the network would look empty.
+    @Test func questionAboutTheLocalNetworkIsWaitedFor() async throws {
+        // Unknown.
+        let unknown = FakeRoom()
+        unknown.localNetwork = .undetermined
+        #expect(reasons(try await unknown.check().stay)[.network] == .noPermission)
+        #expect(unknown.sent == ["net internet", "net access"])
+
+        // A late yes, in time.
+        let late = FakeRoom()
+        late.accessTakes = 70
+        #expect(try await late.check().stay.isDone(.network))
+        #expect(late.sent == ["net internet", "net access", "net scan"])
+
+        // No answer while the step lasts; one that comes later starts nothing.
+        let never = FakeRoom()
+        never.accessTakes = 125
+        let (stay, seconds) = try await never.check()
+        #expect(reasons(stay)[.network] == .noPermission)
+        #expect((120...122).contains(seconds))
+        await never.time.pass { false }
+        #expect(never.sent == ["net internet", "net access"])
+        #expect(never.store.latest == stay)
     }
 
     @Test func scanThatTakesTooLongLeavesWhatItHasFound() async throws {
