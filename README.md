@@ -446,5 +446,4 @@ check the app against byte layouts written out from the document.
 - License: [Spectra License](LICENSE). You can read the code, check it and build the
   apps for yourself. Copying it into other products, publishing changed versions and
   selling it need written permission; this is not an open-source license. The sensor
-  firmware in `firmware/` stays under [MIT](firmware/LICENSE), and so does everything
-  published here before this license, versions 1.0.0 to 2.1.0 included.
+  firmware in `firmware/` is under [MIT](firmware/LICENSE).
