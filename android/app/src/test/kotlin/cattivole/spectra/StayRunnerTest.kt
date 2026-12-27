@@ -86,13 +86,19 @@ class StayRunnerTest {
             null
         }
         var trouble: () -> CheckupReason? = { null }
-        var tags = emptyList<StayTag>()
+        var tags: () -> List<StayTag> = { emptyList() }
+
+        /** How long the phone thinks before it says where it is. */
+        var linkTakes = 0L
         var listening = false
         override val sensor = Sensor(test)
 
         val now get() = test.testScheduler.currentTime
 
-        override suspend fun link() = link.invoke() ?: awaitCancellation()
+        override suspend fun link(): CheckupLink {
+            delay(linkTakes)
+            return link.invoke() ?: awaitCancellation()
+        }
         override fun hasVpn() = vpn(now)
         override suspend fun page() = page.invoke().also { sent += "page" }
         override suspend fun scan(isSame: suspend () -> Boolean?, found: (StaySweep) -> Unit): StayReason? {
@@ -103,7 +109,7 @@ class StayRunnerTest {
             listening = on
         }
         override fun bluetoothTrouble() = trouble()
-        override fun tags(start: Long) = tags
+        override fun tags(start: Long) = tags().withIndex().associate { (index, tag) -> "$index" to tag }
     }
 
     private class Outcome(val record: StayRecord, val probes: Probes, val took: Long)
@@ -171,6 +177,21 @@ class StayRunnerTest {
         assertTrue(none.probes.sent.isEmpty() && mobile.probes.sent.isEmpty())
     }
 
+    /** A cable is no Wi‑Fi: nothing is sent there even with a yes. */
+    @Test
+    fun aCableIsNoWifi() {
+        val cable = CheckupLink(CheckupLink.Kind.CABLE, CheckupNetwork(subnet = "192.0.2.0/24"), 3)
+        for (agreed in listOf(true, false)) {
+            val done = check(agreed, cable) { link = { cable } }
+            assertEquals(StayReason.NO_WIFI, done.record.reason(StayBlock.NETWORK))
+            assertTrue(done.probes.sent.isEmpty())
+        }
+        // It took the place of the Wi‑Fi that was agreed about.
+        val instead = check { link = { cable } }
+        assertEquals(StayReason.NETWORK_CHANGED, instead.record.reason(StayBlock.NETWORK))
+        assertTrue(instead.probes.sent.isEmpty())
+    }
+
     // The network changes
 
     /** AC-14, AC-5: consent was given about another network. */
@@ -185,7 +206,7 @@ class StayRunnerTest {
     @Test
     fun theNetworkChangesDuringTheScan() {
         val done = check {
-            tags = listOf(StayTag(TrackerAssessment.Kind.TILE, null, -50))
+            tags = { listOf(StayTag(TrackerAssessment.Kind.TILE, null, -50)) }
             link = { if (now < 5000) wifi else elsewhere }
             scan = { isSame, found ->
                 found(whole(router, camera))
@@ -217,6 +238,30 @@ class StayRunnerTest {
         for (later in listOf(unnamed, wifi.copy(handle = 9))) assertTrue(check { link = { later } }.record.isDone(StayBlock.NETWORK))
         val other = unnamed.copy(network = CheckupNetwork(subnet = "198.51.100.0/24"))
         assertEquals(StayReason.NETWORK_CHANGED, check(asked = unnamed) { link = { other } }.record.reason(StayBlock.NETWORK))
+    }
+
+    /** The name was known when the user was asked and is gone by the start: the same subnet is the same network. */
+    @Test
+    fun networkWithoutANameIsKnownByItsSubnet() {
+        val unnamed = CheckupLink(CheckupLink.Kind.WIFI, CheckupNetwork(subnet = "192.0.2.0/24"), 5)
+        val lost = check { link = { unnamed } }
+        assertEquals(listOf("page", "scan 1"), lost.probes.sent)
+        assertTrue(lost.record.isDone(StayBlock.NETWORK))
+        // The other way round, too.
+        assertTrue(check(asked = unnamed).record.isDone(StayBlock.NETWORK))
+        // Another subnet is another network.
+        val other = check { link = { unnamed.copy(network = CheckupNetwork(subnet = "198.51.100.0/24")) } }
+        assertEquals(StayReason.NETWORK_CHANGED, other.record.reason(StayBlock.NETWORK))
+        assertTrue(other.probes.sent.isEmpty())
+    }
+
+    /** The phone's own answer is waited for 5 s, and without it nothing is sent. */
+    @Test
+    fun thePhoneIsWaitedForFiveSeconds() {
+        assertTrue(check { linkTakes = 4900 }.record.isDone(StayBlock.NETWORK))
+        val silent = check { linkTakes = 5100 }
+        assertEquals(StayReason.NO_ANSWER, silent.record.reason(StayBlock.NETWORK))
+        assertTrue(silent.probes.sent.isEmpty())
     }
 
     /** The system does not say where the phone is in the end: not checked, but nothing says that it has moved. */
@@ -282,6 +327,19 @@ class StayRunnerTest {
         assertEquals(StayReason.ANSWERS_FOR_ALL, done.record.reason(StayBlock.NETWORK))
         assertNull(done.record.seen)
         assertEquals(StayVerdict.PARTIAL, StayRules.verdict(done.record))
+    }
+
+    /** The questions to the few that stood out did not end in time: that everybody answers is known already. */
+    @Test
+    fun everybodyAnswersAndTheTimeRunsOut() {
+        val everybody = (1..200).map { StayHost("192.0.2.$it") } + camera.copy(ip = "192.0.2.220")
+        val done = check { scan = { _, found -> found(whole(*everybody.toTypedArray())); awaitCancellation() } }
+        assertEquals(StayReason.ANSWERS_FOR_ALL, done.record.reason(StayBlock.NETWORK))
+        assertNull(done.record.seen)
+        assertEquals(listOf("192.0.2.220"), done.record.findings.map { it.ip })
+        // Not all were asked yet: it cannot be told.
+        val part = check { scan = { _, found -> found(StaySweep(everybody.take(60), 64, 254, 254)); awaitCancellation() } }
+        assertEquals(StayReason.TIMED_OUT, part.record.reason(StayBlock.NETWORK))
     }
 
     @Test
@@ -393,7 +451,7 @@ class StayRunnerTest {
             val done = check(agreed = false) { trouble = { said } }
             assertEquals(kept, done.record.reason(StayBlock.TRACKERS))
             // There is nothing to wait for.
-            assertTrue(done.took <= 4000)
+            assertTrue(done.took <= if (said == CheckupReason.NO_ANSWER) 5250 else 250)
         }
     }
 
@@ -402,6 +460,36 @@ class StayRunnerTest {
         val done = check(agreed = false) { trouble = { CheckupReason.NO_ANSWER.takeIf { now <= 2000 } } }
         assertTrue(done.record.isDone(StayBlock.TRACKERS))
         assertEquals(32_000L, done.took)
+    }
+
+    /** It went off in the middle and came back: the count stops and goes on, it does not begin anew. */
+    @Test
+    fun bluetoothThatWentAwayAndCameBack() {
+        val slow: Probes.() -> Unit = { scan = { _, found -> delay(59_000); found(whole(router, neighbour)); null } }
+        fun off(from: Long, to: Long) = check { slow(); trouble = { CheckupReason.BLUETOOTH_OFF.takeIf { now > from && now <= to } } }
+        val early = off(10_000, 20_000)
+        assertTrue(early.record.isDone(StayBlock.TRACKERS))
+        assertEquals(60_000L, early.took)
+        // 10 s before and 20 s after: the rest is waited for.
+        val late = off(10_000, 55_000)
+        assertTrue(late.record.isDone(StayBlock.TRACKERS))
+        assertEquals(75_000L, late.took)
+        // It did not come back.
+        assertEquals(StayReason.BLUETOOTH_OFF, off(10_000, 200_000).record.reason(StayBlock.TRACKERS))
+        // With nothing else to do there is nothing to wait for.
+        val alone = check(agreed = false) { trouble = { CheckupReason.BLUETOOTH_OFF.takeIf { now > 10_000 } } }
+        assertEquals(StayReason.BLUETOOTH_OFF, alone.record.reason(StayBlock.TRACKERS))
+        assertEquals(10_250L, alone.took)
+    }
+
+    /** Whoever walks about the room comes near a tag once: that signal counts, not the last one. */
+    @Test
+    fun theStrongestSignalOfATag() {
+        val done = check(agreed = false) {
+            tags = { listOf(StayTag(TrackerAssessment.Kind.TILE, null, if (now in 9_000..16_000) -50 else -80)).filter { now < 25_000 } }
+        }
+        // Gone from the air by the end, it is still a tag that was heard.
+        assertEquals(listOf<Any?>("tile", -50, 1), done.record.findings.single().let { listOf(it.value?.lowercase(), it.rssi, it.count) })
     }
 
     // The sensor
@@ -496,7 +584,20 @@ class StayRunnerTest {
         assertEquals(StayReason.TIMED_OUT, never.record.reason(StayBlock.AIR))
     }
 
-    /** AC-19: near or far, it is only good to know, and of a sender the latest signal is told. */
+    /** The strongest of all the scans of this check, whether it was sending in that one or not. */
+    @Test
+    fun theStrongestSignalOfTheSender() {
+        val signals = listOf(-80, -50, -70)
+        val done = check(agreed = false) { sensor.isConnected = true; sensor.sent = { listOf(client(rssi = signals[it - 1])) } }
+        assertEquals(-50, streams(done.record).single().rssi)
+        val quiet = check(agreed = false) {
+            sensor.isConnected = true
+            sensor.sent = { listOf(if (it == 2) client(up = 0, rssi = -40) else client(rssi = -70)) }
+        }
+        assertEquals(5 to -40, quiet.probes.sensor.asked to streams(quiet.record).single().rssi)
+    }
+
+    /** AC-19: near or far, it is only good to know. */
     @Test
     fun theSignalOfTheSender() {
         for (rssi in listOf(-72, -73)) {

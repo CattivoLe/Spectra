@@ -31,7 +31,10 @@ data class StaySweep(
     val planned: Int = 0,
     /** [swept] without the phone's own address. */
     val asked: Int = swept,
-)
+) {
+    /** Every address that was to be asked has been. */
+    val isWhole: Boolean get() = planned > 0 && swept >= planned
+}
 
 /**
  * Whether a scan still has the connection it began on. One that was lost has left devices unasked even when the phone is
@@ -108,16 +111,23 @@ class StayScan(
     /** Those that have said something of themselves: they are there whatever answers for the rest. */
     private val named = hashSetOf<String>()
     private val inspected = hashSetOf<String>()
+
+    /** Those whose UPnP description was read. */
+    private val described = hashSetOf<String>()
     private val gate = Semaphore(INSPECTED_AT_ONCE)
     private val askedRtsp = hashSetOf<String>()
     private var edges = emptySet<String>()
+    private var knowsRouter = true
     private var swept = 0
     private var asked = 0
     private var total = 0
     private var planned = 0
 
     private fun publish(vararg changed: LanDevice) {
-        for (device in changed) hosts[device.ipAddress] = StayHost.of(device, device.ipAddress in answered, device.ipAddress in edges)
+        for (device in changed) {
+            val ip = device.ipAddress
+            hosts[ip] = StayHost.of(device, ip in answered, mayBeRouter = !knowsRouter || ip in edges)
+        }
         found(StaySweep(hosts.values.toList(), swept, total, planned, asked))
     }
 
@@ -138,6 +148,7 @@ class StayScan(
         total = coverage.total
         planned = coverage.hosts.size
         edges = coverage.edges
+        knowsRouter = info.gateway != null
         val called = async { hearCalled(info) }
         val announced = async { hearAnnounced(info) }
         // Held back while it looks as if something answers for every address: there would be hundreds to ask.
@@ -226,15 +237,23 @@ class StayScan(
     }
 
     private suspend fun describe(device: LanDevice, replies: List<LanIdentity.Ssdp>) {
-        if (device.profile.upnp?.deviceType != null) return
+        val ip = device.ipAddress
+        if (ip in described && device.profile.upnp?.deviceType != null) return
         var best: UPnPIdentity? = null
-        val locations = replies.mapNotNull { it.location }.distinct().filter { mayAsk(it, device.ipAddress) }.take(DESCRIPTIONS)
+        val locations = replies.mapNotNull { it.location }.distinct().filter { mayAsk(it, ip) }.take(DESCRIPTIONS)
         for (location in locations) {
             val identity = LanIdentity.parseUpnpDescription(line.description(location) ?: continue)
             if (best == null || NotableDevice.isCameraType(identity.deviceType)) best = identity
             if (NotableDevice.isCameraType(identity.deviceType)) break
         }
-        device.profile = device.profile.copy(upnp = best ?: return)
+        if (best != null) described.add(ip)
+        val known = best ?: device.profile.upnp ?: UPnPIdentity()
+        // Without a description the answer itself still says what answers.
+        val types = listOfNotNull(known.deviceType, device.profile.upnp?.deviceType) +
+            replies.mapNotNull { it.deviceType }.sortedByDescending(NotableDevice::isCameraType)
+        val upnp = known.copy(deviceType = types.firstOrNull())
+        if (upnp == (device.profile.upnp ?: UPnPIdentity())) return
+        device.profile = device.profile.copy(upnp = upnp)
         publish(device)
     }
 
@@ -244,7 +263,7 @@ class StayScan(
         if (device.isLocalDevice || !inspected.add(ip)) return@withPermit
         // First of all what tells a camera best.
         askRtsp(device)
-        if (device.profile.upnp == null) describe(device, line.search(ip))
+        if (ip !in described) describe(device, line.search(ip))
         for (port in device.openPorts.map { it.number }.filter { it in pagePorts }) {
             val banner = line.page(ip, port) ?: continue
             device.profile = device.profile.copy(banners = device.profile.banners + banner)

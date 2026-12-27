@@ -43,8 +43,11 @@ interface StayProbes {
     /** Why Bluetooth is not heard now; null when it is. */
     fun bluetoothTrouble(): CheckupReason?
 
-    /** The tags heard since [start], Unix milliseconds. */
-    fun tags(start: Long): List<StayTag>
+    /**
+     * The tags heard since [start], Unix milliseconds, by their radio addresses. The signal is the strongest of the last
+     * [StayRunner.HEAR] at least.
+     */
+    fun tags(start: Long): Map<String, StayTag>
 
     val sensor: StaySensor
 }
@@ -97,10 +100,14 @@ class StayRunner(
         /** How long Bluetooth was really heard. */
         var heard = 0L
 
+        /** By the radio address, which tells them apart here and goes no further; each with its strongest signal. */
+        val tags = linkedMapOf<String, StayTag>()
+
         /** The sensor's scans of this check, and who sent steadily in them. Counted anew: the app's own list remembers the last place. */
         var scans = 0
         var senders: Map<MacAddress, TrackedSender> = emptyMap()
         val streams = linkedMapOf<MacAddress, ClientTraffic>()
+        val strongest = HashMap<MacAddress, Int>()
 
         fun miss(block: StayBlock, reason: StayReason) {
             blocks[block] = reason.missed
@@ -147,7 +154,7 @@ class StayRunner(
     /** [asked] is the network the user was shown; without [agreed] nothing is sent to it. False when something else is on. */
     fun start(asked: CheckupLink, agreed: Boolean): Boolean {
         if (running || isBusy()) return false
-        val mine = Run(asked, agreed && asked.isLocal, probes.sensor.isConnected, clock(), time())
+        val mine = Run(asked, agreed && asked.isWifi, probes.sensor.isConnected, clock(), time())
         run = mine
         busy = StayStep.entries.toSet()
         job = scope.launch {
@@ -183,9 +190,18 @@ class StayRunner(
     private suspend fun go(mine: Run) {
         probes.listen(true)
         coroutineScope {
-            during(StayStep.TAGS) { hearTags(mine) }
-            during(StayStep.AIR) { hearAir(mine) }
-            during(StayStep.NETWORK) { lookAtNetwork(mine) }
+            val keeping = launch {
+                while (true) {
+                    keepTags(mine)
+                    delay(HEAR)
+                }
+            }
+            coroutineScope {
+                during(StayStep.TAGS) { hearTags(mine) }
+                during(StayStep.AIR) { hearAir(mine) }
+                during(StayStep.NETWORK) { lookAtNetwork(mine) }
+            }
+            keeping.cancel()
         }
         lookBack(mine)
     }
@@ -198,7 +214,16 @@ class StayRunner(
 
     // Bluetooth
 
-    /** Waits until Bluetooth was heard long enough. It goes on listening until the whole check ends. */
+    private fun keepTags(mine: Run) {
+        for ((address, tag) in probes.tags(mine.startedAt)) {
+            mine.tags[address] = tag.copy(rssi = maxOf(tag.rssi, mine.tags[address]?.rssi ?: tag.rssi))
+        }
+    }
+
+    /**
+     * Waits until Bluetooth was heard long enough in all: what is in the way stops the count, and it goes on afterwards.
+     * Only when nothing else is left to do is that not waited for. The listening itself goes on until the whole check ends.
+     */
     private suspend fun hearTags(mine: Run) {
         var last = time()
         var silentFor = 0L
@@ -212,7 +237,8 @@ class StayRunner(
             last = now
             publish()
             // The radio takes a moment to start.
-            if (trouble != null && (trouble != CheckupReason.NO_ANSWER || silentFor >= START_UP)) return
+            val isStuck = trouble != null && (trouble != CheckupReason.NO_ANSWER || silentFor >= LINK)
+            if (isStuck && busy == setOf(StayStep.TAGS)) return
         }
     }
 
@@ -260,6 +286,7 @@ class StayRunner(
     private fun count(mine: Run, traffic: List<ClientTraffic>) {
         mine.scans += 1
         mine.senders = TrackedSender.next(mine.senders, traffic)
+        for (client in traffic) mine.strongest[client.mac] = maxOf(client.rssi, mine.strongest[client.mac] ?: client.rssi)
         // Once named, a sender stays named: a camera may fall silent.
         for (sender in mine.senders.values) if (sender.isSteady) mine.streams[sender.id] = sender.traffic
         if (mine.scans >= SCANS) mine.done(StayBlock.AIR)
@@ -284,8 +311,9 @@ class StayRunner(
     private suspend fun lookAtNetwork(mine: Run) {
         if (!mine.agreed) {
             val reason = when {
-                mine.asked.isLocal -> StayReason.NOT_AGREED
+                mine.asked.isWifi -> StayReason.NOT_AGREED
                 mine.asked.kind == CheckupLink.Kind.MOBILE -> StayReason.MOBILE_ONLY
+                // A cable is no Wi‑Fi.
                 else -> StayReason.NO_WIFI
             }
             return mine.miss(StayBlock.NETWORK, reason)
@@ -311,7 +339,8 @@ class StayRunner(
         }
         val sweep = mine.sweep ?: StaySweep()
         val reason = when {
-            scan == null -> StayReason.TIMED_OUT
+            // Everybody answers: who else is there cannot be told, even when the time ran out after that.
+            scan == null -> if (sweep.isWhole && StayRules.isAnsweredForAll(sweep.asked, sweep.hosts)) StayReason.ANSWERS_FOR_ALL else StayReason.TIMED_OUT
             else -> scan.value ?: StayRules.missed(sweep.asked, sweep.hosts, vpn = hadVpn || probes.hasVpn(), trouble)
         }
         when (reason) {
@@ -351,8 +380,9 @@ class StayRunner(
     /** What was found stays even where the block did not get to its end: a camera that was noticed must not be hidden. */
     private fun record(mine: Run): StayRecord {
         val sweep = mine.sweep
+        keepTags(mine)
         val senders = mine.streams.values.map {
-            StaySender(if (it.mac.isLocallyAdministered) null else it.mac.vendor(), it.rssi, it.upBytesPerSecond)
+            StaySender(if (it.mac.isLocallyAdministered) null else it.mac.vendor(), mine.strongest[it.mac] ?: it.rssi, it.upBytesPerSecond)
         }
         return StayRecord(
             id = mine.id,
@@ -365,7 +395,7 @@ class StayRunner(
             total = sweep?.total,
             // When something answers for every address, the number says nothing.
             seen = sweep?.takeUnless { mine.blocks[StayBlock.NETWORK] == StayReason.ANSWERS_FOR_ALL.missed }?.let { StayRules.neighbours(it.hosts) },
-            findings = StayRules.findings(StayFacts(sweep?.hosts.orEmpty(), senders, probes.tags(mine.startedAt))),
+            findings = StayRules.findings(StayFacts(sweep?.hosts.orEmpty(), senders, mine.tags.values.toList())),
         )
     }
 
@@ -383,18 +413,23 @@ class StayRunner(
         const val SCANS = 3
         const val SCANS_MOST = 5
 
-        /** For saying which network the phone is on. */
-        const val LINK = 3_000L
+        /** For the phone's own answers: which network it is on, whether Bluetooth works. */
+        const val LINK = 5_000L
+
+        /** How often the tags are looked at. */
+        const val HEAR = 5_000L
 
         /** No check is longer, whatever its steps are allowed. */
         const val TOTAL = 150_000L
-        private const val START_UP = 3_000L
         private const val TICK = 250L
 
         /** The part of the network's bar that is over once every address was tried. */
         private const val SWEPT = 0.8f
     }
 }
+
+/** Whether there is a network that a hotel check may ask: a cable is not the one of the room's cameras. */
+val CheckupLink.isWifi: Boolean get() = kind == CheckupLink.Kind.WIFI
 
 /** The network of this link, without the router's hardware address. */
 fun CheckupLink.stayNetwork() = StayNetwork(network?.ssid, network?.subnet)

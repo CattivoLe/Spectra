@@ -1,6 +1,7 @@
 package cattivole.spectra.platform
 
 import android.content.Context
+import cattivole.spectra.core.BleDevice
 import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.CheckupReason
 import cattivole.spectra.core.ClientTraffic
@@ -37,12 +38,7 @@ class PhoneStayProbes(
     override fun listen(on: Boolean) = usual.listen(on)
     override fun bluetoothTrouble(): CheckupReason? = usual.bluetoothTrouble()
 
-    override fun tags(start: Long): List<StayTag> {
-        val now = System.currentTimeMillis()
-        // The list still holds what was heard a while ago, maybe on the way here.
-        return ble.heard.values.filter { it.lastSeen >= start }
-            .mapNotNull { device -> TrackerDetector.assess(device, now)?.let { StayTag(it.kind, it.separated, device.rssi) } }
-    }
+    override fun tags(start: Long): Map<String, StayTag> = tags(ble.heard.values, start, System.currentTimeMillis())
 
     override val sensor = object : StaySensor {
         override val isConnected get() = link.isConnected
@@ -54,6 +50,16 @@ class PhoneStayProbes(
 
     private companion object {
         const val POLL = 100L
+    }
+}
+
+/** The tags among [heard], by their addresses, each with its strongest signal since [start]. */
+internal fun tags(heard: Collection<BleDevice>, start: Long, now: Long): Map<String, StayTag> = buildMap {
+    // The list still holds what was heard a while ago, maybe on the way here.
+    for (device in heard) if (device.lastSeen >= start) {
+        val tag = TrackerDetector.assess(device, now) ?: continue
+        val signal = device.samples.filter { it.date >= start }.maxOfOrNull { it.rssi } ?: device.rssi
+        put(device.address, StayTag(tag.kind, tag.separated, signal))
     }
 }
 
@@ -79,7 +85,7 @@ class DemoStayProbes(private val lan: LanScanner) : StayProbes {
 
     override fun listen(on: Boolean) = Unit
     override fun bluetoothTrouble(): CheckupReason? = null
-    override fun tags(start: Long) = listOf(StayTag(TrackerAssessment.Kind.TILE, separated = null, rssi = -83))
+    override fun tags(start: Long) = mapOf("tile" to StayTag(TrackerAssessment.Kind.TILE, separated = null, rssi = -83))
 
     override val sensor = object : StaySensor {
         override val isConnected = false

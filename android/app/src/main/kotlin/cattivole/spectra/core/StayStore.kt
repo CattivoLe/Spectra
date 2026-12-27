@@ -205,6 +205,9 @@ class StayStore(
     /** The check to show: the last one, saved or not. */
     val latest: StayRecord? get() = passing ?: document.stays.firstOrNull()
 
+    /** [latest] is in the file. One that came to nothing is only shown, so there is nothing of it to delete. */
+    val isLatestSaved: Boolean get() = passing == null && document.stays.isNotEmpty()
+
     /** The marks to show: those of the check that runs, or of the last one. */
     val room: Map<String, CheckupMark> get() = running ?: latest?.room.orEmpty()
 

@@ -3,7 +3,7 @@ package cattivole.spectra.core
 /** A device of the network, as far as the rules care. */
 data class StayHost(
     val ip: String,
-    /** Null when it is known by its address alone. */
+    /** What it calls itself, or the page that speaks for a camera. Never its maker by the hardware address. */
     val name: String? = null,
     /** What it is when nothing that speaks for a camera is counted. */
     val kind: DeviceArt = DeviceArt.UNKNOWN,
@@ -17,16 +17,20 @@ data class StayHost(
     val words: List<String> = emptyList(),
     /** The maker by the hardware address, which Android rarely tells. */
     val maker: String? = null,
-    /** It stands on the first or the last address of the subnet, where a router may have a second one. */
-    val isAtEdge: Boolean = false,
+    /**
+     * It may be the router all the same: it stands on the first or the last address of the subnet, where a router may have
+     * a second one, or Android did not say where the router is.
+     */
+    val mayBeRouter: Boolean = false,
 ) {
     companion object {
-        fun of(device: LanDevice, answered: Boolean, isAtEdge: Boolean = false): StayHost {
+        fun of(device: LanDevice, answered: Boolean, mayBeRouter: Boolean = false): StayHost {
             val upnp = device.profile.upnp
-            val banners = device.profile.banners
+            val pages = device.profile.banners.flatMap { listOfNotNull(it.title, it.realm) }
             return StayHost(
                 ip = device.ipAddress,
-                name = device.knownName,
+                // Of a page only what is the sign itself, and a router's is none.
+                name = device.nameOfItsOwn ?: pages.firstOrNull(StayRules::saysCamera).takeUnless { device.isGateway },
                 kind = device.artApartFromCamera,
                 isRouter = device.isGateway,
                 isPhone = device.isLocalDevice,
@@ -34,14 +38,19 @@ data class StayHost(
                 hasRtsp = device.profile.rtsp.isNotEmpty(),
                 upnpType = upnp?.deviceType,
                 words = device.hostnames + device.services.flatMap { listOfNotNull(it.name, it.model) } +
-                    listOfNotNull(upnp?.friendlyName, upnp?.model, upnp?.manufacturer) +
-                    banners.flatMap { listOfNotNull(it.title, it.realm) },
+                    listOfNotNull(upnp?.friendlyName, upnp?.model, upnp?.manufacturer) + pages,
                 maker = device.manufacturer,
-                isAtEdge = isAtEdge,
+                mayBeRouter = mayBeRouter,
             )
         }
     }
 }
+
+/** What the device is called by what it says itself. Without that [LanDevice.knownName] would give the maker by its address. */
+private val LanDevice.nameOfItsOwn: String?
+    get() = LanDevice(
+        ipAddress, hostnames = hostnames, openPorts = openPorts, services = services, isGateway = isGateway, isLocalDevice = isLocalDevice, profile = profile,
+    ).knownName
 
 /**
  * What the device is when nothing that speaks for a camera is counted: neither its answers nor a name with a camera's
@@ -202,7 +211,7 @@ object StayRules {
      * letter too many is cut off rather than an address kept.
      */
     private val mac = Regex(
-        """(?i)[0-9a-f]{12,}|[0-9a-f]{2}(?:[:\-._ ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}""",
+        """(?i)[0-9a-f]{12,}|[0-9a-f]{2}(?:[:\-._ ][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}|[0-9a-f]{6}[:\-.][0-9a-f]{6}""",
     )
 
     /** [text] as it is or, with a hardware address in it, what is left without it. */
@@ -227,15 +236,19 @@ object StayRules {
     fun missed(asked: Int, hosts: List<StayHost>, vpn: Boolean, trouble: StayReason?): StayReason? = when {
         vpn -> StayReason.VPN
         neighbours(hosts) == 0 -> trouble ?: StayReason.NO_NEIGHBOURS
-        answersForAll(asked, hosts.count { it.answered && !it.isPhone }) -> StayReason.ANSWERS_FOR_ALL
+        isAnsweredForAll(asked, hosts) -> StayReason.ANSWERS_FOR_ALL
         else -> null
     }
+
+    /** Without neighbours there is nobody to answer for. */
+    fun isAnsweredForAll(asked: Int, hosts: List<StayHost>): Boolean =
+        neighbours(hosts) > 0 && answersForAll(asked, hosts.count { it.answered && !it.isPhone })
 
     /** How many devices besides the phone and the router have answered. */
     fun neighbours(hosts: List<StayHost>): Int {
         val all = hosts.filter { it.answered && !it.isPhone && !it.isRouter }
-        // The only one, and where routers stand: most likely the same router's second address.
-        val isRouterAgain = all.singleOrNull()?.let { it.isAtEdge && signs(it).isEmpty() } == true
+        // The only one, and where routers stand or with none known: most likely the router, under its second address or its first.
+        val isRouterAgain = all.singleOrNull()?.let { it.mayBeRouter && signs(it).isEmpty() } == true
         return if (isRouterAgain) 0 else all.size
     }
 

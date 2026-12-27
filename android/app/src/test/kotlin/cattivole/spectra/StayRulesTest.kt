@@ -9,8 +9,10 @@ import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.HttpBanner
 import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.LanProfile
+import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.NotableDevice
 import cattivole.spectra.core.RtspService
+import cattivole.spectra.core.ServiceAdvertisement
 import cattivole.spectra.core.StayBlock
 import cattivole.spectra.core.StayFacts
 import cattivole.spectra.core.StayFinding
@@ -30,6 +32,7 @@ import cattivole.spectra.core.UPnPIdentity
 import cattivole.spectra.core.artApartFromCamera
 import cattivole.spectra.core.code
 import cattivole.spectra.core.hasWordOf
+import cattivole.spectra.platform.tags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -205,6 +208,49 @@ class StayRulesTest {
         assertEquals(emptyList<StaySign>(), StayRules.signs(base(LanProfile(banners = listOf(banner.copy(title = "Scamera shop"))))))
     }
 
+    /** The device's own name comes first. Of its page only what is the sign itself is one, and its maker never is. */
+    @Test
+    fun theNameOfAFinding() {
+        fun name(title: String?, realm: String? = null, names: List<String> = emptyList(), upnp: UPnPIdentity? = null, isRouter: Boolean = false): String? {
+            val page = HttpBanner(80, false, 200, null, null, title = title, realm = realm)
+            val device = LanDevice(
+                "192.0.2.9", macAddress = MacAddress.parse("00:03:93:00:00:01"), hostnames = names, isGateway = isRouter,
+                profile = LanProfile(upnp = upnp, banners = listOf(page)),
+            )
+            assertTrue(device.manufacturer != null)
+            return StayHost.of(device, answered = true).name
+        }
+        assertEquals("NetCam login", name("NetCam login"))
+        assertEquals("DVR", name("Login", realm = "DVR"))
+        assertEquals("hall", name("NetCam login", names = listOf("hall")))
+        assertEquals("Hall", name("NetCam login", upnp = UPnPIdentity(friendlyName = "Hall")))
+        assertNull(name("Login", realm = "Private"))
+        assertNull(name("NetCam login", isRouter = true))
+    }
+
+    /** A camera's word in one field of an announcement takes away that field alone: the rest still says what the device is. */
+    @Test
+    fun aCamerasWordInAnAnnouncementTakesAwayOnlyItsField() {
+        fun kind(name: String, model: String?, type: String) =
+            LanDevice("192.0.2.33", services = listOf(ServiceAdvertisement(name = name, type = type, model = model))).artApartFromCamera
+        val byType = kind("Hall", null, "_device-info._tcp")
+        val byModel = kind("Hall", "iPad13,4", "_http._tcp")
+        assertTrue("$byType $byModel", DeviceArt.UNKNOWN !in listOf(byType, byModel) && byType != byModel)
+        // The word is in the name, then in the model.
+        assertEquals(byType, kind("CCTV", null, "_device-info._tcp"))
+        assertEquals(byModel, kind("CCTV", "iPad13,4", "_http._tcp"))
+        assertEquals(byType, kind("Hall", "IPCAM Example", "_device-info._tcp"))
+    }
+
+    /** Whatever the sign was, a thing of no known kind is shown as a camera. */
+    @Test
+    fun theKindOfAnUnknownDevice() {
+        for (host in listOf(host(20, rtsp = true), host(20).copy(words = listOf("webcam")), host(20).copy(maker = "Ring"))) {
+            assertEquals("camera", only(host)!!.kind)
+        }
+        assertEquals("tv", only(host(20, DeviceArt.TV).copy(maker = "Ring"))!!.kind)
+    }
+
     /** Digits may follow a camera's word; a digit before it or a letter on either side makes it another word. */
     @Test
     fun aCamerasWordMayBeNumbered() {
@@ -285,6 +331,16 @@ class StayRulesTest {
         assertEquals(listOf("tag", "tag"), found.map { it.kind })
         assertEquals(listOf<Any?>("check", -70, 2), found[0].let { listOf(it.weight, it.rssi, it.count) })
         assertEquals(listOf<Any?>("note", -55, 2), found[1].let { listOf(it.weight, it.rssi, it.count) })
+    }
+
+    /** The strongest signal since the check began, not the last one and not one from the way here. */
+    @Test
+    fun theSignalOfATagIsItsStrongest() {
+        val packet = BleAdvertisement.parse(BleFields(serviceData = mapOf("0000feed-0000-1000-8000-00805f9b34fb" to byteArrayOf(2))))
+        val device = BleDevice("C4:00:00:00:00:02", "Random static", -30, 0)
+        for ((at, rssi) in listOf(0L to -30, 1000L to -80, 2000L to -55, 3000L to -85)) device.absorb(packet, null, rssi, at)
+        assertEquals(mapOf(device.address to StayTag(tile, null, -55)), tags(listOf(device), start = 500, now = 3000))
+        assertTrue(tags(listOf(device), start = 3500, now = 4000).isEmpty())
     }
 
     // Order
@@ -385,6 +441,7 @@ class StayRulesTest {
     fun hardwareAddressesAreCutOut() {
         val written = listOf(
             "AA:BB:CC:00:00:01", "aa-bb-cc-00-00-01", "AA.BB.CC.00.00.01", "AA_BB_CC_00_00_01", "AA BB CC 00 00 01", "aabb.cc00.0001", "AABBCC000001",
+            "AABBCC-000001", "aabbcc:000001", "AABBCC.000001",
         )
         for (mac in written) {
             assertEquals(mac, "Camera", StayRules.withoutMac("Camera $mac"))
@@ -400,19 +457,23 @@ class StayRulesTest {
         assertEquals("Cam", StayRules.withoutMac("CamAABBCC000001"))
         assertEquals("Cam_x", StayRules.withoutMac("Cam_AABBCC000001x"))
         assertEquals("Камера", StayRules.withoutMac("КамераAA:BB:CC:00:00:01"))
-        for (other in listOf("Camera 192.0.2.20", "Camera AABBCC0001", "SN0AABBCC0000", "AA:BB:CC:00:00", "Камера 2")) {
+        for (other in listOf("Camera 192.0.2.20", "Camera AABBCC0001", "SN0AABBCC0000", "AA:BB:CC:00:00", "AABBCC-00001", "AABBCC 000001", "Камера 2")) {
             assertEquals(other, StayRules.withoutMac(other))
         }
     }
 
     // The verdict
 
-    /** A check that was cut short in an ordinary network says so by its reason. */
+    /** For the verdict any address left out counts. It is told only of a large network: a small one says why by its reason. */
     @Test
-    fun onlyALargeNetworkIsAskedInPart() {
-        assertTrue(record(swept = 1022, total = 2046).isPartOfNetwork)
-        assertFalse(record(swept = 64, total = 254).isPartOfNetwork)
-        assertFalse(record(swept = 64, total = 1022).isPartOfNetwork)
+    fun coverageIsNamedForALargeNetworkOnly() {
+        for ((swept, total, part, large) in listOf(
+            listOf(1022, 2046, true, true), listOf(64, 254, true, false), listOf(64, 1022, true, false), listOf(254, 254, false, false),
+        )) {
+            val record = record(swept = swept as Int, total = total as Int)
+            assertEquals("$swept of $total", part to large, record.isPartOfNetwork to record.isLargeNetwork)
+            assertEquals("$swept of $total", if (part == true) StayVerdict.PARTIAL else StayVerdict.QUIET, StayRules.verdict(record))
+        }
         val stopped = record(missed = mapOf(StayBlock.NETWORK to StayReason.STOPPED), swept = 64)
         assertEquals(StayVerdict.PARTIAL, StayRules.verdict(stopped))
     }

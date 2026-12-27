@@ -1,10 +1,12 @@
 package cattivole.spectra
 
+import cattivole.spectra.core.CheckupBlockState
 import cattivole.spectra.core.CheckupReason
 import cattivole.spectra.core.StayAdvice
 import cattivole.spectra.core.StayBlock
 import cattivole.spectra.core.StayFinding
 import cattivole.spectra.core.StayReason
+import cattivole.spectra.core.StayRecord
 import cattivole.spectra.core.StayRoom
 import cattivole.spectra.core.StaySign
 import cattivole.spectra.core.StayVerdict
@@ -12,10 +14,12 @@ import cattivole.spectra.core.StayWeight
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.code
 import cattivole.spectra.platform.StayStep
+import cattivole.spectra.ui.title
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 /** The words of a hotel check, in both languages. Mirrors the iOS `StayTextsTests`. */
 class StayTextsTest {
@@ -26,6 +30,10 @@ class StayTextsTest {
 
     private fun finding(sign: StaySign, kind: String? = null, rssi: Int? = null) =
         StayFinding("1", listOf(sign.code), "check", kind = kind, rssi = rssi, value = TrackerAssessment.Kind.FIND_MY.code)
+
+    private fun record(vararg missed: Pair<StayBlock, StayReason>) = StayRecord(
+        "1", 1, 2, 1, blocks = StayBlock.entries.associate { it.code to (missed.toMap()[it]?.missed ?: CheckupBlockState.done) }, seen = 3,
+    )
 
     private val kinds = listOf("tv", "box", "console", "phone", "tablet", "laptop", "desktop", "storage", "router")
 
@@ -74,6 +82,56 @@ class StayTextsTest {
         assertEquals(3, StayAdvice.limits(hearsOnly24 = false, hidesGoogleTags = false).size)
         assertEquals(4, StayAdvice.limits(hearsOnly24 = true, hidesGoogleTags = false).size)
         assertEquals(5, StayAdvice.limits(hearsOnly24 = true, hidesGoogleTags = true).size)
+    }
+
+    /** Only after the sensor has really listened, and only when it says what it hears. */
+    @Test
+    fun theBandIsNamedOnlyWhenItIsKnown() {
+        val heard = record()
+        assertTrue(StayAdvice.hearsOnly24(heard, listOf("2.4")))
+        for (bands in listOf(null, emptyList(), listOf("2.4", "5"))) assertFalse(StayAdvice.hearsOnly24(heard, bands))
+        assertFalse(StayAdvice.hearsOnly24(record(StayBlock.AIR to StayReason.NO_SENSOR), listOf("2.4")))
+    }
+
+    @Test
+    fun nobodySeenIsNotCounted() {
+        assertEquals(3, StayAdvice.seen(record()))
+        assertEquals(listOf(null, null), listOf(0, null).map { StayAdvice.seen(record().copy(seen = it)) })
+        assertEquals(null, StayAdvice.seen(record(StayBlock.NETWORK to StayReason.ANSWERS_FOR_ALL)))
+    }
+
+    /** What has to be done now is open at once. */
+    @Test
+    fun theStepsOfACameraAreOpen() {
+        val look = finding(StaySign.RTSP).copy(weight = "look")
+        assertTrue(StayAdvice.opensSteps(look))
+        assertFalse(StayAdvice.opensSteps(look.copy(explained = true)))
+        for (weight in listOf("check", "note")) assertFalse(StayAdvice.opensSteps(look.copy(weight = weight)))
+    }
+
+    /** How many tags there are stands in the title alone. A kind of a later version is just a tag. */
+    @Test
+    fun titles() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val tile = finding(StaySign.TRACKER_NEARBY).copy(value = TrackerAssessment.Kind.TILE.code)
+            assertEquals(listOf("Tile", "Tile", "Tile × 2"), listOf(null, 1, 2).map { tile.copy(count = it).title() })
+            assertEquals(listOf("Tile"), StayAdvice.about(tile.copy(count = 2)).map { it.label })
+            for (value in listOf("kindOfTomorrow", null)) {
+                val unknown = tile.copy(value = value, count = 2)
+                assertEquals("Tag × 2", unknown.title())
+                assertEquals(listOf("Tag"), StayAdvice.about(unknown).map { it.label })
+            }
+            val sender = StayFinding("1", listOf("stream"), "note")
+            assertEquals("A device keeps sending data", sender.title())
+            assertEquals("Ring", sender.copy(maker = "Ring").title())
+            assertEquals("192.0.2.20", finding(StaySign.RTSP).copy(ip = "192.0.2.20").title())
+            Locale.setDefault(Locale.forLanguageTag("ru"))
+            assertEquals("Метка", tile.copy(value = "kindOfTomorrow").title())
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     /** Android 12 to 14. */

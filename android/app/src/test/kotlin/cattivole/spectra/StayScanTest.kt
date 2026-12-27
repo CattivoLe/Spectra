@@ -32,6 +32,9 @@ class StayScanTest {
         val asked = mutableListOf<String>()
         var troubles: suspend () -> StayReason? = { null }
         var refuses: (String) -> Boolean = { false }
+
+        /** Those that say nothing the first time. */
+        var sleepy = emptySet<Pair<String, Int>>()
         var everybody = emptyMap<String, List<LanIdentity.Ssdp>>()
         var one = emptyMap<String, List<LanIdentity.Ssdp>>()
         var descriptions = emptyMap<String, String>()
@@ -40,10 +43,12 @@ class StayScanTest {
 
         override suspend fun trouble() = troubles()
         override suspend fun connect(targets: List<Pair<String, Int>>): List<Boolean?> {
+            val before = tried.toSet()
             tried += targets
             delay(1500)
             return targets.map { (ip, port) ->
                 when {
+                    ip to port in sleepy && ip to port !in before -> null
                     port in open[ip].orEmpty() -> true
                     ip in open || refuses(ip) -> false
                     else -> null
@@ -204,6 +209,61 @@ class StayScanTest {
         assertEquals(1, StayRules.neighbours(sweep.hosts))
     }
 
+    /** A port that said nothing is tried again even on a device that has answered on another one. */
+    @Test
+    fun sleepyPortAnswersTheSecondTime() {
+        val line = Line(mapOf("192.0.2.20" to setOf(80, 554))).apply { sleepy = setOf("192.0.2.20" to 554) }
+        val sweep = scan(line).second
+        assertEquals(2, line.tried.count { it == "192.0.2.20" to 554 })
+        assertEquals(1, line.tried.count { it == "192.0.2.20" to 80 })
+        assertTrue(sweep.hosts.single().hasRtsp)
+    }
+
+    private fun described(type: String) = "<root><device><deviceType>urn:schemas-upnp-org:device:$type:1</deviceType></device></root>"
+
+    /** A recorder may describe several devices: four are read at most, and the camera among them is the one that counts. */
+    @Test
+    fun theCameraAmongTheDescriptionsCounts() {
+        fun type(cameraAt: Int): Pair<String?, Int> {
+            val urls = (1..6).map { "http://192.0.2.20:49152/$it.xml" }
+            val line = Line(mapOf("192.0.2.20" to setOf(80))).apply {
+                one = mapOf("192.0.2.20" to urls.map { LanIdentity.Ssdp(it, null, null) })
+                descriptions = urls.withIndex().associate { (index, url) -> url to described(if (index + 1 == cameraAt) "DigitalSecurityCamera" else "Basic") }
+            }
+            val sweep = scan(line).second
+            return sweep.hosts.single().upnpType to line.asked.count { it.startsWith("get") }
+        }
+        assertEquals("DigitalSecurityCamera" to 4, type(4))
+        assertEquals("DigitalSecurityCamera" to 2, type(2))
+        assertEquals("Basic" to 4, type(5))
+    }
+
+    /** No description, or none that can be read: the answer to the search says itself what answers. */
+    @Test
+    fun theTypeWithoutADescription() {
+        val camera = "urn:schemas-upnp-org:device:DigitalSecurityCamera:1"
+        fun answers(vararg types: String, location: String? = null) = types.map { LanIdentity.Ssdp(location, null, it) }
+        fun host(set: Line.() -> Unit) = scan(Line(mapOf("192.0.2.20" to setOf(80))).apply(set)).second.hosts.single()
+        val all = answers("upnp:rootdevice", "uuid:00000000-0000-4000-8000-000000000001", "urn:schemas-upnp-org:service:Media:1", "urn:schemas-upnp-org:device:Basic:1", camera)
+        for (host in listOf(host { one = mapOf("192.0.2.20" to all) }, host { everybody = mapOf("192.0.2.20" to all) })) {
+            assertEquals("DigitalSecurityCamera", host.upnpType)
+            assertEquals(listOf("upnpCamera"), StayRules.signs(host).map { it.code })
+        }
+        assertNull(host { one = mapOf("192.0.2.20" to all.take(3)) }.upnpType)
+        // It is asked about, but nothing comes; or it stands on another device.
+        for (url in listOf("http://192.0.2.20/a.xml", "http://192.0.2.99/a.xml", "http://192.0.2.20:99999/a.xml")) {
+            assertEquals("DigitalSecurityCamera", host { one = mapOf("192.0.2.20" to answers(camera, location = url)) }.upnpType)
+        }
+        // A description says more, also when it is read only the second time.
+        val url = "http://192.0.2.20/b.xml"
+        val read = host {
+            everybody = mapOf("192.0.2.20" to answers("urn:schemas-upnp-org:device:Basic:1"))
+            one = mapOf("192.0.2.20" to answers("urn:schemas-upnp-org:device:Basic:1", location = url))
+            descriptions = mapOf(url to described("MediaRenderer"))
+        }
+        assertEquals("MediaRenderer", read.upnpType)
+    }
+
     @Test
     fun aNeighbourTableEntryIsNoAnswer() {
         val mac = MacAddress.parse("AA:BB:CC:00:00:01")!!
@@ -270,6 +330,20 @@ class StayScanTest {
         val line = Line(mapOf("192.0.2.254" to setOf(554))).apply { mdns = LanScanner.Announced(names = mapOf("192.0.2.254" to listOf("ipcam.local"))) }
         val camera = scan(line).second
         assertNull(StayRules.missed(camera.asked, camera.hosts, vpn = false, trouble = null))
+    }
+
+    /** Android did not name the router: the only one that answers is most likely it. */
+    @Test
+    fun oneAnswerWithoutAKnownRouterIsTheRouter() {
+        fun seen(vararg open: Pair<String, Set<Int>>, gateway: String? = null) =
+            StayRules.neighbours(scan(Line(mapOf(*open)), subnet(24, gateway = gateway)).second.hosts)
+        val lone = "192.0.2.100" to setOf(80)
+        assertEquals(0, seen(lone))
+        assertEquals(1, seen(lone, gateway = "192.0.2.1"))
+        assertEquals(2, seen(lone, "192.0.2.30" to setOf(80)))
+        // Something speaks for a camera.
+        val line = Line(mapOf(lone)).apply { mdns = LanScanner.Announced(names = mapOf("192.0.2.100" to listOf("ipcam.local"))) }
+        assertEquals(1, StayRules.neighbours(scan(line, subnet(24, gateway = null)).second.hosts))
     }
 
     @Test

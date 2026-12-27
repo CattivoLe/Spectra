@@ -419,7 +419,10 @@ object LanIdentity {
         "M-SEARCH * HTTP/1.1\r\nHOST: $host:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n"
             .encodeToByteArray()
 
-    data class Ssdp(val location: String?, val server: String?, val searchTarget: String?)
+    data class Ssdp(val location: String?, val server: String?, val searchTarget: String?) {
+        /** The type of device it answers as, the way a description gives it. Services, the UUID and the root device are no type. */
+        val deviceType: String? get() = searchTarget?.trim()?.takeIf { it.startsWith("urn:", true) && ":device:" in it.lowercase() }?.let(::shortDeviceType)
+    }
 
     fun parseSsdp(data: ByteArray): Ssdp? {
         val text = data.decodeText() ?: return null

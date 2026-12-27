@@ -135,6 +135,8 @@ data class StayFinding(
     val explained: Boolean = false,
 ) {
     fun has(sign: StaySign): Boolean = sign.code in signs
+
+    val isTag: Boolean get() = has(StaySign.TRACKER_LOST) || has(StaySign.TRACKER_NEARBY)
 }
 
 /** One check. No hardware address is ever in it, and no device that nothing speaks against. */
@@ -159,8 +161,11 @@ data class StayRecord(
 
     fun reason(block: StayBlock): StayReason? = StayReason.of(blocks[block.code]?.takeUnless { it.isDone }?.reason)
 
-    /** The network is too large to be asked whole. That a check of a smaller one was cut short its reason says. */
-    val isPartOfNetwork: Boolean get() = swept != null && total != null && total > StayCoverage.MOST && swept < total
+    /** Not every address of the network was asked. */
+    val isPartOfNetwork: Boolean get() = swept != null && total != null && swept < total
+
+    /** The network is too large to be asked whole, which has to be said. That a check of a smaller one was cut short its reason says. */
+    val isLargeNetwork: Boolean get() = isPartOfNetwork && total != null && total > StayCoverage.MOST
 
     /** The blocks that were not checked, in the order shown. */
     val missed: List<StayBlock> get() = StayBlock.entries.filterNot(::isDone)

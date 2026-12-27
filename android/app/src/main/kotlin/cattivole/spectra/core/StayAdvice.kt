@@ -30,17 +30,31 @@ object StayAdvice {
     const val CHECKUP = "The usual checkup"
     const val DELETE = "Delete this check"
 
+    /** What kind of tag it is, or just that it is one: a later version may know more kinds. Null for anything else. */
+    fun tag(finding: StayFinding): String? =
+        if (finding.isTag) TrackerAssessment.Kind.entries.firstOrNull { it.code == finding.value }?.label ?: "Tag" else null
+
+    /** How many devices to speak of; null when the number says nothing. */
+    fun seen(record: StayRecord): Int? = record.seen?.takeIf { it > 0 && record.reason(StayBlock.NETWORK) != StayReason.ANSWERS_FOR_ALL }
+
+    /** What to do is open at once where it has to be done now. */
+    fun opensSteps(finding: StayFinding): Boolean = finding.weight == StayWeight.LOOK.code && !finding.explained
+
+    /** The air was listened to, by a sensor that says which [bands] it hears, and 5 GHz is not among them. */
+    fun hearsOnly24(record: StayRecord, bands: List<String>?): Boolean =
+        record.isDone(StayBlock.AIR) && !bands.isNullOrEmpty() && "5" !in bands
+
     /** What each sign means, and what else it may be. */
     fun about(finding: StayFinding): List<StayLine> = buildList {
-        val tag = TrackerAssessment.Kind.entries.firstOrNull { it.code == finding.value }?.label
+        val tag = tag(finding)
         for (sign in finding.signs.mapNotNull(StaySign::of)) when (sign) {
             StaySign.RTSP -> add(StayLine("Answers like a video camera. An intercom or a video recorder may do so too."))
             StaySign.UPNP_CAMERA -> add(StayLine("Calls itself a camera."))
             StaySign.CAMERA_NAME -> add(StayLine("Has a camera's name."))
             StaySign.CAMERA_MAKER -> add(StayLine("Made by a company that makes cameras, among other things."))
             StaySign.STREAM -> add(StayLine("Keeps sending over Wi‑Fi, as a camera, a backup or a live broadcast does."))
-            StaySign.TRACKER_LOST -> if (tag != null) add(StayLine("A tag away from its owner: %s. The phone cannot tell whose it is.", tag))
-            StaySign.TRACKER_NEARBY -> if (tag != null) add(StayLine("A tag nearby: %s. It may be on your keys or a neighbour's things.", tag))
+            StaySign.TRACKER_LOST -> add(StayLine("A tag away from its owner: %s. The phone cannot tell whose it is.", tag))
+            StaySign.TRACKER_NEARBY -> add(StayLine("A tag nearby: %s. It may be on your keys or a neighbour's things.", tag))
         }
         StayRules.otherKind(finding)?.let(::label)?.let { add(StayLine("It also looks like: %s.", it)) }
         finding.rssi?.let {
@@ -73,7 +87,7 @@ object StayAdvice {
         get() = CheckupRule.TRACKER_FOLLOWS.let { CheckupAdvice.steps(it, CheckupAction(it.code, it.weight.code), CheckupPlace.FOREIGN) }
 
     fun steps(finding: StayFinding): List<String> =
-        if (finding.has(StaySign.TRACKER_LOST) || finding.has(StaySign.TRACKER_NEARBY)) aboutTag else aboutThing
+        if (finding.isTag) aboutTag else aboutThing
 
     /** For what the user has found odd in the room. */
     fun steps(item: StayRoom): List<String> = if (item == StayRoom.BELONGINGS) aboutTag else aboutThing

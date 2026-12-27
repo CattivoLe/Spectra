@@ -69,7 +69,6 @@ import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupMark
 import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.StayAdvice
-import cattivole.spectra.core.StayBlock
 import cattivole.spectra.core.StayFinding
 import cattivole.spectra.core.StayReason
 import cattivole.spectra.core.StayRecord
@@ -78,10 +77,9 @@ import cattivole.spectra.core.StayRules
 import cattivole.spectra.core.StaySign
 import cattivole.spectra.core.StayVerdict
 import cattivole.spectra.core.StayWeight
-import cattivole.spectra.core.TrackerAssessment
-import cattivole.spectra.core.code
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.Permissions
+import cattivole.spectra.platform.isWifi
 import kotlinx.coroutines.delay
 
 /** The way to the hotel check, under the checkup at the top of the Assistant tab. */
@@ -155,14 +153,14 @@ fun StayPreparationScreen(model: SpectraModel, nav: Navigator, newPlace: Boolean
         if (now != null) item(key = "choice") {
             val busy = model.checkupUnderway || model.stay.running
             Choice(
-                isLocal = now.isLocal,
+                isWifi = now.isWifi,
                 hasSensor = model.link.isConnected,
                 enabled = !busy && chosen == null,
                 onChoose = { agreed -> choose(now, agreed) },
             )
             if (model.checkupUnderway) SectionFooter(tr("Checking…##checkup"))
         }
-        limits(model.hearsOnly24)
+        limits(hearsOnly24 = false)
         item(key = "keep-open") {
             SectionFooter(tr("Keep Spectra open until the checkup ends: it stops when the app goes to the background."))
         }
@@ -170,10 +168,10 @@ fun StayPreparationScreen(model: SpectraModel, nav: Navigator, newPlace: Boolean
 }
 
 @Composable
-private fun Choice(isLocal: Boolean, hasSensor: Boolean, enabled: Boolean, onChoose: (agreed: Boolean) -> Unit) {
+private fun Choice(isWifi: Boolean, hasSensor: Boolean, enabled: Boolean, onChoose: (agreed: Boolean) -> Unit) {
     val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (isLocal) {
+        if (isWifi) {
             Button(onClick = { onChoose(true) }, wide, enabled = enabled) { Text(tr(StayAdvice.AGREE)) }
             Hint(StayAdvice.AGREE_WHY)
         } else {
@@ -194,10 +192,6 @@ private fun Hint(text: String) {
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
-
-/** The connected sensor says which bands it hears, and 5 GHz is not among them. */
-private val SpectraModel.hearsOnly24: Boolean
-    get() = link.isConnected && link.info?.bands?.let { it.isNotEmpty() && "5" !in it } == true
 
 // The check and what it came to
 
@@ -226,7 +220,7 @@ fun StayScreen(model: SpectraModel, nav: Navigator) {
         title = tr(StayAdvice.TITLE),
         onBack = nav::back,
         actions = {
-            if (record != null) Box {
+            if (record != null && model.stays.isLatestSaved) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = tr("Checkup menu")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DeleteItem(tr(StayAdvice.DELETE)) {
@@ -260,7 +254,7 @@ fun StayScreen(model: SpectraModel, nav: Navigator) {
         )
         room(model)
         missed(record, context)
-        limits(model.hearsOnly24 && record.isDone(StayBlock.AIR))
+        limits(StayAdvice.hearsOnly24(record, model.link.info?.bands.takeIf { model.link.isConnected }))
         card(
             key = "next",
             dividerInset = 52.dp,
@@ -294,10 +288,11 @@ private fun LazyListScope.verdict(record: StayRecord) = card(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tr(verdict.text), style = MaterialTheme.typography.titleLarge)
                 Text(dayTime(record.finishedAt), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = quiet)
+                record.network?.ssid?.let { Text(tr("Wi‑Fi “%s”", it), style = MaterialTheme.typography.bodyMedium) }
                 if (verdict.foundNothing) Text(tr(StayAdvice.VERDICT_REST), style = MaterialTheme.typography.bodyMedium)
                 if (StayRules.hasMany(record)) Text(tr(StayAdvice.MANY), style = MaterialTheme.typography.bodyMedium)
-                record.seen?.let { Text(tr(StayAdvice.SEEN, it), style = MaterialTheme.typography.bodyMedium, color = quiet) }
-                if (record.isPartOfNetwork) {
+                StayAdvice.seen(record)?.let { Text(tr(StayAdvice.SEEN, it), style = MaterialTheme.typography.bodyMedium, color = quiet) }
+                if (record.isLargeNetwork) {
                     Text(tr(StayAdvice.PART, record.swept ?: 0, record.total ?: 0), style = MaterialTheme.typography.bodyMedium, color = quiet)
                 }
             }
@@ -307,9 +302,9 @@ private fun LazyListScope.verdict(record: StayRecord) = card(
 
 /** What it is called: by itself, by its maker, or by what it is. */
 internal fun StayFinding.title(): String {
-    val tag = TrackerAssessment.Kind.entries.firstOrNull { it.code == value }
+    val tag = StayAdvice.tag(this)
     return when {
-        tag != null -> tr(tag.label).let { if ((count ?: 1) > 1) "$it × $count" else it }
+        tag != null -> tr(tag).let { if ((count ?: 1) > 1) "$it × $count" else it }
         name != null -> name
         maker != null -> maker
         has(StaySign.STREAM) -> tr("A device keeps sending data")
@@ -324,14 +319,15 @@ internal fun StayFinding.title(): String {
 @Composable
 private fun FindingCell(check: String, finding: StayFinding, onExplain: (Boolean) -> Unit) {
     val weight = StayWeight.of(finding.weight) ?: return
-    var open by rememberSaveable(check, finding.id) { mutableStateOf(false) }
+    var open by rememberSaveable(check, finding.id) { mutableStateOf(StayAdvice.opensSteps(finding)) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val tint = if (weight == StayWeight.NOTE || finding.explained) quiet else Spectra.colors.warning
     val title = finding.title()
     val label = tr(weight.text)
     val where = listOfNotNull(
         finding.maker?.takeIf { it != title }, finding.ip?.takeIf { it != title },
-        finding.rate?.let { bitrate(it * 8.0) }, finding.rssi?.let { "$it dBm" },
+        // The signal is told in words below.
+        finding.rate?.let { bitrate(it * 8.0) },
     ).joinToString(" · ")
     val lines = StayAdvice.about(finding).map { line -> line.label?.let { tr(line.text, tr(it)) } ?: tr(line.text) }
     val spoken = (listOf(label, title, where) + lines).filter { it.isNotEmpty() }.joinToString(". ")

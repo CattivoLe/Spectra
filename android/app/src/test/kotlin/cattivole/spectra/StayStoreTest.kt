@@ -164,9 +164,14 @@ class StayStoreTest {
         store.add(record("2", done = false))
         assertEquals("2", store.latest!!.id)
         assertEquals("1", store(files).latest!!.id)
+        // It is not in the file, so its deletion is not offered.
+        assertEquals(listOf(false, true), listOf(store, store(files)).map { it.isLatestSaved })
         // With a finding it is worth keeping, however little was checked.
         store.add(record("3", done = false, findings = listOf(camera)))
         assertEquals("3", store(files).latest!!.id)
+        assertTrue(store.isLatestSaved)
+        store.delete()
+        assertFalse(store.isLatestSaved)
     }
 
     @Test
