@@ -1,0 +1,244 @@
+package cattivole.spectra
+
+import cattivole.spectra.core.HttpBanner
+import cattivole.spectra.core.LanIdentity
+import cattivole.spectra.core.MacAddress
+import cattivole.spectra.core.RtspService
+import cattivole.spectra.core.StayCoverage
+import cattivole.spectra.core.StayReason
+import cattivole.spectra.core.StayRules
+import cattivole.spectra.core.SubnetInfo
+import cattivole.spectra.platform.LanScanner
+import cattivole.spectra.platform.StayScan
+import cattivole.spectra.platform.StaySweep
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Whom the gentle scan asks and what. Mirrors the iOS `StayScanTests`. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class StayScanTest {
+    private fun subnet(prefix: Int, ip: String = "192.0.2.77", gateway: String? = "192.0.2.1") = SubnetInfo(ip, prefix, gateway, "wlan0")
+
+    /** A made-up network that writes down everything that was sent to it. */
+    private class Line(private val open: Map<String, Set<Int>> = emptyMap()) : StayScan.Line {
+        val tried = mutableListOf<Pair<String, Int>>()
+        val asked = mutableListOf<String>()
+        var troubles: () -> StayReason? = { null }
+        var refuses: (String) -> Boolean = { false }
+        var everybody = emptyMap<String, List<LanIdentity.Ssdp>>()
+        var one = emptyMap<String, List<LanIdentity.Ssdp>>()
+        var descriptions = emptyMap<String, String>()
+        var mdns = LanScanner.Announced()
+        var macs = emptyMap<String, MacAddress>()
+
+        override suspend fun trouble() = troubles()
+        override suspend fun connect(targets: List<Pair<String, Int>>): List<Boolean?> {
+            tried += targets
+            delay(1500)
+            return targets.map { (ip, port) ->
+                when {
+                    port in open[ip].orEmpty() -> true
+                    ip in open || refuses(ip) -> false
+                    else -> null
+                }
+            }
+        }
+        override suspend fun searchEverybody() = everybody
+        override suspend fun search(ip: String) = one[ip].orEmpty().also { asked += "ssdp $ip" }
+        override suspend fun description(location: String) = descriptions[location].also { asked += "get $location" }
+        override suspend fun announced() = mdns
+        override suspend fun rtsp(ip: String, port: Int): RtspService? {
+            asked += "rtsp $ip:$port"
+            return RtspService(port, null, "OPTIONS").takeIf { ip.endsWith(".20") }
+        }
+        override suspend fun page(ip: String, port: Int): HttpBanner? {
+            asked += "page $ip:$port"
+            return HttpBanner(port, port == 443, 200, null, null, "Example", null)
+        }
+        override suspend fun hardwareAddresses() = macs
+    }
+
+    private fun scan(line: Line, info: SubnetInfo = subnet(24)): Pair<StayReason?, StaySweep> {
+        var last = StaySweep()
+        var reason: StayReason? = null
+        runTest { reason = StayScan(line) { last = it }.run(info) }
+        return reason to last
+    }
+
+    // Coverage
+
+    /** AC-10. */
+    @Test
+    fun coverage24() {
+        val all = StayCoverage(subnet(24))
+        assertEquals(254, all.total)
+        assertEquals((1..254).map { "192.0.2.$it" }, all.hosts)
+    }
+
+    @Test
+    fun coverage22IsWhole() {
+        val all = StayCoverage(subnet(22))
+        assertEquals(1022 to 1022, all.total to all.hosts.size)
+        assertEquals("192.0.0.1" to "192.0.3.254", all.hosts.first() to all.hosts.last())
+    }
+
+    @Test
+    fun coverage21IsTheBlockAroundThePhone() {
+        val all = StayCoverage(subnet(21, "198.51.100.9"))
+        assertEquals(2046 to 1022, all.total to all.hosts.size)
+        assertEquals("198.51.100.1" to "198.51.103.254", all.hosts.first() to all.hosts.last())
+    }
+
+    @Test
+    fun coverage16IsTheBlockAroundThePhone() {
+        val all = StayCoverage(subnet(16, "198.51.255.200"))
+        assertEquals(65534 to 1022, all.total to all.hosts.size)
+        assertEquals("198.51.252.1" to "198.51.255.254", all.hosts.first() to all.hosts.last())
+    }
+
+    @Test
+    fun coverage31IsNobody() {
+        val all = StayCoverage(subnet(31))
+        assertEquals(0 to 0, all.total to all.hosts.size)
+        assertEquals(2, StayCoverage(subnet(30)).hosts.size)
+    }
+
+    // What is sent
+
+    /** AC-6. */
+    @Test
+    fun onlyThePortsOfTheList() {
+        assertEquals(listOf(80, 443, 554, 7000, 8000, 8080, 8554, 62078), StayScan.ports)
+        for (closed in listOf(23, 137, 445, 5555)) assertFalse(closed in StayScan.ports)
+        val line = Line(mapOf("192.0.2.20" to setOf(80, 554)))
+        assertNull(scan(line).first)
+        assertEquals(StayScan.ports.toSet(), line.tried.map { it.second }.toSet())
+        assertEquals((1..254).map { "192.0.2.$it" }.toSet() - "192.0.2.77", line.tried.map { it.first }.toSet())
+        val times = line.tried.groupingBy { it }.eachCount()
+        assertEquals(2, times["192.0.2.30" to 80])
+        // Those that took or refused are not asked again.
+        assertTrue(StayScan.ports.all { times["192.0.2.20" to it] == 1 })
+    }
+
+    /** AC-6. */
+    @Test
+    fun onlyTheOpenPortsAreAskedMore() {
+        val line = Line(mapOf("192.0.2.20" to setOf(80, 554, 7000, 62078), "192.0.2.21" to setOf(443, 8000, 8080, 8554), "192.0.2.22" to emptySet()))
+        scan(line)
+        assertEquals(
+            setOf(
+                "rtsp 192.0.2.20:554", "ssdp 192.0.2.20", "page 192.0.2.20:80",
+                "rtsp 192.0.2.21:8554", "ssdp 192.0.2.21", "page 192.0.2.21:443", "page 192.0.2.21:8000", "page 192.0.2.21:8080",
+                "ssdp 192.0.2.22",
+            ),
+            line.asked.toSet(),
+        )
+        assertEquals(line.asked.size, line.asked.toSet().size)
+    }
+
+    /** AC-6: `OPTIONS` alone, and no password. */
+    @Test
+    fun rtspIsOnlyAskedWhatItCanDo() {
+        val question = LanIdentity.rtspOptions().decodeToString()
+        assertTrue(question.startsWith("OPTIONS "))
+        for (word in listOf("DESCRIBE", "SETUP", "PLAY", "Authorization")) assertFalse(word in question)
+    }
+
+    /** AC-6. */
+    @Test
+    fun aDescriptionIsReadFromTheDeviceItself() {
+        assertTrue(StayScan.mayAsk("http://192.0.2.20:49152/desc.xml", "192.0.2.20"))
+        assertFalse(StayScan.mayAsk("http://192.0.2.21/desc.xml", "192.0.2.20"))
+        assertFalse(StayScan.mayAsk("http://example.com/desc.xml", "192.0.2.20"))
+        for (port in listOf(23, 137, 445, 5555)) assertFalse(StayScan.mayAsk("http://192.0.2.20:$port/", "192.0.2.20"))
+        val reply = { url: String -> listOf(LanIdentity.Ssdp(url, null, null)) }
+        val line = Line().apply { everybody = mapOf("192.0.2.40" to reply("http://192.0.2.41/a.xml"), "203.0.113.9" to reply("http://203.0.113.9/a.xml")) }
+        val (_, sweep) = scan(line)
+        assertTrue(line.asked.none { it.startsWith("get") })
+        assertEquals(listOf("192.0.2.40"), sweep.hosts.map { it.ip })
+    }
+
+    // What is found
+
+    @Test
+    fun aCameraIsFoundByItsAnswers() {
+        val url = "http://192.0.2.20:49152/desc.xml"
+        val line = Line(mapOf("192.0.2.1" to setOf(80), "192.0.2.20" to setOf(554))).apply {
+            one = mapOf("192.0.2.20" to listOf(LanIdentity.Ssdp(url, null, null)))
+            descriptions = mapOf(
+                url to "<root><device><deviceType>urn:schemas-upnp-org:device:DigitalSecurityCamera:1</deviceType>" +
+                    "<friendlyName>IPCAM Example</friendlyName></device></root>",
+            )
+        }
+        val (reason, sweep) = scan(line)
+        assertNull(reason)
+        assertEquals(listOf(254, 254, 254), listOf(sweep.swept, sweep.total, sweep.planned))
+        val camera = sweep.hosts.single { it.ip == "192.0.2.20" }
+        assertEquals(listOf("rtsp", "upnpCamera", "cameraName"), StayRules.signs(camera).map { it.code })
+        assertTrue(sweep.hosts.single { it.ip == "192.0.2.1" }.isRouter)
+        assertEquals(1, StayRules.neighbours(sweep.hosts))
+    }
+
+    @Test
+    fun aNeighbourTableEntryIsNoAnswer() {
+        val mac = MacAddress.parse("AA:BB:CC:00:00:01")!!
+        val (_, sweep) = scan(Line().apply { macs = mapOf("192.0.2.50" to mac) })
+        assertEquals(listOf(false), sweep.hosts.map { it.answered })
+        assertEquals(0, StayRules.neighbours(sweep.hosts))
+    }
+
+    @Test
+    fun whoAnnouncesItselfIsThere() {
+        val (_, sweep) = scan(Line().apply { mdns = LanScanner.Announced(names = mapOf("192.0.2.60" to listOf("webcam.local"))) })
+        assertEquals(1, StayRules.neighbours(sweep.hosts))
+        assertEquals(listOf("cameraName"), StayRules.signs(sweep.hosts.single()).map { it.code })
+    }
+
+    /** AC-9: hundreds of made-up devices are not asked one by one, but the one that speaks for itself is. */
+    @Test
+    fun aNetworkThatAnswersForAllIsNotQuestioned() {
+        val line = Line().apply {
+            refuses = { true }
+            mdns = LanScanner.Announced(names = mapOf("192.0.2.60" to listOf("webcam.local")))
+        }
+        val (_, sweep) = scan(line)
+        assertEquals(StayReason.ANSWERS_FOR_ALL, StayRules.missed(sweep.swept, sweep.hosts, vpn = false, trouble = null))
+        assertEquals(listOf("ssdp 192.0.2.60"), line.asked)
+    }
+
+    // What stops it
+
+    /** AC-14, AC-5. */
+    @Test
+    fun nothingIsSentOnAnotherNetwork() {
+        val line = Line().apply { troubles = { StayReason.NETWORK_CHANGED } }
+        val (reason, sweep) = scan(line)
+        assertEquals(StayReason.NETWORK_CHANGED, reason)
+        assertTrue(line.tried.isEmpty() && line.asked.isEmpty())
+        assertEquals(0, sweep.swept)
+    }
+
+    @Test
+    fun theNetworkIsLookedAtBeforeEveryBatch() {
+        val line = Line()
+        line.troubles = { StayReason.NETWORK_CHANGED.takeIf { line.tried.isNotEmpty() } }
+        assertEquals(StayReason.NETWORK_CHANGED, scan(line).first)
+        assertEquals(64, line.tried.map { it.first }.toSet().size)
+    }
+
+    /** AC-10. */
+    @Test
+    fun aLargeNetworkIsAskedInPart() {
+        val line = Line(mapOf("198.51.100.20" to setOf(80)))
+        val (reason, sweep) = scan(line, subnet(16, "198.51.100.9", "198.51.0.1"))
+        assertNull(reason)
+        assertEquals(1022 to 65534, sweep.swept to sweep.total)
+        assertNull(StayRules.missed(sweep.swept, sweep.hosts, vpn = false, trouble = null))
+    }
+}

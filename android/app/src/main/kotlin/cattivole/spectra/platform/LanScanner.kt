@@ -22,6 +22,7 @@ import cattivole.spectra.core.RtspService
 import cattivole.spectra.core.SamsungTv
 import cattivole.spectra.core.SamsungTvWaker
 import cattivole.spectra.core.ServiceAdvertisement
+import cattivole.spectra.core.StayReason
 import cattivole.spectra.core.SubnetInfo
 import cattivole.spectra.core.UPnPIdentity
 import cattivole.spectra.core.WakeOnLan
@@ -282,11 +283,15 @@ class LanScanner(
 
     /** Points the probes at [route]. False when the VPN does not let them reach it. */
     private suspend fun aim(route: LanRoute): Boolean {
-        val host = inet4(route.subnet.gateway ?: route.subnet.localIp)
-        val path = if (host == null) VpnGuard.Path.Bound else withContext(Dispatchers.IO) { guard.toLocal(route.network, host) }
+        val path = pathTo(route)
         routeNetwork = route.network.takeUnless { path is VpnGuard.Path.Around }
         heldByVpn = path == VpnGuard.Path.Held
         return !heldByVpn
+    }
+
+    private suspend fun pathTo(route: LanRoute): VpnGuard.Path {
+        val host = inet4(route.subnet.gateway ?: route.subnet.localIp) ?: return VpnGuard.Path.Bound
+        return withContext(Dispatchers.IO) { guard.toLocal(route.network, host) }
     }
 
     /** The router's hardware address, where Android still tells it (up to Android 9). Blocking. */
@@ -628,6 +633,89 @@ class LanScanner(
     fun setWakeAddress(device: LanDevice, address: MacAddress) {
         labels.setWakeAddress(address, device)
         publish()
+    }
+
+    /**
+     * The scan of a hotel check: see [StayScan] for all it does. It shares nothing with [scan] but the sockets: the list
+     * of devices, its date, the known hosts and the History stay as they are. [isSame] says whether the phone is still on
+     * the network the user has agreed about. Null when it has reached its end, otherwise why it has not.
+     */
+    suspend fun lookGently(isSame: suspend () -> Boolean, found: (StaySweep) -> Unit): StayReason? {
+        val route = lanRoute() ?: return if (ipv6OnlyNetwork() != null) StayReason.IPV6_ONLY else StayReason.NO_WIFI
+        val lock = multicastLock()
+        try {
+            // Android 8 lets an app have only a thousand sockets and files open.
+            val atOnce = if (android.os.Build.VERSION.SDK_INT < 28) StayScan.AT_ONCE / 2 else StayScan.AT_ONCE
+            return StayScan(GentleLine(isSame), atOnce, found).run(route.subnet)
+        } finally {
+            lock?.release()
+        }
+    }
+
+    private inner class GentleLine(private val isSame: suspend () -> Boolean) : StayScan.Line {
+        private var aimed: Network? = null
+
+        override suspend fun trouble(): StayReason? {
+            val route = lanRoute() ?: return StayReason.NETWORK_CHANGED
+            if (route.network != aimed && !isSame()) return StayReason.NETWORK_CHANGED
+            aimed = route.network
+            val path = pathTo(route)
+            routeNetwork = route.network.takeUnless { path is VpnGuard.Path.Around }
+            return if (path == VpnGuard.Path.Held) StayReason.VPN else null
+        }
+
+        override suspend fun connect(targets: List<Pair<String, Int>>): List<Boolean?> = withContext(Dispatchers.IO) {
+            probeTcp(targets, StayScan.PATIENCE).map {
+                when (it) {
+                    HostProbe.OPEN -> true
+                    HostProbe.REFUSED -> false
+                    HostProbe.SILENT -> null
+                }
+            }
+        }
+
+        override suspend fun searchEverybody(): Map<String, List<LanIdentity.Ssdp>> = withContext(Dispatchers.IO) {
+            val found = linkedMapOf<String, MutableList<LanIdentity.Ssdp>>()
+            runCatching {
+                DatagramSocket().use { socket ->
+                    if (!bindToRoute(socket)) return@use
+                    val everybody = "239.255.255.250"
+                    val question = LanIdentity.ssdpSearch(everybody)
+                    socket.send(DatagramPacket(question, question.size, InetAddress.getByName(everybody), 1900))
+                    val buffer = ByteArray(2048)
+                    val end = System.nanoTime() + StayScan.PATIENCE * 1_000_000L
+                    while (true) {
+                        val left = (end - System.nanoTime()) / 1_000_000
+                        if (left <= 0) break
+                        socket.soTimeout = left.toInt()
+                        val packet = DatagramPacket(buffer, buffer.size)
+                        socket.receive(packet)
+                        val ip = packet.address?.hostAddress ?: continue
+                        val reply = LanIdentity.parseSsdp(packet.data.copyOf(packet.length)) ?: continue
+                        found.getOrPut(ip) { mutableListOf() }.add(reply)
+                    }
+                }
+            }
+            found
+        }
+
+        override suspend fun search(ip: String): List<LanIdentity.Ssdp> = withContext(Dispatchers.IO) {
+            exchangeUdp(ip, 1900, LanIdentity.ssdpSearch(ip), 800).mapNotNull(LanIdentity::parseSsdp)
+        }
+
+        override suspend fun description(location: String): String? = withContext(Dispatchers.IO) { fetchUrl(location) }
+
+        override suspend fun announced(): Announced = discoverMdns()
+
+        override suspend fun rtsp(ip: String, port: Int): RtspService? =
+            withContext(Dispatchers.IO) { rtsp(ip, setOf(port)).firstOrNull() }
+
+        override suspend fun page(ip: String, port: Int): HttpBanner? =
+            withContext(Dispatchers.IO) { httpBanners(ip, setOf(port)).firstOrNull() }
+
+        override suspend fun hardwareAddresses(): Map<String, MacAddress> = withContext(Dispatchers.IO) {
+            runCatching { readArp() }.getOrDefault(emptyMap()).mapNotNull { (ip, mac) -> MacAddress.parse(mac)?.let { ip to it } }.toMap()
+        }
     }
 
     private suspend fun publishOnMain() {
@@ -1138,8 +1226,8 @@ class LanScanner(
      * drops every discovery when several run together, so a phone that only
      * answers mDNS never appeared.
      */
-    private suspend fun discoverMdns(): MdnsFound = withContext(Dispatchers.Main.immediate) {
-        val manager = app.getSystemService(NsdManager::class.java) ?: return@withContext MdnsFound()
+    private suspend fun discoverMdns(): Announced = withContext(Dispatchers.Main.immediate) {
+        val manager = app.getSystemService(NsdManager::class.java) ?: return@withContext Announced()
         val names = linkedMapOf<String, MutableList<String>>()
         val services = linkedMapOf<String, MutableList<ServiceAdvertisement>>()
         val addresses = linkedMapOf<String, MacAddress>()
@@ -1169,7 +1257,7 @@ class LanScanner(
                 }
             }
         }
-        MdnsFound(names, services, addresses)
+        Announced(names, services, addresses)
     }
 
     private suspend fun discoverType(manager: NsdManager, type: String): List<NsdServiceInfo> =
@@ -1431,7 +1519,8 @@ class LanScanner(
         listeners.toList().forEach { it() }
     }
 
-    private data class MdnsFound(
+    /** What announced itself over mDNS, by address. */
+    data class Announced(
         val names: Map<String, List<String>> = emptyMap(),
         val services: Map<String, List<ServiceAdvertisement>> = emptyMap(),
         val addresses: Map<String, MacAddress> = emptyMap(),
