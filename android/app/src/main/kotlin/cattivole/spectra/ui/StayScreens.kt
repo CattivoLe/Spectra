@@ -3,6 +3,7 @@ package cattivole.spectra.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -457,7 +458,7 @@ private fun LazyListScope.limits(hearsOnly24: Boolean) = card(
     header = tr(StayAdvice.LIMITS),
     key = "limits",
     dividerInset = 52.dp,
-    rows = StayAdvice.limits(hearsOnly24).map { limit ->
+    rows = StayAdvice.limits(hearsOnly24, StayAdvice.hidesGoogleTags(Build.VERSION.SDK_INT)).map { limit ->
         {
             ListRow(
                 title = tr(limit),

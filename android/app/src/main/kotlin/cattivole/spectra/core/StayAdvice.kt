@@ -79,10 +79,17 @@ object StayAdvice {
     fun steps(item: StayRoom): List<String> = if (item == StayRoom.BELONGINGS) aboutTag else aboutThing
 
     /** What no check of this kind can find. [hearsOnly24]: the sensor that listens has no 5 GHz. */
-    fun limits(hearsOnly24: Boolean): List<String> = listOfNotNull(
+    fun limits(hearsOnly24: Boolean, hidesGoogleTags: Boolean): List<String> = listOfNotNull(
         "A camera that records to a memory card and stays offline",
         "A camera on a cable, a SIM card or another network",
         "A camera that is off",
         "A camera on 5 GHz: the sensor hears 2.4 GHz only".takeIf { hearsOnly24 },
+        "Google tags: this version of Android may hide them from apps".takeIf { hidesGoogleTags },
     )
+
+    /**
+     * Android 12 to 14 may leave these tags out for an app that has promised not to work out the location from Bluetooth,
+     * as Spectra has (`neverForLocation`).
+     */
+    fun hidesGoogleTags(sdk: Int): Boolean = sdk in 31..34
 }

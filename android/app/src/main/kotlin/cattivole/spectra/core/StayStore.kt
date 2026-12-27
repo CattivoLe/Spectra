@@ -9,12 +9,14 @@ object StayCodec {
     const val FORMAT = "spectra-stays"
     const val VERSION = 1
 
-    /** Null when the text is not such a file or is one of a newer version. A broken check is skipped alone. */
+    /** Null when the text is not such a file, is one of a newer version, or a check in it lacks something. */
     fun decode(text: String): StayDocument? {
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
         if (root.optString("format") != FORMAT || root.optInt("version", Int.MAX_VALUE) !in 1..VERSION) return null
-        val stays = root.optJSONArray("stays") ?: return if (root.has("stays")) null else StayDocument()
-        return StayDocument((0 until stays.length()).mapNotNull { runCatching { record(stays.getJSONObject(it)) }.getOrNull() })
+        return runCatching {
+            val stays = root.getJSONArray("stays")
+            StayDocument((0 until stays.length()).map { record(stays.getJSONObject(it)) })
+        }.getOrNull()
     }
 
     fun encode(document: StayDocument): String = JSONObject()
@@ -43,7 +45,7 @@ object StayCodec {
         total = json.int("total"),
         seen = json.int("seen"),
         findings = json.getJSONArray("findings").let { all -> (0 until all.length()).map { finding(all.getJSONObject(it)) } },
-        room = if (json.isNull("room")) emptyMap() else json.each("room") { CheckupMark(it.getString("state"), it.getLong("at")) },
+        room = json.each("room") { CheckupMark(it.getString("state"), it.getLong("at")) },
     )
 
     private fun json(record: StayRecord): JSONObject = JSONObject()

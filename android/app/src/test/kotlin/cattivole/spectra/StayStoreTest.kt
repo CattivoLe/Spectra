@@ -78,7 +78,7 @@ class StayStoreTest {
         val full = record("1").copy(
             findings = listOf(
                 StayFinding("1", listOf("stream"), "note", maker = "Ring", rssi = -60, rate = 5_000_000_000, explained = true),
-                StayFinding("2", listOf("trackerLost"), "check", rssi = -50, value = "tile", count = 2),
+                StayFinding("2", listOf("trackerLost"), "check", rssi = -50, kind = "tag", value = "tile", count = 2),
             ),
             room = mapOf("room.facing" to CheckupMark("odd", 7)),
         )
@@ -115,7 +115,12 @@ class StayStoreTest {
     /** AC-15. */
     @Test
     fun aBrokenOrNewerFileIsSetAside() {
-        for (text in listOf(SAMPLE.replace("\"version\":1", "\"version\":2"), "not json", "{}")) {
+        val without = listOf("id", "startedAt", "finishedAt", "rules", "blocks", "findings", "room").map { field ->
+            JSONObject(SAMPLE).also { it.getJSONArray("stays").getJSONObject(0).remove(field) }.toString()
+        }
+        val noSigns = JSONObject(SAMPLE).also { it.getJSONArray("stays").getJSONObject(0).getJSONArray("findings").getJSONObject(0).remove("signs") }.toString()
+        val noStays = JSONObject(SAMPLE).also { it.remove("stays") }.toString()
+        for (text in listOf(SAMPLE.replace("\"version\":1", "\"version\":2"), "not json", "{}", noSigns, noStays) + without) {
             val files = Files(StayStore.FILE to text)
             val store = store(files)
             assertNull(store.latest)

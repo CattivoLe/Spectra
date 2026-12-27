@@ -44,7 +44,7 @@ class StayTextsTest {
         }
         addAll(StayBlock.entries.map { it.text } + StayReason.entries.map { it.text } + StayVerdict.entries.map { it.text })
         addAll(StayWeight.entries.map { it.text } + StayRoom.entries.map { it.text } + StayStep.entries.map { it.text })
-        addAll(StayAdvice.limits(hearsOnly24 = true) + lines().map { it.text })
+        addAll(StayAdvice.limits(hearsOnly24 = true, hidesGoogleTags = true) + lines().map { it.text })
         addAll(StaySign.entries.flatMap { StayAdvice.steps(finding(it)) } + StayRoom.entries.flatMap(StayAdvice::steps))
         addAll(listOf("A device keeps sending data", "Delete this check?", "The result and the marks of the room are erased."))
         add("The check of a hotel or a rental is erased too.")
@@ -71,8 +71,18 @@ class StayTextsTest {
     /** AC-12. */
     @Test
     fun whatCannotBeFoundIsAlwaysSaid() {
-        assertEquals(3, StayAdvice.limits(hearsOnly24 = false).size)
-        assertEquals(4, StayAdvice.limits(hearsOnly24 = true).size)
+        assertEquals(3, StayAdvice.limits(hearsOnly24 = false, hidesGoogleTags = false).size)
+        assertEquals(4, StayAdvice.limits(hearsOnly24 = true, hidesGoogleTags = false).size)
+        assertEquals(5, StayAdvice.limits(hearsOnly24 = true, hidesGoogleTags = true).size)
+    }
+
+    /** Android 12 to 14. */
+    @Test
+    fun googleTagsMayBeHidden() {
+        assertEquals((31..34).toList(), (26..36).filter(StayAdvice::hidesGoogleTags))
+        val line = StayAdvice.limits(hearsOnly24 = false, hidesGoogleTags = true).last()
+        assertEquals("Google tags: this version of Android may hide them from apps", line)
+        assertEquals("Метки Google: эта версия Android может скрывать их от приложений", russian[line])
     }
 
     @Test
