@@ -13,10 +13,13 @@ notes name.
   around the room yourself. The network is looked at only after you agree, without passwords or
   video, and "Bluetooth only" sends nothing into it. It cannot find every camera, and each
   result says which ones. In the App Store edition it is free.
-- Tags of Google's Find My Device network are recognised by their own signal too, with a warning
-  when one is away from its owner. (iPhone)
+- Tags of Google's Find My Device network are recognised by their own signal too, also on the
+  Bluetooth tab, with a word when one is away from its owner.
 - A device made by Murata is no longer taken for a camera because its maker's name has
-  "ring" among its letters: makers of cameras are matched by whole words. (iPhone)
+  "ring" among its letters: makers of cameras are matched by whole words, in the usual scan of
+  the LAN tab too.
+- The answer of a camera that does not close the connection is no longer lost when the network is
+  scanned. (Android)
 
 ## 2.3.0 (2026-12-27)
 
