@@ -291,6 +291,38 @@ class StayRunnerTest {
         }
     }
 
+    /** Whatever else has stopped the scan or left it without an answer, only another network says more. */
+    @Test
+    fun aVpnSaysMoreThanTheRest() {
+        val everybody = whole(*(1..200).map { StayHost("192.0.2.$it") }.toTypedArray())
+        val scans = listOf<suspend (suspend () -> Boolean?, (StaySweep) -> Unit) -> StayReason?>(
+            { _, found -> found(whole(router, camera)); awaitCancellation() },
+            { _, found -> found(everybody); awaitCancellation() },
+            { _, found -> found(everybody); null },
+            { _, found -> found(whole(router, camera)); StayReason.NO_ANSWER },
+        )
+        for (isOn in listOf<(Long) -> Boolean>({ it < 5000 }, { it >= 1000 })) {
+            for ((index, ended) in scans.withIndex()) {
+                val done = check { vpn = isOn; scan = { isSame, found -> delay(5000); ended(isSame, found) } }
+                assertEquals("$index", StayReason.VPN, done.record.reason(StayBlock.NETWORK))
+            }
+            val changed = check { vpn = isOn; scan = { _, _ -> delay(5000); StayReason.NETWORK_CHANGED } }
+            assertEquals(StayReason.NETWORK_CHANGED, changed.record.reason(StayBlock.NETWORK))
+        }
+    }
+
+    /** The file names the network of the consent even where not one packet went out. */
+    @Test
+    fun theNetworkOfTheConsentIsKept() {
+        val agreed = StayNetwork("Guest Example", "192.0.2.0/24")
+        val moved = check { link = { elsewhere } }.record
+        assertEquals(StayReason.NETWORK_CHANGED to agreed, moved.reason(StayBlock.NETWORK) to moved.network)
+        val silent = check { link = { null } }.record
+        assertEquals(StayReason.NO_ANSWER to agreed, silent.reason(StayBlock.NETWORK) to silent.network)
+        val stopped = check(during = { runner, _ -> advanceTimeBy(1000); runner.stop() }) { link = { null } }.record
+        assertEquals(agreed, stopped.network)
+    }
+
     /** Some routers name the network after their hardware address. */
     @Test
     fun theNameOfTheNetworkIsCleaned() {
@@ -581,9 +613,32 @@ class StayRunnerTest {
         val done = check(agreed = false) { sensor.isConnected = true; sensor.cut = { it == 2 } }
         assertTrue(done.record.isDone(StayBlock.AIR))
         assertEquals(4, done.probes.sensor.asked)
+        // Two more would not make three whole ones, so they are not asked for, nor is the limit waited for.
         val never = check(agreed = false) { sensor.isConnected = true; sensor.cut = { true } }
-        assertEquals(5, never.probes.sensor.asked)
+        assertEquals(3, never.probes.sensor.asked)
         assertEquals(StayReason.TIMED_OUT, never.record.reason(StayBlock.AIR))
+        assertEquals(30_000L, never.took)
+    }
+
+    /** What is left is counted by the scans asked for, or a sender would be waited for who can no longer be named. */
+    @Test
+    fun scansCutShortAreNotLeftOver() {
+        fun heard(silent: Int, vararg cut: Int) = check(agreed = false) {
+            sensor.isConnected = true
+            sensor.cut = { it in cut }
+            sensor.sent = { if (it == silent) emptyList() else listOf(client()) }
+        }
+        // Heard, cut, silent, heard: one more would make two.
+        val second = heard(3, 2)
+        assertEquals(4 to 0, second.probes.sensor.asked to streams(second.record).size)
+        assertTrue(second.record.isDone(StayBlock.AIR))
+        // Silent, cut, heard, heard, and the last that could name it is cut: the end, not the limit.
+        val both = heard(1, 2, 5)
+        assertEquals(5 to 0, both.probes.sensor.asked to streams(both.record).size)
+        assertTrue(both.record.isDone(StayBlock.AIR))
+        assertTrue("${both.took}", both.took in 40_000..43_000)
+        // Of the five three are cut: two whole ones are not enough.
+        assertEquals(StayReason.TIMED_OUT, heard(0, 1, 3, 5).record.reason(StayBlock.AIR))
     }
 
     /** The strongest of all the scans of this check, whether it was sending in that one or not. */

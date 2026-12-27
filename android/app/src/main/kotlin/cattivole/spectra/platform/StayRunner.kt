@@ -274,8 +274,11 @@ class StayRunner(
                 publish()
             }
             isForeign = false
-            if (mine.scans >= SCANS_MOST || (mine.scans >= SCANS && !mayTurnOut(mine))) return
-            if (asked < SCANS_MOST) ask()
+            val remaining = SCANS_MOST - asked
+            if (mine.scans >= SCANS && !mayTurnOut(mine, remaining)) return
+            // The scans that are left would not make the air checked, so there is nothing to wait for.
+            if (mine.scans + remaining < SCANS) return missAir(mine, StayReason.TIMED_OUT)
+            ask()
         }
     }
 
@@ -292,9 +295,9 @@ class StayRunner(
         if (mine.scans >= SCANS) mine.done(StayBlock.AIR)
     }
 
-    /** Someone who is not named yet can still be, in the scans that are left. */
-    private fun mayTurnOut(mine: Run): Boolean = mine.senders.values.any {
-        it.id !in mine.streams && it.score + SCANS_MOST - mine.scans >= SCANS
+    /** Someone who is not named yet can still be, in the [remaining] scans that may be asked for. */
+    private fun mayTurnOut(mine: Run, remaining: Int): Boolean = mine.senders.values.any {
+        it.id !in mine.streams && it.score + remaining >= SCANS
     }
 
     // The network
@@ -318,10 +321,12 @@ class StayRunner(
             }
             return mine.miss(StayBlock.NETWORK, reason)
         }
+        // The one that was agreed about, whether it comes to a scan or not.
+        val asked = mine.asked.stayNetwork()
+        mine.network = asked
         val now = within(mine, LINK) { probes.link() } ?: return mine.miss(StayBlock.NETWORK, StayReason.NO_ANSWER)
         if (!isSame(mine.asked, now)) return mine.lose()
-        val asked = mine.asked.stayNetwork()
-        mine.network = now.stayNetwork().let { StayNetwork(it.ssid ?: asked.ssid, it.subnet ?: asked.subnet) }
+        mine.network = now.stayNetwork().let { StayNetwork(asked.ssid ?: it.ssid, asked.subnet ?: it.subnet) }
         if (now.ipv6Only) return mine.miss(StayBlock.NETWORK, StayReason.IPV6_ONLY)
         val hadVpn = probes.hasVpn()
         val page = within(mine, PAGE) { Answer(probes.page()) }
@@ -338,10 +343,14 @@ class StayRunner(
             )
         }
         val sweep = mine.sweep ?: StaySweep()
+        val hasVpn = hadVpn || probes.hasVpn()
         val reason = when {
+            scan?.value == StayReason.NETWORK_CHANGED -> StayReason.NETWORK_CHANGED
+            // It may be what kept the devices out of sight or the scan from its end.
+            hasVpn -> StayReason.VPN
             // Everybody answers: who else is there cannot be told, even when the time ran out after that.
             scan == null -> if (sweep.isWhole && StayRules.isAnsweredForAll(sweep.asked, sweep.hosts)) StayReason.ANSWERS_FOR_ALL else StayReason.TIMED_OUT
-            else -> scan.value ?: StayRules.missed(sweep.asked, sweep.hosts, vpn = hadVpn || probes.hasVpn(), trouble)
+            else -> scan.value ?: StayRules.missed(sweep.asked, sweep.hosts, vpn = false, trouble)
         }
         when (reason) {
             null -> mine.done(StayBlock.NETWORK)

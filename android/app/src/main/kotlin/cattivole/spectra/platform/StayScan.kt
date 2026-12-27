@@ -251,16 +251,16 @@ class StayScan(
         val locations = replies.mapNotNull { it.location }.distinct().filter { mayAsk(it, ip) }.take(DESCRIPTIONS)
         for (location in locations) {
             val identity = LanIdentity.parseUpnpDescription(line.description(location) ?: continue)
+            // One that says nothing is none.
+            if (identity == UPnPIdentity()) continue
             if (best == null || NotableDevice.isCameraType(identity.deviceType)) best = identity
             if (NotableDevice.isCameraType(identity.deviceType)) break
         }
         if (best != null) described.add(ip)
-        val known = best ?: device.profile.upnp ?: UPnPIdentity()
-        // Without a description the answer itself still says what answers.
-        val types = listOfNotNull(known.deviceType, device.profile.upnp?.deviceType) +
-            called.sortedByDescending(NotableDevice::isCameraType)
-        val upnp = known.copy(deviceType = types.firstOrNull())
-        if (upnp == (device.profile.upnp ?: UPnPIdentity())) return
+        // Without a description the answer itself still says what answers; that it is a camera is kept already.
+        val upnp = best ?: device.profile.upnp
+            ?: called.firstOrNull { !NotableDevice.isCameraType(it) }?.let { UPnPIdentity(deviceType = it) }
+        if (upnp == device.profile.upnp) return
         device.profile = device.profile.copy(upnp = upnp)
         publish(device)
     }

@@ -6,6 +6,8 @@ import cattivole.spectra.core.LanIdentity
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.RtspService
 import cattivole.spectra.core.StayCoverage
+import cattivole.spectra.core.StayFacts
+import cattivole.spectra.core.StayHost
 import cattivole.spectra.core.StayReason
 import cattivole.spectra.core.StayRules
 import cattivole.spectra.core.SubnetInfo
@@ -263,6 +265,52 @@ class StayScanTest {
             descriptions = mapOf(url to described("MediaRenderer"))
         }
         assertEquals("MediaRenderer", read.upnpType)
+    }
+
+    /** What a device answers the search with, and what stands in its descriptions; every video port answers. */
+    private fun upnp(types: List<String>, vararg pages: String) = scan(
+        Line(mapOf("192.0.2.20" to setOf(554))).apply {
+            val urls = pages.indices.map { "http://192.0.2.20/$it.xml" }
+            one = mapOf(
+                "192.0.2.20" to types.map { LanIdentity.Ssdp(null, null, "urn:schemas-upnp-org:device:$it:1") } + urls.map { LanIdentity.Ssdp(it, null, "upnp:rootdevice") },
+            )
+            descriptions = urls.zip(pages).toMap()
+        },
+    ).second.hosts.single()
+
+    private fun weight(host: StayHost) = StayRules.findings(StayFacts(listOf(host))).single().weight
+
+    /** Without a description the first type that is no camera's tells what the device is, and the camera's is the sign. */
+    @Test
+    fun theKindWithoutADescription() {
+        for (types in listOf(listOf("BinaryLight", "DigitalSecurityCamera"), listOf("DigitalSecurityCamera", "BinaryLight", "MediaRenderer"))) {
+            val host = upnp(types)
+            assertEquals(listOf("rtsp", "upnpCamera"), StayRules.signs(host).map { it.code })
+            assertEquals(DeviceArt.HUB, host.kind)
+        }
+        val renderer = upnp(listOf("MediaRenderer", "DigitalSecurityCamera"))
+        // Speakers are renderers, too: without a maker or a name this type alone makes nothing a television, as everywhere in the app.
+        assertEquals("camera" to "look", StayRules.findings(StayFacts(listOf(renderer))).single().let { it.kind to it.weight })
+    }
+
+    /** It is there and names no type: an ordinary one is not taken from the answer to the search, a camera's is. */
+    @Test
+    fun aDescriptionWithoutAType() {
+        val page = "<root><device><friendlyName>Hall</friendlyName></device></root>"
+        val host = upnp(listOf("MediaRenderer"), page)
+        assertNull(host.upnpType)
+        assertEquals("Hall" to "look", host.name to weight(host))
+        assertEquals(DeviceArt.UNKNOWN, upnp(listOf("BinaryLight"), page).kind)
+        assertEquals("DigitalSecurityCamera", upnp(listOf("BinaryLight", "DigitalSecurityCamera"), page).upnpType)
+    }
+
+    /** One that says nothing is none: the next is read, and without a next the answer to the search counts. */
+    @Test
+    fun anEmptyDescriptionIsNone() {
+        val empty = "<root><device></device></root>"
+        val next = upnp(listOf("BinaryLight"), empty, "<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>Hall</friendlyName></device></root>")
+        assertEquals("Hall" to "MediaRenderer", next.name to next.upnpType)
+        assertEquals("BinaryLight", upnp(listOf("BinaryLight"), empty).upnpType)
     }
 
     /** A camera may be built into something else, which is what the description is about. No other type is taken from there. */
