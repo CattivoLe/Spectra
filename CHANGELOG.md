@@ -5,12 +5,6 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
-## Unreleased
-
-Devices with the same maker's name, such as two cameras of one model, are told apart, on iPhone
-and Android: the second one is marked as new, Android sends a notification about it, the checkup
-reports it, and it no longer gets the name, the note or the "trusted" of the first.
-
 ## 2.2.0 (2026-12-27)
 
 A checkup of the network and the phone with one button, a report of it to share as a PDF, and
@@ -40,6 +34,10 @@ connection, DNS, the tracking tags nearby and the phone itself.
 - It works without the assistant's model, and in the App Store edition without Pro. Opening
   the Assistant tab no longer loads the model: the first summary does. A new installation
   opens on this tab.
+
+Devices with the same maker's name, such as two cameras of one model, are told apart, on iPhone
+and Android: the second one is marked as new, Android sends a notification about it, the checkup
+reports it, and it no longer gets the name, the note or the "trusted" of the first.
 
 Sensor, on iPhone and Android: when the sensor's firmware is newer than the one inside the
 app, the app no longer offers to install the older one.
