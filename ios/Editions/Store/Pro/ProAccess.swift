@@ -78,6 +78,13 @@ final class ProAccess {
     /// Pro unlocked, for whatever reason.
     var isPro: Bool { status.isPro }
 
+    /// Whether `free` means that there is no Pro. At launch, and for as long as the App Store does not say what was bought,
+    /// it only means that nothing is known.
+    var isKnown: Bool {
+        isPro || (hasReadPurchases && (testOverride.originalBuild ?? originalAppVersion) != nil)
+    }
+
+    private var hasReadPurchases = false
     private var purchased: (Bool, familyShared: Bool) = (false, false)
     private var originalAppVersion: String?
     private var updates: Task<Void, Never>?
@@ -114,19 +121,33 @@ final class ProAccess {
         }
         var owned = false
         var family = false
+        var isUnclear = false
         for await entitlement in Transaction.currentEntitlements {
-            guard case .verified(let transaction) = entitlement,
-                  transaction.productID == Self.productID, transaction.revocationDate == nil else { continue }
+            guard case .verified(let transaction) = entitlement else {
+                // Something was bought, but this phone cannot confirm it.
+                if entitlement.unsafePayloadValue.productID == Self.productID { isUnclear = true }
+                continue
+            }
+            guard transaction.productID == Self.productID, transaction.revocationDate == nil else { continue }
             owned = true
             family = transaction.ownershipType == .familyShared
         }
-        purchased = (owned, family)
+        await settle(owned: isUnclear && !owned ? nil : owned, familyShared: family) {
+            guard case .verified(let app)? = try? await AppTransaction.shared else { return nil }
+            return app.originalAppVersion
+        }
+    }
+
+    /// What the App Store said: `owned` is nil when the purchase could not be read, `firstInstallation` gives nil when there
+    /// was no answer. The purchase is kept before the wait for that answer: it may take long, and Pro may be bought meanwhile.
+    func settle(owned: Bool?, familyShared: Bool = false, firstInstallation: () async -> String?) async {
+        purchased = (owned == true, familyShared)
+        hasReadPurchases = owned != nil
         // The original purchase matters only without a purchase of Pro and without an override standing in for it.
         // Asked once: outside the App Store (a build run from Xcode without the StoreKit file) the question
         // shows an Apple Account sign-in.
-        if !owned, testOverride.originalBuild == nil, originalAppVersion == nil,
-           case .verified(let app)? = try? await AppTransaction.shared {
-            originalAppVersion = app.originalAppVersion
+        if owned != true, testOverride.originalBuild == nil, originalAppVersion == nil, let version = await firstInstallation() {
+            originalAppVersion = version
         }
         decide()
     }

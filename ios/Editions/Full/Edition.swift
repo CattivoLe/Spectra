@@ -68,6 +68,8 @@ final class Edition {
 
     /// Nothing is for sale here: every feature is open, and the screens about unlocking are never shown.
     func allows(_ feature: Feature) -> Bool { true }
+    /// "Not allowed" is a real answer, not the lack of one.
+    var knowsAccess: Bool { true }
     /// How many sites "My sites" holds, or nil for any number.
     var siteLimit: Int? { nil }
     /// History older than this is hidden, not deleted; nil shows all of it.

@@ -1,3 +1,4 @@
+import LocalChatKit
 import SwiftUI
 import UserNotifications
 
@@ -23,7 +24,8 @@ struct SpectraApp: App {
     @State private var assistant: AssistantModel
     @State private var checkups: CheckupStore
     @State private var checkupRunner: CheckupRunner
-    @State private var tabs = TabOpener()
+    @State private var reminders: CheckupReminders
+    @State private var tabs: TabOpener
     /// The capture last decoded, for the assistant to talk about.
     @State private var captures = CaptureShelf()
 
@@ -42,7 +44,8 @@ struct SpectraApp: App {
         _lanScanner = State(initialValue: lanScanner)
         _bleScanner = State(initialValue: bleScanner)
         _wifi = State(initialValue: wifi)
-        _edition = State(initialValue: Edition(wifi: wifi))
+        let edition = Edition(wifi: wifi)
+        _edition = State(initialValue: edition)
         _store = State(initialValue: store)
         _history = State(initialValue: history)
         let link = SensorLink(store: store, history: history)
@@ -51,7 +54,15 @@ struct SpectraApp: App {
         _assistant = State(initialValue: AssistantModel())
         let checkups = CheckupStore()
         _checkups = State(initialValue: checkups)
-        _checkupRunner = State(initialValue: CheckupRunner(store: checkups, checks: .app(lan: lanScanner, ble: bleScanner, networks: store, sensor: link)))
+        let runner = CheckupRunner(store: checkups, checks: .app(lan: lanScanner, ble: bleScanner, networks: store, sensor: link))
+        _checkupRunner = State(initialValue: runner)
+        let reminders = CheckupReminders(access: { .init(edition) }, lastCheckup: { checkups.checkups.first?.finished })
+        _reminders = State(initialValue: reminders)
+        checkups.onChanged = { [weak reminders] in reminders?.refresh() }
+        let tabs = TabOpener()
+        _tabs = State(initialValue: tabs)
+        NewDeviceNotifier.presenter.isCheckupRunning = { runner.isRunning }
+        NewDeviceNotifier.presenter.onReminder = { tabs.isAskedForCheckup = true }
         UNUserNotificationCenter.current().delegate = NewDeviceNotifier.presenter
     }
 
@@ -80,6 +91,7 @@ struct SpectraApp: App {
                 .environment(wifi)
                 .environment(checkups)
                 .environment(checkupRunner)
+                .environment(reminders)
                 .environment(tabs)
                 .onChange(of: watchList.ids, initial: true) { _, ids in
                     link.setWatched(ids)
@@ -105,6 +117,25 @@ final class TabOpener {
     var wanted: RootView.Tab?
     /// The one in front.
     fileprivate(set) var shown: RootView.Tab?
+    /// A reminder was tapped. It waits until the app is on the screen, and after a cold start until it is unlocked. On the
+    /// way back from the background the lock closes in the same step: the tab may turn then, but under the cover.
+    var isAskedForCheckup = false
+    /// The Assistant tab is in front because of it and has yet to show the last checkup.
+    private(set) var owesCheckup = false
+
+    func mayShowCheckup(isOnScreen: Bool, isLocked: Bool) -> Bool { isAskedForCheckup && isOnScreen && !isLocked }
+
+    func showCheckup() {
+        isAskedForCheckup = false
+        owesCheckup = true
+        wanted = .assistant
+    }
+
+    /// Once for each tap.
+    func takeCheckup() -> Bool {
+        defer { owesCheckup = false }
+        return owesCheckup
+    }
 }
 
 struct RootView: View {
@@ -148,6 +179,8 @@ struct RootView: View {
     @Environment(AssistantModel.self) private var assistant
     @Environment(CheckupRunner.self) private var checkupRunner
     @Environment(CheckupStore.self) private var checkups
+    @Environment(CheckupReminders.self) private var reminders
+    @Environment(Edition.self) private var edition
     @Environment(TabOpener.self) private var tabs
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("autosaveHistory") private var autosave = true
@@ -227,6 +260,11 @@ struct RootView: View {
             tab = wanted
             tabs.wanted = nil
         }
+        .onChange(of: tabs.mayShowCheckup(isOnScreen: scenePhase == .active, isLocked: assistant.lock.isLocked), initial: true) { _, mayShow in
+            if mayShow { tabs.showCheckup() }
+        }
+        // Also when the App Store answers: at launch nothing is known about Pro.
+        .onChange(of: CheckupReminders.Access(edition), initial: true) { _, _ in reminders.refresh() }
         .onChange(of: showsWiFi) { _, shown in
             // The first connection opens the new tab; removing the sensor leaves it.
             if shown { tab = .networks } else if tab == .networks { tab = .lan }
@@ -259,7 +297,10 @@ struct RootView: View {
             if phase != .active { autosaveNow() }
             // Scans do not work out of sight: what is half done would look like an answer.
             if phase == .background { checkupRunner.interrupt() }
-            if phase == .active { checkups.loadIfNeeded() }
+            if phase == .active {
+                checkups.loadIfNeeded()
+                Task { await reminders.appeared() }
+            }
         }
         .onChange(of: store.scanCount) { _, _ in autosaveNow() }
         .onChange(of: lanScanner.scanCount) { _, _ in

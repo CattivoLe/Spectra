@@ -74,6 +74,8 @@ fun CheckupHistoryScreen(model: SpectraModel, nav: Navigator) {
                 dividerInset = 60.dp,
             ) { record -> CheckupRow(model, record, onOpen = { nav.pastCheckup(record.id) }, onDelete = { deleting = record.id }) }
         }
+        // Without a checkup there is no result to turn it off from.
+        if (checkups.loaded && saved.isEmpty() && model.reminders.setting.on) card(key = "reminders", rows = listOf { RemindersRow(model, nav) })
         if (saved.isNotEmpty()) item(key = "kept") { SectionFooter(tr(KEPT)) }
     }
 }

@@ -460,17 +460,19 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
             },
         )
         if (network != null) network(model, record, network, old) { answering = network }
-        // From the list, "Back" leads there.
-        if (id == null) card(
+        card(
             key = "past",
-            rows = listOf {
-                ListRow(
+            dividerInset = 52.dp,
+            rows = buildList {
+                // From the list, "Back" leads there.
+                if (id == null) add { ListRow(
                     title = tr("Past checkups"),
                     titleLines = 2,
                     leading = { Icon(Icons.Rounded.History, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary) },
                     trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     onClick = nav::pastCheckups,
-                )
+                ) }
+                if (!old) add { RemindersRow(model, nav) }
             },
         )
     }

@@ -281,7 +281,9 @@ The checkup lives in `Model/Checkup*.swift`. `CheckupRules` holds the table of r
 functions, and its codes, weights and order have to stay the same as in the Android app;
 `CheckupRunner` runs the checks with their time limits, and gets them as closures so
 that the tests can put in their own. Its results are in `spectra-checkups.json`,
-apart from History.
+apart from History. `CheckupReminder` counts the dates of the reminders from the last
+checkup, and the phone itself makes the notifications: on the iPhone three are scheduled
+ahead, on Android a deferred job makes each. No server takes part.
 
 The iPhone app has the Android app's version and the same tabs: Wi‑Fi, LAN,
 Internet, Bluetooth and Assistant with its summary cards. What iOS does

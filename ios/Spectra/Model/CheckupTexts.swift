@@ -447,6 +447,49 @@ enum CheckupTexts {
         return text.hasSuffix(".") ? String(text.dropLast()) : text
     }
 
+    // MARK: Reminders
+
+    static func period(_ period: CheckupReminder.Period) -> String {
+        switch period {
+        case .week: String(localized: "Once a week")
+        case .month: String(localized: "Once a month")
+        case .quarter: String(localized: "Once in three months")
+        }
+    }
+
+    /// "Once a month, 7:00 PM".
+    static func value(_ reminder: CheckupReminder, locale: Locale = .autoupdatingCurrent) -> String {
+        String(localized: "\(period(reminder.period)), \(clock(hour: reminder.hour, minute: reminder.minute, locale: locale))")
+    }
+
+    /// "Next: January 27, 7:00 PM". Never further than three months, so without the year.
+    static func next(_ date: Date, locale: Locale = .autoupdatingCurrent) -> String {
+        let day = date.formatted(.dateTime.day().month(.wide).locale(locale))
+        let time = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let when = String(localized: "\(day), \(clock(hour: time.hour ?? 0, minute: time.minute ?? 0, locale: locale))")
+        return String(localized: "Next: \(when)")
+    }
+
+    /// With 12 or 24 hours, as the phone is set. On a day of its own, because today this time may not exist.
+    private static func clock(hour: Int, minute: Int, locale: Locale) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = .gmt
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter.string(from: Date(timeIntervalSince1970: Double(hour * 3600 + minute * 60)))
+    }
+
+    /// Under the title of a reminder. The year is only of another one than that of the day it is shown.
+    static func reminder(lastCheckup: Date?, shownOn day: Date, locale: Locale = .autoupdatingCurrent) -> String {
+        guard let lastCheckup else { return String(localized: "Check your network and phone") }
+        let format = Date.FormatStyle.dateTime.day().month(.wide).locale(locale)
+        let isSameYear = Calendar.current.isDate(lastCheckup, equalTo: day, toGranularity: .year)
+        return String(localized: "The last one was on \(lastCheckup.formatted(isSameYear ? format : format.year()))")
+    }
+
+    // MARK: One checkup
+
     /// Where it was made.
     static func network(_ checkup: Checkup) -> String {
         if let name = checkup.network?.ssid { return name }
