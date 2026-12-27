@@ -32,13 +32,16 @@ final class CheckupStore {
     @ObservationIgnored private let file: URL
     /// The PDF made for the share sheet: it says the same as the checkups, so it is deleted with them.
     @ObservationIgnored let report: CheckupReportFile
+    /// The check of a hotel room goes with the checkups when all of them are deleted. It has nothing else to do with them.
+    @ObservationIgnored private let stays: StayStore?
     /// Is there while the checkups in the file are to be deleted, but the file could not be read yet.
     private var eraseMark: URL { file.deletingPathExtension().appendingPathExtension("erase") }
     @ObservationIgnored private let queue = DispatchQueue(label: "cattivole.checkups", qos: .utility)
 
-    init(file: URL = CheckupStore.standardFile, report: CheckupReportFile = CheckupReportFile()) {
+    init(file: URL = CheckupStore.standardFile, report: CheckupReportFile = CheckupReportFile(), stays: StayStore? = nil) {
         self.file = file
         self.report = report
+        self.stays = stays
         load()
     }
 
@@ -159,7 +162,7 @@ final class CheckupStore {
     }
 
     /// The answers about networks outlive checkups deleted one by one. A file that cannot be read may hold anything.
-    var hasSomethingToDelete: Bool { latest != nil || !networks.isEmpty || isUnread || hasCopies }
+    var hasSomethingToDelete: Bool { latest != nil || !networks.isEmpty || isUnread || hasCopies || stays?.hasSomethingToDelete == true }
 
     /// The devices of the networks go too, so everything on them is looked at anew. The checklist and what was hidden stay.
     func deleteAll() {
@@ -178,10 +181,12 @@ final class CheckupStore {
         queue.async { [file] in
             for copy in Self.copies(of: file) { try? FileManager.default.removeItem(at: copy) }
         }
+        stays?.deleteAll()
         onChanged?()
     }
 
-    private nonisolated static func copies(of file: URL) -> [URL] {
+    /// What was set aside from this file.
+    nonisolated static func copies(of file: URL) -> [URL] {
         let folder = file.deletingLastPathComponent(), name = file.deletingPathExtension().lastPathComponent
         return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
             .filter { $0.hasPrefix(name + ".") && $0.hasSuffix(".bak") }
