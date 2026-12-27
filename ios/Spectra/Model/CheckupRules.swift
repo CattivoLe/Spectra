@@ -115,7 +115,8 @@ nonisolated enum CheckupRules {
         var hosts: [CheckupRule: [CheckupHost]] = [:]
         var ports: [String: Set<Int>] = [:]
         if facts.isDone(.devices) {
-            for host in facts.hosts {
+            let newcomers = newcomers(facts.hosts, on: known)
+            for (index, host) in facts.hosts.enumerated() {
                 for code in RiskCode.allCases {
                     guard let found = host.risks[code], case .action(let rule) = outcome(of: code) else { continue }
                     if rule == .remoteAccess || rule == .dataServices { ports[rule.rawValue + host.ip, default: []].formUnion(found) }
@@ -127,7 +128,7 @@ nonisolated enum CheckupRules {
                 }
                 guard !host.isRouter, !host.isPhone else { continue }
                 if host.trust == .suspicious { hosts[.suspiciousDevice, default: []].append(host) }
-                if host.trust == .unknown, isNew(host, on: known) { hosts[.newDevice, default: []].append(host) }
+                if host.trust == .unknown, newcomers.contains(index) { hosts[.newDevice, default: []].append(host) }
             }
             if known?.baselineAt == nil { add(.reviewDevices) }
         }
@@ -198,11 +199,11 @@ nonisolated enum CheckupRules {
         return (a.knownRule?.order ?? .max) < (b.knownRule?.order ?? .max)
     }
 
-    /// Not there when this network was first looked at. Without a baseline nothing is new.
-    private static func isNew(_ host: CheckupHost, on known: CheckupKnownNetwork?) -> Bool {
-        guard let known, let baseline = known.baselineAt else { return false }
-        guard let index = index(of: host.prints, in: known.devices.map(\.prints)) else { return true }
-        return known.devices[index].firstSeen > baseline
+    /// Which of `hosts` were not there when this network was first looked at. Without a baseline nothing is new.
+    private static func newcomers(_ hosts: [CheckupHost], on known: CheckupKnownNetwork?) -> Set<Int> {
+        guard let known, let baseline = known.baselineAt else { return [] }
+        let found = match(hosts.map(\.prints), to: known.devices.map(\.prints))
+        return Set(hosts.indices.filter { index in found[index].map { known.devices[$0].firstSeen > baseline } ?? true })
     }
 
     // MARK: Forwardings
@@ -286,30 +287,110 @@ nonisolated enum CheckupRules {
 
     // MARK: Recognising
 
-    /// Whether two sets of prints are of one device: any hardware address, name or tag kind in common. The IP address
-    /// is enough only when one of the two has nothing else.
-    static func isSameDevice(_ a: [String], _ b: [String]) -> Bool {
-        let common = Set(a).intersection(b)
-        if common.contains(where: isStrong) { return true }
-        return !common.isEmpty && (!a.contains(where: isStrong) || !b.contains(where: isStrong))
+    /// What two sets of prints have in common, the surest last.
+    private enum Likeness: Int, CaseIterable, Comparable {
+        case address, name, nameAndAddress, hardware, hardwareAndName, hardwareAndAddress
+
+        static func < (a: Likeness, b: Likeness) -> Bool { a.rawValue < b.rawValue }
     }
+
+    /// Nil when they are of different devices. Two hardware addresses that differ tell devices of one name apart: cameras
+    /// of one model share the maker's name. The IP address is enough only when one of the two has nothing else.
+    private static func likeness(_ a: [String], _ b: [String]) -> Likeness? {
+        let common = a.filter(b.contains)
+        let isAddressCommon = common.contains { !isStrong($0) }
+        let isNameCommon = common.contains { isStrong($0) && !isHardware($0) }
+        if common.contains(where: isHardware) {
+            return isAddressCommon ? .hardwareAndAddress : isNameCommon ? .hardwareAndName : .hardware
+        }
+        if a.contains(where: isHardware), b.contains(where: isHardware) { return nil }
+        if isNameCommon { return isAddressCommon ? .nameAndAddress : .name }
+        return isAddressCommon && !(a.contains(where: isStrong) && b.contains(where: isStrong)) ? .address : nil
+    }
+
+    /// Whether two sets of prints may be of one device. Two devices can share a name: where there are several on each
+    /// side, `match` tells them apart.
+    static func isSameDevice(_ a: [String], _ b: [String]) -> Bool { likeness(a, b) != nil }
 
     static func isStrong(_ print: String) -> Bool { !print.hasPrefix("ip:") }
 
-    /// The one of `all` that is this device; a match by more than the address wins.
+    static func isHardware(_ print: String) -> Bool { print.hasPrefix("mac:") }
+
+    /// The one of `all` that is this device: the surest match wins.
     static func index(of prints: [String], in all: [[String]]) -> Int? {
-        let strong = Set(prints.filter(isStrong))
-        return all.firstIndex { !strong.isDisjoint(with: $0) } ?? all.firstIndex { isSameDevice(prints, $0) }
+        var best: (index: Int, likeness: Likeness)?
+        for (index, other) in all.enumerated() {
+            if let likeness = likeness(prints, other), best.map({ $0.likeness < likeness }) ?? true { best = (index, likeness) }
+        }
+        return best?.index
+    }
+
+    /// When a name alone is enough to be the known device.
+    enum Namesakes {
+        /// Always: the first one is it, the others are not.
+        case first
+        /// When there are known ones for all that have it, whichever is which.
+        case enough
+        /// When only one device has it and only one is known.
+        case single
+    }
+
+    /// For each device `found` on the network at one time, which of `known` it is. A known one is only one of them, so of
+    /// two with the same name the second is another device; the surest matches go first. Only one hardware address may
+    /// stand for several: behind a repeater devices share it.
+    static func match(_ found: [[String]], to known: [[String]], namesakes: Namesakes = .first) -> [Int?] {
+        var having: [String: [Int]] = [:]
+        for (index, prints) in known.enumerated() { for print in prints { having[print, default: []].append(index) } }
+        // By the known ones in their order.
+        let options = found.map { prints in
+            Set(prints.flatMap { having[$0] ?? [] }).sorted().compactMap { index in likeness(prints, known[index]).map { (index: index, likeness: $0) } }
+        }
+        var result = [Int?](repeating: nil, count: found.count)
+        var takers: [Int: Int] = [:]
+        func isFree(_ index: Int, for device: Int) -> Bool {
+            guard let taker = takers[index] else { return true }
+            return found[device].contains { isHardware($0) && found[taker].contains($0) }
+        }
+        for level in Likeness.allCases.reversed() {
+            for device in found.indices where result[device] == nil {
+                let free = options[device].filter { $0.likeness == level && isFree($0.index, for: device) }
+                guard let first = free.first else { continue }
+                if namesakes != .first, level == .name {
+                    let rivals = found.indices.count { other in
+                        result[other] == nil && options[other].contains { $0.index == first.index && $0.likeness == level }
+                    }
+                    if rivals > free.count || namesakes == .single && free.count > 1 { continue }
+                }
+                result[device] = first.index
+                takers[first.index] = takers[first.index] ?? device
+            }
+        }
+        return result
+    }
+
+    /// Whether the device was on the network at `time` or later. One that left does not hide behind another of its name
+    /// that stayed; one with nothing but an address is whoever has the address now.
+    static func isSeen(_ prints: [String], among devices: [CheckupKnownDevice], since time: Int) -> Bool {
+        let alike = devices.compactMap { device in likeness(prints, device.prints).map { (likeness: $0, isSeen: device.lastSeen >= time) } }
+        guard let best = alike.map(\.likeness).max() else { return false }
+        return alike.contains { $0.likeness == best && $0.isSeen }
+    }
+
+    /// What a device is known by once it was met as `found`. Names add up; of the addresses, the hardware one too, only
+    /// the last one is the device's.
+    static func prints(_ known: [String], adding found: [String]) -> [String] {
+        let hasHardware = found.contains(where: isHardware)
+        let kept = known.filter { isStrong($0) && !found.contains($0) && !(hasHardware && isHardware($0)) }
+        return found.filter(isStrong) + kept + found.filter { !isStrong($0) }
     }
 
     /// The network's devices after a run that saw `hosts`.
     static func devices(_ known: [CheckupKnownDevice], seeing hosts: [CheckupHost], at now: Int) -> [CheckupKnownDevice] {
+        let found = match(hosts.map(\.prints), to: known.map(\.prints))
         var known = known
-        for host in hosts {
-            if let index = index(of: host.prints, in: known.map(\.prints)) {
-                // Names add up; of the addresses only the last one is the device's.
-                let kept = known[index].prints.filter { isStrong($0) && !host.prints.contains($0) }
-                known[index].prints = host.prints.filter(isStrong) + kept + host.prints.filter { !isStrong($0) }
+        for (host, index) in zip(hosts, found) {
+            if let index {
+                known[index].prints = prints(known[index].prints, adding: host.prints)
                 known[index].lastSeen = now
             } else {
                 known.append(CheckupKnownDevice(prints: host.prints, firstSeen: now, lastSeen: now))
@@ -324,8 +405,10 @@ nonisolated enum CheckupRules {
     // MARK: Hiding
 
     /// Whether what the person hid covers this action: no worse than it was, and about no device that was not there.
-    /// Devices hidden on different days add up.
-    static func isCovered(_ action: CheckupAction, on network: CheckupNetwork?, by hidden: [CheckupHidden]) -> Bool {
+    /// Devices hidden on different days add up. `hosts` are all the devices on the network now, with the problem or not:
+    /// they tell the hidden one from another of its name. When that cannot be told, the action is shown.
+    static func isCovered(_ action: CheckupAction, on network: CheckupNetwork?, by hidden: [CheckupHidden],
+                          among hosts: [CheckupHost] = []) -> Bool {
         guard let rule = action.knownRule else { return false }
         let entries = hidden.filter { $0.rule == action.rule && isInScope($0, rule, on: network) }
         func isEnough(_ entry: CheckupHidden, _ weight: String) -> Bool {
@@ -333,8 +416,18 @@ nonisolated enum CheckupRules {
             return weight <= kept
         }
         if action.subjects.isEmpty { return entries.contains { isEnough($0, action.weight) } }
+        var present = hosts.map(\.prints)
+        present += action.subjects.map(\.prints).filter { !present.contains($0) }
+        // Tags are told by their kind alone: any number of them is one.
+        let covered = entries.map { entry -> (entry: CheckupHidden, prints: [[String]]) in
+            let devices = devices(in: entry)
+            let found = match(present, to: devices, namesakes: .enough)
+            return (entry, present.indices.filter { index in
+                found[index] != nil || present[index].contains(where: isTag) && devices.contains { isSameDevice(present[index], $0) }
+            }.map { present[$0] })
+        }
         return action.subjects.allSatisfy { subject in
-            entries.contains { isEnough($0, subject.weight) && devices(in: $0).contains { isSameDevice(subject.prints, $0) } }
+            covered.contains { isEnough($0.entry, subject.weight) && $0.prints.contains(subject.prints) }
         }
     }
 
@@ -406,7 +499,10 @@ nonisolated enum CheckupRules {
     private static func compare(_ block: CheckupBlock, _ current: Checkup, with base: Checkup, isSeen: ([String]) -> Bool,
                                 into result: inout CheckupComparison) {
         // Hidden ones still exist: a pair hidden on one side is neither fixed nor new.
-        let now = pairs(block, current), then = pairs(block, base)
+        // All their devices take part, whatever the problem: a camera that still has another one is not its neighbour.
+        let before = devices(of: base), after = devices(of: current)
+        let same = Dictionary(uniqueKeysWithValues: zip(after, match(after, to: before)))
+        let now = pairs(block, current) { prints in same[prints]?.map { before[$0] } ?? prints }, then = pairs(block, base) { $0 }
         for pair in then where !pair.isHidden && !now.contains(where: pair.isSame) {
             if let subject = pair.subject, !isSeen(subject.prints) {
                 result.gone.append(pair.change)
@@ -423,25 +519,29 @@ nonisolated enum CheckupRules {
         }
     }
 
+    private static func devices(of checkup: Checkup) -> [[String]] {
+        var met: Set<[String]> = []
+        return checkup.actions.flatMap(\.subjects).map(\.prints).filter { !$0.contains(where: isTag) && met.insert($0).inserted }
+    }
+
     private struct Pair {
         var rule: CheckupRule
         var subject: CheckupSubject?
+        /// The device's prints in the older of the two checkups, or its own when it was not there.
+        var device: [String]?
         var isHidden: Bool
         var change: CheckupChange { CheckupChange(rule: rule, subject: subject) }
 
-        func isSameDevice(as other: Pair) -> Bool {
-            guard let subject, let theirs = other.subject else { return subject == nil && other.subject == nil }
-            return CheckupRules.isSameDevice(subject.prints, theirs.prints)
-        }
+        func isSameDevice(as other: Pair) -> Bool { device == other.device }
 
         func isSame(_ other: Pair) -> Bool { rule == other.rule && isSameDevice(as: other) }
     }
 
-    private static func pairs(_ block: CheckupBlock, _ checkup: Checkup) -> [Pair] {
+    private static func pairs(_ block: CheckupBlock, _ checkup: Checkup, then: ([String]) -> [String]) -> [Pair] {
         checkup.actions.flatMap { action -> [Pair] in
             guard let rule = action.knownRule, rule.block == block, rule != .reviewDevices else { return [] }
             if action.subjects.isEmpty { return [Pair(rule: rule, subject: nil, isHidden: action.isHidden)] }
-            return action.subjects.map { Pair(rule: rule, subject: $0, isHidden: action.isHidden) }
+            return action.subjects.map { Pair(rule: rule, subject: $0, device: then($0.prints), isHidden: action.isHidden) }
         }
     }
 }

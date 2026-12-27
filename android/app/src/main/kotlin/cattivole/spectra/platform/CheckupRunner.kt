@@ -444,6 +444,9 @@ class CheckupRunner(
     /** What the run has come to so far; a block that is still ahead has no state in it. */
     val soFar: CheckupRecord? get() = run?.let(::record)
 
+    /** The devices the run has found up to now. */
+    val hosts: List<CheckupHost> get() = run?.facts?.hosts.orEmpty()
+
     private fun record(mine: Run): CheckupRecord {
         val facts = mine.facts.copy(blocks = mine.blocks.toMap())
         return CheckupRecord(

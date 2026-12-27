@@ -917,9 +917,9 @@ final class LANScanner {
         for (ip, address) in LANHelp.own(found.addresses, known: known, gateway: subnet.gateway) {
             guard let device = devices[ip], !device.isGateway else { continue }
             device.macAddress = address
-            // A name the user gave may have been kept under this address.
-            labels.apply(to: device)
         }
+        // A name the user gave may have been kept under one of these addresses.
+        labels.apply(to: Array(devices.values))
     }
 
     /// Asks the sensor again without another scan: it has the password now, or was busy.
@@ -1038,7 +1038,7 @@ final class LANScanner {
                 PortMapping(externalPort: 51413, internalPort: 51413, internalClient: "192.168.1.10", proto: "TCP", description: "Transmission", enabled: false, leaseSeconds: 0, remoteHost: nil),
             ])
         )
-        for device in result.values { labels.apply(to: device) }
+        labels.apply(to: Array(result.values))
         devices = result
         distributeForwardings()
         classifyNewHosts(now: now)
@@ -1225,9 +1225,9 @@ final class LANScanner {
             if miio.contains(ip), !device.services.contains(where: { $0.type.contains("miio") }) {
                 device.services.append(ServiceAdvertisement(type: Miio.serviceType, name: "Mi Home"))
             }
-            labels.apply(to: device)
             newDevices[ip] = device
         }
+        labels.apply(to: Array(newDevices.values))
 
         devices = newDevices
 
@@ -1283,7 +1283,7 @@ final class LANScanner {
         }
 
         // Names are in, so a host can be matched by them even without a MAC.
-        for device in newDevices.values { labels.apply(to: device) }
+        labels.apply(to: Array(newDevices.values))
         classifyNewHosts(now: now)
 
         state = .scanning(progress: 0.96, phase: String(localized: "Asking the router…"))
@@ -1403,7 +1403,7 @@ final class LANScanner {
                     if let address = profile.windows?.hardwareAddress {
                         device.macAddress = MACAddress(bytes: address)
                         // A label may be kept by this address, when the name has changed since.
-                        labels.apply(to: device)
+                        labels.apply(to: Array(devices.values))
                     }
                 }
             }

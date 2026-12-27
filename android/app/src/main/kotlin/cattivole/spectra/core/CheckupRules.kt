@@ -269,14 +269,15 @@ object CheckupRules {
         }
 
         if (facts.isDone(CheckupBlock.DEVICES)) {
-            for (host in facts.hosts) {
+            val newcomers = newcomers(facts.hosts, known)
+            for ((index, host) in facts.hosts.withIndex()) {
                 for (code in host.risks.keys) {
                     val rule = (outcome(code) as? PortOutcome.Action)?.rule ?: continue
                     if (rule.aboutDevice) add(rule, host) else add(rule)
                 }
                 if (host.isRouter || host.isPhone) continue
                 if (host.trust == DeviceTrust.SUSPICIOUS) add(CheckupRule.SUSPICIOUS_DEVICE, host)
-                if (host.trust == DeviceTrust.UNKNOWN && isNew(host, known)) add(CheckupRule.NEW_DEVICE, host)
+                if (host.trust == DeviceTrust.UNKNOWN && index in newcomers) add(CheckupRule.NEW_DEVICE, host)
             }
             if (known?.baselineAt == null) add(CheckupRule.REVIEW_DEVICES)
         }
@@ -357,11 +358,11 @@ object CheckupRules {
         { CheckupRule.of(it.rule)?.ordinal ?: Int.MAX_VALUE },
     )
 
-    /** Not there when this network was first looked at. Without a baseline nothing is new. */
-    private fun isNew(host: CheckupHost, known: CheckupKnownNetwork?): Boolean {
-        val baseline = known?.baselineAt ?: return false
-        val index = indexOf(host.prints, known.devices.map { it.prints }) ?: return true
-        return known.devices[index].firstSeen > baseline
+    /** Which of [hosts] were not there when this network was first looked at. Without a baseline nothing is new. */
+    private fun newcomers(hosts: List<CheckupHost>, known: CheckupKnownNetwork?): Set<Int> {
+        val baseline = known?.baselineAt ?: return emptySet()
+        val found = match(hosts.map { it.prints }, known.devices.map { it.prints })
+        return hosts.indices.filter { index -> found[index]?.let { known.devices[it].firstSeen > baseline } ?: true }.toSet()
     }
 
     // Forwardings
@@ -459,39 +460,123 @@ object CheckupRules {
 
     // Recognising
 
-    private fun isStrong(print: String) = !print.startsWith("ip:")
+    fun isStrong(print: String) = !print.startsWith("ip:")
+
+    fun isHardware(print: String) = print.startsWith("mac:")
+
+    private fun isTag(print: String) = print.startsWith("kind:")
+
+    /** What two sets of prints have in common, the surest last. */
+    private enum class Likeness { ADDRESS, NAME, NAME_AND_ADDRESS, HARDWARE, HARDWARE_AND_NAME, HARDWARE_AND_ADDRESS }
 
     /**
-     * Whether two sets of prints are of one device: any hardware address, name or tag kind in common. The IP address
-     * is enough only when one of the two has nothing else.
+     * Null when they are of different devices. Two hardware addresses that differ tell devices of one name apart:
+     * cameras of one model share the maker's name. The IP address is enough only when one of the two has nothing else.
      */
-    fun isSameDevice(a: List<String>, b: List<String>): Boolean {
+    private fun likeness(a: List<String>, b: List<String>): Likeness? {
         val common = a.filter { it in b }
-        return common.any(::isStrong) || (common.isNotEmpty() && (a.none(::isStrong) || b.none(::isStrong)))
+        val addressCommon = common.any { !isStrong(it) }
+        val nameCommon = common.any { isStrong(it) && !isHardware(it) }
+        return when {
+            common.any(::isHardware) -> when {
+                addressCommon -> Likeness.HARDWARE_AND_ADDRESS
+                nameCommon -> Likeness.HARDWARE_AND_NAME
+                else -> Likeness.HARDWARE
+            }
+            a.any(::isHardware) && b.any(::isHardware) -> null
+            nameCommon -> if (addressCommon) Likeness.NAME_AND_ADDRESS else Likeness.NAME
+            addressCommon && (a.none(::isStrong) || b.none(::isStrong)) -> Likeness.ADDRESS
+            else -> null
+        }
     }
 
-    /** The one of [all] that is this device; a match by more than the address wins. */
-    fun indexOf(prints: List<String>, all: List<List<String>>): Int? {
-        val strong = prints.filter(::isStrong).toSet()
-        return all.indexOfFirst { known -> known.any { it in strong } }.takeIf { it >= 0 }
-            ?: all.indexOfFirst { isSameDevice(prints, it) }.takeIf { it >= 0 }
+    /**
+     * Whether two sets of prints may be of one device. Two devices can share a name: where there are several on each
+     * side, [match] tells them apart.
+     */
+    fun isSameDevice(a: List<String>, b: List<String>): Boolean = likeness(a, b) != null
+
+    /** The one of [all] that is this device: the surest match wins. */
+    fun indexOf(prints: List<String>, all: List<List<String>>): Int? =
+        all.mapIndexedNotNull { index, other -> likeness(prints, other)?.let { index to it } }.maxByOrNull { it.second }?.first
+
+    /** When a name alone is enough to be the known device. */
+    enum class Namesakes {
+        /** Always: the first one is it, the others are not. */
+        FIRST,
+
+        /** When there are known ones for all that have it, whichever is which. */
+        ENOUGH,
+
+        /** When only one device has it and only one is known. */
+        SINGLE,
+    }
+
+    /**
+     * For each device [found] on the network at one time, which of [known] it is. A known one is only one of them, so
+     * of two with the same name the second is another device; the surest matches go first. Only one hardware address may
+     * stand for several: behind a repeater devices share it.
+     */
+    fun match(found: List<List<String>>, known: List<List<String>>, namesakes: Namesakes = Namesakes.FIRST): List<Int?> {
+        val having = HashMap<String, MutableList<Int>>()
+        known.forEachIndexed { index, prints -> for (print in prints) having.getOrPut(print) { mutableListOf() }.add(index) }
+        // By the known ones in their order.
+        val options = found.map { prints ->
+            prints.flatMap { having[it].orEmpty() }.distinct().sorted().mapNotNull { index -> likeness(prints, known[index])?.let { index to it } }
+        }
+        val result = arrayOfNulls<Int>(found.size)
+        val takers = HashMap<Int, Int>()
+        fun isFree(index: Int, device: Int): Boolean {
+            val taker = takers[index] ?: return true
+            return found[device].any { isHardware(it) && it in found[taker] }
+        }
+        for (level in Likeness.entries.reversed()) {
+            for (device in found.indices) {
+                if (result[device] != null) continue
+                val free = options[device].filter { (index, likeness) -> likeness == level && isFree(index, device) }.map { it.first }
+                val first = free.firstOrNull() ?: continue
+                if (namesakes != Namesakes.FIRST && level == Likeness.NAME) {
+                    val rivals = found.indices.count { other -> result[other] == null && (first to level) in options[other] }
+                    if (rivals > free.size || (namesakes == Namesakes.SINGLE && free.size > 1)) continue
+                }
+                result[device] = first
+                takers.putIfAbsent(first, device)
+            }
+        }
+        return result.toList()
+    }
+
+    /**
+     * Whether the device was on the network at [time] or later. One that left does not hide behind another of its name
+     * that stayed; one with nothing but an address is whoever has the address now.
+     */
+    fun isSeen(prints: List<String>, devices: List<CheckupKnownDevice>, time: Long): Boolean {
+        val alike = devices.mapNotNull { device -> likeness(prints, device.prints)?.let { it to (device.lastSeen >= time) } }
+        val best = alike.maxOfOrNull { it.first } ?: return false
+        return alike.any { (likeness, seen) -> likeness == best && seen }
     }
 
     /** No more devices than this are remembered in one network. */
     const val DEVICE_LIMIT = 500
 
+    /**
+     * What a device is known by once it was met as [found]. Names add up; of the addresses, the hardware one too, only
+     * the last one is the device's.
+     */
+    fun prints(known: List<String>, found: List<String>): List<String> {
+        val (strong, address) = found.partition(::isStrong)
+        return strong + known.filter { isStrong(it) && it !in strong && !(isHardware(it) && strong.any(::isHardware)) } + address
+    }
+
     /** The network's devices after a run that saw [hosts]. */
     fun devices(known: List<CheckupKnownDevice>, hosts: List<CheckupHost>, now: Long): List<CheckupKnownDevice> {
         val list = known.toMutableList()
-        for (host in hosts) {
-            val index = indexOf(host.prints, list.map { it.prints })
+        val found = match(hosts.map { it.prints }, known.map { it.prints })
+        for ((host, index) in hosts.zip(found)) {
             if (index == null) {
                 list.add(CheckupKnownDevice(host.prints, now, now))
             } else {
-                // Names add up; of the addresses only the last one is the device's.
-                val (strong, address) = host.prints.partition(::isStrong)
-                val kept = list[index].prints.filter { isStrong(it) && it !in strong }
-                list[index] = list[index].copy(prints = strong + kept + address, lastSeen = now)
+                list[index] = list[index].copy(prints = prints(list[index].prints, host.prints), lastSeen = now)
             }
         }
         return if (list.size <= DEVICE_LIMIT) list else list.sortedByDescending { it.lastSeen }.take(DEVICE_LIMIT)
@@ -501,15 +586,29 @@ object CheckupRules {
 
     /**
      * Whether what the user hid covers this action: every device of it was hidden, and is no more urgent than it was
-     * then. Devices hidden on different days add up.
+     * then. Devices hidden on different days add up. [hosts] are all the devices on the network now, with the problem
+     * or not: they tell the hidden one from another of its name. When that cannot be told, the action is shown.
      */
-    fun isCovered(action: CheckupAction, network: CheckupNetwork?, hidden: List<CheckupHidden>): Boolean {
+    fun isCovered(
+        action: CheckupAction,
+        network: CheckupNetwork?,
+        hidden: List<CheckupHidden>,
+        hosts: List<CheckupHost> = emptyList(),
+    ): Boolean {
         val rule = CheckupRule.of(action.rule) ?: return false
         val entries = hidden.filter { it.rule == action.rule && isInScope(it, rule, network) }
         if (action.subjects.isEmpty()) return entries.any { isEnough(it, action.weight) }
-        val devices = entries.map { it to split(it.prints) }
+        val present = (hosts.map { it.prints } + action.subjects.map { it.prints }).distinct()
+        // Tags are told by their kind alone: any number of them is one.
+        val covered = entries.map { entry ->
+            val devices = split(entry.prints)
+            val found = match(present, devices, Namesakes.ENOUGH)
+            entry to present.filterIndexed { index, prints ->
+                found[index] != null || (prints.any(::isTag) && devices.any { isSameDevice(prints, it) })
+            }
+        }
         return action.subjects.all { subject ->
-            devices.any { (entry, all) -> isEnough(entry, subject.weight) && all.any { isSameDevice(subject.prints, it) } }
+            covered.any { (entry, prints) -> isEnough(entry, subject.weight) && subject.prints in prints }
         }
     }
 
@@ -564,7 +663,7 @@ object CheckupRules {
             .flatMap { it.subjects }
             .map { it.prints }
             // Tags are not of the network. Told by the print: the rule may be a newer version's.
-            .filter { prints -> prints.none { it.startsWith("kind:") } }
+            .filter { it.none(::isTag) }
             .distinct()
             .filterNot(isSeen)
     }
@@ -601,8 +700,12 @@ object CheckupRules {
         result: CheckupComparison,
     ): CheckupComparison {
         // Hidden ones still exist: a pair hidden on one side is neither fixed nor new.
-        val now = pairs(block, current)
-        val then = pairs(block, base)
+        // All their devices take part, whatever the problem: a camera that still has another one is not its neighbour.
+        val before = devices(base)
+        val after = devices(current)
+        val same = after.zip(match(after, before)).toMap()
+        val now = pairs(block, current) { prints -> same[prints]?.let { before[it] } ?: prints }
+        val then = pairs(block, base) { it }
         val fixed = mutableListOf<CheckupChange>()
         val new = mutableListOf<CheckupChange>()
         val gone = mutableListOf<CheckupChange>()
@@ -625,23 +728,26 @@ object CheckupRules {
         return result.copy(fixed = result.fixed + fixed, new = result.new + new, gone = result.gone + gone)
     }
 
-    /** A rule and one device it is about. */
-    private class Finding(val change: CheckupChange, val hidden: Boolean) {
-        fun isSameDevice(other: Finding): Boolean {
-            val mine = change.subject
-            val theirs = other.change.subject
-            return if (mine == null || theirs == null) mine == theirs else isSameDevice(mine.prints, theirs.prints)
-        }
+    private fun devices(record: CheckupRecord): List<List<String>> =
+        record.actions.flatMap { it.subjects }.map { it.prints }.filter { it.none(::isTag) }.distinct()
+
+    /** A rule and one device it is about: its prints in the older of the two checkups, or its own when it was not there. */
+    private class Finding(val change: CheckupChange, val hidden: Boolean, val device: List<String>? = null) {
+        fun isSameDevice(other: Finding): Boolean = device == other.device
 
         fun isSame(other: Finding): Boolean = change.rule == other.change.rule && isSameDevice(other)
     }
 
-    private fun pairs(block: CheckupBlock, record: CheckupRecord): List<Finding> = record.actions.flatMap { action ->
+    private fun pairs(
+        block: CheckupBlock,
+        record: CheckupRecord,
+        then: (List<String>) -> List<String>,
+    ): List<Finding> = record.actions.flatMap { action ->
         val rule = CheckupRule.of(action.rule)
         when {
             rule == null || rule.block != block || rule == CheckupRule.REVIEW_DEVICES -> emptyList()
             action.subjects.isEmpty() -> listOf(Finding(CheckupChange(rule, value = action.value), action.hidden))
-            else -> action.subjects.map { Finding(CheckupChange(rule, it, action.value), action.hidden) }
+            else -> action.subjects.map { Finding(CheckupChange(rule, it, action.value), action.hidden, then(it.prints)) }
         }
     }
 }

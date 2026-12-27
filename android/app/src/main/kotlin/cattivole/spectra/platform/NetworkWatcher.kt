@@ -140,7 +140,7 @@ object NetworkWatcher {
         val verdict = lan.lastVerdict
         val newcomers = verdict?.newIps.orEmpty().mapNotNull { ip -> lan.devices.firstOrNull { it.ipAddress == ip } }
         val told = prefs(context).getStringSet(TOLD, emptySet()).orEmpty()
-        val fresh = if (verdict == null || verdict.isBaseline) emptyList() else NetworkWatch.fresh(newcomers, told)
+        val fresh = if (verdict == null || verdict.isBaseline) emptyList() else NetworkWatch.fresh(newcomers, told, lan.devices)
         Log.i(TAG, "scanned ${lan.devices.size} devices, new ${newcomers.size}, to tell ${fresh.size}")
         if (fresh.isEmpty()) return
         NewDeviceNotifier.notify(context, fresh, lan.networkLabel)

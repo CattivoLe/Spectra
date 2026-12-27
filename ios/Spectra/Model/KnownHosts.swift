@@ -8,12 +8,22 @@ import Observation
 /// iOS hides most hardware addresses, so a host is matched by any of several
 /// fingerprints: its MAC when known, the names it gives out, and its address.
 /// A later scan that loses the MAC still finds the host by name or address.
+/// Two hosts can share a name, so each is remembered apart from the others.
 @Observable
 final class KnownHosts {
-    /// Fingerprints seen on one network, each with the first time it was seen.
+    /// The hosts seen on one network.
     struct Network: Codable, Equatable {
+        /// What was kept before hosts were told apart: fingerprints, each with the first time it was seen. A host met
+        /// again takes its own out of here.
         var firstSeen: [String: Date] = [:]
         var baselineAt: Date
+        /// Nil until the first scan that tells them apart.
+        var devices: [Device]?
+    }
+
+    struct Device: Codable, Equatable {
+        var prints: [String]
+        var firstSeen: Date
     }
 
     /// What one scan found out about its devices.
@@ -45,32 +55,60 @@ final class KnownHosts {
     func classify(_ devices: [LANDevice], network: String, now: Date = .now) -> Verdict {
         let isBaseline = networks[network] == nil
         var known = networks[network] ?? Network(baselineAt: now)
-        var newIPs: [String] = []
+        var list = known.devices ?? []
+        // Of two that cannot be told apart, the one with the lower address is the known one: the same on every scan.
+        let devices = devices.sorted { (parseIP($0.ipAddress) ?? 0) < (parseIP($1.ipAddress) ?? 0) }
+        let found = devices.map(\.fingerprints)
+        let places = CheckupRules.match(found, to: list.map(\.prints))
 
-        for device in devices {
-            let prints = device.fingerprints
-            let seen = prints.contains { known.firstSeen[$0] != nil }
-            if !isBaseline, !seen, !device.isGateway, !device.isLocalDevice {
-                device.isNew = true
-                newIPs.append(device.ipAddress)
-            }
-            // A host matched by one fingerprint teaches the others, so the
-            // same device found later by its address alone is still known.
-            let since = prints.compactMap { known.firstSeen[$0] }.min() ?? now
-            for print in prints where known.firstSeen[print] == nil {
-                known.firstSeen[print] = since
+        // What was kept before says whose nothing is, so the surest take theirs first.
+        func sureness(_ index: Int) -> Int {
+            if places[index] != nil { return 4 }
+            let kept = found[index].filter { known.firstSeen[$0] != nil }
+            if kept.contains(where: CheckupRules.isHardware) { return 3 }
+            return (kept.contains(where: CheckupRules.isStrong) ? 1 : 0) * (kept.contains { !CheckupRules.isStrong($0) } ? 2 : 1)
+        }
+        var since: [Date?] = places.map { $0.map { list[$0].firstSeen } }
+        for (index, _) in found.indices.map({ ($0, sureness($0)) }).sorted(by: { ($1.1, $0.0) < ($0.1, $1.0) }) {
+            for print in found[index] {
+                guard let date = known.firstSeen.removeValue(forKey: print) else { continue }
+                since[index] = min(since[index] ?? date, date)
             }
         }
 
+        var newIPs: [String] = []
+        let taken = Set(places.compactMap(\.self)), before = list
+        for (index, device) in devices.enumerated() {
+            let prints = found[index]
+            if let place = places[index] {
+                list[place].prints = CheckupRules.prints(list[place].prints, adding: prints)
+                list[place].firstSeen = since[index] ?? now
+                continue
+            }
+            // It may only have changed its name: the address is enough, unless the host that had it is another for sure.
+            let date = since[index] ?? before.indices.first { place in
+                !taken.contains(place) && before[place].prints.last == prints.last
+                    && !(prints.contains(where: CheckupRules.isHardware) && before[place].prints.contains(where: CheckupRules.isHardware))
+            }.map { before[$0].firstSeen }
+            if !isBaseline, date == nil, !device.isGateway, !device.isLocalDevice {
+                device.isNew = true
+                newIPs.append(device.ipAddress)
+            }
+            list.append(Device(prints: prints, firstSeen: date ?? now))
+        }
+
+        known.devices = list
         networks[network] = known
         persist()
         return Verdict(isBaseline: isBaseline, newIPs: newIPs)
     }
 
-    /// When this network first showed the device, by any of its fingerprints.
+    /// When this network first showed the device.
     func firstSeen(_ device: LANDevice, network: String) -> Date? {
         guard let known = networks[network] else { return nil }
-        return device.fingerprints.compactMap { known.firstSeen[$0] }.min()
+        let prints = device.fingerprints, list = known.devices ?? []
+        if let index = CheckupRules.index(of: prints, in: list.map(\.prints)) { return list[index].firstSeen }
+        return prints.compactMap { known.firstSeen[$0] }.min()
     }
 
     /// Drops everything learned about a network: its next scan is a baseline again.

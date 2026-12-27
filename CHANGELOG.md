@@ -35,6 +35,10 @@ connection, DNS, the tracking tags nearby and the phone itself.
   the Assistant tab no longer loads the model: the first summary does. A new installation
   opens on this tab.
 
+Devices with the same maker's name, such as two cameras of one model, are told apart, on iPhone
+and Android: the second one is marked as new, Android sends a notification about it, the checkup
+reports it, and it no longer gets the name, the note or the "trusted" of the first.
+
 Sensor, on iPhone and Android: when the sensor's firmware is newer than the one inside the
 app, the app no longer offers to install the older one.
 

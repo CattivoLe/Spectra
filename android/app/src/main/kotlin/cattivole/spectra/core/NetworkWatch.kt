@@ -49,20 +49,30 @@ object NetworkWatch {
         return agreed
     }
 
-    /** The devices worth a notice: new to the network, and not the ones an earlier notice was about. */
-    fun fresh(newcomers: List<LanDevice>, told: Set<String>): List<LanDevice> =
-        newcomers.filter { device -> prints(device).none { it in told } }
+    /**
+     * The devices worth a notice: new to the network, and not the ones an earlier notice was about. [present] are all
+     * the devices on the network now: they tell a newcomer from the one told about, when the two share a name.
+     *
+     * An IP address is enough only for a device that has nothing else, now and then: the router hands the same address
+     * to the next newcomer.
+     */
+    fun fresh(newcomers: List<LanDevice>, told: Set<String>, present: List<LanDevice> = newcomers): List<LanDevice> {
+        val known = told.map(::prints)
+        val all = present + newcomers.filter { device -> present.none { it === device } }
+        val found = all.map { it.fingerprints }
+        val seen = all.zip(CheckupRules.match(found, known)).filterIndexed { at, (_, index) ->
+            index != null && found[at].any(CheckupRules::isStrong) == known[index].any(CheckupRules::isStrong)
+        }.map { it.first }
+        return newcomers.filter { device -> seen.none { it === device } }
+    }
 
     /** [told] with these devices added; the oldest go once there are more than [cap]. */
     fun remember(told: Set<String>, devices: List<LanDevice>, cap: Int = 300): Set<String> =
-        (told.toList() + devices.flatMap(::prints)).distinct().takeLast(cap).toCollection(LinkedHashSet())
+        (told.toList() + devices.map { JSONArray(it.fingerprints).toString() }).distinct().takeLast(cap).toCollection(LinkedHashSet())
 
-    /**
-     * What a notice remembers a device by: its hardware address and names. Its IP address only when there is
-     * nothing else, because the router hands the same address to the next newcomer.
-     */
-    private fun prints(device: LanDevice): List<String> =
-        device.fingerprints.filterNot { it.startsWith("ip:") }.ifEmpty { device.fingerprints }
+    /** The fingerprints of one device a notice was about. Before two of one name were told apart, each was kept by itself. */
+    private fun prints(told: String): List<String> =
+        runCatching { JSONArray(told).let { list -> List(list.length()) { list.getString(it) } } }.getOrDefault(listOf(told))
 
     fun encode(home: Home): String = JSONObject()
         .put("label", home.label)

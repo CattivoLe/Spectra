@@ -315,13 +315,13 @@ class CheckupStore(
         setKnown(old, old?.copy(network = network.filled(old.network), own = own) ?: CheckupKnownNetwork(network, own))
     }
 
-    /** Marks what the user already hid in the actions of a new checkup. */
-    fun marked(record: CheckupRecord): CheckupRecord =
-        record.copy(actions = record.actions.map { it.copy(hidden = CheckupRules.isCovered(it, record.network, document.hidden)) })
+    /** Marks what the user already hid in the actions of a new checkup that found [hosts]. */
+    fun marked(record: CheckupRecord, hosts: List<CheckupHost>): CheckupRecord =
+        record.copy(actions = record.actions.map { it.copy(hidden = CheckupRules.isCovered(it, record.network, document.hidden, hosts)) })
 
     /** Keeps a finished checkup; [hosts] are the devices it found, when it looked for them. */
     fun add(finished: CheckupRecord, hosts: List<CheckupHost>) = change {
-        val record = marked(finished)
+        val record = marked(finished, hosts)
         if (!record.isWorthSaving) {
             passing = record
             return@change
@@ -360,9 +360,8 @@ class CheckupStore(
 
     /** Whether a device was on the network during [record], as far as is known now: later checkups move its last time on. */
     private fun seenDuring(record: CheckupRecord): (List<String>) -> Boolean {
-        // Only then looked for: a device that left long ago does not stand in for the one that has its address now.
-        val there = known(record.network)?.devices.orEmpty().filter { it.lastSeen >= record.startedAt }.map { it.prints }
-        return { device -> CheckupRules.indexOf(device, there) != null }
+        val devices = known(record.network)?.devices.orEmpty()
+        return { device -> CheckupRules.isSeen(device, devices, record.startedAt) }
     }
 
     /**

@@ -120,7 +120,7 @@ final class CheckupStore {
     /// What the facts say, against what was known of the network before. Changes nothing: the scene uses it during a run.
     func judge(_ facts: CheckupFacts, id: UUID = UUID(), startedAt: Date = .now, finishedAt: Date = .now) -> Checkup {
         var actions = CheckupRules.actions(facts, known: known(facts.network))
-        for index in actions.indices where CheckupRules.isCovered(actions[index], on: facts.network, by: hidden) {
+        for index in actions.indices where CheckupRules.isCovered(actions[index], on: facts.network, by: hidden, among: facts.hosts) {
             actions[index].hidden = true
         }
         return Checkup(
@@ -140,8 +140,8 @@ final class CheckupStore {
 
     /// By when the network last saw each device, which is true only until the next checkup.
     private func isSeen(during checkup: Checkup) -> ([String]) -> Bool {
-        let devices = known(checkup.network)?.devices.filter { $0.lastSeen >= checkup.startedAt }.map(\.prints) ?? []
-        return { CheckupRules.index(of: $0, in: devices) != nil }
+        let devices = known(checkup.network)?.devices ?? []
+        return { CheckupRules.isSeen($0, among: devices, since: checkup.startedAt) }
     }
 
     /// Only this record goes: the networks and their devices stay, so nothing on them turns new.

@@ -74,8 +74,8 @@ class NetworkWatchTest {
         var told = emptySet<String>()
         for (index in 1..40) told = NetworkWatch.remember(told, listOf(device("10.0.0.$index", name = "host-$index.local")), cap = 30)
         assertEquals(30, told.size)
-        assertTrue("name:host-40" in told)
-        assertFalse("name:host-1" in told)
+        val (newest, oldest) = listOf(40, 1).map { device("10.0.0.$it", name = "host-$it.local") }
+        assertEquals(listOf(oldest), NetworkWatch.fresh(listOf(newest, oldest), told))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package cattivole.spectra.core
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Where [KnownHosts] and [DeviceLabels] keep their text; preferences in the app, a variable in tests. */
@@ -24,7 +25,8 @@ class MemoryTextStore : TextStore {
  *
  * A host is matched by any of several fingerprints: its MAC when known, the
  * names it gives out, and its address. A later scan that loses the MAC still
- * finds the host by name or address.
+ * finds the host by name or address. Two hosts can share a name, so each is
+ * remembered apart from the others.
  */
 class KnownHosts(private val store: TextStore = MemoryTextStore()) {
     /** What one scan found out about its devices. */
@@ -34,8 +36,16 @@ class KnownHosts(private val store: TextStore = MemoryTextStore()) {
         val newIps: List<String>,
     )
 
-    /** network key -> fingerprint -> first time it was seen. */
+    private class Known(val prints: List<String>, val firstSeen: Long)
+
+    /**
+     * network key -> fingerprint -> first time it was seen: what was kept before hosts were told apart. A host met again
+     * takes its own out of here.
+     */
     private val networks = HashMap<String, MutableMap<String, Long>>()
+
+    /** network key -> its hosts. */
+    private val devices = HashMap<String, MutableList<Known>>()
 
     init {
         runCatching {
@@ -45,6 +55,17 @@ class KnownHosts(private val store: TextStore = MemoryTextStore()) {
                 val map = HashMap<String, Long>()
                 for (print in prints.keys()) map[print] = prints.getLong(print)
                 networks[network] = map
+            }
+        }
+        runCatching {
+            val root = JSONObject(store.read(DEVICES) ?: "{}")
+            for (network in root.keys()) {
+                val list = root.getJSONArray(network)
+                devices[network] = MutableList(list.length()) { at ->
+                    val item = list.getJSONObject(at)
+                    val prints = item.getJSONArray("prints")
+                    Known(List(prints.length()) { prints.getString(it) }, item.getLong("firstSeen"))
+                }
             }
         }
     }
@@ -58,32 +79,65 @@ class KnownHosts(private val store: TextStore = MemoryTextStore()) {
     fun classify(devices: Collection<LanDevice>, network: String, now: Long = System.currentTimeMillis()): Verdict {
         val isBaseline = !networks.containsKey(network)
         val known = networks.getOrPut(network) { HashMap() }
+        val list = this.devices.getOrPut(network) { mutableListOf() }
+        // Of two that cannot be told apart, the one with the lower address is the known one: the same on every scan.
+        val sorted = devices.sortedBy { device -> device.ipAddress.split('.').fold(0L) { sum, part -> sum * 256 + (part.toLongOrNull() ?: 0) } }
+        val found = sorted.map { it.fingerprints }
+        val places = CheckupRules.match(found, list.map { it.prints })
+
+        // What was kept before says whose nothing is, so the surest take theirs first.
+        fun sureness(index: Int): Int {
+            if (places[index] != null) return 4
+            val kept = found[index].filter { it in known }
+            if (kept.any(CheckupRules::isHardware)) return 3
+            return (if (kept.any(CheckupRules::isStrong)) 1 else 0) * (if (kept.any { !CheckupRules.isStrong(it) }) 2 else 1)
+        }
+        val since = places.map { place -> place?.let { list[it].firstSeen } }.toMutableList()
+        for ((index, _) in found.indices.map { it to sureness(it) }.sortedByDescending { it.second }) {
+            for (print in found[index]) {
+                val date = known.remove(print) ?: continue
+                since[index] = minOf(since[index] ?: date, date)
+            }
+        }
+
         val newIps = mutableListOf<String>()
-        for (device in devices) {
-            val prints = device.fingerprints
-            val seen = prints.any { it in known }
-            if (!isBaseline && !seen && !device.isGateway && !device.isLocalDevice) {
+        val taken = places.filterNotNull().toSet()
+        val before = list.toList()
+        for ((index, device) in sorted.withIndex()) {
+            val prints = found[index]
+            val place = places[index]
+            if (place != null) {
+                list[place] = Known(CheckupRules.prints(list[place].prints, prints), since[index] ?: now)
+                continue
+            }
+            // It may only have changed its name: the address is enough, unless the host that had it is another for sure.
+            val date = since[index] ?: before.filterIndexed { at, old ->
+                at !in taken && old.prints.last() == prints.last() &&
+                    !(prints.any(CheckupRules::isHardware) && old.prints.any(CheckupRules::isHardware))
+            }.firstOrNull()?.firstSeen
+            if (!isBaseline && date == null && !device.isGateway && !device.isLocalDevice) {
                 device.isNew = true
                 newIps.add(device.ipAddress)
             }
-            // A host matched by one fingerprint teaches the others, so the
-            // same device found later by its address alone is still known.
-            val since = prints.mapNotNull { known[it] }.minOrNull() ?: now
-            for (print in prints) if (print !in known) known[print] = since
+            list.add(Known(prints, date ?: now))
         }
         persist()
         return Verdict(isBaseline, newIps)
     }
 
-    /** When this network first showed the device, by any of its fingerprints. */
+    /** When this network first showed the device. */
     fun firstSeen(device: LanDevice, network: String): Long? {
         val known = networks[network] ?: return null
-        return device.fingerprints.mapNotNull { known[it] }.minOrNull()
+        val prints = device.fingerprints
+        val list = devices[network].orEmpty()
+        CheckupRules.indexOf(prints, list.map { it.prints })?.let { return list[it].firstSeen }
+        return prints.mapNotNull { known[it] }.minOrNull()
     }
 
     /** Drops everything learned about a network: its next scan is a baseline again. */
     fun forget(network: String) {
         networks.remove(network)
+        devices.remove(network)
         persist()
     }
 
@@ -91,10 +145,16 @@ class KnownHosts(private val store: TextStore = MemoryTextStore()) {
         val root = JSONObject()
         for ((network, prints) in networks) root.put(network, JSONObject(prints as Map<*, *>))
         store.write(KEY, root.toString())
+        val lists = JSONObject()
+        for ((network, list) in devices) {
+            lists.put(network, JSONArray(list.map { JSONObject().put("prints", JSONArray(it.prints)).put("firstSeen", it.firstSeen) }))
+        }
+        store.write(DEVICES, lists.toString())
     }
 
     private companion object {
         const val KEY = "knownHosts"
+        const val DEVICES = "knownHostDevices"
     }
 }
 
@@ -117,6 +177,11 @@ data class DeviceLabel(
     val note: String? = null,
     /** The hardware address to wake the host by. Phones rarely see one, so the user types it in. */
     val wakeAddress: MacAddress? = null,
+    /**
+     * What the device was known by when it got the label. Two devices can share a name, so this tells whose label it is.
+     * Null in those saved before.
+     */
+    val prints: List<String>? = null,
 ) {
     val isEmpty: Boolean get() = name == null && trust == DeviceTrust.UNKNOWN && note == null && wakeAddress == null
 
@@ -131,6 +196,9 @@ data class DeviceLabel(
 class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
     private val labels = HashMap<String, DeviceLabel>()
 
+    /** The devices of the last scan. */
+    private var present: List<LanDevice> = emptyList()
+
     init {
         runCatching {
             val root = JSONObject(store.read(KEY) ?: "{}")
@@ -141,6 +209,7 @@ class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
                     trust = DeviceTrust.entries.firstOrNull { it.name == item.optString("trust") } ?: DeviceTrust.UNKNOWN,
                     note = item.optString("note").ifEmpty { null },
                     wakeAddress = WakeOnLan.parse(item.optString("wake")),
+                    prints = item.optJSONArray("prints")?.let { list -> List(list.length()) { list.getString(it) } },
                 )
             }
         }
@@ -149,25 +218,59 @@ class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
     /**
      * The label for this host. A match on the address alone only counts when
      * the address is all the host has: another device that took over the
-     * address must not inherit a "trusted".
+     * address must not inherit a "trusted". Nor must another device of the same
+     * name: while it cannot be told whose label it is, it is nobody's.
      */
     fun label(device: LanDevice): DeviceLabel? {
-        val prints = device.fingerprints
-        val onlyAddress = prints.all { it.startsWith("ip:") }
-        for (print in prints) {
-            if (print.startsWith("ip:") && !onlyAddress) continue
-            labels[print]?.let { return it }
+        val devices = around(device)
+        return labelsOf(devices)[devices.indexOfFirst { it === device }]?.copy(prints = null)
+    }
+
+    /** The devices it is told from: those of its scan. A saved host has none. */
+    private fun around(device: LanDevice): List<LanDevice> = if (present.any { it === device }) present else listOf(device)
+
+    /** The label of each of the devices that are on the network together. */
+    private fun labelsOf(devices: List<LanDevice>): List<DeviceLabel?> {
+        if (labels.isEmpty()) return devices.map { null }
+        val found = devices.map { it.fingerprints }
+
+        /** One saved before labels said whose they are. */
+        fun old(print: String?): DeviceLabel? = labels[print]?.takeIf { it.prints == null }
+        val sure = found.map { old(it.firstOrNull(CheckupRules::isHardware)) }.toMutableList()
+
+        val owned = labels.values.filter { it.prints != null }.associateBy { it.prints!! }
+        val owners = owned.keys.sortedBy { it.joinToString("\n") }
+        val rest = found.indices.filter { sure[it] == null }
+        for ((index, at) in rest.zip(CheckupRules.match(rest.map { found[it] }, owners, CheckupRules.Namesakes.SINGLE))) {
+            val owner = owners[at ?: continue]
+            if (owner.any(CheckupRules::isStrong) || found[index].none(CheckupRules::isStrong)) sure[index] = owned[owner]
         }
-        return null
+
+        return found.mapIndexed { index, prints ->
+            val address = old(prints.last())
+            when {
+                sure[index] != null -> sure[index]
+                prints.none(CheckupRules::isStrong) -> address
+                else -> prints.filter { CheckupRules.isStrong(it) && !CheckupRules.isHardware(it) }.firstNotNullOfOrNull { name ->
+                    val label = old(name)
+                    val shared = found.indices.any { other ->
+                        other != index && name in found[other] && (sure[other] == null || sure[other] == label) &&
+                            found[other].none { CheckupRules.isHardware(it) && it in prints }
+                    }
+                    label.takeIf { it == address || !shared }
+                }
+            }
+        }
     }
 
     /**
      * Stores the label under every fingerprint of the host, replacing what
-     * those fingerprints had, and writes it onto the host.
+     * it had, and writes it onto the host.
      */
     fun set(label: DeviceLabel, device: LanDevice) {
         keep(label, device)
-        apply(device)
+        // Who the other labels belong to may be clear now.
+        if (around(device).size > 1) apply(present) else apply(device)
     }
 
     /** Adds the address to wake the host by to its label. The host itself, which may be a saved one, stays as it is. */
@@ -176,16 +279,42 @@ class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
     }
 
     private fun keep(label: DeviceLabel, device: LanDevice) {
-        val cleaned = label.trimmed()
-        for (print in device.fingerprints) {
-            if (cleaned.isEmpty) labels.remove(print) else labels[print] = cleaned
+        val own = device.fingerprints
+        val devices = around(device)
+        // The others keep their labels. An old one is told whose it is now: the name they share is about to be taken.
+        val others = HashSet<List<String>>()
+        for ((other, theirs) in devices.zip(labelsOf(devices))) {
+            if (other === device || theirs == null) continue
+            val prints = theirs.prints ?: other.fingerprints
+            if (theirs.prints == null) {
+                if (prints.none { it in own }) continue
+                for (print in prints) labels[print] = theirs.copy(prints = prints)
+            }
+            others.add(prints)
+        }
+        // What this one had, also under an address it has left.
+        labels.values.removeAll { kept -> kept.prints?.let { it !in others && CheckupRules.isSameDevice(own, it) } == true }
+
+        val cleaned = label.trimmed().copy(prints = own)
+        for (print in own) {
+            if (!cleaned.isEmpty) labels[print] = cleaned else if (labels[print]?.prints !in others) labels.remove(print)
         }
         persist()
     }
 
+    /**
+     * Copies the stored labels onto the devices of one scan. They go together,
+     * so that of two with one name only the labelled one gets it.
+     */
+    fun apply(devices: Collection<LanDevice>) {
+        present = devices.toList()
+        for ((device, label) in present.zip(labelsOf(present))) write(label, device)
+    }
+
     /** Copies the stored label, if any, onto the host. */
-    fun apply(device: LanDevice) {
-        val label = label(device)
+    fun apply(device: LanDevice) = write(label(device), device)
+
+    private fun write(label: DeviceLabel?, device: LanDevice) {
         device.customName = label?.name
         device.trust = label?.trust ?: DeviceTrust.UNKNOWN
         device.note = label?.note
@@ -199,6 +328,7 @@ class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
             label.name?.let { item.put("name", it) }
             label.note?.let { item.put("note", it) }
             label.wakeAddress?.let { item.put("wake", it.text) }
+            label.prints?.let { item.put("prints", JSONArray(it)) }
             root.put(print, item)
         }
         store.write(KEY, root.toString())

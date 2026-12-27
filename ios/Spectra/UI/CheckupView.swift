@@ -659,7 +659,8 @@ extension LANScanner {
 
     func device(for subject: CheckupSubject, on network: CheckupNetwork?) -> LANDevice? {
         guard isStill(on: network) else { return nil }
-        return sortedDevices.first { CheckupRules.isSameDevice($0.fingerprints, subject.prints) }
+        let devices = sortedDevices
+        return CheckupRules.index(of: subject.prints, in: devices.map(\.fingerprints)).map { devices[$0] }
     }
 
     /// The device is not on the network now. Only a scan of that network since the app was opened can tell.
