@@ -41,7 +41,7 @@
 
 // The phone app finds this tag in a firmware.bin to show which version it
 // carries. The version below points into it, so the linker keeps the tag.
-static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.14.0";
+static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.14.1";
 static constexpr const char* kFirmwareVersion = kFirmwareTag + 11;
 
 // Wire protocol constants (UUIDs, command/message/update bytes) live in
@@ -1715,7 +1715,9 @@ static int blinkCount = 0;
 // Steps taken within the head entry: even lights it, odd turns it off.
 static int blinkStep = 0;
 static uint32_t blinkNextAt = 0;
-static bool ledLit = false;
+// Power is the faint light of a board without a power LED.
+enum class LedState : uint8_t { Off, Lit, Power };
+static LedState ledState = LedState::Off;
 
 static void ledSet(uint8_t r, uint8_t g, uint8_t b) {
 #if SPECTRA_HAS_UI
@@ -1723,24 +1725,36 @@ static void ledSet(uint8_t r, uint8_t g, uint8_t b) {
     return;
   }
   M5.Led.setAllColor(r, g, b);
-  ledLit = (r | g | b) != 0;
+  ledState = (r | g | b) != 0 ? LedState::Lit : LedState::Off;
 #elif defined(SPECTRA_RGB_LED_PIN)
   // Alerts should be seen across a room, like the Cardputer's at full
   // brightness, but this WS2812 sits bare on the board with no diffuser: half
   // power is still bright and does not glare up close.
   constexpr uint16_t kLevel = 128;
-  rgbLedWrite(SPECTRA_RGB_LED_PIN, r * kLevel / 255, g * kLevel / 255, b * kLevel / 255);
-  ledLit = (r | g | b) != 0;
+  rgbLedWriteOrdered(SPECTRA_RGB_LED_PIN, SPECTRA_RGB_LED_ORDER, r * kLevel / 255, g * kLevel / 255,
+                     b * kLevel / 255);
+  ledState = (r | g | b) != 0 ? LedState::Lit : LedState::Off;
 #else
   (void)r;
   (void)g;
   (void)b;
-  ledLit = false;
+  ledState = LedState::Off;
 #endif
 }
 
-static void ledOff() {
-  if (ledLit) {
+// What the LED shows when nothing blinks: dark, or the faint power light. The
+// phone's LED switch turns the power light off as well, for a dark room.
+static void ledRest() {
+#if SPECTRA_POWER_LIGHT
+  if (alertFlags & kAlertLed) {
+    if (ledState != LedState::Power) {
+      rgbLedWriteOrdered(SPECTRA_RGB_LED_PIN, SPECTRA_RGB_LED_ORDER, 0, 6, 0);
+      ledState = LedState::Power;
+    }
+    return;
+  }
+#endif
+  if (ledState != LedState::Off) {
     ledSet(0, 0, 0);
   }
 }
@@ -1758,7 +1772,7 @@ static void serviceLed() {
     blinkStep = 0;
   }
   if (blinkCount == 0) {
-    ledOff();
+    ledRest();
     return;
   }
   if (static_cast<int32_t>(millis() - blinkNextAt) < 0) {
@@ -4563,7 +4577,9 @@ void setup() {
   loadStored();
   loadWifiCreds();
   loadAlertPrefs();
+  // The LED keeps its last colour through a restart: clear it first.
   ledSet(0, 0, 0);
+  ledRest();
   updateInfo();
   setupWatchdog();
   uiDirty = true;
@@ -4737,7 +4753,7 @@ void loop() {
   taskEXIT_CRITICAL(&radioMux);
   if (startScan) {
     // The loop stalls for the scan; do not leave a blink lit through it.
-    ledOff();
+    ledRest();
     if (kind == 0) {
       patrolArmed = true;
       patrolNextBle = true;

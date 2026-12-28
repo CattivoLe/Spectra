@@ -28,7 +28,7 @@ keyboard or battery reading, so `bat` is omitted. Older firmware advertised
 UTF-8 JSON, for example:
 
 ```json
-{"proto":12,"fw":"0.14.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
+{"proto":12,"fw":"0.14.1","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
 ```
 
 `interval` is the current automatic scan interval in seconds, 0 when off.
@@ -57,7 +57,9 @@ Version 9 adds `alerts`, the alert mode flags set with control `0x0C`, and
 `watch`, the number of addresses on the sensor's watch list (`0x0D`).
 Firmware 0.10.1 adds `outputs`, what the board can alert with, in the same
 bits as `alerts` (bit0 sound, bit1 LED): `3` on the Cardputer, `2` on the
-ESP32-C5 (its RGB LED), `0` on the WROOM-32. When it is absent the phone
+ESP32-C5 (its RGB LED) and, since firmware 0.14.1, on the ESP32-S3 board,
+`0` on the WROOM-32. The S3 board has no power LED, so its RGB LED glows a
+faint green while nothing blinks; clearing bit1 turns that off too. When it is absent the phone
 offers every mode, as before.
 
 Version 10 (firmware 0.11.0) adds client traffic (`0x25`) and its count in

@@ -18,6 +18,8 @@ notes name.
   access point says what arrived. An ESP32-C5 no longer restarts now and then during a sweep: its
   scan for networks takes 19 seconds, and the watchdog gave it 20. The apps offer the update; a sensor on older firmware keeps
   working and misses such cameras.
+- Sensor firmware 0.14.1: the ESP32-S3 board shows that it has power, with a faint green light, and
+  blinks on findings like the ESP32-C5. The LED switch on the Sensor tab turns both off.
 - A firmware update from an Android phone no longer stops at once with “The sensor lost its place in
   the image”: when the sensor was ready before Android confirmed the first command, the second part
   of the image was sent before the first. On both phones the update waits long enough for a sweep of
