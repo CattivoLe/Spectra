@@ -217,7 +217,7 @@ final class DemoSensor {
         }
         return [
             sender([0x44, 0x19, 0xB6, 0x10, 0x20, 0x30], home, channel: 6, rssi: -57, up: 180_000...260_000, frame: 1300, down: 9_000, busy: 13),
-            sender([0x30, 0xAE, 0xA4, 0x66, 0x01, 0x7C], hidden, channel: 11, rssi: -71, up: 60_000...90_000, frame: 1300, down: 4_000, busy: 12),
+            sender([0x30, 0xAE, 0xA4, 0x66, 0x01, 0x7C], hidden, channel: 11, rssi: -71, up: 60_000...90_000, frame: 1300, down: 2_400, busy: 12),
             // A phone loading pages: acknowledgements up, the pages down.
             sender([0xF0, 0x18, 0x98, 0x01, 0x02, 0x03], home, channel: 6, rssi: -38, up: 6_000...12_000, frame: 100, down: 140_000, busy: 8),
         ]

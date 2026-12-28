@@ -173,7 +173,138 @@ static void test_streaming_rule() {
   TEST_ASSERT_FALSE(looksLikeStream(client(kPhone, 1250, 150000, 150, 140000, 13)));
   // One photo going up: a burst, then silence.
   TEST_ASSERT_FALSE(looksLikeStream(client(kPhone, 1250, 300000, 220, 2000, 4)));
+  // As many packets down as up, whatever their size.
+  ClientTraffic call = client(kPhone, 1250, 150000, 150, 60000, 13);
+  call.downFrames = 150;
+  TEST_ASSERT_FALSE(looksLikeStream(call));
+  call.downFrames = 100;
+  TEST_ASSERT_TRUE(looksLikeStream(call));
   TEST_ASSERT_FALSE(looksLikeStream(ClientTraffic{}));
+}
+
+// An RTS a PiCam sent for one packet, and for two: about 1200 and 2600 bytes.
+static void test_rts_tells_the_size() {
+  TEST_ASSERT_EQUAL_UINT32(1216, rtsPayloadBytes(292, 9));
+  TEST_ASSERT_EQUAL_UINT32(2592, rtsPayloadBytes(464, 9));
+  TEST_ASSERT_EQUAL_UINT32(736, rtsPayloadBytes(292, 11));  // 6 Mbit/s: slower answers
+  TEST_ASSERT_EQUAL_UINT32(0, rtsPayloadBytes(292, 3));     // 802.11b
+  TEST_ASSERT_EQUAL_UINT32(0, rtsPayloadBytes(140, 9));
+  TEST_ASSERT_EQUAL_UINT32(0, rtsPayloadBytes(0x8001, 9));  // not a duration
+}
+
+static void blockAck(uint8_t out[56], uint8_t tid, uint16_t start, uint8_t received) {
+  memset(out, 0, 56);
+  out[0] = 0x94;
+  out[16] = 0x05;  // compressed
+  out[17] = static_cast<uint8_t>(tid << 4);
+  out[18] = static_cast<uint8_t>(start << 4);
+  out[19] = static_cast<uint8_t>(start >> 4);
+  for (uint8_t i = 0; i < received; ++i) out[20 + i / 8] |= 1u << (i % 8);
+}
+
+static void test_block_ack_is_read() {
+  uint8_t f[56];
+  BlockAck ack{};
+  blockAck(f, 5, 4090, 10);
+  TEST_ASSERT_TRUE(parseBlockAck(f, 32, ack));
+  TEST_ASSERT_EQUAL_UINT8(5, ack.tid);
+  TEST_ASSERT_EQUAL_UINT16(3, ack.newest);  // past the end of the numbers
+  blockAck(f, 0, 100, 200);
+  TEST_ASSERT_TRUE(parseBlockAck(f, 56, ack));
+  TEST_ASSERT_EQUAL_UINT16(299, ack.newest);
+  blockAck(f, 0, 100, 0);
+  TEST_ASSERT_FALSE(parseBlockAck(f, 32, ack));  // nothing arrived
+  blockAck(f, 0, 100, 1);
+  TEST_ASSERT_FALSE(parseBlockAck(f, 28, ack));
+  f[16] = 0x17;  // for several stations at once
+  TEST_ASSERT_FALSE(parseBlockAck(f, 32, ack));
+}
+
+static void test_packets_are_counted_by_their_numbers() {
+  AckCount c{};
+  c.acknowledge({0, 4000});
+  TEST_ASSERT_EQUAL_UINT32(0, c.packets);  // where it started
+  c.acknowledge({0, 4010});
+  c.acknowledge({0, 4010});  // repeated
+  c.acknowledge({0, 4005});  // an old one
+  TEST_ASSERT_EQUAL_UINT32(10, c.packets);
+  c.acknowledge({0, 4});     // round the corner, with acknowledgements missed
+  TEST_ASSERT_EQUAL_UINT32(100, c.packets);
+  c.acknowledge({6, 900});   // another stream has its own numbers
+  c.acknowledge({6, 901});
+  TEST_ASSERT_EQUAL_UINT32(101, c.packets);
+  c.acknowledge({0, 2000});  // too far to be true
+  c.acknowledge({0, 2001});
+  TEST_ASSERT_EQUAL_UINT32(102, c.packets);
+}
+
+// One second of a client whose data frames are not heard: `up` and `down`
+// packets, acknowledged ten times; an RTS of `upUs` or `downUs` before each.
+static ClientTraffic unheard(uint16_t up, uint16_t upUs, uint16_t down, uint16_t downUs) {
+  static ClientPass<4> pass;
+  pass.count = 0;
+  const auto newest = [](uint16_t n, int i) { return static_cast<uint16_t>(n * i / 10); };
+  for (int i = 0; i <= 10; ++i) {
+    const uint32_t at = i * 99;
+    if (up) pass.uplinkAck(kCam, kAp, {0, newest(up, i)}, at);
+    if (down) pass.downlinkAck(kCam, kAp, {0, newest(down, i)}, -50);
+    if (i == 0) continue;
+    if (upUs) pass.uplinkRts(kCam, kAp, rtsPayloadBytes(upUs, 9), -50, at);
+    if (downUs) pass.downlinkRts(kCam, kAp, rtsPayloadBytes(downUs, 9));
+  }
+  pass.settle();
+  if (pass.count == 0) return ClientTraffic{};
+  pass.rows[0].listenMs = 1000;
+  return pass.rows[0];
+}
+
+static void test_streaming_rule_without_data_frames() {
+  // A PiCam: 231 packets of 1427 bytes, 63 answers of 60.
+  const ClientTraffic cam = unheard(231, 4260, 63, 210);
+  TEST_ASSERT_EQUAL_UINT16(231, cam.upFrames);
+  TEST_ASSERT_UINT32_WITHIN(33000, 329653, cam.upBytes);
+  TEST_ASSERT_EQUAL_UINT16(63, cam.downFrames);
+  TEST_ASSERT_TRUE(looksLikeStream(cam));
+  // The same without RTS, and with the access point out of earshot.
+  TEST_ASSERT_TRUE(looksLikeStream(unheard(231, 0, 63, 0)));
+  TEST_ASSERT_TRUE(looksLikeStream(unheard(0, 4260, 0, 0)));
+  // Of unknown size it takes 40 a second. A phone in use: 33, few coming back.
+  TEST_ASSERT_TRUE(looksLikeStream(unheard(40, 0, 10, 0)));
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(33, 0, 10, 0)));
+  // Neither the size nor the other direction is known: it may be a phone that
+  // watches a video, and nothing can be said.
+  TEST_ASSERT_EQUAL_UINT16(0, unheard(110, 0, 0, 0).upFrames);
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(110, 0, 0, 0)));
+  // A download: 400 packets down, 200 acknowledgements up.
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(200, 400, 400, 6500)));
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(200, 0, 400, 0)));
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(0, 400, 400, 0)));
+  // A video call, also when the access point sends twice as fast, on two
+  // antennas, and its packets look half the size.
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(150, 2400, 150, 2400)));
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(150, 2400, 150, 1200)));
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(150, 2400, 150, 0)));
+  TEST_ASSERT_FALSE(looksLikeStream(unheard(150, 0, 150, 0)));
+}
+
+static void test_settling_a_channel() {
+  static ClientPass<4> pass;
+  pass.count = 0;
+  // Only receives: no record.
+  pass.downlinkAck(kPhone, kAp, {0, 1}, -40);
+  pass.downlinkAck(kPhone, kAp, {0, 90}, -40);
+  // Decoded frames and acknowledged ones are not added up.
+  pass.uplink(kCam, kAp, 1400, -60, 0);
+  pass.uplink(kCam, kAp, 1400, -60, 100);
+  pass.uplinkAck(kCam, kAp, {0, 10}, 200);
+  pass.uplinkAck(kCam, kAp, {0, 11}, 300);
+  pass.settle();
+  TEST_ASSERT_EQUAL_UINT32(1, pass.count);
+  TEST_ASSERT_EQUAL_MEMORY(kCam, pass.rows[0].mac, 6);
+  TEST_ASSERT_EQUAL_UINT32(2800, pass.rows[0].upBytes);
+  TEST_ASSERT_EQUAL_UINT16(2, pass.rows[0].upFrames);
+  TEST_ASSERT_EQUAL_UINT8(4, busySlots(pass.rows[0]));
+  TEST_ASSERT_EQUAL_INT8(-60, pass.rows[0].rssi);
 }
 
 static void test_stream_is_announced_once_it_keeps_up() {
@@ -330,6 +461,11 @@ int main() {
   RUN_TEST(test_null_frames_are_not_data);
   RUN_TEST(test_sweep_keeps_the_best_channel);
   RUN_TEST(test_streaming_rule);
+  RUN_TEST(test_rts_tells_the_size);
+  RUN_TEST(test_block_ack_is_read);
+  RUN_TEST(test_packets_are_counted_by_their_numbers);
+  RUN_TEST(test_streaming_rule_without_data_frames);
+  RUN_TEST(test_settling_a_channel);
   RUN_TEST(test_stream_is_announced_once_it_keeps_up);
   RUN_TEST(test_stream_under_two_access_points_counts_once);
   RUN_TEST(test_client_traffic_layout);

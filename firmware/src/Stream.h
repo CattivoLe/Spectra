@@ -80,11 +80,121 @@ inline uint8_t totalSlots(uint16_t listenMs) {
 // those to announce power saving, they are not traffic.
 inline constexpr bool dataSubtypeCarriesData(uint8_t subtype) { return (subtype & 0x04) == 0; }
 
-// Counts for the channel being listened to. A row is opened by uplink, the
-// only direction that says what a client sends.
+// ---------------------------------------------------------------------------
+// Counting data that is not heard
+// ---------------------------------------------------------------------------
+
+// The radio does not hand over a fast client's 802.11n data frames, but it
+// does hear the short frames around them, sent at old, slow rates. An RTS says
+// how long the exchange it opens will take, a Block Ack which packets arrived.
+// Measured next to a camera on the ESP32-S3: docs/protocol.md (0x25).
+
+// An RTS reserves time for the CTS, the Block Ack, the gaps and the preamble
+// too. That part, for responses at 24 Mbit/s and for slower ones.
+inline constexpr uint32_t kRtsOverheadUs = 140;
+inline constexpr uint32_t kRtsOverheadSlowUs = 200;
+// 65 Mbit/s, the top rate of one antenna at 20 MHz with the long guard
+// interval. A slower client is taken to send more than it does.
+inline constexpr uint32_t kAirBytesPerUs = 8;
+inline constexpr uint32_t kFullFrameBytes = 1500;
+// Acknowledged packets of a client that sends no RTS: their size is unknown.
+// They count only when something is heard of the other direction as well: the
+// answers of a phone that watches a video look like a feed otherwise.
+// The least the streaming rule takes for media, so such a client has to send
+// 40 packets a second. A phone in use was seen to send 33 without a pause.
+inline constexpr uint32_t kUnknownFrameBytes = 200;
+
+// Bytes the exchange opened by an RTS has room for, 0 when it cannot be told.
+// `rate` is the driver's code: below 8 is 802.11b, where the answers take most
+// of the time.
+inline uint32_t rtsPayloadBytes(uint16_t durationUs, uint8_t rate) {
+  if (rate < 8) return 0;
+  const bool fast = rate == 8 || rate == 9 || rate == 12 || rate == 13;  // 48, 24, 54, 36 Mbit/s
+  const uint32_t overhead = fast ? kRtsOverheadUs : kRtsOverheadSlowUs;
+  // Bit 15 set is not a duration.
+  if (durationUs <= overhead || durationUs > 0x7FFF) return 0;
+  return (durationUs - overhead) * kAirBytesPerUs;
+}
+
+// What a compressed Block Ack says: how far the receiver got.
+struct BlockAck {
+  uint8_t tid;
+  uint16_t newest;  // sequence number of the last packet received
+};
+
+// `length` is the whole frame with its FCS: 32 bytes with a 64-packet bitmap,
+// 56 with a 256-packet one (802.11ax).
+inline bool parseBlockAck(const uint8_t *frame, uint16_t length, BlockAck &out) {
+  if (length != 32 && length != 56) return false;
+  if (((frame[16] >> 1) & 0x0F) != 2) return false;  // several clients or streams in one
+  out.tid = frame[17] >> 4;
+  if (out.tid > 7) return false;
+  const uint16_t start = static_cast<uint16_t>((frame[18] | (frame[19] << 8)) >> 4);
+  for (int bit = (length == 56 ? 256 : 64) - 1; bit >= 0; --bit) {
+    if ((frame[20 + bit / 8] >> (bit % 8)) & 1) {
+      out.newest = (start + bit) & 0x0FFF;
+      return true;
+    }
+  }
+  return false;
+}
+
+// One direction of one client.
+struct AckCount {
+  uint32_t rtsBytes;
+  uint16_t rts;      // the ones a size was read from
+  uint16_t acks;
+  uint32_t packets;
+  uint16_t newest[8];
+  uint8_t started;   // bit per TID: `newest` is set
+
+  void reserve(uint32_t bytes) {
+    if (bytes == 0 || rts == 0xFFFF) return;
+    ++rts;
+    rtsBytes += bytes;
+  }
+
+  // Counts by how far the sequence numbers moved, so an acknowledgement that
+  // was missed costs nothing. The first one only sets the start.
+  void acknowledge(const BlockAck &ack) {
+    if (acks < 0xFFFF) ++acks;
+    const uint8_t bit = static_cast<uint8_t>(1u << ack.tid);
+    const uint16_t moved = (ack.newest - newest[ack.tid]) & 0x0FFF;
+    if ((started & bit) != 0) {
+      if (moved == 0 || moved > 2048) return;  // the same again, or an old one
+      // Further than any window: the count started over.
+      if (moved <= 1024) packets += moved;
+    }
+    started |= bit;
+    newest[ack.tid] = ack.newest;
+  }
+
+  // `size` is what a packet is taken to be when no RTS tells.
+  void total(uint32_t size, uint32_t &bytes, uint32_t &frames) const {
+    if (packets == 0) {
+      // The access point is out of earshot: only the client's RTS were heard.
+      bytes = rtsBytes;
+      frames = (rtsBytes + kFullFrameBytes - 1) / kFullFrameBytes;
+      return;
+    }
+    frames = packets;
+    if (rts == 0) {
+      bytes = packets * size;
+      return;
+    }
+    // Not every exchange opens with an RTS, and not every RTS is heard.
+    const uint64_t scaled = acks > rts ? static_cast<uint64_t>(rtsBytes) * acks / rts : rtsBytes;
+    const uint32_t most = packets * kFullFrameBytes;
+    bytes = scaled < most ? static_cast<uint32_t>(scaled) : most;
+  }
+};
+
+// Counts for the channel being listened to.
 template <size_t N>
 struct ClientPass {
   ClientTraffic rows[N];
+  AckCount up[N];
+  AckCount down[N];
   size_t count = 0;
 
   ClientTraffic *find(const uint8_t *mac, const uint8_t *bssid) {
@@ -96,20 +206,12 @@ struct ClientPass {
 
   void uplink(const uint8_t *mac, const uint8_t *bssid, uint16_t length, int8_t rssi,
               uint32_t elapsedMs) {
-    ClientTraffic *row = find(mac, bssid);
-    if (row == nullptr) {
-      if (count >= N) return;
-      row = &rows[count++];
-      memset(row, 0, sizeof(*row));
-      memcpy(row->mac, mac, 6);
-      memcpy(row->bssid, bssid, 6);
-      row->rssi = rssi;
-    }
+    ClientTraffic *row = open(mac, bssid);
+    if (row == nullptr) return;
     row->upBytes += length;
     if (row->upFrames < 0xFFFF) row->upFrames++;
-    if (rssi > row->rssi) row->rssi = rssi;
-    const uint32_t slot = elapsedMs / kSlotMs;
-    row->slots |= 1u << (slot > 31 ? 31 : slot);
+    heard(*row, rssi);
+    mark(*row, elapsedMs);
   }
 
   void downlink(const uint8_t *mac, const uint8_t *bssid, uint16_t length) {
@@ -119,12 +221,100 @@ struct ClientPass {
     if (row->downFrames < 0xFFFF) row->downFrames++;
   }
 
+  // The client asks for the air to send in.
+  void uplinkRts(const uint8_t *mac, const uint8_t *bssid, uint32_t bytes, int8_t rssi,
+                 uint32_t elapsedMs) {
+    ClientTraffic *row = open(mac, bssid);
+    if (row == nullptr) return;
+    up[row - rows].reserve(bytes);
+    heard(*row, rssi);
+    mark(*row, elapsedMs);
+  }
+
+  void downlinkRts(const uint8_t *mac, const uint8_t *bssid, uint32_t bytes) {
+    ClientTraffic *row = open(mac, bssid);
+    if (row != nullptr) down[row - rows].reserve(bytes);
+  }
+
+  // The access point says what it got from the client.
+  void uplinkAck(const uint8_t *mac, const uint8_t *bssid, const BlockAck &ack,
+                 uint32_t elapsedMs) {
+    ClientTraffic *row = open(mac, bssid);
+    if (row == nullptr) return;
+    up[row - rows].acknowledge(ack);
+    mark(*row, elapsedMs);
+  }
+
+  // The client says what it got.
+  void downlinkAck(const uint8_t *mac, const uint8_t *bssid, const BlockAck &ack, int8_t rssi) {
+    ClientTraffic *row = open(mac, bssid);
+    if (row == nullptr) return;
+    down[row - rows].acknowledge(ack);
+    heard(*row, rssi);
+  }
+
+  // Once the channel is done: what was decoded or what was acknowledged,
+  // whichever is more. Not the sum, a frame can be in both. Clients that sent
+  // no data are dropped.
+  void settle() {
+    size_t kept = 0;
+    for (size_t i = 0; i < count; ++i) {
+      ClientTraffic row = rows[i];
+      uint32_t bytes = 0;
+      uint32_t frames = 0;
+      const bool answered = row.downFrames != 0 || down[i].packets != 0 || down[i].rtsBytes != 0;
+      if (up[i].rts != 0 || answered) {
+        up[i].total(kUnknownFrameBytes, bytes, frames);
+        take(bytes, frames, row.upBytes, row.upFrames);
+      }
+      if (row.upFrames == 0) continue;
+      if (row.rssi == kNotHeard) row.rssi = kFaintest;
+      down[i].total(row.upBytes / row.upFrames, bytes, frames);
+      take(bytes, frames, row.downBytes, row.downFrames);
+      rows[kept++] = row;
+    }
+    count = kept;
+  }
+
   // A client that keeps sending, on a channel nothing was expected on.
   bool anySending() const {
     for (size_t i = 0; i < count; ++i) {
       if (busySlots(rows[i]) >= 2) return true;
     }
     return false;
+  }
+
+ private:
+  static constexpr int8_t kNotHeard = -128;
+  // Only its access point's answers were heard.
+  static constexpr int8_t kFaintest = -100;
+
+  ClientTraffic *open(const uint8_t *mac, const uint8_t *bssid) {
+    ClientTraffic *row = find(mac, bssid);
+    if (row != nullptr || count >= N) return row;
+    memset(&up[count], 0, sizeof(up[count]));
+    memset(&down[count], 0, sizeof(down[count]));
+    row = &rows[count++];
+    memset(row, 0, sizeof(*row));
+    memcpy(row->mac, mac, 6);
+    memcpy(row->bssid, bssid, 6);
+    row->rssi = kNotHeard;
+    return row;
+  }
+
+  static void heard(ClientTraffic &row, int8_t rssi) {
+    if (rssi > row.rssi) row.rssi = rssi;
+  }
+
+  static void mark(ClientTraffic &row, uint32_t elapsedMs) {
+    const uint32_t slot = elapsedMs / kSlotMs;
+    row.slots |= 1u << (slot > 31 ? 31 : slot);
+  }
+
+  static void take(uint32_t bytes, uint32_t frames, uint32_t &haveBytes, uint16_t &haveFrames) {
+    if (frames == 0 || bytes <= haveBytes) return;
+    haveBytes = bytes;
+    haveFrames = frames > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(frames);
   }
 };
 
@@ -185,13 +375,16 @@ struct ClientSweep {
 // ---------------------------------------------------------------------------
 
 // 64 kbit/s heard. A camera sends several times that, but the sensor does not
-// hear every frame. Not calibrated on a real camera yet.
+// hear every frame.
 inline constexpr uint32_t kStreamMinBytesPerSecond = 8000;
 // Media goes out in large frames. TCP acknowledgements of a download are about
 // 100 bytes, and their download may be in frames the sensor cannot decode.
 inline constexpr uint32_t kStreamMinFrameBytes = 200;
 // Sends at least this many times what it receives: a call is symmetrical.
 inline constexpr uint32_t kStreamUpOverDown = 2;
+// And this many times the packets, in halves (1.5): a call has as many both
+// ways whatever their size, a feed over TCP gets one answer for two packets.
+inline constexpr uint32_t kStreamFrameHalvesOverDown = 3;
 // Share of the 100 ms slots with uplink in them. A feed does not pause.
 inline constexpr uint32_t kStreamBusyPercent = 60;
 // Sweeps in a row it has to keep up, and how many are remembered.
@@ -203,6 +396,7 @@ inline bool looksLikeStream(const ClientTraffic &c) {
   return uplinkBytesPerSecond(c) >= kStreamMinBytesPerSecond &&
          c.upBytes >= kStreamMinFrameBytes * c.upFrames &&
          c.upBytes / kStreamUpOverDown >= c.downBytes &&
+         2u * c.upFrames >= kStreamFrameHalvesOverDown * c.downFrames &&
          busySlots(c) * 100u >= kStreamBusyPercent * totalSlots(c.listenMs);
 }
 

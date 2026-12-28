@@ -18,10 +18,11 @@ object Threats {
     const val STREAMING_SCANS_KEPT = 4
 
     // The rule for one client, used when the sensor counts by client (firmware 0.11+). Same numbers as `Stream.h`,
-    // where each is explained. Not calibrated on a real camera yet.
+    // where each is explained.
     const val CLIENT_MIN_BYTES_PER_SECOND = 8_000L
     const val CLIENT_MIN_FRAME_BYTES = 200L
     const val CLIENT_UP_OVER_DOWN = 2
+    const val CLIENT_FRAME_HALVES_OVER_DOWN = 3
     const val CLIENT_BUSY_PERCENT = 60
 
     enum class Severity { WARNING, CRITICAL }

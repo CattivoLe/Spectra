@@ -15,10 +15,11 @@ enum Threats {
     nonisolated static let streamingScansKept = 4
 
     // The rule for one client, used when the sensor counts by client (firmware 0.11+). Same numbers as `Stream.h`,
-    // where each is explained. Not calibrated on a real camera yet.
+    // where each is explained.
     nonisolated static let clientMinBytesPerSecond = 8_000
     nonisolated static let clientMinFrameBytes = 200
     nonisolated static let clientUpOverDown = 2
+    nonisolated static let clientFrameHalvesOverDown = 3
     nonisolated static let clientBusyPercent = 60
 
     enum Severity: Int, Comparable {

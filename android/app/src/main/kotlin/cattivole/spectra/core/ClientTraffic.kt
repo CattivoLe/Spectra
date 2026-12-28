@@ -12,7 +12,7 @@ data class ClientTraffic(
     val rssi: Int,
     /** How long the sensor really listened on that channel. */
     val listenMs: Int,
-    /** Client to access point. */
+    /** Client to access point. An estimate when the sensor heard only the acknowledgements (firmware 0.14 and later). */
     val upBytes: Long,
     val upFrames: Int,
     /** Access point to client, from the first frame the client sent. */
@@ -31,6 +31,7 @@ data class ClientTraffic(
             upBytesPerSecond >= Threats.CLIENT_MIN_BYTES_PER_SECOND &&
             upBytes >= Threats.CLIENT_MIN_FRAME_BYTES * upFrames &&
             upBytes / Threats.CLIENT_UP_OVER_DOWN >= downBytes &&
+            2 * upFrames >= Threats.CLIENT_FRAME_HALVES_OVER_DOWN * downFrames &&
             busySlots * 100 >= Threats.CLIENT_BUSY_PERCENT * totalSlots
 }
 

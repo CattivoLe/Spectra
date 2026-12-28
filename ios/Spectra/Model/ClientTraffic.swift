@@ -10,7 +10,7 @@ nonisolated struct ClientTraffic: Equatable, Codable, Sendable {
     var rssi: Int
     /// How long the sensor really listened on that channel.
     var listenMs: Int
-    /// Client to access point.
+    /// Client to access point. An estimate when the sensor heard only the acknowledgements (firmware 0.14 and later).
     var upBytes: UInt32
     var upFrames: Int
     /// Access point to client, from the first frame the client sent.
@@ -30,6 +30,7 @@ nonisolated struct ClientTraffic: Equatable, Codable, Sendable {
         return upBytesPerSecond >= Threats.clientMinBytesPerSecond
             && Int(upBytes) >= Threats.clientMinFrameBytes * upFrames
             && Int(upBytes) / Threats.clientUpOverDown >= Int(downBytes)
+            && 2 * upFrames >= Threats.clientFrameHalvesOverDown * downFrames
             && busySlots * 100 >= Threats.clientBusyPercent * totalSlots
     }
 

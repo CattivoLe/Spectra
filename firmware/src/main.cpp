@@ -41,7 +41,7 @@
 
 // The phone app finds this tag in a firmware.bin to show which version it
 // carries. The version below points into it, so the linker keeps the tag.
-static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.13.0";
+static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.14.0";
 static constexpr const char* kFirmwareVersion = kFirmwareTag + 11;
 
 // Wire protocol constants (UUIDs, command/message/update bytes) live in
@@ -66,7 +66,8 @@ static constexpr uint8_t kSniffChannels[] = {
 
 // Task watchdog. loop() and the long scans it runs are fed below. The timeout
 // sits well above the longest legitimate blocking stretch — a full LoRa sweep
-// (~37 s) is fed per channel, a Bluetooth scan blocks ~6 s in one call — so it
+// (~37 s) is fed per channel, a Wi-Fi scan with 5 GHz (~19 s) while it is waited
+// for, a Bluetooth scan blocks ~6 s in one call — so it
 // only trips on a genuine hang, rebooting the sensor instead of leaving it dead.
 static constexpr uint32_t kWatchdogTimeoutMs = 20000;
 
@@ -582,6 +583,7 @@ static void foldPass(uint8_t channel, uint32_t listenMs) {
   taskEXIT_CRITICAL(&sniffMux);
 
   if (listenMs == 0) return;
+  clients.settle();
   for (size_t i = 0; i < trafficCount; ++i) {
     const uint32_t bytes = scaleToWindow(traffic[i].bytes, listenMs);
     const uint32_t packets = scaleToWindow(traffic[i].packets, listenMs);
@@ -714,10 +716,53 @@ static void IRAM_ATTR recordRawFrame(const uint8_t *frame, uint16_t sigLen, int8
   taskEXIT_CRITICAL_ISR(&rawMux);
 }
 
-static void IRAM_ATTR promiscuousCallback(void *buf, wifi_promiscuous_pkt_type_t type) {
-  if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA) return;
+/// RTS and Block Ack tell how much a client moves when its data frames are not
+/// heard. Neither says which side is the access point, so it has to be one the
+/// scan knows, and this has to be its channel.
+static void recordControl(const uint8_t *frame, uint16_t length, uint8_t rate, int8_t rssi) {
+  const uint8_t channel = sniffChannel;
+  if (channel == 0) return;
+  const uint8_t subtype = frame[0] >> 4;
+  const bool rts = subtype == 11 && length == 20;
+  BlockAck ack;
+  if (!rts && !(subtype == 9 && parseBlockAck(frame, length, ack))) return;
 
+  const uint8_t *to = frame + 4;
+  uint8_t from[6];
+  memcpy(from, frame + 10, 6);
+  from[0] &= 0xFE;  // set in the sender's address to announce its bandwidth
+  const bool toAp = homeChannel(to) == channel;
+  const bool fromAp = homeChannel(from) == channel;
+  if (toAp == fromAp) return;
+  const uint8_t *client = toAp ? from : to;
+  if (isMulticast(client) || macEqual(client, ownMac)) return;
+
+  const uint32_t elapsed = millis() - sniffStartedMs;
+  const uint32_t bytes =
+      rts ? rtsPayloadBytes(static_cast<uint16_t>(frame[2] | (frame[3] << 8)), rate) : 0;
+  taskENTER_CRITICAL(&sniffMux);
+  if (rts && toAp) {
+    passClients.uplinkRts(from, to, bytes, rssi, elapsed);
+  } else if (rts) {
+    passClients.downlinkRts(to, from, bytes);
+  } else if (fromAp) {
+    passClients.uplinkAck(to, from, ack, elapsed);
+  } else {
+    passClients.downlinkAck(from, to, ack, rssi);
+  }
+  taskEXIT_CRITICAL(&sniffMux);
+}
+
+static void IRAM_ATTR promiscuousCallback(void *buf, wifi_promiscuous_pkt_type_t type) {
   const auto *pkt = static_cast<const wifi_promiscuous_pkt_t *>(buf);
+  if (type == WIFI_PKT_MISC) return;  // no contents
+  // By the frame itself: on the ESP32-C5 the driver's label can be wrong.
+  if (((pkt->payload[0] >> 2) & 0x03) == 1) {
+    if (!rawActive && pkt->rx_ctrl.rx_state == 0) {
+      recordControl(pkt->payload, pkt->rx_ctrl.sig_len, pkt->rx_ctrl.rate, pkt->rx_ctrl.rssi);
+    }
+    return;
+  }
   if (pkt->rx_ctrl.sig_len < 24) return;
 
   // Raw capture takes over the callback: just copy frames, skip the per-AP
@@ -2976,9 +3021,8 @@ static void alertScanFindings() {
 /// each of them sends and receives.
 ///
 /// What this cannot hear is described in docs/protocol.md ("What the sensor
-/// does not hear"). The DATA bit of the filter already lets aggregated frames
-/// through: the driver tests MPDUs against DATA|DATA_MPDU and A-MPDU subframes
-/// against DATA|DATA_AMPDU, on the ESP32, the S3 and the C5 alike.
+/// does not hear"). Aggregated data does not arrive whatever the filter says,
+/// so RTS and Block Ack are listened to as well.
 static void sniffStations() {
   capturedStations.clear();
   capturedProbes.clear();
@@ -3011,9 +3055,13 @@ static void sniffStations() {
   const uint32_t extra = sniffExtraMs(audible.size());
   uint8_t surprises = 0;
 
-  wifi_promiscuous_filter_t filt = {
-      .filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA};
+  wifi_promiscuous_filter_t filt = {.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT |
+                                                   WIFI_PROMIS_FILTER_MASK_DATA |
+                                                   WIFI_PROMIS_FILTER_MASK_CTRL};
+  wifi_promiscuous_filter_t control = {.filter_mask = WIFI_PROMIS_CTRL_FILTER_MASK_RTS |
+                                                      WIFI_PROMIS_CTRL_FILTER_MASK_BA};
   esp_wifi_set_promiscuous_filter(&filt);
+  esp_wifi_set_promiscuous_ctrl_filter(&control);
   esp_wifi_set_promiscuous_rx_cb(promiscuousCallback);
   esp_wifi_set_promiscuous(true);
 
@@ -3158,6 +3206,21 @@ static void pumpRawCapture() {
   }
 }
 
+// Waits for a Wi-Fi scan and keeps the watchdog fed: on the ESP32-C5 one of both
+// bands takes 19 seconds, and in one blocking call it ran into the timeout.
+static int16_t scanWifi(uint32_t msPerChannel) {
+  int16_t found = WiFi.scanNetworks(true, true, false, msPerChannel);
+  while (found == WIFI_SCAN_RUNNING) {
+    esp_task_wdt_reset();
+    delay(20);
+    found = WiFi.scanComplete();
+    // It reads two flags one after the other, and the scan may end in between.
+    if (found == WIFI_SCAN_FAILED) found = WiFi.scanComplete();
+  }
+  esp_task_wdt_reset();
+  return found;
+}
+
 static void runScan() {
   if (otaActive) {
     return;
@@ -3169,7 +3232,7 @@ static void runScan() {
   const uint32_t started = millis();
 
   // Phase 1: standard AP scan.
-  const int16_t found = WiFi.scanNetworks(false, true, false, kMsPerChannel);
+  const int16_t found = scanWifi(kMsPerChannel);
 
   lastResults.clear();
   keptWifi.clear();
@@ -3748,7 +3811,7 @@ static void startWifiPick() {
   }
   drawStatus("Scanning Wi-Fi...");
   wifiList.clear();
-  const int16_t n = WiFi.scanNetworks(false, true);
+  const int16_t n = scanWifi(300);
   for (int16_t i = 0; i < n && wifiList.size() < 24; ++i) {
     const String s = WiFi.SSID(i);
     if (s.length() == 0) {

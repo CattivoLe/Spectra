@@ -28,7 +28,7 @@ keyboard or battery reading, so `bat` is omitted. Older firmware advertised
 UTF-8 JSON, for example:
 
 ```json
-{"proto":12,"fw":"0.13.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
+{"proto":12,"fw":"0.14.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
 ```
 
 `interval` is the current automatic scan interval in seconds, 0 when off.
@@ -65,6 +65,9 @@ Version 10 (firmware 0.11.0) adds client traffic (`0x25`) and its count in
 count is past the fields they read. An app that gets a `0x12` without the
 count is talking to an older sensor and judges access points by `0x17`, as
 before. Either way round, the app only says the versions differ.
+
+Firmware 0.14.0 keeps version 12: `0x25` has the same fields, now filled in
+also for clients whose data frames are not heard.
 
 Version 12 (firmware 0.13.0) adds help on the phone's network: controls `0x10`
 and `0x11`, answers `0x27` and `0x28`. Older apps ignore the answers; older
@@ -520,6 +523,32 @@ included. Null and QoS Null frames (power saving) are not counted. Downlink is
 counted from the client's first uplink frame on. Group-addressed frames and
 four-address frames (mesh backhaul, repeaters) are left out.
 
+**Counting what is not heard** (firmware 0.14.0). The radio does not hand over
+the data frames of a fast 802.11n client, see below. It does hear the short
+control frames around them, so the sensor also counts by those, for clients of
+an access point the scan heard, on its channel:
+
+- packets, by how far the sequence number of the newest packet in a compressed
+  Block Ack moved. A missed Block Ack costs nothing; the first one in a listen
+  only sets the start.
+- bytes, from the RTS: (duration − 140 µs) × 8 bytes, for the CTS, the Block
+  Ack, the gaps and the preamble, then 65 Mbit/s; 200 µs instead of 140 when
+  the RTS is slower than 24 Mbit/s, nothing from an 802.11b one. Scaled up when
+  there are more Block Acks than RTS, and at most 1500 bytes a packet.
+- without any RTS a packet up is taken for 200 bytes, the least the streaming
+  rule below accepts, and one down for as large as those up. So the bytes of
+  such a client are a lower bound, and it takes 40 packets a second to look
+  like a stream. It counts only when something is heard of the other direction
+  too: not every phone's acknowledgements are, and the answers it sends while it
+  downloads would look like a feed. With RTS but no Block Ack (the access point is out of earshot)
+  the bytes are divided into packets of 1500.
+
+Bytes counted so are an estimate: high for a client on a slow link, low for one
+on two antennas. For each direction the record has either this or what was
+decoded, whichever is more bytes. Busy slots count both. RSSI is −100 when only
+the access point's answers were heard. An acknowledged frame sent on its own is
+answered by a plain ACK, which names no sender and is not counted.
+
 A strong frame is also heard, in part, on the neighbouring channels. Where the
 scan knows the AP's channel only that channel counts; for an AP the scan did
 not hear, the channel with the highest uplink rate is the one reported. Counts
@@ -543,26 +572,27 @@ sweep when all of these hold:
   download are about 100, and the download itself may be in frames the sensor
   cannot decode;
 - uplink bytes at least twice the downlink bytes: a call goes both ways;
+- uplink frames at least one and a half times the downlink frames (since
+  0.14.0): a call has as many both ways whatever their size, a feed over TCP
+  gets one answer for two packets;
 - at least 60 % of the 100 ms slices busy.
 
 Each sweep like that adds one to the client's score (at most 4), each other
 sweep takes one off; at 3 the client is reported. The sensor's own alert and
 both phone apps use the same rule and numbers (`firmware/src/Stream.h`). They
-have **not been calibrated on a real camera**: they are derived from typical
-bitrates. A microphone with a low-bitrate codec (small packets) stays below
+are derived from typical bitrates and **not calibrated yet**. A microphone with a low-bitrate codec (small packets) stays below
 them. A backup or a live broadcast from a phone looks the same as a camera.
 An app judges access points by `0x17` only when the sensor sends no client
 records, because a network is also busy when someone watches a film.
 
-**What the sensor does not hear.** The counts are what it decoded, not what
-was sent:
+**What the sensor does not hear.** The counts are not all that was sent:
 
-- *Aggregated frames are heard.* The promiscuous filter MGMT | DATA lets
-  A-MPDU subframes through one by one: the driver checks an MPDU against
-  DATA | DATA_MPDU and an A-MPDU subframe against DATA | DATA_AMPDU, so the
-  DATA bit alone is enough. Checked in the driver library of the pinned IDF
-  for ESP32, ESP32-S3 and ESP32-C5 (`wDev_SnifferRxAmpdu`); not measured on
-  the air.
+- *Aggregated 802.11n data* is not handed over. Measured on 2026-12-28 a metre
+  from a camera sending 230 packets a second at 72 Mbit/s: not one of its data
+  frames arrived, on the ESP32-S3 with any promiscuous filter and on the
+  ESP32-C5 with MGMT | DATA, while its RTS came in at −50 dBm. The driver's own
+  code lets such frames through (`wDev_SnifferRxAmpdu`), so they are lost before
+  it; why is not known. Hence the counting by RTS and Block Ack above.
 - *40 MHz frames* are not decoded: the radio is tuned to a 20 MHz channel. On
   2.4 GHz most cameras use 20 MHz; an access point advertising a secondary
   channel (`0x11`, offset 11) may carry some clients at 40 MHz.

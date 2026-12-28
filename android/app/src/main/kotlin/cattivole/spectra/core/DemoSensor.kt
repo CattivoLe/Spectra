@@ -229,7 +229,7 @@ class DemoSensor(
             }
             return listOf(
                 sender(mac(0x44, 0x19, 0xB6, 0x10, 0x20, 0x30), home, 6, -57, 180_000L..260_000L, 1300, 9_000, 13),
-                sender(mac(0x30, 0xAE, 0xA4, 0x66, 0x01, 0x7C), hidden, 11, -71, 60_000L..90_000L, 1300, 4_000, 12),
+                sender(mac(0x30, 0xAE, 0xA4, 0x66, 0x01, 0x7C), hidden, 11, -71, 60_000L..90_000L, 1300, 2_400, 12),
                 // A phone loading pages: acknowledgements up, the pages down.
                 sender(mac(0xF0, 0x18, 0x98, 0x01, 0x02, 0x03), home, 6, -38, 6_000L..12_000L, 100, 140_000, 8),
             )

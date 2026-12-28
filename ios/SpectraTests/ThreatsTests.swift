@@ -106,6 +106,12 @@ struct ThreatsTests {
         #expect(!client(100_000, frames: 1000, down: 0, busy: 13).looksLikeStream)  // acknowledgements of a download
         #expect(!client(150_000, frames: 150, down: 140_000, busy: 13).looksLikeStream)  // a video call
         #expect(!client(300_000, frames: 220, down: 2_000, busy: 4).looksLikeStream)  // a photo going up
+        // As many packets down as up, whatever their size.
+        var call = client(150_000, frames: 150, down: 60_000, busy: 13)
+        call.downFrames = 150
+        #expect(!call.looksLikeStream)
+        call.downFrames = 100
+        #expect(call.looksLikeStream)
         #expect(!client(0, frames: 0, down: 0, busy: 0, listenMs: 0).looksLikeStream)
     }
 

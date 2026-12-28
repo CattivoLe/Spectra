@@ -95,6 +95,10 @@ class ClientTrafficTest {
         assertFalse(client(100_000, 1000, 0, 13).looksLikeStream) // acknowledgements of a download
         assertFalse(client(150_000, 150, 140_000, 13).looksLikeStream) // a video call
         assertFalse(client(300_000, 220, 2_000, 4).looksLikeStream) // a photo going up
+        // As many packets down as up, whatever their size.
+        val call = client(150_000, 150, 60_000, 13)
+        assertFalse(call.copy(downFrames = 150).looksLikeStream)
+        assertTrue(call.copy(downFrames = 100).looksLikeStream)
         assertFalse(client(0, 0, 0, 0, listenMs = 0).looksLikeStream)
     }
 
