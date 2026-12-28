@@ -99,6 +99,7 @@ fun SpeedTestScreen(model: SpectraModel, nav: Navigator) {
     SpectraScreen(
         title = tr("Speed test"),
         onBack = nav::back,
+        top = rememberScreenTop(if (tester.running) 1 else 0),
         actions = { AskAssistantButton(model, nav, subject = { cattivole.spectra.assistant.CardSubject.Internet }) },
     ) {
         freeCard("live") {

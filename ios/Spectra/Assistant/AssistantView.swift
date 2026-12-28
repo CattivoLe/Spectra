@@ -64,6 +64,7 @@ struct AssistantView: View {
                 CheckupHeader(path: $path)
                 if hasJournal { journal } else { Edition.AssistantIntro() }
             }
+            .raisesTop(on: checkupRunner.current)
             .navigationTitle("Assistant")
             .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
             .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path, resultAwaitedAfter: $resultAwaitedAfter) }

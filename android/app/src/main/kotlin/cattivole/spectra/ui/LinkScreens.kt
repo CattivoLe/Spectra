@@ -169,6 +169,7 @@ fun LinkScreen(model: SpectraModel, nav: Navigator) {
         title = tr("Connection"),
         subtitle = report?.external?.ip,
         onBack = nav::back,
+        top = rememberScreenTop(if (link.running) 1 else 0),
         actions = {
             AskAssistantButton(model, nav, subject = { cattivole.spectra.assistant.CardSubject.Internet })
             IconButton(onClick = { if (link.running) link.stop() else link.check() }) {

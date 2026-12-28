@@ -72,6 +72,7 @@ fun TraceScreen(model: SpectraModel, nav: Navigator) {
     SpectraScreen(
         title = tr("Traceroute"),
         onBack = nav::back,
+        top = rememberScreenTop(if (link.routeRunning) 1 else 0),
         actions = { AskAssistantButton(model, nav, subject = { cattivole.spectra.assistant.CardSubject.Internet }) },
     ) {
         freeCard("target", header = tr("Target"), footer = routeText(link.route)) {

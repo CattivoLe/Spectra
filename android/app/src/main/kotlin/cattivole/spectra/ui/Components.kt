@@ -38,7 +38,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -66,7 +65,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -142,7 +140,7 @@ fun signalColor(rssi: Int): Color = SignalQuality.of(rssi).color()
 /**
  * A tab or detail screen: a top bar that collapses as the list scrolls, an
  * optional pull to refresh, and a lazy list of card sections. [overlay] sits
- * over the list for empty and searching states.
+ * over the list for empty and searching states. [top] brings the list back up to the progress of a run.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,7 +152,8 @@ fun SpectraScreen(
     actions: @Composable RowScope.() -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
-    listState: LazyListState = rememberLazyListState(),
+    top: ScreenTop = rememberScreenTop(),
+    listState: LazyListState = top.list,
     overlay: @Composable BoxScope.() -> Unit = {},
     fill: (@Composable BoxScope.() -> Unit)? = null,
     searchQuery: String? = null,
@@ -166,9 +165,9 @@ fun SpectraScreen(
     val onQuery = onSearchChange
     val large = onBack == null
     val behavior = if (large) {
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(top.bar)
     } else {
-        TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+        TopAppBarDefaults.pinnedScrollBehavior(top.bar)
     }
     val colors = TopAppBarDefaults.topAppBarColors(
         containerColor = Color.Transparent,

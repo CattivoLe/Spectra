@@ -26,6 +26,7 @@ struct TraceRouteView: View {
                         .focused($editing)
                         .onSubmit(start)
                 }
+                .id(ScreenTop.id)
                 FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(Self.presets, id: \.self) { preset in
                         FilterChip(title: LocalizedStringKey(preset), systemImage: nil, isOn: target == preset) {
@@ -94,6 +95,7 @@ struct TraceRouteView: View {
                 }
             }
         }
+        .raisesTop(on: tracer.running ? true : nil)
         .navigationTitle("Traceroute")
         .unlockSheet($locked)
         .summaryButton(isShown: !tracer.running && tracer.trace != nil, subject: { .internet })

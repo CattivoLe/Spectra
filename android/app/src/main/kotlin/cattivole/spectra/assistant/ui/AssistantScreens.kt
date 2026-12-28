@@ -158,7 +158,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
     model.generation
     if (!AssistantModel.isSupported) {
         OpenAwaitedResult(model, nav, covered = false)
-        SpectraScreen(tr("Assistant"), actions = { PastCheckupsButton(nav) }) {
+        SpectraScreen(tr("Assistant"), actions = { PastCheckupsButton(nav) }, top = cattivole.spectra.ui.rememberScreenTop(model.checkup.current)) {
             checkupHeader(model, nav)
             nothingYet(Icons.Rounded.AutoAwesome, tr("Assistant"), tr("The on-device assistant needs Android 12 or newer."))
         }
@@ -261,6 +261,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
     SpectraScreen(
         title = tr("Assistant"),
         subtitle = assistant.currentModelName,
+        top = cattivole.spectra.ui.rememberScreenTop(model.checkup.current),
         actions = {
             PastCheckupsButton(nav)
             Box {

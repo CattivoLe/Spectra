@@ -20,6 +20,7 @@ struct SpeedTestView: View {
             Section {
                 VpnToggle(viaVpn: $viaVpn)
                     .disabled(tester.running)
+                    .id(ScreenTop.id)
                 NavigationLink {
                     SpeedServerPicker(serverRaw: $serverRaw, viaVpn: viaVpn)
                 } label: {
@@ -72,6 +73,7 @@ struct SpeedTestView: View {
                 }
             }
         }
+        .raisesTop(on: tester.running ? true : nil)
         .navigationTitle("Speed test")
         .navigationBarTitleDisplayMode(.inline)
         .summaryButton(isShown: !tester.running && tester.result != nil, subject: { .internet })

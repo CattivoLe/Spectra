@@ -35,6 +35,9 @@ struct DeviceDetailView: View {
     /// Four sockets in a row on an iPhone; fewer when the text is large.
     @ScaledMetric(relativeTo: .body) private var tileWidth = 72
 
+    /// Scans of every port asked for here.
+    @State private var asked = 0
+
     var body: some View {
         if let device = snapshot ?? lookup.flatMap({ scanner.devices[$0] }) {
             content(device)
@@ -45,7 +48,7 @@ struct DeviceDetailView: View {
 
     private func content(_ device: LANDevice) -> some View {
         List {
-            Section { header(device) }
+            Section { header(device).id(ScreenTop.id) }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets())
@@ -74,6 +77,7 @@ struct DeviceDetailView: View {
         .tint(SpectraStyle.accentText)
         .scrollContentBackground(.hidden)
         .background { SpectraBackground() }
+        .raisesTop(on: asked)
         .unlockSheet($locked)
         .navigationTitle(device.ipAddress)
         .navigationBarTitleDisplayMode(.inline)
@@ -372,7 +376,10 @@ struct DeviceDetailView: View {
                         ForEach(device.openPorts) { port in tile(port, of: device) }
                         if snapshot == nil, let ip = lookup {
                             allPortsTile {
-                                if edition.allows(.fullPortScan) { scanner.scanPorts(for: ip, scope: .all) } else { locked = .fullPortScan }
+                                guard edition.allows(.fullPortScan) else { return locked = .fullPortScan }
+                                // The progress is under the buttons at the top.
+                                asked += 1
+                                scanner.scanPorts(for: ip, scope: .all)
                             }
                                 .disabled(isBusy(device))
                                 .opacity(isBusy(device) ? 0.45 : 1)

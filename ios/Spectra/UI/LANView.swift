@@ -20,6 +20,9 @@ struct LANView: View {
     /// The host tapped in the scene.
     @State private var opened: OpenedHost?
 
+    /// Scans asked for here. Not the state of the scanner: a checkup scans too.
+    @State private var asked = 0
+
     private struct OpenedHost: Hashable { var ip: String }
 
     private var isOpenWiFi: Bool {
@@ -50,6 +53,7 @@ struct LANView: View {
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
+                            .id(ScreenTop.id)
                     }
                     .listSectionSpacing(6)
                 }
@@ -177,6 +181,7 @@ struct LANView: View {
             .tint(SpectraStyle.accentText)
             .scrollContentBackground(.hidden)
             .background { SpectraBackground() }
+            .raisesTop(on: asked)
             .sensoryFeedback(trigger: scanner.scanCount) { old, new in new > old ? .success : nil }
             .searchable(text: $search, prompt: Text("IP, name or MAC"))
             .refreshable { await runScan() }
@@ -203,7 +208,7 @@ struct LANView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    LANStatusBar()
+                    LANStatusBar(scan: scan)
                 }
                 if #available(iOS 26, *) {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -226,7 +231,7 @@ struct LANView: View {
                             .disabled(scanner.isScanning)
                         }
                         Divider()
-                        Button("Scan now", systemImage: "arrow.clockwise", action: scanner.scan)
+                        Button("Scan now", systemImage: "arrow.clockwise", action: scan)
                             .disabled(scanner.isScanning)
                         if !scanner.devices.isEmpty {
                             Button("Clear list", systemImage: "trash", role: .destructive) {
@@ -311,6 +316,11 @@ struct LANView: View {
         .listRowBackground(SpectraStyle.card)
     }
 
+    private func scan() {
+        asked += 1
+        scanner.scan()
+    }
+
     private func runScan() async {
         scanner.scan()
         while scanner.isScanning {
@@ -322,6 +332,7 @@ struct LANView: View {
 
 /// Subnet and scan state, in its own glass capsule. Tapping starts or stops the scan.
 struct LANStatusBar: View {
+    var scan: () -> Void
     @Environment(LANScanner.self) private var scanner
     @State private var taps = 0
 
@@ -351,7 +362,7 @@ struct LANStatusBar: View {
         if scanner.isScanning {
             scanner.stop()
         } else {
-            scanner.scan()
+            scan()
         }
     }
 

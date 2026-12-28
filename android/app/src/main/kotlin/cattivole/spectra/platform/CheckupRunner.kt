@@ -188,6 +188,11 @@ class CheckupRunner(
 
     val running: Boolean get() = run != null
 
+    private var runs = 0
+
+    /** The number of the checkup that is on, 0 when none is. */
+    val current: Int get() = if (running) runs else 0
+
     /** A checkup of the user's own network is running: only then it looks for devices. */
     val runsAtHome: Boolean get() = run?.facts?.place == CheckupPlace.OWN
 
@@ -222,6 +227,7 @@ class CheckupRunner(
         if (running || isBusy()) return
         val mine = Run(place, asked, clock(), time())
         run = mine
+        runs++
         stage = CheckupStep.WIFI
         job = scope.launch {
             val ticker = launch { listenOn(mine) }

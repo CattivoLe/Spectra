@@ -220,6 +220,7 @@ fun StayScreen(model: SpectraModel, nav: Navigator) {
     SpectraScreen(
         title = tr(StayAdvice.TITLE),
         onBack = nav::back,
+        top = rememberScreenTop(model.stay.current),
         actions = {
             if (record != null && model.stays.isLatestSaved) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = tr("Checkup menu")) }

@@ -39,8 +39,9 @@ private final class FakeRoom {
     var hasSensor = false
     var isSweeping = false
     var asks = 0
-    /// What each scan it is asked for hears; the last goes on. A scan takes ten seconds.
+    /// What each scan it is asked for hears; the last goes on.
     var sweeps: [[ClientTraffic]] = [[]]
+    var sweepTakes = 10
     var countsClients = true
     var ignoresAsks = false
     /// Which of the scans asked for end before their time.
@@ -61,7 +62,7 @@ private final class FakeRoom {
         let heard = sweeps[min(asks, sweeps.count) - 1], isTorn = torn.contains(asks)
         isSweeping = true
         Task {
-            await time.sleep(.seconds(isTorn ? 4 : 10))
+            await time.sleep(.seconds(isTorn ? 4 : sweepTakes))
             if isTorn { isSweeping = false } else { finishSweep(heard) }
         }
     }
@@ -203,6 +204,19 @@ struct StayRunnerTests {
         #expect(room.store.stays == [stay])
         #expect(!room.isAwake)
         #expect(room.runner.progress == 1)
+    }
+
+    @Test func everyRunHasItsOwnNumber() async throws {
+        let room = FakeRoom()
+        #expect(room.runner.current == nil)
+        await room.prepare()
+        room.runner.start(withNetwork: false, inSamePlace: true)
+        #expect(room.runner.current == 1)
+        room.runner.stop()
+        #expect(room.runner.current == nil)
+        room.runner.start(withNetwork: false, inSamePlace: true)
+        #expect(room.runner.current == 2)
+        room.runner.stop()
     }
 
     @Test func bluetoothIsAskedAboutBeforeTheRun() async throws {
@@ -861,7 +875,7 @@ struct StayRunnerTests {
         #expect(reasons(short.stay)[.air] == .timedOut)
         #expect(short.stay.findings.isEmpty)
         #expect(few.asks == 5)
-        #expect((90...91).contains(short.seconds))
+        #expect((125...126).contains(short.seconds))
 
         // One begun before the run was cut short: it is over all the same.
         let foreign = FakeRoom()
@@ -900,6 +914,21 @@ struct StayRunnerTests {
         #expect(stay.findings.isEmpty)
     }
 
+    /// The ESP32-C5 needs 29 seconds for both bands, and its own scan may be on when the check begins.
+    @Test func sensorThatHearsBothBandsHasTheTime() async throws {
+        let room = FakeRoom()
+        room.hasSensor = true
+        room.isSweeping = true
+        room.sweepTakes = 29
+        room.sweeps = [[traffic()]]
+        await room.run(withNetwork: false) { room.time.now >= .seconds(29) }
+        room.finishSweep([traffic()])
+        await room.time.pass { !room.runner.isRunning }
+        let stay = try #require(room.store.latest)
+        #expect(stay.isDone(.air))
+        #expect(stay.findings.count == 1)
+    }
+
     /// The Wi‑Fi tab may have heard the same device at home.
     @Test func countBeginsAnewEachTime() async throws {
         let room = FakeRoom()
@@ -930,7 +959,7 @@ struct StayRunnerTests {
         silent.ignoresAsks = true
         let (record, seconds) = try await silent.check(withNetwork: false)
         #expect(reasons(record)[.air] == .timedOut)
-        #expect((90...91).contains(seconds))
+        #expect((125...126).contains(seconds))
         // The sensor is an extra: without it the tags alone decide.
         #expect(record.isDone(.trackers))
     }

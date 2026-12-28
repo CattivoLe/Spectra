@@ -131,8 +131,10 @@ class StayRunnerTest {
                     took = testScheduler.currentTime
                 },
             )
+            assertEquals(0, runner.current)
             runner.start(asked, agreed)
             assertTrue(runner.running)
+            assertEquals(1, runner.current)
             during(runner, probes)
             advanceTimeBy(StayRunner.TOTAL + 1)
             assertFalse(runner.running)
@@ -591,9 +593,22 @@ class StayRunnerTest {
 
     @Test
     fun theSensorIsTooSlow() {
-        val done = check(agreed = false) { sensor.isConnected = true; sensor.length = 40_000 }
+        val done = check(agreed = false) { sensor.isConnected = true; sensor.length = 60_000 }
         assertEquals(StayReason.TIMED_OUT, done.record.reason(StayBlock.AIR))
         assertEquals(StayRunner.SENSOR, done.took)
+    }
+
+    /** The ESP32-C5 needs 29 seconds for both bands, and its own scan may be on when the check begins. */
+    @Test
+    fun aSensorThatHearsBothBandsHasTheTime() {
+        val done = check(agreed = false) {
+            sensor.length = 29_000
+            sensor.sent = { listOf(client()) }
+            sensor.scan()
+            sensor.isConnected = true
+        }
+        assertTrue(done.record.isDone(StayBlock.AIR))
+        assertEquals(1, streams(done.record).size)
     }
 
     /** AC-20: one that was on already may have begun in another place. */

@@ -81,6 +81,9 @@ final class CheckupRunner {
     }
 
     private(set) var isRunning = false
+    @ObservationIgnored private var runs = 0
+    /// The number of the checkup that is on.
+    var current: Int? { isRunning ? runs : nil }
     /// What is known so far; the scene is drawn from it.
     private(set) var facts = CheckupFacts()
     private(set) var preparation: Preparation?
@@ -222,6 +225,7 @@ final class CheckupRunner {
     func start(answer: (own: Bool, link: CheckupLink)?) {
         guard !isRunning, !isOtherRunning() else { return }
         preparation = nil
+        runs += 1
         isRunning = true
         quietScan = nil
         facts = CheckupFacts()

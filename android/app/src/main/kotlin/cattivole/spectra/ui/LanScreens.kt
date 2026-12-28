@@ -149,8 +149,15 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
             device.identity.label.contains(needle, true)
     }
     val (atRisk, others) = visible.partition { it.needsAttention }
+    val top = rememberScreenTop()
+    // Not by watching the scan: one also begins by itself when the network changes.
+    val scan = {
+        top.raise()
+        lan.scan()
+    }
     SpectraScreen(
         title = "LAN",
+        top = top,
         actions = {
             if (lan.devices.isNotEmpty()) {
                 AskAssistantButton(model, nav, subject = { cattivole.spectra.assistant.CardSubject.Lan })
@@ -164,7 +171,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
                         leadingIcon = { Icon(if (lan.scanning) Icons.Rounded.Stop else Icons.Rounded.Refresh, null) },
                         enabled = lan.scanning || !lan.noNetwork,
                         onClick = {
-                            if (lan.scanning) lan.stop() else lan.scan()
+                            if (lan.scanning) lan.stop() else scan()
                             menu = false
                         },
                     )
@@ -306,7 +313,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
                         else -> tr("Tap to scan")
                     },
                     busy = lan.scanning,
-                    onClick = { if (lan.scanning) lan.stop() else lan.scan() },
+                    onClick = { if (lan.scanning) lan.stop() else scan() },
                 )
             }
         }
@@ -853,8 +860,10 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
             onDismiss = { editing = false },
         )
     }
+    val top = rememberScreenTop()
     SpectraScreen(
         title = device.ipAddress,
+        top = top,
         subtitle = if (snapshot) entry?.let { tr("Saved %s", dateTime(it.savedAt)) } else null,
         onBack = nav::back,
         actions = {
@@ -981,7 +990,13 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                             }
                             if (!snapshot) {
                                 val idle = !lan.scanning && device.portScanFraction == null
-                                add { AllPortsTile(enabled = idle) { lan.scanHostPorts(ip, all = true) } }
+                                add {
+                                    AllPortsTile(enabled = idle) {
+                                        // The progress is under the buttons at the top.
+                                        top.raise()
+                                        lan.scanHostPorts(ip, all = true)
+                                    }
+                                }
                             }
                         },
                     )

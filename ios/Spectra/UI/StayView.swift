@@ -15,6 +15,11 @@ struct StayView: View {
 
     private enum Next { case again, newPlace }
 
+    /// What takes the place of a result further down: the preparation, then the run.
+    private enum Top: Equatable { case before(Next), run(Int) }
+
+    private var top: Top? { runner.current.map(Top.run) ?? next.map(Top.before) }
+
     var body: some View {
         SpectraList {
             if runner.isRunning {
@@ -26,6 +31,7 @@ struct StayView: View {
                 preparation
             }
         }
+        .raisesTop(on: top)
         .navigationTitle("Hotel or rental")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -65,6 +71,7 @@ struct StayView: View {
     @ViewBuilder private var preparation: some View {
         Section {
             Text("Spectra looks at what is visible on the Wi‑Fi and which tags are nearby. It cannot find everything, so look around the room too.")
+                .id(ScreenTop.id)
             if runner.hasNetwork, let ssid = runner.link?.ssid { Text("Wi‑Fi “\(ssid)”").font(.body.weight(.medium)) }
         } footer: {
             Text("Keep Spectra open until the checkup ends: it stops when the app goes to the background.")
@@ -110,6 +117,7 @@ struct StayView: View {
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
+            .id(ScreenTop.id)
             Button("Stop") { runner.stop() }
         }
     }

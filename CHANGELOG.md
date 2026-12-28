@@ -13,6 +13,17 @@ notes name.
   around the room yourself. The network is looked at only after you agree, without passwords or
   video, and "Bluetooth only" sends nothing into it. It cannot find every camera, and each
   result says which ones. In the App Store edition it is free.
+- Sensor firmware 0.14.0: a camera on a fast Wi-Fi link is noticed. The sensor does not hear the
+  video itself, so it counts by the short frames in which the camera asks for the air and the
+  access point says what arrived. An ESP32-C5 no longer restarts now and then during a sweep: its
+  scan for networks takes 19 seconds, and the watchdog gave it 20. The apps offer the update; a sensor on older firmware keeps
+  working and misses such cameras.
+- A firmware update from an Android phone no longer stops at once with “The sensor lost its place in
+  the image”: when the sensor was ready before Android confirmed the first command, the second part
+  of the image was sent before the first. On both phones the update waits long enough for a sweep of
+  both bands to end.
+- Hotel or rental waits longer for the sensor, 125 seconds: an ESP32-C5 needs half a minute for one
+  scan of both bands, and the check often ended before the third.
 - Tags of Google's Find My Device network are recognised by their own signal too, also on the
   Bluetooth tab, with a word when one is away from its owner.
 - A device made by Murata is no longer taken for a camera because its maker's name has
@@ -24,6 +35,9 @@ notes name.
   address of its description, or hangs up while it is being asked. (iOS)
 - A computer or a network drive that hangs up during the scan no longer closes the app, and one
   that keeps silent no longer holds the scan. (Android)
+- A check started from further down a screen brings the screen up to its progress: the checkup,
+  Hotel or rental, the scan of the network and of every port, the connection, the speed and the
+  route.
 
 ## 2.3.0 (2026-12-27)
 

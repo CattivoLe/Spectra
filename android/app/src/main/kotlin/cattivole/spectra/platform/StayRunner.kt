@@ -130,6 +130,11 @@ class StayRunner(
 
     val running: Boolean get() = run != null
 
+    private var runs = 0
+
+    /** The number of the check that is on, 0 when none is. */
+    val current: Int get() = if (running) runs else 0
+
     private var busy = setOf<StayStep>()
     val step: StayStep get() = StayStep.entries.firstOrNull { it in busy } ?: StayStep.TAGS
 
@@ -156,6 +161,7 @@ class StayRunner(
         if (running || isBusy()) return false
         val mine = Run(asked, agreed && asked.isWifi, probes.sensor.isConnected, clock(), time())
         run = mine
+        runs++
         busy = StayStep.entries.toSet()
         job = scope.launch {
             go(mine)
@@ -415,8 +421,8 @@ class StayRunner(
         /** How long Bluetooth is listened to. */
         const val LISTEN = 30_000L
 
-        /** How long the sensor is waited for. */
-        const val SENSOR = 90_000L
+        /** How long the sensor is waited for. A scan with 5 GHz takes half a minute, and one may be on already. */
+        const val SENSOR = 125_000L
 
         /** So many of its scans make the air checked; a few more may be made to be sure of a sender. */
         const val SCANS = 3

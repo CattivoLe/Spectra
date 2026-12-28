@@ -96,6 +96,7 @@ struct CheckupHeader: View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            .id(ScreenTop.id)
         }
         .listSectionSpacing(6)
 

@@ -93,6 +93,7 @@ struct LinkView: View {
             Section {
                 VpnToggle(viaVpn: $viaVpn)
                     .disabled(probe.running)
+                    .id(ScreenTop.id)
             }
             if probe.running {
                 Section {
@@ -166,6 +167,7 @@ struct LinkView: View {
                 .listRowSeparator(.hidden)
             }
         }
+        .raisesTop(on: probe.running ? true : nil)
         .navigationTitle("Connection")
         .navigationBarTitleDisplayMode(.inline)
         .summaryButton(isShown: !probe.running && probe.report?.status != nil, subject: { .internet })

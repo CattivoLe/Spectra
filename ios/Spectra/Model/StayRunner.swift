@@ -11,7 +11,8 @@ final class StayRunner {
         static let scan: Duration = .seconds(120)
         /// Of air, to notice a tag.
         static let listening: Duration = .seconds(30)
-        static let sensor: Duration = .seconds(90)
+        /// A scan with 5 GHz takes half a minute, and one may be on already.
+        static let sensor: Duration = .seconds(125)
         /// The phone's own answers: they come at once or not at all.
         static let phone: Duration = .seconds(5)
         /// Whole scans of the sensor that say who keeps sending, and how many it is asked for at most.
@@ -20,6 +21,9 @@ final class StayRunner {
     }
 
     private(set) var isRunning = false
+    @ObservationIgnored private var runs = 0
+    /// The number of the check that is on.
+    var current: Int? { isRunning ? runs : nil }
     /// The system is asking about Bluetooth, before the run.
     private(set) var isAsking = false
     /// The network seen by the preparation; the consent is about it.
@@ -93,6 +97,7 @@ final class StayRunner {
 
     private func begin(_ agreed: CheckupLink?, _ blocked: StayReason, inSamePlace: Bool) {
         guard !isRunning, !isOtherRunning() else { return }
+        runs += 1
         isRunning = true
         facts = StayFacts()
         tags = [:]
