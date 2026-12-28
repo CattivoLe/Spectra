@@ -75,7 +75,8 @@ final class Edition {
                     }
                 } actions: {
                     Button { locked = .assistant } label: {
-                        Label("Part of Spectra Pro", systemImage: "lock.open")
+                        // The unavailable view lays a label out as a narrow column with the icon alone.
+                        Label("Part of Spectra Pro", systemImage: "lock.open").labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.spectraPill)
                 }
