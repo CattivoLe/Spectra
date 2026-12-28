@@ -49,7 +49,7 @@ struct SensorRosterTests {
 
     @Test func infoSaysTheRole() throws {
         func info(_ role: String) throws -> SensorInfo {
-            try JSONDecoder().decode(SensorInfo.self, from: Data(#"{"proto":13,"fw":"0.15.0","chip":"ESP32-C5","bands":["2.4","5"],"interval":30\#(role)}"#.utf8))
+            try JSONDecoder().decode(SensorInfo.self, from: Data(#"{"proto":13,"fw":"1.15.0","chip":"ESP32-C5","bands":["2.4","5"],"interval":30\#(role)}"#.utf8))
         }
         #expect(try info(#","role":1"#).isTrap)
         #expect(try !info(#","role":0"#).isTrap)

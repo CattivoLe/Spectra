@@ -8,7 +8,7 @@ notes name.
 ## Unreleased
 
 - Trap: a sensor can stand guard on your own network instead of scanning (iPhone, except the App
-  Store edition, and Android; sensor firmware 0.15.0). It pretends to be a storage, a camera or a
+  Store edition, and Android; sensor firmware 1.15.0). It pretends to be a storage, a camera or a
   Linux server, lets nobody in, and tells the phone over Bluetooth who knocked, what they asked for
   and which names and passwords they tried, so that you see if one of them is yours. SSH guests
   leave no password: the trap hangs up before they send it. A password of a network saved in the

@@ -72,7 +72,7 @@ struct TrapOfferSection: View {
                 Text("Trap")
             } footer: {
                 if info.proto < SensorProtocol.roleVersion {
-                    Text("Needs firmware 0.15.0 or newer on the sensor.")
+                    Text("Needs firmware 1.15.0 or newer on the sensor.")
                 } else if let id = link.sensorID?.uuidString, traps.refused.contains(id) {
                     Text("The sensor did not take the settings and goes on scanning.")
                 } else {

@@ -201,7 +201,7 @@ internal fun LazyListScope.trapOffer(link: SensorLink, isRefused: (String) -> Bo
         } else if (able) {
             tr("The sensor pretends to be a storage, a camera or a server on your network and tells you who tries to get in. It does not scan meanwhile: it has one radio.")
         } else {
-            tr("Needs firmware 0.15.0 or newer on the sensor.")
+            tr("Needs firmware 1.15.0 or newer on the sensor.")
         },
         rows = listOf { ActionRow(tr("Set as a trap…"), Icons.Rounded.Shield, onClick = { onSetup(id) }, enabled = able) },
     )

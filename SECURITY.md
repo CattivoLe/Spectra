@@ -43,7 +43,7 @@ or ones you have written permission to test. It is built to observe:
 - The traffic inspector (iOS packet tunnel, Android `VpnService`) sees only
   the phone's own traffic. Decrypting TLS requires the user to install and
   trust a certificate authority that the app generates on the device.
-- A sensor set as a trap (firmware 0.15.0) stands on one network of the owner's and
+- A sensor set as a trap (firmware 1.15.0) stands on one network of the owner's and
   answers whoever connects to it: it greets like a storage, a camera or a server and
   refuses every sign-in. It runs nothing it is sent and connects to nobody. The passwords
   guests try are shown to the owner, whose own may be among them: the sensor keeps them,

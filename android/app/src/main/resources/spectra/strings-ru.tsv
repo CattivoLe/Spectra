@@ -2530,6 +2530,6 @@ Calls itself: %s	Называет себя: %s
 The sensor did not know the time.	Сенсор не знал времени.
 Guests: %d	Гостей: %d
 The sensor pretends to be a storage, a camera or a server on your network and tells you who tries to get in. It does not scan meanwhile: it has one radio.	Сенсор притворяется хранилищем, камерой или сервером в вашей сети и сообщает, кто пытается войти. Сканировать в это время он не может: радио у него одно.
-Needs firmware 0.15.0 or newer on the sensor.	Нужна прошивка сенсора 0.15.0 или новее.
+Needs firmware 1.15.0 or newer on the sensor.	Нужна прошивка сенсора 1.15.0 или новее.
 The sensor did not take the settings and goes on scanning.	Сенсор не принял настройки и продолжает сканировать.
 Set as a trap…	Поставить ловушкой…

@@ -28,7 +28,7 @@ keyboard or battery reading, so `bat` is omitted. Older firmware advertised
 UTF-8 JSON, for example:
 
 ```json
-{"proto":13,"fw":"0.15.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
+{"proto":13,"fw":"1.15.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
 ```
 
 `interval` is the current automatic scan interval in seconds, 0 when off.
@@ -77,7 +77,7 @@ firmware ignores the commands and never answers, so an app asks only a sensor
 that says `proto` 12 or more. Version 11, controls `0x0E` and `0x0F` and
 message `0x26` belong to the movement watch, which is not released.
 
-Version 13 (firmware 0.15.0) adds the trap: controls `0x12`–`0x14`, messages
+Version 13 (firmware 1.15.0) adds the trap: controls `0x12`–`0x14`, messages
 `0x29` and `0x2A`, and `role` in Info: 0 scans the air, 1 is a trap on one
 network. An app offers the trap only to a sensor that says `proto` 13 or more.
 Older apps still connect to a trap: their scan commands do nothing.

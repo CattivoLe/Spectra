@@ -72,7 +72,7 @@ class SensorRosterTest {
     @Test
     fun infoSaysTheRole() {
         fun info(role: String) =
-            SensorInfo.decode("""{"proto":13,"fw":"0.15.0","chip":"ESP32-C5","bands":["2.4","5"],"interval":30$role}""")!!
+            SensorInfo.decode("""{"proto":13,"fw":"1.15.0","chip":"ESP32-C5","bands":["2.4","5"],"interval":30$role}""")!!
         assertTrue(info(""","role":1""").isTrap)
         assertFalse(info(""","role":0""").isTrap)
         // Firmware before the trap says nothing.

@@ -2321,12 +2321,12 @@
         }
       }
     },
-    "Needs firmware 0.15.0 or newer on the sensor.": {
+    "Needs firmware 1.15.0 or newer on the sensor.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Нужна прошивка сенсора 0.15.0 или новее."
+            "value": "Нужна прошивка сенсора 1.15.0 или новее."
           }
         }
       }
