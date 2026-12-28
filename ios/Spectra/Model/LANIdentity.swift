@@ -163,10 +163,8 @@ nonisolated enum NotableDevice: Equatable, Sendable {
     /// its maker is not in the vendor list.
     static func classify(manufacturer: String?, oui: String?, upnpType: String?, hasRTSP: Bool) -> NotableDevice? {
         if hasRTSP { return .camera }
+        if isCameraType(upnpType) { return .camera }
         let type = (upnpType ?? "").lowercased()
-        if type.contains("camera") || type.contains("videosurveillance") || type.contains("doorbell") {
-            return .camera
-        }
         if let fromVendor = vendorKind(manufacturer) ?? vendorKind(oui.flatMap { SuspiciousOUI.names[$0.uppercased()] }) {
             return fromVendor
         }
@@ -177,10 +175,16 @@ nonisolated enum NotableDevice: Equatable, Sendable {
         return nil
     }
 
+    static func isCameraType(_ upnpType: String?) -> Bool {
+        let type = (upnpType ?? "").lowercased()
+        return ["camera", "videosurveillance", "doorbell"].contains(where: type.contains)
+    }
+
     private static func vendorKind(_ name: String?) -> NotableDevice? {
         guard let name else { return nil }
+        // Whole words: "ring" is in every "Manufacturing".
+        if WholeWords.contains(SuspiciousOUI.cameraMakers, in: name) { return .camera }
         let folded = name.lowercased()
-        if SuspiciousOUI.cameraMakers.contains(where: { folded.contains($0) }) { return .camera }
         if SuspiciousOUI.iotMakers.contains(where: { folded.contains($0) }) { return .iot }
         return nil
     }
@@ -221,7 +225,15 @@ nonisolated enum LANIdentity {
         Data(("M-SEARCH * HTTP/1.1\r\nHOST: \(host):1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n").utf8)
     }
 
-    static func parseSSDP(_ data: Data) -> (location: String?, server: String?, searchTarget: String?)? {
+    typealias SSDPReply = (location: String?, server: String?, searchTarget: String?)
+
+    /// The type of device an answer is for, as a description gives it. Services, the UUID and the root device are no type.
+    static func deviceType(of reply: SSDPReply) -> String? {
+        guard let target = reply.searchTarget?.lowercased(), target.hasPrefix("urn:"), target.contains(":device:") else { return nil }
+        return reply.searchTarget.map(shortDeviceType)
+    }
+
+    static func parseSSDP(_ data: Data) -> SSDPReply? {
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
             return nil
         }
@@ -240,6 +252,14 @@ nonisolated enum LANIdentity {
         let scheme = url.scheme?.lowercased()
         guard scheme == "http" || scheme == "https" else { return false }
         return host == ip || host == "[\(ip)]"
+    }
+
+    /// The port an address names, or the usual one of its scheme. Nil when that is no port: a device may write anything there.
+    static func port(of url: URL) -> UInt16? {
+        if let named = url.port { return UInt16(exactly: named).flatMap { $0 > 0 ? $0 : nil } }
+        // `URL` keeps silent about a number too long for it.
+        if url.absoluteString.range(of: #"^[^/]*//[^/?#]*:[0-9]+(?=[/?#]|$)"#, options: .regularExpression) != nil { return nil }
+        return url.scheme?.lowercased() == "https" ? 443 : 80
     }
 
     static func parseUPnPDescription(_ xml: String) -> UPnPIdentity {

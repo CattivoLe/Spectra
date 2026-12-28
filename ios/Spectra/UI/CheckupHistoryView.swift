@@ -34,6 +34,7 @@ nonisolated struct CheckupHistory: Equatable {
 struct CheckupHistoryView: View {
     @Binding var path: NavigationPath
     @Environment(CheckupStore.self) private var store
+    @Environment(StayStore.self) private var stays
     @Environment(Edition.self) private var edition
     @Environment(CheckupReminders.self) private var reminders
     @State private var deleting: Checkup?
@@ -96,7 +97,11 @@ struct CheckupHistoryView: View {
                 leaveNothing()
             }
         } message: {
-            Text("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.")
+            if stays.hasSomethingToDelete {
+                Text("\(erased) \(Text("The check of a hotel or a rental is erased too."))")
+            } else {
+                erased
+            }
         }
         .unlockSheet($locked)
         .checkupReminderSheet($showsReminders)
@@ -105,6 +110,10 @@ struct CheckupHistoryView: View {
     /// Nothing is left of the result this list may have been opened from.
     private func leaveNothing() {
         if store.latest == nil, path.count > 1 { path = NavigationPath([CheckupRoute.history]) }
+    }
+
+    private var erased: Text {
+        Text("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay.")
     }
 
     private var nothing: some View {

@@ -349,6 +349,20 @@ data class HostIdentity(
 
 data class NetBiosName(val name: String, val suffix: Int, val group: Boolean)
 
+/**
+ * Whether one of [words] stands in this text on its own, whatever the case. Anything but a letter or a digit is an edge.
+ * When it [mayBeNumbered], the digits right after it are a part of the word: "camera2".
+ */
+fun String.hasWordOf(words: Iterable<String>, mayBeNumbered: Boolean = false): Boolean {
+    val text = lowercase()
+    fun isEdge(index: Int) = text.getOrNull(index)?.isLetterOrDigit() != true
+    fun end(index: Int) = if (mayBeNumbered) index + text.drop(index).takeWhile(Char::isDigit).length else index
+    return words.any { word ->
+        generateSequence(text.indexOf(word)) { text.indexOf(word, it + 1) }.takeWhile { it >= 0 }
+            .any { isEdge(it - 1) && isEdge(end(it + word.length)) }
+    }
+}
+
 enum class NotableDevice(val title: String) {
     CAMERA("Camera"),
     IOT("IoT"),
@@ -357,8 +371,8 @@ enum class NotableDevice(val title: String) {
     companion object {
         fun classify(manufacturer: String?, oui: String?, upnpType: String?, hasRtsp: Boolean): NotableDevice? {
             if (hasRtsp) return CAMERA
+            if (isCameraType(upnpType)) return CAMERA
             val type = (upnpType ?: "").lowercase()
-            if ("camera" in type || "videosurveillance" in type || "doorbell" in type) return CAMERA
             vendorKind(manufacturer)?.let { return it }
             vendorKind(oui?.let { Catalog.suspiciousOui(it) })?.let { return it }
             if ("binarylight" in type || "dimmable" in type || "hvac" in type || "sensor" in type || "basic" in type) {
@@ -367,9 +381,18 @@ enum class NotableDevice(val title: String) {
             return null
         }
 
+        /** The device's own UPnP type says it is a camera or a video doorbell. */
+        fun isCameraType(upnpType: String?): Boolean {
+            val type = upnpType?.lowercase() ?: return false
+            return "camera" in type || "videosurveillance" in type || "doorbell" in type
+        }
+
+        /** Whole words only: "Murata Manufacturing" is no "ring". */
+        fun isCameraMaker(name: String?): Boolean = name != null && name.hasWordOf(Catalog.cameraMakers)
+
         private fun vendorKind(name: String?): NotableDevice? {
             val folded = name?.lowercase() ?: return null
-            if (Catalog.cameraMakers.any { it in folded }) return CAMERA
+            if (isCameraMaker(folded)) return CAMERA
             if (Catalog.iotMakers.any { it in folded }) return IOT
             return null
         }
@@ -396,7 +419,10 @@ object LanIdentity {
         "M-SEARCH * HTTP/1.1\r\nHOST: $host:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n"
             .encodeToByteArray()
 
-    data class Ssdp(val location: String?, val server: String?, val searchTarget: String?)
+    data class Ssdp(val location: String?, val server: String?, val searchTarget: String?) {
+        /** The type of device it answers as, the way a description gives it. Services, the UUID and the root device are no type. */
+        val deviceType: String? get() = searchTarget?.trim()?.takeIf { it.startsWith("urn:", true) && ":device:" in it.lowercase() }?.let(::shortDeviceType)
+    }
 
     fun parseSsdp(data: ByteArray): Ssdp? {
         val text = data.decodeText() ?: return null
@@ -418,6 +444,8 @@ object LanIdentity {
         val host = uri.host?.lowercase() ?: return false
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return false
+        // The address is what a device has sent, and no connection takes such a number. Without one it is -1.
+        if (uri.port != -1 && uri.port !in 1..65535) return false
         return host == ip.lowercase() || host == "[${ip.lowercase()}]"
     }
 

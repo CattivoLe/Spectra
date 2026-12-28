@@ -47,6 +47,18 @@ or ones you have written permission to test. It is built to observe:
 - The checkup looks for devices and open ports only on a network the user has
   called their own. On any other it checks the connection, Bluetooth and the
   phone itself.
+- The hotel check (second mode of the checkup) is the one place where the
+  app looks at a network that is not the user's, and only after they tap **Check
+  this network and Bluetooth**; until then, and with **Bluetooth only**, nothing is
+  sent into it. It asks the devices what they are and nothing more: eight TCP ports
+  (80, 443, 554, 7000, 8000, 8080, 8554, 62078), mDNS, UPnP descriptions, RTSP
+  `OPTIONS` and the title of a start page. It never opens Telnet, NetBIOS, SMB or
+  ADB, never asks the router about forwarded ports, never sends a password and never
+  requests video. From what it finds there is no way to open the device. These questions
+  go through the Wi-Fi alone. On the iPhone, before them, to learn whether iOS lets the app reach the
+  local network, it announces there, for a moment, a Bonjour service named `Spectra-` and
+  eight random characters. iOS makes that announcement and is not told to keep it to the
+  Wi-Fi: with a cable plugged in it may go out there too.
 
 Using these features against networks, devices or traffic you are not
 authorised to inspect may be illegal where you live. You are responsible
@@ -63,6 +75,11 @@ for how you use this software.
   asks the network's own DNS for a few well-known names, and opens a TLS connection to
   Apple, Google, Cloudflare and Wikipedia to look at the certificate, without loading a
   page. When DNS answers differ it also opens one to the address DNS gave.
+- The last hotel check is in `spectra-stays.json`: the name and range of the network,
+  how many devices answered, and of the devices only those with a sign of a camera
+  or a tag, with their local IP address. Hardware (MAC) addresses are never in it. It is
+  erased with **Delete this check** and with **Delete all checkups**. Its only contact
+  outside the local network is the same small Cloudflare page.
 - A checkup's PDF report is made on the phone, without any network request, and leaves it
   only when the user shares it. It is not encrypted. By default it has no names of networks
   or devices and no addresses; with names turned on it has them and the local IP addresses.

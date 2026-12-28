@@ -4,7 +4,7 @@ import Testing
 
 /// Time that moves only when everybody waits for it.
 @MainActor
-private final class FakeTime {
+final class FakeTime {
     private(set) var now: Duration = .zero
     private var sleepers: [(until: Duration, wake: CheckedContinuation<Void, Never>)] = []
 

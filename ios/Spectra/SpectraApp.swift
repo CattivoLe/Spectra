@@ -24,6 +24,8 @@ struct SpectraApp: App {
     @State private var assistant: AssistantModel
     @State private var checkups: CheckupStore
     @State private var checkupRunner: CheckupRunner
+    @State private var stays: StayStore
+    @State private var stayRunner: StayRunner
     @State private var reminders: CheckupReminders
     @State private var tabs: TabOpener
     /// The capture last decoded, for the assistant to talk about.
@@ -52,16 +54,23 @@ struct SpectraApp: App {
         lanScanner.helper = link
         _link = State(initialValue: link)
         _assistant = State(initialValue: AssistantModel())
-        let checkups = CheckupStore()
+        let stays = StayStore()
+        _stays = State(initialValue: stays)
+        let checkups = CheckupStore(stays: stays)
         _checkups = State(initialValue: checkups)
-        let runner = CheckupRunner(store: checkups, checks: .app(lan: lanScanner, ble: bleScanner, networks: store, sensor: link))
+        let checks = CheckupChecks.app(lan: lanScanner, ble: bleScanner, networks: store, sensor: link)
+        let runner = CheckupRunner(store: checkups, checks: checks)
         _checkupRunner = State(initialValue: runner)
+        let stayRunner = StayRunner(store: stays, checks: .app(checks, lan: lanScanner, ble: bleScanner, networks: store, sensor: link))
+        _stayRunner = State(initialValue: stayRunner)
+        runner.isOtherRunning = { [weak stayRunner] in stayRunner?.isRunning == true }
+        stayRunner.isOtherRunning = { [weak runner] in runner?.isRunning == true }
         let reminders = CheckupReminders(access: { .init(edition) }, lastCheckup: { checkups.checkups.first?.finished })
         _reminders = State(initialValue: reminders)
         checkups.onChanged = { [weak reminders] in reminders?.refresh() }
         let tabs = TabOpener()
         _tabs = State(initialValue: tabs)
-        NewDeviceNotifier.presenter.isCheckupRunning = { runner.isRunning }
+        NewDeviceNotifier.presenter.isCheckupRunning = { runner.isRunning || stayRunner.isRunning }
         NewDeviceNotifier.presenter.onReminder = { tabs.isAskedForCheckup = true }
         UNUserNotificationCenter.current().delegate = NewDeviceNotifier.presenter
     }
@@ -91,6 +100,8 @@ struct SpectraApp: App {
                 .environment(wifi)
                 .environment(checkups)
                 .environment(checkupRunner)
+                .environment(stays)
+                .environment(stayRunner)
                 .environment(reminders)
                 .environment(tabs)
                 .onChange(of: watchList.ids, initial: true) { _, ids in
@@ -178,6 +189,8 @@ struct RootView: View {
     @Environment(BLEScanner.self) private var bleScanner
     @Environment(AssistantModel.self) private var assistant
     @Environment(CheckupRunner.self) private var checkupRunner
+    @Environment(StayRunner.self) private var stayRunner
+    @Environment(StayStore.self) private var stays
     @Environment(CheckupStore.self) private var checkups
     @Environment(CheckupReminders.self) private var reminders
     @Environment(Edition.self) private var edition
@@ -296,9 +309,13 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { autosaveNow() }
             // Scans do not work out of sight: what is half done would look like an answer.
-            if phase == .background { checkupRunner.interrupt() }
+            if phase == .background {
+                checkupRunner.interrupt()
+                stayRunner.interrupt()
+            }
             if phase == .active {
                 checkups.loadIfNeeded()
+                stays.loadIfNeeded()
                 Task { await reminders.appeared() }
             }
         }

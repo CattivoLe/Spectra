@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Synchronization
 
 /// Whether iOS lets the app reach the local network.
 ///
@@ -13,8 +14,10 @@ import Network
 nonisolated enum LocalNetworkAccess: Sendable, Equatable {
     case granted
     case denied
-    /// No answer within the time allowed. The scan goes ahead anyway.
+    /// No answer within the time allowed. The scan of the LAN tab goes ahead anyway.
     case undetermined
+    /// The check itself did not work out, so nobody has been asked. Only `attempt` tells it apart.
+    case failed
 
     /// Listed in `NSBonjourServices` of the edition's Info.plist; not scanned for.
     static let serviceType = Edition.storage.localNetworkProbe
@@ -23,8 +26,19 @@ nonisolated enum LocalNetworkAccess: Sendable, Equatable {
     static let policyDenied = DNSServiceErrorType(-65570)
 
     static func check(timeout: Duration = .seconds(60)) async -> LocalNetworkAccess {
-        let probe = AccessProbe()
-        return await withTaskCancellationHandler {
+        let answer = await round(AccessProbe(), timeout)
+        return answer == .failed ? .undetermined : answer
+    }
+
+    /// One try that says when it did not work out: it can be made again.
+    static func attempt(timeout: Duration) async -> LocalNetworkAccess {
+        let probe = AccessProbe(), answer = await round(probe, timeout)
+        // The announcement may be what iOS has refused.
+        return answer == .failed ? probe.failure.flatMap(verdict) ?? .failed : answer
+    }
+
+    private static func round(_ probe: AccessProbe, _ timeout: Duration) async -> LocalNetworkAccess {
+        await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 probe.start(timeout: timeout, continuation: continuation)
             }
@@ -47,6 +61,9 @@ nonisolated private final class AccessProbe: @unchecked Sendable {
     private var browser: NWBrowser?
     private var continuation: CheckedContinuation<LocalNetworkAccess, Never>?
     private var done = false
+    /// Why the announcement failed.
+    private let error = Mutex<NWError?>(nil)
+    var failure: NWError? { error.withLock { $0 } }
 
     func start(timeout: Duration, continuation: CheckedContinuation<LocalNetworkAccess, Never>) {
         queue.async { [self] in
@@ -64,12 +81,14 @@ nonisolated private final class AccessProbe: @unchecked Sendable {
                 listener.service = NWListener.Service(name: name, type: LocalNetworkAccess.serviceType)
                 listener.newConnectionHandler = { $0.cancel() }
                 listener.stateUpdateHandler = { [weak self] state in
-                    if case .failed = state { self?.finish(.undetermined) }
+                    guard case .failed(let error) = state else { return }
+                    self?.error.withLock { $0 = error }
+                    self?.finish(.failed)
                 }
                 self.listener = listener
                 listener.start(queue: queue)
             } catch {
-                finishOnQueue(.undetermined)
+                finishOnQueue(.failed)
                 return
             }
 

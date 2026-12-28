@@ -69,6 +69,9 @@ nonisolated enum TrackerDetector {
         case .findMy:
             separated = device.findMyStatus?.separated
             battery = device.findMyStatus?.batteryLabel
+        case .findMyDevice:
+            // Only the frame a tag turns to away from its owner says anything about it.
+            separated = device.serviceData.contains { BeaconDecode.isLostFindHub(uuid: $0.uuid, data: $0.data) } ? true : nil
         default:
             separated = nil
         }
@@ -93,6 +96,8 @@ nonisolated enum TrackerDetector {
             switch BLENumbers.canonical(item.uuid) {
             case "FEED", "FEEC": return .tile
             case "FD5A": return .smartTag
+            case "FEAA":
+                if BeaconDecode.findHubFrame(uuid: item.uuid, data: item.data) != nil { return .findMyDevice }
             case "FE2C":
                 let bytes = [UInt8](item.data)
                 if bytes.first == 0x40, bytes.count >= 21 { return .findMyDevice }

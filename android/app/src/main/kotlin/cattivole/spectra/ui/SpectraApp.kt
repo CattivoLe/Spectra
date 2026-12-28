@@ -119,6 +119,7 @@ private enum class Tab(
 
 private const val CHECKUP = "assistant/checkup"
 private const val PAST_CHECKUPS = "assistant/checkups"
+private const val STAY = "assistant/stay"
 
 /** Where a screen goes next. One object so screens do not each take five lambdas. */
 class Navigator(private val nav: NavHostController) : cattivole.spectra.assistant.ui.AssistantNav {
@@ -159,6 +160,15 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     /** The open checkup is gone: the list is what remains, wherever it was opened from. */
     fun leaveDeletedCheckup() {
         if (!nav.popBackStack(PAST_CHECKUPS, inclusive = false)) nav.navigate(PAST_CHECKUPS) { popUpTo(Tab.Assistant.start) }
+    }
+
+    override fun stay() = nav.navigate(STAY) { launchSingleTop = true }
+
+    override fun stayPreparation(newPlace: Boolean) = nav.navigate("$STAY/before/$newPlace") { launchSingleTop = true }
+
+    /** The check has begun: its screen takes the place of the preparation. */
+    fun stayStarted() {
+        if (!nav.popBackStack(STAY, inclusive = false)) nav.navigate(STAY) { popUpTo(Tab.Assistant.start) }
     }
 
     /** When and how often to be reminded of a checkup. */
@@ -542,6 +552,8 @@ fun SpectraApp(model: SpectraModel) {
                     composable("assistant/checkup/before") { CheckupPreparationScreen(model, navigator) }
                     composable("assistant/checkup/devices/{id}/{rule}") { CheckupDevicesScreen(model, navigator, it.text("id"), it.text("rule")) }
                     composable(PAST_CHECKUPS) { CheckupHistoryScreen(model, navigator) }
+                    composable(STAY) { StayScreen(model, navigator) }
+                    composable("$STAY/before/{new}") { StayPreparationScreen(model, navigator, it.text("new") == "true") }
                     composable("$PAST_CHECKUPS/{id}") { CheckupResultScreen(model, navigator, it.text("id")) }
                     composable("assistant/internet") { cattivole.spectra.assistant.ui.AssistantInternetScreen(model, navigator) }
                 }

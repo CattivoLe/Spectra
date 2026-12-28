@@ -94,6 +94,12 @@ database.
   a sensor. Past checkups are kept, any of them can be shared as a PDF report without names
   or addresses unless you turn them on, and a reminder can call you for the next one once a
   week, a month or three months.
+- **Hotel or rental.** The checkup's second mode, for a place you stay at: looks for
+  devices that answer or call themselves like a camera, for tags nearby and, with a sensor,
+  for devices that keep sending over Wi-Fi, and gives a list to look around the room with.
+  It looks at the network only after you agree, asks no passwords and opens no video. It
+  cannot find a camera that is off, records to a card or is on another network, and
+  says so in every result.
 - **Assistant.** A language model on the phone that explains a scan
   (Android 12+, downloaded once). ✨ on a screen opens a summary card: the
   findings at once, the model's plain words under them, and buttons for the
@@ -286,6 +292,14 @@ that the tests can put in their own. Its results are in `spectra-checkups.json`,
 apart from History. `CheckupReminder` counts the dates of the reminders from the last
 checkup, and the phone itself makes the notifications: on the iPhone three are scheduled
 ahead, on Android a deferred job makes each. No server takes part.
+
+The check of a hotel room is in `Model/Stay*.swift` and `UI/StayView.swift`, on Android in
+`core/Stay*.kt`, `platform/Stay*.kt` and `ui/StayScreens.kt`. `StayRules` is its
+table of rules, the same on both like that of the checkup; `StayScan` has the whole list
+of what is sent into someone else's network, apart from the scan of the LAN tab, and
+`StayRunner` starts it only after the consent. A stream the sensor hears is judged by one
+constant, `StayRules.streamWeight`: it stays "good to know" until it has been tried on real
+cameras. The last check is in `spectra-stays.json`.
 
 The iPhone app has the Android app's version and the same tabs: Wi‑Fi, LAN,
 Internet, Bluetooth and Assistant with its summary cards. What iOS does

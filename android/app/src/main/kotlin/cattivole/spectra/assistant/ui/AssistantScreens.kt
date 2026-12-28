@@ -139,6 +139,9 @@ interface AssistantNav {
     fun checkupResult()
     /** The checkups made before. */
     fun pastCheckups()
+    /** The check of a hotel room or a rental, running or done, and what comes before it. */
+    fun stay()
+    fun stayPreparation(newPlace: Boolean)
     /** The sniffer's screens a card's step opens, filled in through `TrafficSniffer`'s drafts. */
     fun trafficRepeat()
     fun trafficMapRule(id: String?)

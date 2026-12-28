@@ -566,6 +566,23 @@ class CheckupRunnerTest {
         assertEquals(CheckupReason.STOPPED, reason.await())
     }
 
+    /** One thing runs at a time. */
+    @Test
+    fun notWhileAHotelCheckIsOn() = runTest {
+        val store = CheckupStore()
+        var stay = true
+        val runner = CheckupRunner(
+            backgroundScope, Probes(this), store::known, time = { testScheduler.currentTime }, finished = store::add, isBusy = { stay },
+        )
+        runner.start(CheckupPlace.OWN)
+        assertFalse(runner.running)
+        advanceTimeBy(CheckupRunner.TOTAL)
+        assertNull(store.latest)
+        stay = false
+        runner.start(CheckupPlace.OWN)
+        assertTrue(runner.running)
+    }
+
     @Test
     fun theSecondCheckupComparesWithTheFirst() = runTest {
         val probes = Probes(this)

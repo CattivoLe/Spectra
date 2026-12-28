@@ -344,6 +344,17 @@ struct LANIdentityTests {
         #expect(SuspiciousOUI.names["44:19:B6"] == "Hikvision")
     }
 
+    /// "Ring" is a word of its own in a camera's maker, and only a few letters in others.
+    @Test func cameraMakersAreMatchedByWholeWords() {
+        func flag(_ maker: String) -> NotableDevice? { NotableDevice.classify(manufacturer: maker, oui: nil, upnpType: nil, hasRTSP: false) }
+        for maker in ["Ring", "Ring LLC", "Hangzhou Hikvision Digital Technology", "Axis Communications AB", "Wyze Labs"] {
+            #expect(flag(maker) == .camera, "\(maker)")
+        }
+        for maker in ["Murata Manufacturing Co., Ltd.", "Marvell Semiconductor", "Engineering Example", "Nestling Example"] {
+            #expect(flag(maker) != .camera, "\(maker)")
+        }
+    }
+
     @Test func smbNegotiateIsAFramedSMB2Packet() {
         let framed = LANIdentity.smbNegotiate()
         #expect(framed[0] == 0)
