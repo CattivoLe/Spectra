@@ -38,7 +38,10 @@ fun CheckupHistoryScreen(model: SpectraModel, nav: Navigator) {
     if (deletingAll) {
         Confirm(
             title = tr("Delete all checkups?"),
-            text = tr("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay."),
+            text = listOfNotNull(
+                tr("The results, the known devices and the answers about your networks are erased. The checklist and hidden actions stay."),
+                if (model.stays.hasSomethingToDelete) tr("The check of a hotel or a rental is erased too.") else null,
+            ).joinToString(" "),
             yes = tr("Delete"),
             danger = true,
             onDismiss = { deletingAll = false },
@@ -51,7 +54,7 @@ fun CheckupHistoryScreen(model: SpectraModel, nav: Navigator) {
         onBack = nav::back,
         actions = {
             // With an empty list too, while the known devices and the answers about networks are still there.
-            if (checkups.hasSomethingToDelete) Box {
+            if (checkups.hasSomethingToDelete || model.stays.hasSomethingToDelete) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = tr("Checkup menu")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DeleteItem(tr("Delete all checkups")) {

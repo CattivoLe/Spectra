@@ -157,6 +157,8 @@ class CheckupRunner(
     /** Milliseconds that only grow, for the limits. */
     private val time: () -> Long,
     private val finished: (CheckupRecord, List<CheckupHost>) -> Unit,
+    /** A hotel check is on: one thing runs at a time. */
+    private val isBusy: () -> Boolean = { false },
 ) {
     private class Run(place: CheckupPlace, val asked: CheckupLink?, val startedAt: Long, val began: Long) {
         val id = UUID.randomUUID().toString()
@@ -217,7 +219,7 @@ class CheckupRunner(
      * Another network by now is someone else's until the user has said otherwise.
      */
     fun start(place: CheckupPlace, asked: CheckupLink? = null) {
-        if (running) return
+        if (running || isBusy()) return
         val mine = Run(place, asked, clock(), time())
         run = mine
         stage = CheckupStep.WIFI

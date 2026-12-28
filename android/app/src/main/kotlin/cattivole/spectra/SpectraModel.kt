@@ -15,12 +15,16 @@ import cattivole.spectra.platform.CheckupProbes
 import cattivole.spectra.platform.CheckupReminderDesk
 import cattivole.spectra.platform.CheckupRunner
 import cattivole.spectra.platform.DemoCheckupProbes
+import cattivole.spectra.platform.DemoStayProbes
 import cattivole.spectra.platform.DeviceBleScanner
 import cattivole.spectra.platform.FileTextStore
 import cattivole.spectra.platform.LanScanner
 import cattivole.spectra.platform.LinkProbe
 import cattivole.spectra.platform.PhoneCheckupProbes
+import cattivole.spectra.platform.PhoneStayProbes
 import cattivole.spectra.platform.PhoneWifiScanner
+import cattivole.spectra.platform.StayProbes
+import cattivole.spectra.platform.StayRunner
 import cattivole.spectra.platform.TrafficSniffer
 import cattivole.spectra.platform.WifiJoiner
 import cattivole.spectra.platform.checkupReminderStore
@@ -30,6 +34,7 @@ import cattivole.spectra.core.CheckupPlace
 import cattivole.spectra.core.CheckupReminder
 import cattivole.spectra.core.CheckupReminders
 import cattivole.spectra.core.CheckupStore
+import cattivole.spectra.core.StayStore
 import cattivole.spectra.core.HistoryStore
 import cattivole.spectra.core.LinkStatus
 import cattivole.spectra.core.MemoryTextStore
@@ -121,11 +126,42 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     private fun checkupRunner() = CheckupRunner(
         viewModelScope, checkupProbes, known = checkups::known, time = android.os.SystemClock::elapsedRealtime,
+        isBusy = { stay.running },
         finished = { record, hosts ->
             checkups.add(record, hosts)
             reminders.checkupFinished(record)
         },
     )
+
+    /** The last check of a hotel room or a rental, apart from the checkups. */
+    var stays = StayStore(
+        checkupFiles,
+        disk = FileTextStore.disk,
+        main = androidx.core.content.ContextCompat.getMainExecutor(app),
+        eraseCopies = checkupFiles::erase,
+        findCopies = checkupFiles::has,
+    )
+        private set
+    private var stayProbes: StayProbes = PhoneStayProbes(app, lan, ble, link, store, checkupProbes)
+    var stay = stayRunner()
+        private set
+
+    private fun stayRunner() = StayRunner(
+        viewModelScope, stayProbes, time = android.os.SystemClock::elapsedRealtime, isBusy = { checkupUnderway }, finished = stays::add,
+    )
+
+    /** The network the phone is on, for the question before a hotel check. Sends nothing. */
+    suspend fun stayNetwork(): CheckupLink = stayProbes.link()
+
+    /**
+     * Starts a hotel check: only with [agreed] is the network of [link] touched. In a [newPlace] the marks of the room
+     * begin anew. One thing runs at a time: false when a checkup is on.
+     */
+    fun startStay(link: CheckupLink, agreed: Boolean, newPlace: Boolean): Boolean {
+        if (!stay.start(link, agreed)) return false
+        stays.begin(newPlace)
+        return true
+    }
 
     private val reminderDesk = CheckupReminderDesk(app)
 
@@ -217,7 +253,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
      * its result opens when it ends; without, the top of the tab changes and nothing else.
      */
     fun beginCheckup(opensResult: Boolean = false, prepare: () -> Unit) {
-        if (checkupUnderway) return
+        if (checkupUnderway || stay.running) return
         resultAwaitedAfter = if (opensResult) checkups.ids else null
         beginning = viewModelScope.launch {
             val (link, own) = checkupNetwork()
@@ -228,6 +264,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     /** [own] is null when the question was passed over: the network then counts as someone else's, for this time. */
     fun startCheckup(link: CheckupLink, own: Boolean?) {
+        if (stay.running) return
         checkupAccessSettled = true
         checkup.start(if (own == true) CheckupPlace.OWN else CheckupPlace.FOREIGN, link)
     }
@@ -236,6 +273,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     fun deleteAllCheckups() {
         reminders.checkupDeleted(null, checkups.document.checkups)
         checkups.deleteAll()
+        stays.deleteAll()
         viewModelScope.launch { eraseCheckupReports(getApplication()) }
     }
 
@@ -481,6 +519,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         checkups = CheckupStore()
         checkupProbes = DemoCheckupProbes(lan, viewModelScope)
         checkup = checkupRunner()
+        stays = StayStore()
+        stayProbes = DemoStayProbes(lan)
+        stay = stayRunner()
         reminders = CheckupReminders(MemoryTextStore()) { generation += 1 }
         observeCheckups()
     }
@@ -494,6 +535,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
             generation += 1
             CheckupReminderDesk.checkupRunning = checkup.running
         }
+        stays.observe { generation += 1 }
+        stay.observe { generation += 1 }
     }
 
     fun onForeground() {
@@ -505,6 +548,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         // The location may have been allowed in the system's settings meanwhile.
         if (wifiJoiner.currentSsid == null) wifiJoiner.restart()
         checkups.readAgain()
+        stays.readAgain()
         if (checkups.loaded) reminders.opened(lastCheckup)
         if (reminders.setting.on && !demo) reminderDesk.nameChannel()
     }
@@ -524,14 +568,17 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         if (leaving) {
             beginning?.cancel()
             checkup.interrupt()
+            stay.interrupt()
         }
         autosave()
         ble.suspend()
-        link.releaseForBackground()
+        // Letting go of it would end the listening to the air, although nobody has left.
+        if (!keepsSensor(leaving, stay.running)) link.releaseForBackground()
     }
 
     override fun onCleared() {
         checkup.interrupt()
+        stay.interrupt()
         phone.stop()
         wifiJoiner.stop()
         gatt.disconnect()
@@ -557,3 +604,6 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         const val NOTIFY_NEW = "notifyNewDevices"
     }
 }
+
+/** Whether the sensor stays connected while the screen is gone: only over a rebuilding of it, and only for a hotel check. */
+internal fun keepsSensor(leaving: Boolean, isStayRunning: Boolean): Boolean = !leaving && isStayRunning
