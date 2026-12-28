@@ -15,6 +15,9 @@ nonisolated enum ProbeRoute: String, CaseIterable, Identifiable, Sendable {
 
     static let vpnKey = "probeViaVpn"
     static let cellularKey = "probeCellular"
+    /// Whether the app chose the mobile network itself. Missing counts as yes: versions up to 2.3 took a Wi-Fi without a
+    /// known name for no Wi-Fi, and saved the mobile network as if the person had chosen it.
+    static let cellularIsAutomaticKey = "probeCellularIsAutomatic"
 
     /// Kept as two switches, so the older "through VPN" setting still reads.
     static func current(_ defaults: UserDefaults = .standard) -> ProbeRoute {
@@ -24,6 +27,32 @@ nonisolated enum ProbeRoute: String, CaseIterable, Identifiable, Sendable {
 
     init(viaVpn: Bool, cellular: Bool) {
         self = viaVpn ? .vpn : (cellular ? .cellular : .wifi)
+    }
+
+    /// The phone moved to another network. Without Wi-Fi the check goes through the mobile network, and back once there is
+    /// Wi-Fi again. The mobile network the person chose stays, and so does the VPN.
+    static func follow(_ joined: NWInterface.InterfaceType?, defaults: UserDefaults = .standard) {
+        switch (joined, current(defaults)) {
+        case (.cellular, .wifi):
+            defaults.set(true, forKey: cellularKey)
+            defaults.set(true, forKey: cellularIsAutomaticKey)
+        case (.wifi, .cellular), (.wiredEthernet, .cellular):
+            guard defaults.object(forKey: cellularIsAutomaticKey) as? Bool ?? true else { return }
+            defaults.set(false, forKey: cellularKey)
+        default:
+            break
+        }
+    }
+
+    /// Runs as long as the app does. Only a change of network counts: what the person picks on the same one stays.
+    static func followNetwork() async {
+        var last: NWInterface.InterfaceType?
+        for await path in NWPathMonitor() {
+            let joined = LinkHTTP.joinedInterface(path)
+            guard joined != last else { continue }
+            last = joined
+            follow(joined)
+        }
     }
 }
 

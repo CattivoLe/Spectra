@@ -38,6 +38,10 @@ notes name.
   scanned. (Android)
 - A scan of the network no longer closes the app when a device gives an impossible port in the
   address of its description, or hangs up while it is being asked. (iOS)
+- The Internet tab no longer switches to the mobile network while the phone is on Wi-Fi: it did so
+  whenever iOS kept back the name of the network, and the check, the speed test and the traceroute
+  then used mobile data. The mobile network saved this way is dropped once; choose it again if you
+  want it. (iOS)
 - A computer or a network drive that hangs up during the scan no longer closes the app, and one
   that keeps silent no longer holds the scan. (Android)
 - A check started from further down a screen brings the screen up to its progress: the checkup,

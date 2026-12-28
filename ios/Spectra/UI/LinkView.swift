@@ -7,8 +7,8 @@ struct VpnToggle: View {
     /// Off where the line stands in the section's footer.
     var showsText = true
 
-    @Environment(CurrentWiFi.self) private var wifi
     @AppStorage(ProbeRoute.cellularKey) private var cellular = false
+    @AppStorage(ProbeRoute.cellularIsAutomaticKey) private var cellularIsAutomatic = true
 
     static let onText: LocalizedStringKey = "Speed, external address and countries are measured through the VPN tunnel."
     static let offText: LocalizedStringKey = "The VPN is bypassed: the check measures the Wi-Fi or Ethernet connection itself."
@@ -24,14 +24,10 @@ struct VpnToggle: View {
             set: { chosen in
                 viaVpn = chosen == .vpn
                 cellular = chosen == .cellular
+                cellularIsAutomatic = false
             }
         )
     }
-
-    // Shared by every screen with this switch, and once per launch: a row appears again on each scroll,
-    // and must not undo what the person chose.
-    private static var autoSwitchedToCellular = false
-    private static var synced = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -48,23 +44,6 @@ struct VpnToggle: View {
             }
         }
         .padding(.vertical, 2)
-        .onAppear {
-            guard !Self.synced else { return }
-            Self.synced = true
-            syncWithWifi()
-        }
-        .onChange(of: wifi.ssid) { syncWithWifi() }
-    }
-
-    private func syncWithWifi() {
-        let hasWifi = wifi.ssid != nil
-        if !hasWifi && !viaVpn && !cellular {
-            cellular = true
-            Self.autoSwitchedToCellular = true
-        } else if hasWifi && Self.autoSwitchedToCellular && cellular {
-            cellular = false
-            Self.autoSwitchedToCellular = false
-        }
     }
 }
 

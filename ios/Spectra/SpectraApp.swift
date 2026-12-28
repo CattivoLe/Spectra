@@ -107,6 +107,7 @@ struct SpectraApp: App {
                 .onChange(of: watchList.ids, initial: true) { _, ids in
                     link.setWatched(ids)
                 }
+                .task { await ProbeRoute.followNetwork() }
                 .task {
                     edition.start(history: history, link: link)
                     let sources = AssistantSources(
