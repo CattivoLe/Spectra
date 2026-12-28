@@ -11,6 +11,8 @@ enum CheckupRoute: Hashable {
     case device(ip: String)
     case tag(UUID)
     case connection
+    /// The check of a hotel room.
+    case stay
 }
 
 /// What becomes of the wait for a result that was asked for from an old one. In step with awaitedResult in
@@ -70,6 +72,7 @@ struct CheckupHeader: View {
 
     @Environment(CheckupStore.self) private var store
     @Environment(CheckupRunner.self) private var runner
+    @Environment(StayRunner.self) private var stayRunner
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var isStarting = false
 
@@ -119,6 +122,7 @@ struct CheckupHeader: View {
                 .buttonStyle(.borderless)
             }
         }
+        Section { StayRow() }
     }
 
     /// Before the first checkup there is no result to open.
@@ -236,6 +240,8 @@ struct CheckupHeader: View {
         }
         // Borderless: in a List row any other style fires together with the words next to it.
         .buttonStyle(.borderless)
+        // One of the two at a time.
+        .disabled(stayRunner.isRunning)
         .fixedSize()
     }
 

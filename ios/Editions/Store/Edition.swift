@@ -13,6 +13,7 @@ final class Edition {
     nonisolated static let storage = StorageNames(
         history: "probelab-history.json",
         checkups: "spectra-checkups.json",
+        stays: "spectra-stays.json",
         assistant: "Assistant",
         webSecrets: "cattivole.probelab.assistant.web",
         modelDownloads: "cattivole.probelab.assistant.models",

@@ -18,6 +18,7 @@ struct CheckupDestination: View {
         case .device(let ip): DeviceDetailView(ip: ip)
         case .tag(let id): BLEDeviceDetailView(id: id)
         case .connection: LinkView()
+        case .stay: StayView(path: $path)
         }
     }
 }
@@ -28,6 +29,7 @@ struct CheckupDestination: View {
 struct CheckupPreparationView: View {
     @Binding var path: NavigationPath
     @Environment(CheckupRunner.self) private var runner
+    @Environment(StayRunner.self) private var stayRunner
 
     var body: some View {
         SpectraList {
@@ -66,7 +68,7 @@ struct CheckupPreparationView: View {
                 Text("Continue").frame(maxWidth: .infinity)
             }
             .buttonStyle(.spectraPill)
-            .disabled(runner.preparation != .access)
+            .disabled(runner.preparation != .access || stayRunner.isRunning)
             .listRowBackground(Color.clear)
         } footer: {
             Text("Keep Spectra open until the checkup ends: it stops when the app goes to the background.")
@@ -103,11 +105,15 @@ struct CheckupPreparationView: View {
                 if let ssid = network.ssid { Text("Wi‑Fi “\(ssid)”").font(.body.weight(.medium)) }
             }
             .padding(.vertical, 2)
-            Text("In your own network Spectra looks for devices and open ports. Other people's networks are not scanned.")
+            Text("In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check.")
             Text("Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.")
                 .foregroundStyle(.secondary)
-            Button("Yes, it is mine") { runner.answer(own: true) }
-            Button("No, someone else's") { runner.answer(own: false) }
+            Group {
+                Button("Yes, it is mine") { runner.answer(own: true) }
+                Button("No, someone else's") { runner.answer(own: false) }
+            }
+            // The check of a hotel room goes first.
+            .disabled(stayRunner.isRunning)
         } footer: {
             if !network.isRecognisable {
                 Text("The system did not name this network, so Spectra will ask again next time.")
@@ -136,6 +142,7 @@ struct CheckupResultView: View {
     @Binding var resultAwaitedAfter: Set<String>?
     @Environment(CheckupStore.self) private var store
     @Environment(CheckupRunner.self) private var runner
+    @Environment(StayRunner.self) private var stayRunner
     @Environment(Edition.self) private var edition
     @Environment(CheckupReminders.self) private var reminders
     @Environment(\.openURL) private var openURL
@@ -260,7 +267,7 @@ struct CheckupResultView: View {
         Section {
             Text(CheckupTexts.note(checkup))
             Button("Check up now") { checkAgain(opensResult: true) }
-                .disabled(runner.isRunning)
+                .disabled(runner.isRunning || stayRunner.isRunning)
         }
     }
 
@@ -287,7 +294,7 @@ struct CheckupResultView: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
             if checkup.knownPlace == .foreign {
-                Text("On someone else's network only your connection, Bluetooth and the phone itself are checked.").font(.footnote)
+                Text("On someone else's network the usual checkup looks only at your connection, Bluetooth and the phone itself. To look for cameras, choose “Hotel or rental”.").font(.footnote)
             }
             if !checkup.isWorthSaving {
                 Text("Nothing could be checked except the phone itself, so this checkup was not saved.").font(.footnote)
@@ -394,7 +401,7 @@ struct CheckupResultView: View {
                 }
                 if isCurrent, reasons.contains(where: \.isWorthRetrying) {
                     Button("Check again") { checkAgain(opensResult: false) }
-                        .disabled(runner.isRunning)
+                        .disabled(runner.isRunning || stayRunner.isRunning)
                 }
             }
         }

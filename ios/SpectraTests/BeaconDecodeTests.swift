@@ -39,6 +39,22 @@ struct BeaconDecodeTests {
         #expect(info?.detail?.contains("1024 adv") == true)
     }
 
+    /// A tag of Google's network and Eddystone share the service: the first byte tells them apart.
+    @Test func findHubTagsAreNotEddystone() {
+        func data(_ type: UInt8, _ count: Int) -> Data { Data([type] + [UInt8](repeating: 0x11, count: count - 1)) }
+        for type in [0x40, 0x41] as [UInt8] {
+            for count in [21, 22, 33, 34] {
+                #expect(BeaconDecode.findHubFrame(uuid: "FEAA", data: data(type, count)) == type)
+                #expect(BeaconDecode.decode(uuid: "FEAA", data: data(type, count))?.title == "Find My Device network")
+            }
+            #expect(BeaconDecode.findHubFrame(uuid: "FEAA", data: data(type, 20)) == nil)
+            #expect(BeaconDecode.findHubFrame(uuid: "FE2C", data: data(type, 21)) == nil)
+        }
+        for type in [0x00, 0x10, 0x20, 0x30, 0x42] as [UInt8] { #expect(BeaconDecode.findHubFrame(uuid: "FEAA", data: data(type, 22)) == nil) }
+        #expect(BeaconDecode.isLostFindHub(uuid: "FEAA", data: data(0x41, 22)))
+        #expect(!BeaconDecode.isLostFindHub(uuid: "FEAA", data: data(0x40, 22)))
+    }
+
     @Test func fastPairModel() {
         let info = BeaconDecode.decode(uuid: "FE2C", data: Data([0xAA, 0xBB, 0xCC]))
         #expect(info?.title == "Fast Pair")

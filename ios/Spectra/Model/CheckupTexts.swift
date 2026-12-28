@@ -68,7 +68,7 @@ enum CheckupTexts {
         case .noWifi: String(localized: "Not connected to Wi‑Fi")
         case .mobileOnly: String(localized: "Only mobile data is on")
         case .wired: String(localized: "Wired connection")
-        case .foreignNetwork: String(localized: "Other people's networks are not scanned")
+        case .foreignNetwork: String(localized: "The usual checkup does not scan other people's networks")
         case .ipv6Only: String(localized: "checkup.reason.ipv6Only", defaultValue: "IPv6-only network")
         case .vpn: String(localized: "A VPN is in the way")
         case .noInternet: String(localized: "No internet. The network may be waiting for a sign-in")
@@ -514,24 +514,26 @@ enum CheckupTexts {
     }
 
     /// "Today, 7:05 PM", "Dec 12 at 7:05 PM"; the year is only of another one.
-    static func time(_ checkup: Checkup, locale: Locale = .autoupdatingCurrent) -> String {
-        let day = checkup.finished, calendar = Calendar.current
+    static func time(_ checkup: Checkup, locale: Locale = .autoupdatingCurrent) -> String { time(checkup.finished, locale: locale) }
+
+    static func time(_ day: Date, locale: Locale = .autoupdatingCurrent) -> String {
+        let calendar = Calendar.current
         if isThisYear(day), !calendar.isDateInToday(day), !calendar.isDateInYesterday(day) {
             return day.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(locale))
         }
-        return time(checkup, day: .medium, locale: locale)
+        return time(day, day: .medium, locale: locale)
     }
 
     /// "7:05 PM", written as in `time`.
-    static func clock(_ checkup: Checkup) -> String { time(checkup, day: .none, locale: .autoupdatingCurrent) }
+    static func clock(_ checkup: Checkup) -> String { time(checkup.finished, day: .none, locale: .autoupdatingCurrent) }
 
-    private static func time(_ checkup: Checkup, day: DateFormatter.Style, locale: Locale) -> String {
+    private static func time(_ date: Date, day: DateFormatter.Style, locale: Locale) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.dateStyle = day
         formatter.timeStyle = .short
         formatter.doesRelativeDateFormatting = true
-        return formatter.string(from: checkup.finished)
+        return formatter.string(from: date)
     }
 }
 

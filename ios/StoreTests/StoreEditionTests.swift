@@ -11,6 +11,7 @@ struct StoreEditionTests {
         #expect(Edition.storage.history == "probelab-history.json")
         // New since then, and the same in both editions.
         #expect(Edition.storage.checkups == "spectra-checkups.json")
+        #expect(Edition.storage.stays == "spectra-stays.json")
         #expect(Edition.storage.assistant == "Assistant")
         #expect(Edition.storage.webSecrets == "cattivole.probelab.assistant.web")
         #expect(Edition.storage.modelDownloads == "cattivole.probelab.assistant.models")

@@ -147,7 +147,7 @@ nonisolated extension LANProbes {
     }
 
     private static func readMappings(control: URL, serviceType: String, ip: String, now: Date) -> PortForwarding? {
-        let port = UInt16(control.port ?? 80)
+        guard let port = LANIdentity.port(of: control) else { return nil }
         func call(_ action: String, _ arguments: [(String, String)] = []) -> (status: Int?, errorCode: Int?, body: String)? {
             let request = LANIdentity.soapRequest(url: control, serviceType: serviceType, action: action, arguments: arguments)
             return exchangeTCP(ip: ip, port: port, payload: request, timeout: .seconds(2), limit: 65_536)
@@ -171,8 +171,8 @@ nonisolated extension LANProbes {
 
     /// GET of a description document on the host, body only.
     private static func fetchText(_ location: String, ip: String) -> String? {
-        guard let url = URL(string: location), let host = url.host, host == ip || host == "[\(ip)]", url.scheme == "http" else { return nil }
-        let port = UInt16(url.port ?? 80)
+        guard let url = URL(string: location), let host = url.host, host == ip || host == "[\(ip)]", url.scheme == "http",
+              let port = LANIdentity.port(of: url) else { return nil }
         let path = url.path.isEmpty ? "/" : url.path + (url.query.map { "?\($0)" } ?? "")
         let request = Data("GET \(path) HTTP/1.0\r\nHost: \(ip)\r\nUser-Agent: Spectra\r\nConnection: close\r\n\r\n".utf8)
         guard let data = exchangeTCP(ip: ip, port: port, payload: request, timeout: .seconds(2), limit: 131_072),

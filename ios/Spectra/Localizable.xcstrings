@@ -1635,12 +1635,12 @@
         }
       }
     },
-    "In your own network Spectra looks for devices and open ports. Other people's networks are not scanned.": {
+    "In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В своей сети Spectra ищет устройства и открытые порты. Чужие сети не сканируются."
+            "value": "В своей сети осмотр ищет устройства и открытые порты. Чужие сети он не сканирует: для отеля и съёмного жилья есть отдельная проверка."
           }
         }
       }
@@ -2292,12 +2292,12 @@
         }
       }
     },
-    "On someone else's network only your connection, Bluetooth and the phone itself are checked.": {
+    "On someone else's network the usual checkup looks only at your connection, Bluetooth and the phone itself. To look for cameras, choose “Hotel or rental”.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В чужой сети проверяем только ваше соединение, Bluetooth и сам телефон."
+            "value": "В чужой сети обычный осмотр проверяет только ваше соединение, Bluetooth и сам телефон. Чтобы поискать камеры, выберите «Отель или съёмное жильё»."
           }
         }
       }
@@ -2592,12 +2592,12 @@
         }
       }
     },
-    "Other people's networks are not scanned": {
+    "The usual checkup does not scan other people's networks": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чужую сеть не сканируем"
+            "value": "Обычный осмотр чужую сеть не сканирует"
           }
         }
       }
@@ -3481,6 +3481,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сотрутся итоги, список знакомых устройств и ответы о сетях. Чек-лист и скрытые действия останутся."
+          }
+        }
+      }
+    },
+    "The check of a hotel or a rental is erased too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка отеля или съёмного жилья тоже сотрётся."
           }
         }
       }
@@ -25558,6 +25568,670 @@
           "stringUnit": {
             "state": "translated",
             "value": "Взяты только первые %lld символов."
+          }
+        }
+      }
+    },
+    "Something here looks like a camera": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть похожее на камеру"
+          }
+        }
+      }
+    },
+    "A few things are worth a look": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кое-что стоит проверить"
+          }
+        }
+      }
+    },
+    "Nothing suspicious noticed, but not everything was checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подозрительного не заметили, но проверили не всё"
+          }
+        }
+      }
+    },
+    "Nothing suspicious noticed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подозрительного не заметили"
+          }
+        }
+      }
+    },
+    "There may still be cameras: go through the room with the list below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Камеры всё равно могут быть: осмотрите комнату по списку ниже."
+          }
+        }
+      }
+    },
+    "Look now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посмотрите сейчас"
+          }
+        }
+      }
+    },
+    "Worth checking": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стоит проверить"
+          }
+        }
+      }
+    },
+    "stay.weight.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good to know"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К сведению"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "The air": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эфир"
+          }
+        }
+      }
+    },
+    "You chose not to check it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы решили её не проверять"
+          }
+        }
+      }
+    },
+    "Only the router is visible: there are no devices, or the network hides them from each other": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кроме роутера, никого не видно: устройств нет или сеть прячет их друг от друга"
+          }
+        }
+      }
+    },
+    "The network answers for every address, so real devices cannot be told apart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть сама отвечает за все адреса, настоящих устройств не разглядеть"
+          }
+        }
+      }
+    },
+    "stay.reason.noSensor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sensor"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Датчика нет"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "The sensor's firmware cannot do this": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошивка датчика этого не умеет"
+          }
+        }
+      }
+    },
+    "Looking at who is on the network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смотрим, кто есть в сети"
+          }
+        }
+      }
+    },
+    "Listening to the air": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слушаем эфир"
+          }
+        }
+      }
+    },
+    "Looking for tags nearby": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищем метки рядом"
+          }
+        }
+      }
+    },
+    "Devices visible: %lld. The network may not show all of them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видно устройств: %lld. Сеть может показывать не все."
+          }
+        }
+      }
+    },
+    "A large network: checked %lld addresses of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть большая: проверили адресов %lld из %lld"
+          }
+        }
+      }
+    },
+    "Answers like a video camera. An intercom or a video recorder may do so too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечает как видеокамера. Бывает и у домофона или видеорегистратора."
+          }
+        }
+      }
+    },
+    "Calls itself a camera.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Само называет себя камерой."
+          }
+        }
+      }
+    },
+    "Has a camera's name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Называется как камера."
+          }
+        }
+      }
+    },
+    "Made by a company that makes cameras, among other things.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделано фирмой, которая выпускает камеры, но не только их."
+          }
+        }
+      }
+    },
+    "It also looks like: %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При этом похоже на: %@."
+          }
+        }
+      }
+    },
+    "Keeps sending over Wi‑Fi, as a camera, a backup or a live broadcast does.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё время что-то отправляет по Wi‑Fi, как камера, резервная копия или трансляция."
+          }
+        }
+      }
+    },
+    "Probably not far, but it may be behind a wall.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скорее всего, недалеко, но может быть и за стеной."
+          }
+        }
+      }
+    },
+    "Probably not in this room.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скорее всего, не в этой комнате."
+          }
+        }
+      }
+    },
+    "A tag away from its owner: %@. The phone cannot tell whose it is.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метка без хозяина: %@. Чья она, телефон не знает."
+          }
+        }
+      }
+    },
+    "A tag nearby: %@. It may be on your keys or a neighbour's things.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рядом метка: %@. Это могут быть ваши ключи или вещи соседа."
+          }
+        }
+      }
+    },
+    "Several cameras at once. It may be the building's own surveillance.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Камер сразу несколько. Это может быть общее наблюдение здания."
+          }
+        }
+      }
+    },
+    "Sorted out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разобрались"
+          }
+        }
+      }
+    },
+    "What to do": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что делать"
+          }
+        }
+      }
+    },
+    "Find the thing by eye. Do not break it, sign in to it or guess its password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдите вещь глазами. Не ломайте её, не пытайтесь войти в неё и подобрать пароль."
+          }
+        }
+      }
+    },
+    "Ask the host or the front desk what it is. The listing may mention a doorbell or an outdoor camera.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросите хозяина или администратора, что это. Звонок и камеру снаружи могли указать в объявлении."
+          }
+        }
+      }
+    },
+    "If a lens points into the room, cover it and take photos of the thing and where it is.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если объектив направлен в комнату, накройте его и сфотографируйте вещь и место."
+          }
+        }
+      }
+    },
+    "If there is no clear answer, ask for another room or leave, and contact the booking service and the police.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет понятного ответа — попросите другой номер или уезжайте, напишите в сервис бронирования и обратитесь в полицию."
+          }
+        }
+      }
+    },
+    "Look around the room yourself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотрите комнату сами"
+          }
+        }
+      }
+    },
+    "Looked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотрено"
+          }
+        }
+      }
+    },
+    "Something is odd": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть вопрос"
+          }
+        }
+      }
+    },
+    "Read the listing and house rules: cameras may be mentioned there": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитайте объявление и правила: камеры могли указать там"
+          }
+        }
+      }
+    },
+    "Look at what faces the bed and the shower: smoke detectors, clocks, vents, shelves": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посмотрите, что направлено на кровать и душ: датчики дыма, часы, вентиляция, полки"
+          }
+        }
+      }
+    },
+    "Check chargers, sockets and power strips, above all ones that seem out of place": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотрите зарядки, розетки и удлинители, особенно лишние"
+          }
+        }
+      }
+    },
+    "Turn off the lights and move a flashlight slowly: a lens gives a small bright glint": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключите свет и медленно посветите фонариком: объектив даёт точечный блик"
+          }
+        }
+      }
+    },
+    "Check the pockets of your bags for a tag that is not yours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте карманы сумок и чемодана: нет ли чужой метки"
+          }
+        }
+      }
+    },
+    "What this cannot find": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чего так не найти"
+          }
+        }
+      }
+    },
+    "A camera that records to a memory card and stays offline": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Камеру, которая пишет на карту памяти без сети"
+          }
+        }
+      }
+    },
+    "A camera on a cable, a SIM card or another network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Камеру на кабеле, на SIM‑карте или в другой сети"
+          }
+        }
+      }
+    },
+    "A camera that is off": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключенную камеру"
+          }
+        }
+      }
+    },
+    "AirTags: iOS hides them from apps and warns about unknown ones itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AirTag: iOS скрывает их от приложений и предупреждает о чужих сама"
+          }
+        }
+      }
+    },
+    "A camera on 5 GHz: the sensor hears 2.4 GHz only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Камеру на 5 ГГц: датчик слышит только 2,4 ГГц"
+          }
+        }
+      }
+    },
+    "Tablet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Планшет"
+          }
+        }
+      }
+    },
+    "Hotel or rental": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отель или съёмное жильё"
+          }
+        }
+      }
+    },
+    "Look for cameras and tags": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поискать камеры и метки"
+          }
+        }
+      }
+    },
+    "Spectra looks at what is visible on the Wi‑Fi and which tags are nearby. It cannot find everything, so look around the room too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra посмотрит, что видно в Wi‑Fi и какие метки рядом. Найдёт не всё, поэтому осмотрите комнату и сами."
+          }
+        }
+      }
+    },
+    "Check this network and Bluetooth": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить эту сеть и Bluetooth"
+          }
+        }
+      }
+    },
+    "Spectra asks the devices on this network what they are, without passwords or video. If the network's rules forbid this, choose “Bluetooth only”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra спросит устройства в этой сети, кто они, без паролей и просмотра видео. Если правила сети это запрещают, выберите «Только Bluetooth»."
+          }
+        }
+      }
+    },
+    "Bluetooth only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только Bluetooth"
+          }
+        }
+      }
+    },
+    "Bluetooth and the sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth и датчик"
+          }
+        }
+      }
+    },
+    "The sensor listens for devices nearby that keep sending. It does not join this network.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Датчик послушает, кто рядом всё время что-то передаёт. К этой сети он не подключается."
+          }
+        }
+      }
+    },
+    "To look for cameras, join the Wi‑Fi of this place.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы искать камеры, подключитесь к Wi‑Fi этого жилья."
+          }
+        }
+      }
+    },
+    "New place": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое место"
+          }
+        }
+      }
+    },
+    "The usual checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычный осмотр"
+          }
+        }
+      }
+    },
+    "Delete this check": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить проверку"
+          }
+        }
+      }
+    },
+    "Delete this check?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить проверку?"
+          }
+        }
+      }
+    },
+    "The result and the marks of the room are erased.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Итог и отметки комнаты сотрутся."
           }
         }
       }

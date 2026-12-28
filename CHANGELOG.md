@@ -5,6 +5,24 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+- Hotel or rental on iPhone: a second mode of the checkup, under its card on the Assistant tab. It
+  looks for devices on the Wi-Fi that answer or call themselves like a camera, and for tags
+  nearby; a connected sensor also listens for devices that keep sending. A list helps to look
+  around the room yourself. The network is looked at only after you agree, without passwords or
+  video, and "Bluetooth only" sends nothing into it. It cannot find every camera, and each
+  result says which ones. In the App Store edition it is free.
+- Tags of Google's Find My Device network are recognised by their own signal too, also on the
+  Bluetooth tab, with a word when one is away from its owner.
+- A device made by Murata is no longer taken for a camera because its maker's name has
+  "ring" among its letters: makers of cameras are matched by whole words, in the usual scan of
+  the LAN tab too.
+- The answer of a camera that does not close the connection is no longer lost when the network is
+  scanned. (Android)
+- A scan of the network no longer closes the app when a device gives an impossible port in the
+  address of its description, or hangs up while it is being asked. (iOS)
+
 ## 2.3.0 (2026-12-27)
 
 Reminders of the next checkup, and whole texts from the assistant. The sensor firmware is the

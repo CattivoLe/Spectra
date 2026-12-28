@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import Network
 import Observation
+import Synchronization
 
 // Constants from <net/route.h> that are not bridged to Swift.
 private nonisolated(unsafe) let RTF_GATEWAY: Int32 = 0x2
@@ -14,7 +15,10 @@ private nonisolated(unsafe) let kRouteHeaderSize = 92
 
 // MARK: - Subnet info
 
-struct SubnetInfo {
+nonisolated struct SubnetInfo: Sendable {
+    /// The Wi‑Fi of an iPhone.
+    static let wifi = "en0"
+
     var localIP: String
     var netmask: String
     var gateway: String?
@@ -52,7 +56,7 @@ struct SubnetInfo {
 
     /// Whether Wi-Fi has a global IPv6 address: joined to a network that
     /// simply offers no IPv4.
-    static func hasRoutableIPv6(interface: String = "en0") -> Bool {
+    static func hasRoutableIPv6(interface: String = wifi) -> Bool {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return false }
         defer { freeifaddrs(first) }
@@ -71,7 +75,7 @@ struct SubnetInfo {
         return false
     }
 
-    static func current() -> SubnetInfo? {
+    static func current(_ interface: String = wifi) -> SubnetInfo? {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
         defer { freeifaddrs(first) }
@@ -79,7 +83,7 @@ struct SubnetInfo {
         var current: UnsafeMutablePointer<ifaddrs>? = first
         while let ifa = current {
             let name = String(cString: ifa.pointee.ifa_name)
-            if name == "en0",
+            if name == interface,
                let sa = ifa.pointee.ifa_addr,
                sa.pointee.sa_family == UInt8(AF_INET) {
                 let sin = UnsafeRawPointer(sa)
@@ -105,7 +109,7 @@ nonisolated func parseIP(_ ip: String) -> UInt32? {
     return UInt32(bigEndian: addr.s_addr)
 }
 
-nonisolated private func formatIP(_ value: UInt32) -> String {
+nonisolated func formatIP(_ value: UInt32) -> String {
     let addr = in_addr(s_addr: value.bigEndian)
     return formatAddr(addr)
 }
@@ -215,6 +219,35 @@ nonisolated private func readARPTable() -> [ARPEntry] {
     return entries
 }
 
+/// The one way out for the hotel check: the Wi‑Fi, under the address the phone had there when the scan began.
+nonisolated final class LANRoute: Sendable {
+    let interface: String
+    let address: String
+    private let failed = Mutex(false)
+
+    init(interface: String = SubnetInfo.wifi, address: String) {
+        (self.interface, self.address) = (interface, address)
+    }
+
+    /// Something could not be sent. Whoever it was for has not been asked, so their silence says nothing.
+    var hasFailed: Bool { failed.withLock { $0 } }
+
+    /// Whether the phone still has that address there. Elsewhere nobody has agreed to be asked.
+    func isThere() -> Bool { note(SubnetInfo.current(interface)?.localIP == address) }
+
+    /// Keeps a new socket to the interface: a VPN or the mobile network may have the same range. When it cannot be, or there
+    /// is no socket, nothing may be sent.
+    func holds(_ sock: Int32) -> Bool {
+        var index = if_nametoindex(interface)
+        return note(sock >= 0 && index != 0 && setsockopt(sock, IPPROTO_IP, IP_BOUND_IF, &index, socklen_t(MemoryLayout<UInt32>.size)) == 0)
+    }
+
+    private func note(_ isRight: Bool) -> Bool {
+        if !isRight { failed.withLock { $0 = true } }
+        return isRight
+    }
+}
+
 // MARK: - TCP probing
 
 nonisolated enum TCPProbe: Sendable {
@@ -229,14 +262,19 @@ nonisolated enum TCPProbe: Sendable {
 /// Starts a non-blocking connect to every target at once and waits on all of
 /// them with a single `poll`, so a batch costs one timeout rather than one per
 /// target. Blocking — call off the main thread.
-nonisolated private func probeTCP(_ targets: [(ip: String, port: UInt16)], timeout: Duration) -> [TCPProbe] {
+nonisolated private func probeTCP(_ targets: [(ip: String, port: UInt16)], timeout: Duration, through route: LANRoute?) -> [TCPProbe] {
     var outcomes = [TCPProbe](repeating: .silent, count: targets.count)
+    if let route, !route.isThere() { return outcomes }
     var pending: [pollfd] = []
     var pendingIndex: [Int] = []
 
     for (index, target) in targets.enumerated() {
         guard let ipVal = parseIP(target.ip) else { continue }
         let sock = socket(AF_INET, SOCK_STREAM, 0)
+        if let route, !route.holds(sock) {
+            if sock >= 0 { close(sock) }
+            continue
+        }
         guard sock >= 0 else { continue }
 
         let flags = fcntl(sock, F_GETFL, 0)
@@ -316,7 +354,7 @@ nonisolated private let probeBatchSize: Int = {
     return min(512, max(64, Int(limit.rlim_cur) - 192))
 }()
 
-nonisolated private func runInBackground<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+nonisolated func runInBackground<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
     await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
             continuation.resume(returning: work())
@@ -324,10 +362,11 @@ nonisolated private func runInBackground<T: Sendable>(_ work: @escaping @Sendabl
     }
 }
 
-/// Probes in batches that fit the socket budget, reporting progress in 0...1.
-nonisolated private func probeTCP(
+/// Probes in batches that fit the socket budget, reporting progress in 0...1. Without a `route` the system picks the way.
+nonisolated func probeTCP(
     _ targets: [(ip: String, port: UInt16)],
     timeout: Duration,
+    through route: LANRoute? = nil,
     progress: @MainActor (Double) -> Void = { _ in }
 ) async -> [TCPProbe] {
     var outcomes: [TCPProbe] = []
@@ -335,7 +374,7 @@ nonisolated private func probeTCP(
     for start in stride(from: 0, to: targets.count, by: probeBatchSize) {
         if Task.isCancelled { break }
         let batch = Array(targets[start..<min(start + probeBatchSize, targets.count)])
-        outcomes += await runInBackground { probeTCP(batch, timeout: timeout) }
+        outcomes += await runInBackground { probeTCP(batch, timeout: timeout, through: route) }
         await progress(Double(outcomes.count) / Double(targets.count))
     }
     outcomes += [TCPProbe](repeating: .silent, count: targets.count - outcomes.count)
@@ -379,6 +418,9 @@ nonisolated let bonjourServiceTypes = [
 /// IPv4 address. All state is touched only on `queue`, which also runs the
 /// browser and connection handlers.
 nonisolated private final class BonjourDiscovery: @unchecked Sendable {
+    /// Nothing but the names is asked for: no service hears from the phone. Without it a connection to the service tells
+    /// the address, as the scan of the LAN tab does.
+    private let isDiscreet: Bool
     private let queue = DispatchQueue(label: "Spectra.Bonjour")
     private var browsers: [NWBrowser] = []
     private var connections: [NWConnection] = []
@@ -392,6 +434,8 @@ nonisolated private final class BonjourDiscovery: @unchecked Sendable {
     private var unresolved: [NWEndpoint: Unresolved] = [:]
     private var completion: (@Sendable (BonjourFindings) -> Void)?
     private var finished = false
+
+    init(isDiscreet: Bool) { self.isDiscreet = isDiscreet }
 
     func start(timeout: TimeInterval, completion: @escaping @Sendable (BonjourFindings) -> Void) {
         queue.async { [self] in
@@ -468,7 +512,7 @@ nonisolated private final class BonjourDiscovery: @unchecked Sendable {
         }
 
         let params: NWParameters
-        if service.hasSuffix("._udp") || service.hasPrefix("_workstation.") {
+        if isDiscreet || service.hasSuffix("._udp") || service.hasPrefix("_workstation.") {
             // A UDP service (miIO) has no handshake: the connection is ready once the name resolves.
             // A workstation names the discard port, where a TCP connection is always refused.
             params = NWParameters.udp
@@ -579,15 +623,15 @@ private extension BonjourDiscovery {
     }
 }
 
-nonisolated private struct BonjourFindings: Sendable {
+nonisolated struct BonjourFindings: Sendable {
     var names: [String: [String]] = [:]
     var services: [String: [ServiceAdvertisement]] = [:]
     var addresses: [String: MACAddress] = [:]
 }
 
-/// Bonjour instance names by IPv4 address, gathered for `timeout` seconds.
-nonisolated private func discoverBonjourHosts(timeout: TimeInterval) async -> BonjourFindings {
-    let discovery = BonjourDiscovery()
+/// Bonjour instance names by IPv4 address, gathered for `timeout` seconds. A `discreet` one connects to no service.
+nonisolated func discoverBonjourHosts(timeout: TimeInterval, discreet: Bool = false) async -> BonjourFindings {
+    let discovery = BonjourDiscovery(isDiscreet: discreet)
     return await withTaskCancellationHandler {
         await withCheckedContinuation { continuation in
             discovery.start(timeout: timeout) { continuation.resume(returning: $0) }

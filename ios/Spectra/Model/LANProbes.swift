@@ -41,13 +41,10 @@ nonisolated enum LANProbes {
 
     // MARK: UPnP
 
-    private static func discoverUPnP(_ ip: String) -> UPnPIdentity? {
-        let replies = exchangeUDP(ip: ip, port: 1900, payload: LANIdentity.ssdpSearch(host: ip), timeout: .milliseconds(800))
-        guard let hit = replies.compactMap(LANIdentity.parseSSDP).first else { return nil }
+    static func discoverUPnP(_ ip: String, port: UInt16 = 1900) -> UPnPIdentity? {
+        guard let hit = searchUPnP(ip, port: port).first else { return nil }
         var identity = UPnPIdentity(friendlyName: nil, manufacturer: nil, model: nil, deviceType: shortType(hit.searchTarget), server: hit.server)
-        if let location = hit.location, LANIdentity.locationIsOnHost(location, ip: ip),
-           let body = fetch(location, ip: ip) {
-            var described = LANIdentity.parseUPnPDescription(body)
+        if let location = hit.location, var described = describeUPnP(location, ip: ip) {
             described.server = hit.server ?? described.server
             if described.deviceType == nil { described.deviceType = identity.deviceType }
             identity = described
@@ -56,6 +53,18 @@ nonisolated enum LANProbes {
             return hit.server == nil ? nil : identity
         }
         return identity
+    }
+
+    /// Every answer to the search: one device may stand for several.
+    static func searchUPnP(_ ip: String, port: UInt16 = 1900, through route: LANRoute? = nil) -> [LANIdentity.SSDPReply] {
+        exchangeUDP(ip: ip, port: port, payload: LANIdentity.ssdpSearch(host: ip), timeout: .milliseconds(800), through: route)
+            .compactMap(LANIdentity.parseSSDP)
+    }
+
+    /// The description at that address, when it is on the device itself.
+    static func describeUPnP(_ location: String, ip: String, through route: LANRoute? = nil) -> UPnPIdentity? {
+        guard LANIdentity.locationIsOnHost(location, ip: ip) else { return nil }
+        return fetch(location, ip: ip, through: route).map(LANIdentity.parseUPnPDescription)
     }
 
     private static func shortType(_ target: String?) -> String? {
@@ -70,15 +79,15 @@ nonisolated enum LANProbes {
     static let plainWeb: Set<Int> = [80, 81, 8000, 8001, 8008, 8080, 8081, 8123, 8888, 9000, 9090, 32400, 5000, 1400]
     static let secureWeb: Set<Int> = [443, 8443, 5001]
 
-    private static func httpBanners(_ ip: String, ports: Set<Int>) -> [HTTPBanner] {
+    static func httpBanners(_ ip: String, ports: Set<Int>, through route: LANRoute? = nil) -> [HTTPBanner] {
         var banners: [HTTPBanner] = []
         for port in ports.sorted() {
             let secure = secureWeb.contains(port)
-            guard secure || plainWeb.contains(port) else { continue }
+            guard secure || plainWeb.contains(port), let number = UInt16(exactly: port) else { continue }
             let payload = LANIdentity.httpRequest(host: ip, method: "HEAD")
             let data = secure
-                ? exchangeTLS(ip: ip, port: port, payload: payload)
-                : exchangeTCP(ip: ip, port: UInt16(port), payload: payload, timeout: .seconds(2))
+                ? exchangeTLS(ip: ip, port: number, payload: payload, through: route)
+                : exchangeTCP(ip: ip, port: number, payload: payload, timeout: .seconds(2), through: route)
             guard var parsed = data.flatMap(LANIdentity.parseHTTP) else { continue }
             for version in ["1.0", "1.1"] {
                 let rejected = LANIdentity.httpMethodRejected(parsed.status)
@@ -86,8 +95,8 @@ nonisolated enum LANProbes {
                 if version == "1.1" ? !rejected : !(rejected || empty) { continue }
                 let get = LANIdentity.httpRequest(host: ip, method: "GET", version: version)
                 let body = secure
-                    ? exchangeTLS(ip: ip, port: port, payload: get)
-                    : exchangeTCP(ip: ip, port: UInt16(port), payload: get, timeout: .seconds(2))
+                    ? exchangeTLS(ip: ip, port: number, payload: get, through: route)
+                    : exchangeTCP(ip: ip, port: number, payload: get, timeout: .seconds(2), through: route)
                 if let richer = body.flatMap(LANIdentity.parseHTTP),
                    LANIdentity.httpPrefers(status: richer.status, title: richer.title, over: parsed.status, otherTitle: parsed.title) {
                     parsed = richer
@@ -104,12 +113,22 @@ nonisolated enum LANProbes {
 
     // MARK: RTSP
 
-    private static func rtspServices(_ ip: String, ports: Set<Int>) -> [RTSPService] {
-        [554, 8554].filter(ports.contains).compactMap { port in
-            guard let data = exchangeTCP(ip: ip, port: UInt16(port), payload: LANIdentity.rtspOptions(), timeout: .seconds(2)),
-                  let parsed = LANIdentity.parseRTSP(data) else { return nil }
-            return RTSPService(port: port, server: parsed.server, methods: parsed.methods)
+    static func rtspServices(_ ip: String, ports: Set<Int>) -> [RTSPService] {
+        [UInt16(554), 8554].filter { ports.contains(Int($0)) }.compactMap { port in
+            exchangeTCP(ip: ip, port: port, payload: LANIdentity.rtspOptions(), timeout: .seconds(2)).flatMap { service($0, port: port) }
         }
+    }
+
+    /// The same question of the hotel check: a slow camera has more time, and one that does not hang up is not waited for
+    /// after its answer has ended.
+    static func rtspService(_ ip: String, port: Int, through route: LANRoute) -> RTSPService? {
+        guard let port = UInt16(exactly: port) else { return nil }
+        return exchangeTCP(ip: ip, port: port, payload: LANIdentity.rtspOptions(), timeout: .seconds(4), endsAtBlankLine: true, through: route)
+            .flatMap { service($0, port: port) }
+    }
+
+    private static func service(_ answer: Data, port: UInt16) -> RTSPService? {
+        LANIdentity.parseRTSP(answer).map { RTSPService(port: Int(port), server: $0.server, methods: $0.methods) }
     }
 
     // MARK: Windows
@@ -176,11 +195,11 @@ nonisolated enum LANProbes {
 
     // MARK: Sockets
 
-    static func exchangeUDP(ip: String, port: UInt16, payload: Data, timeout: Duration) -> [Data] {
-        guard let ipVal = parseIP(ip) else { return [] }
+    static func exchangeUDP(ip: String, port: UInt16, payload: Data, timeout: Duration, through route: LANRoute? = nil) -> [Data] {
+        guard let ipVal = parseIP(ip), route?.isThere() ?? true else { return [] }
         let sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        guard sock >= 0 else { return [] }
-        defer { close(sock) }
+        defer { if sock >= 0 { close(sock) } }
+        guard route?.holds(sock) ?? (sock >= 0) else { return [] }
         var destination = sockaddr_in()
         destination.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         destination.sin_family = sa_family_t(AF_INET)
@@ -209,31 +228,40 @@ nonisolated enum LANProbes {
         return collected
     }
 
-    static func exchangeTCP(ip: String, port: UInt16, payload: Data, timeout: Duration, limit: Int = 4096) -> Data? {
-        guard let sock = connectTCP(ip, port: port, timeout: timeout) else { return nil }
+    /// `endsAtBlankLine`: only the head of the answer is of interest.
+    static func exchangeTCP(ip: String, port: UInt16, payload: Data, timeout: Duration, limit: Int = 4096, endsAtBlankLine: Bool = false,
+                            through route: LANRoute? = nil) -> Data? {
+        guard let sock = connectTCP(ip, port: port, timeout: timeout, through: route) else { return nil }
         defer { close(sock) }
         guard writeAll(sock, payload) else { return nil }
+        if endsAtBlankLine { return readHead(sock, limit: limit, timeout: timeout) }
         return readUntilClose(sock, limit: limit, timeout: timeout)
     }
 
-    private static func fetch(_ location: String, ip: String) -> String? {
-        guard let url = URL(string: location), let host = url.host, host == ip || host == "[\(ip)]" else { return nil }
-        let port = url.port ?? (url.scheme == "https" ? 443 : 80)
+    private static func fetch(_ location: String, ip: String, through route: LANRoute?) -> String? {
+        guard let url = URL(string: location), let host = url.host, host == ip || host == "[\(ip)]",
+              let port = LANIdentity.port(of: url) else { return nil }
         let path = url.path.isEmpty ? "/" : url.path
         let request = Data("GET \(path) HTTP/1.0\r\nHost: \(ip)\r\nUser-Agent: Spectra\r\nConnection: close\r\n\r\n".utf8)
         let data = url.scheme == "https"
-            ? exchangeTLS(ip: ip, port: port, payload: request)
-            : exchangeTCP(ip: ip, port: UInt16(port), payload: request, timeout: .seconds(2), limit: 65_536)
+            ? exchangeTLS(ip: ip, port: port, payload: request, through: route)
+            : exchangeTCP(ip: ip, port: port, payload: request, timeout: .seconds(2), limit: 65_536, through: route)
         guard let data, let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
             return nil
         }
         return HeaderText.parse(text).body
     }
 
-    private static func connectTCP(_ ip: String, port: UInt16, timeout: Duration) -> Int32? {
-        guard let ipVal = parseIP(ip) else { return nil }
+    private static func connectTCP(_ ip: String, port: UInt16, timeout: Duration, through route: LANRoute? = nil) -> Int32? {
+        guard let ipVal = parseIP(ip), route?.isThere() ?? true else { return nil }
         let sock = socket(AF_INET, SOCK_STREAM, 0)
-        guard sock >= 0 else { return nil }
+        guard route?.holds(sock) ?? (sock >= 0) else {
+            if sock >= 0 { close(sock) }
+            return nil
+        }
+        // Without it, writing to a device that has just hung up ends the app.
+        var on: Int32 = 1
+        setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -297,6 +325,23 @@ nonisolated enum LANProbes {
         return data.isEmpty ? nil : data
     }
 
+    /// Up to the first blank line, or what has come in time.
+    private static func readHead(_ sock: Int32, limit: Int, timeout: Duration) -> Data? {
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 2048)
+        let deadline = Date().addingTimeInterval(timeoutSeconds(timeout))
+        while data.count < limit {
+            var poller = pollfd(fd: sock, events: Int16(POLLIN), revents: 0)
+            let left = deadline.timeIntervalSinceNow
+            guard left > 0, poll(&poller, 1, Int32((left * 1000).rounded(.up))) > 0 else { break }
+            let count = read(sock, &buffer, min(buffer.count, limit - data.count))
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+            if ["\r\n\r\n", "\n\n"].contains(where: { data.range(of: Data($0.utf8)) != nil }) { break }
+        }
+        return data.isEmpty ? nil : data
+    }
+
     private static func readFrame(_ sock: Int32) -> Data? {
         var header = [UInt8](repeating: 0, count: 4)
         guard readFull(sock, &header) else { return nil }
@@ -321,13 +366,15 @@ nonisolated enum LANProbes {
         return true
     }
 
-    private static func exchangeTLS(ip: String, port: Int, payload: Data) -> Data? {
+    /// On the Wi‑Fi in any case.
+    private static func exchangeTLS(ip: String, port: UInt16, payload: Data, through route: LANRoute?) -> Data? {
+        guard let port = NWEndpoint.Port(rawValue: port), route?.isThere() ?? true else { return nil }
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = 2
         let tls = NWProtocolTLS.Options()
         let parameters = NWParameters(tls: tls, tcp: tcp)
         parameters.requiredInterfaceType = .wifi
-        let connection = NWConnection(host: NWEndpoint.Host(ip), port: NWEndpoint.Port(rawValue: UInt16(port)) ?? .https, using: parameters)
+        let connection = NWConnection(host: NWEndpoint.Host(ip), port: port, using: parameters)
         let queue = DispatchQueue(label: "Spectra.TLS")
         let ready = DispatchSemaphore(value: 0)
         let gate = TLSGate()
