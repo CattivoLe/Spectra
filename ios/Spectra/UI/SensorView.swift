@@ -11,6 +11,8 @@ struct SensorView: View {
     @State private var showLicenses = false
     @State private var firmwareCheck = FirmwareCheck.idle
     @State private var confirmRemove = false
+    @State private var renaming: RememberedSensor?
+    @State private var newName = ""
 
     /// Asking veilixlab.com for a newer firmware.
     private enum FirmwareCheck: Equatable {
@@ -33,6 +35,16 @@ struct SensorView: View {
                 Section {
                     status
                 }
+
+                if link.info?.isTrap == true {
+                    Section {
+                        Label("This sensor is set as a trap: it guards a network and does not scan.", systemImage: "exclamationmark.triangle.fill")
+                            .symbolRenderingMode(.multicolor)
+                        Button("Back to scanning", systemImage: "dot.radiowaves.left.and.right") { backToScanning() }
+                    }
+                }
+
+                if link.hasSensor, link.state != .searching, link.state != .demo || showsList { sensors }
 
                 if let update = link.firmwareUpdate {
                     Section {
@@ -136,6 +148,8 @@ struct SensorView: View {
                         }
                     }
 
+                    Edition.TrapOffer()
+
                     Edition.SensorModules()
 
                 default:
@@ -160,8 +174,11 @@ struct SensorView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if link.hasSensor {
+                if link.hasSensor, !showsList || link.sensorID != nil {
                     Section {
+                        if let id = link.sensorID?.uuidString, let sensor = link.roster[id] {
+                            Button("Rename sensor…", systemImage: "pencil") { rename(sensor) }
+                        }
                         Button(role: .destructive) {
                             confirmRemove = true
                         } label: {
@@ -169,7 +186,7 @@ struct SensorView: View {
                             Label("Remove sensor", systemImage: "trash").foregroundStyle(.red)
                         }
                     } footer: {
-                        if !Edition.showsWiFiWithoutSensor {
+                        if !Edition.showsWiFiWithoutSensor, !showsList {
                             Text("The Wi‑Fi tab goes away. Saved scans stay in History and come back with a sensor.")
                         }
                     }
@@ -193,10 +210,22 @@ struct SensorView: View {
             }
             .confirmationDialog("Remove this sensor?", isPresented: $confirmRemove, titleVisibility: .visible) {
                 Button("Remove sensor", role: .destructive) {
+                    let isLast = !showsList
                     link.removeSensor()
-                    dismiss()
+                    if isLast { dismiss() }
                 }
             }
+            .alert("Sensor name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { sensor in
+                TextField(sensor.board, text: $newName)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    link.roster.rename(sensor.id, newName)
+                    link.nameChanged()
+                }
+            } message: { _ in
+                Text("Boards of a kind have the same name. Give this one its own, such as the place where it lies.")
+            }
+            .onDisappear { if link.isLookingForMore { link.stopSearching() } }
             .onChange(of: link.info?.fw) { firmwareCheck = .idle }
             .sensoryFeedback(trigger: link.firmwareUpdate?.stage) { _, stage in
                 switch stage {
@@ -225,6 +254,103 @@ struct SensorView: View {
             }
             .sensoryFeedback(.selection, trigger: pendingFirmware?.id)
             .sensoryFeedback(.impact(weight: .medium), trigger: installTaps)
+        }
+    }
+
+    // MARK: Several sensors
+
+    /// A single scanner is what the rest of the screen is about.
+    private var showsList: Bool { link.roster.sensors.count > 1 || !link.roster.traps.isEmpty }
+
+    @ViewBuilder private var sensors: some View {
+        Section {
+            if showsList {
+                ForEach(link.roster.sensors) { sensor in
+                    Group {
+                        if sensor.isTrap == true { Edition.TrapRow(id: sensor.id) } else { scannerRow(sensor) }
+                    }
+                    .contextMenu {
+                        Button("Rename sensor…", systemImage: "pencil") { rename(sensor) }
+                    }
+                    .swipeActions {
+                        // A trap has more to it than its place on the list: it is removed on its own page.
+                        if sensor.isTrap != true, sensor.id != link.sensorID?.uuidString {
+                            Button("Remove", role: .destructive) { link.forget(sensor.id) }
+                        }
+                        Button("Rename") { rename(sensor) }
+                    }
+                }
+            }
+            if link.isLookingForMore {
+                let found = link.discovered.filter { link.roster[$0.id.uuidString] == nil }
+                ForEach(found) { sensor in
+                    Button {
+                        link.connect(to: sensor.id)
+                    } label: {
+                        HStack {
+                            Label(sensor.name, systemImage: "plus.circle")
+                            Spacer()
+                            SignalGlyph(rssi: sensor.rssi + 20)
+                        }
+                    }
+                }
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Looking for sensors nearby…").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Stop", role: .cancel) { link.stopSearching() }
+                        .buttonStyle(.borderless)
+                }
+            } else {
+                Button("Add another sensor", systemImage: "plus") { link.lookForMore() }
+                    .disabled(link.firmwareUpdate?.isRunning == true || link.state == .demo)
+            }
+        } header: {
+            if showsList { Text("My sensors") }
+        } footer: {
+            if link.roster.scanners.count > 1 {
+                Text("One sensor scans at a time. Tap another one to scan with it.")
+            }
+        }
+    }
+
+    private func scannerRow(_ sensor: RememberedSensor) -> some View {
+        let isCurrent = sensor.id == link.sensorID?.uuidString
+        return Button {
+            if !isCurrent, let id = UUID(uuidString: sensor.id) { link.connect(to: id) }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(link.roster.name(of: sensor.id)).foregroundStyle(.primary)
+                    Text(isCurrent && link.isConnected ? "Scans" : isCurrent ? "Connecting…" : "Not connected")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if isCurrent {
+                    Image(systemName: "checkmark").foregroundStyle(SpectraStyle.accentText)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(link.firmwareUpdate?.isRunning == true)
+    }
+
+    private func rename(_ sensor: RememberedSensor) {
+        newName = sensor.title ?? ""
+        renaming = sensor
+    }
+
+    /// The sensor changes its role a moment after it is told to.
+    private func backToScanning() {
+        link.write(SensorProtocol.backToScanning)
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            link.readInfo()
         }
     }
 
@@ -401,7 +527,7 @@ struct SensorView: View {
             }
 
         case .idle:
-            Label("Not connected", systemImage: "antenna.radiowaves.left.and.right.slash")
+            Label(link.roster.scanners.isEmpty && showsList ? "No sensor scans now" : "Not connected", systemImage: "antenna.radiowaves.left.and.right.slash")
             Button("Find sensor", systemImage: "magnifyingglass") {
                 link.startSearching()
             }

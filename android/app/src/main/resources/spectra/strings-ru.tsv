@@ -200,6 +200,18 @@ Disconnect	Отключить
 Open Settings	Открыть настройки
 Bluetooth settings	Настройки Bluetooth
 Find sensor	Найти сенсор
+My sensors	Мои сенсоры
+Add another sensor	Добавить ещё сенсор
+Looking for sensors nearby…	Ищу сенсоры рядом…
+One sensor scans at a time. Tap another one to scan with it.	Сканирует один сенсор за раз. Нажмите на другой, чтобы сканировать им.
+Scans	Сканирует
+No sensor scans now	Сейчас никто не сканирует
+Spectra sensor	Сенсор Spectra
+Rename sensor…	Переименовать сенсор…
+Sensor name	Имя сенсора
+Boards of a kind have the same name. Give this one its own, such as the place where it lies.	Одинаковые платы называются одинаково. Дайте этой своё имя, например по месту, где она лежит.
+Remove sensor	Убрать сенсор
+Remove this sensor?	Убрать этот сенсор?
 Automatic scan	Автосканирование
 Firmware update	Обновление прошивки
 Preparing the sensor…	Подготовка сенсора…
@@ -2185,17 +2197,17 @@ Ask the router where the open ports lead	Спросить роутер, куда
 The server is a device on your network: %s (%s).	Сервер — устройство вашей сети: %s (%s).
 The phone talked to devices on your network: %s.	Телефон обращался к устройствам вашей сети: %s.
 The server did not send a whole answer	Сервер не прислал ответ целиком
-App lock…	Блокировка приложения…
-App lock	Блокировка приложения
+App lock…	Защита входа…
+App lock	Защита входа
 Spectra is locked	Spectra заблокирована
 Unlock	Разблокировать
 Unlock Spectra	Разблокировать Spectra
-Turn on the app lock	Включить блокировку приложения
-Turn off the app lock	Выключить блокировку приложения
-Lock Spectra	Блокировать Spectra
-The lock covers the whole of Spectra. It opens with your fingerprint or face, or with the phone's screen lock.	Блокировка закрывает всё приложение. Она снимается отпечатком пальца или лицом, а также кодом блокировки экрана телефона.
-No screen lock is set on this phone, so the app lock cannot be turned on.	На телефоне не задана блокировка экрана, поэтому блокировку приложения включить нельзя.
-Lock again	Блокировать снова
+Turn on the app lock	Включить защиту входа
+Turn off the app lock	Выключить защиту входа
+Lock Spectra	Спрашивать при входе
+The lock covers the whole of Spectra. It opens with your fingerprint or face, or with the phone's screen lock.	Защита закрывает всё приложение. Она снимается отпечатком пальца или лицом, а также кодом блокировки экрана телефона.
+No screen lock is set on this phone, so the app lock cannot be turned on.	На телефоне не задана блокировка экрана, поэтому защиту входа включить нельзя.
+Lock again	Спрашивать снова
 How long Spectra may stay out of sight before it asks again. A file picker, the QR scanner and the system's Wi‑Fi sheet take it off the screen too.	Сколько Spectra может не быть на экране, прежде чем спросит снова. Выбор файла, сканер QR-кодов и системное окно Wi‑Fi тоже убирают её с экрана.
 Immediately	Сразу
 After a minute	Через минуту
@@ -2424,3 +2436,100 @@ The check of a hotel or a rental is erased too.	Проверка отеля ил
 Delete this check?	Удалить проверку?
 The result and the marks of the room are erased.	Итог и отметки комнаты сотрутся.
 Google tags: this version of Android may hide them from apps	Метки Google: эта версия Android может скрывать их от приложений
+# Sensor: the trap
+Guests of the trap	Гости ловушки
+Ports: %s	Порты: %s
+Names tried: %s	Пробовал имена: %s
+Trap on guard	Ловушка сторожит
+Trap · %s	Ловушка · %s
+On guard	Сторожит
+Knocked at a port	Постучался в порт
+Talked to a service	Говорил со службой
+Scans the ports	Сканирует порты
+Tries to sign in	Пытается войти
+Network storage	Сетевое хранилище
+Linux server	Сервер Linux
+Joining “%s”…	Подключается к «%s»…
+“%s” is not in range	«%s» не видно
+“%s” does not accept the password	«%s» не принимает пароль
+%s, port %s	%s, порт %s
+Trap · Not in range	Ловушка · Не рядом
+Trap · Being set up	Ловушка · Настраивается
+Trap	Ловушка
+Set##trap	Поставить
+A camera is the most believable: many of them are built on the same chips as the sensor.	Правдоподобнее всего камера: многие из них собраны на таких же чипах, как сенсор.
+Name on the network	Имя в сети
+Open ports	Открытые порты
+Only on a network of your own. The sensor keeps the password in its memory, not encrypted. An ESP32-C5 joins both bands, other boards 2.4 GHz only.	Только в своей сети. Пароль сенсор хранит в своей памяти, без шифрования. ESP32-C5 подключается в обоих диапазонах, остальные платы только в 2,4 ГГц.
+Unchanged	Без изменений
+Guests cannot get anywhere: the services only pretend, and every sign-in is refused. The passwords they try are shown to you.	Попасть куда-либо гости не могут: службы ненастоящие, и на каждый вход они отвечают отказом. Пароли, которые пробуют гости, вы увидите.
+The sensor tells this phone over Bluetooth. When the phone is away, it remembers the last 48 guests and tells about them later.	Сенсор сообщает телефону по Bluetooth. Когда телефона нет рядом, он помнит последних 48 гостей и рассказывает о них позже.
+Pretends to be	Притворяется
+Choose a saved network	Выбрать из сохранённых
+The trap works without the phone. It tells about its guests once the phone is near.	Ловушка работает и без телефона. О гостях она расскажет, когда телефон будет рядом.
+Guests the sensor had no room to remember: %d.	Гостей, на которых у сенсора не хватило памяти: %d.
+The new settings wait for the sensor to come into range.	Новые настройки ждут, когда сенсор окажется рядом.
+Nothing on a home network has to go to the trap, so any guest is worth a look. A TV, a router or an app that scans the network can be one too.	В домашней сети никому не нужно обращаться к ловушке, поэтому любой гость стоит внимания. Им может оказаться и телевизор, и роутер, и приложение, которое сканирует сеть.
+Guests	Гости
+Nobody has knocked yet.	Пока никто не стучался.
+The firmware is updated while the sensor scans.	Прошивка обновляется в режиме сканирования.
+Settings…##trap	Настроить…
+Back to scanning	Вернуть к сканированию
+Clear guests	Очистить гостей
+Switch the trap off?	Выключить ловушку?
+The sensor leaves the network and scans again. Its guests stay here if you set the trap again.	Сенсор выйдет из сети и снова начнёт сканировать. Гости сохранятся и вернутся на экран, если поставить ловушку снова.
+Clear the guests of this trap?	Очистить гостей этой ловушки?
+Its guests go too. The sensor itself stays on guard: to end that, switch it back to scanning first.	Гости тоже удалятся. Сам сенсор продолжит сторожить: чтобы это прекратить, сначала верните его к сканированию.
+The sensor could not see its hardware address: the guest may come from behind the router.	Сенсор не увидел аппаратный адрес: гость мог прийти из-за роутера.
+Open its card	Открыть карточку устройства
+What it did	Что делал
+Don't alert about this device	Не сообщать об этом устройстве
+Knocks: %d	Обращений: %d
+Sign-in attempts: %d	Попыток входа: %d
+Sent a password this phone does not have: the sensor could not read it or told another phone.	Отправил пароль, которого на этом телефоне нет: сенсор не смог его прочитать или отдал другому телефону.
+Password hidden	Пароль скрыт
+No name	Без имени
+Hide passwords	Скрыть пароли
+Show passwords	Показать пароли
+Passwords it tried	Какие пароли пробовал
+New bait…	Новая приманка…
+New bait	Новая приманка
+Baits	Приманки
+Work laptop	Рабочий ноутбук
+A file with a made-up password to this trap. Put it where nobody should look: on a computer, in a cloud, in notes. If somebody tries the password here, the file has been read.	Файл с ненастоящим паролем от этой ловушки. Положите его туда, куда никто не должен заглядывать: на компьютер, в облако, в заметки. Если этот пароль введут в ловушку, значит, файл кто-то прочитал.
+Where will you put it? This is how you will tell which file was read.	Куда вы её положите? По этому названию вы поймёте, какой файл прочитали.
+Create	Создать
+Check the trap	Проверить ловушку
+Knocking at the trap…	Стучусь в ловушку…
+Waiting for the sensor to tell…	Жду, что скажет сенсор…
+It works: the trap answered, the sensor told, and a notice was sent.	Всё работает: ловушка ответила, сенсор сообщил, уведомление отправлено.
+The trap works, but notifications are off for Spectra: you will not hear about guests.	Ловушка работает, но уведомления для Spectra выключены: о гостях вы не узнаете.
+The trap did not answer. Is this phone on the network “%s”? Some routers also keep devices apart.	Ловушка не ответила. Телефон сейчас в сети «%s»? Бывает и так, что роутер не пускает устройства друг к другу.
+The trap answered, but the sensor did not tell over Bluetooth. Come closer to it and try again.	Ловушка ответила, но сенсор не сообщил об этом по Bluetooth. Подойдите к нему ближе и попробуйте снова.
+This phone knocks at the trap itself, and a notice should come. It stays among the guests as this phone.	Телефон сам постучится в ловушку, и должно прийти уведомление. Среди гостей он останется с пометкой, что это он.
+Taken: %s	Сработала: %s
+Nobody has tried it	Никто не пробовал
+Share the file	Отправить файл
+Give the sensor a fixed address in the router's settings: otherwise the address in the file may stop leading to the trap.	Закрепите за сенсором адрес в настройках роутера: иначе адрес из файла может перестать вести к ловушке.
+Delete bait	Удалить приманку
+Delete this bait?	Удалить эту приманку?
+Its password will no longer be recognized. The file itself stays where you put it.	Приложение перестанет узнавать её пароль. Сам файл останется там, куда вы его положили.
+The bait was taken	Приманка сработала
+Somebody knows your password	Кто-то знает ваш пароль
+Somebody has read the file you left: %s.	Кто-то прочитал файл, который вы оставили: %s.
+It is the password of the saved network “%s”.	Это пароль сохранённой сети «%s».
+Your bait: %s	Ваша приманка: %s
+Your password: network “%s”	Ваш пароль: сеть «%s»
+The check went well	Проверка прошла
+Notices of this trap reach the phone.	Уведомления от этой ловушки доходят до телефона.
+The app compares them with your baits and saved networks on this phone. A password of yours is known to somebody: change it everywhere you use it.	Приложение сверяет их с вашими приманками и сохранёнными сетями прямо на телефоне. Если отмечен пароль вашей сети, его кто-то знает: смените его везде, где используете.
+None of them is a bait or the password of a saved network. If you know one as yours from elsewhere, change it everywhere you use it.	Среди них нет ни приманок, ни паролей сохранённых сетей. Если узнали свой пароль от чего-то другого, смените его везде, где используете.
+Asked for something the service does not know	Спросил то, чего служба не знает
+Asked for: %s	Запросил: %s
+Calls itself: %s	Называет себя: %s
+The sensor did not know the time.	Сенсор не знал времени.
+Guests: %d	Гостей: %d
+The sensor pretends to be a storage, a camera or a server on your network and tells you who tries to get in. It does not scan meanwhile: it has one radio.	Сенсор притворяется хранилищем, камерой или сервером в вашей сети и сообщает, кто пытается войти. Сканировать в это время он не может: радио у него одно.
+Needs firmware 0.15.0 or newer on the sensor.	Нужна прошивка сенсора 0.15.0 или новее.
+The sensor did not take the settings and goes on scanning.	Сенсор не принял настройки и продолжает сканировать.
+Set as a trap…	Поставить ловушкой…

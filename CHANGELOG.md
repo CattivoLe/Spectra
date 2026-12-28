@@ -7,6 +7,18 @@ notes name.
 
 ## Unreleased
 
+- Trap: a sensor can stand guard on your own network instead of scanning (iPhone, except the App
+  Store edition, and Android; sensor firmware 0.15.0). It pretends to be a storage, a camera or a
+  Linux server, lets nobody in, and tells the phone over Bluetooth who knocked, what they asked for
+  and which names and passwords they tried, so that you see if one of them is yours. SSH guests
+  leave no password: the trap hangs up before they send it. A password of a network saved in the
+  app is recognized and gets a notice of its own. So does a bait: a file with a made-up password
+  that you leave where nobody should look. "Check the trap" knocks at it from the phone and tells
+  whether the notice gets through. While the phone is away the sensor remembers the last 48
+  guests. A device that scans the network by itself can be left out of the alerts.
+  Quick half-open scans (`nmap -sS`) are not noticed.
+- Several sensors: the Sensor screen lists all of them, each with a name of your own. One scans at
+  a time, and any number can be traps.
 - Hotel or rental: a second mode of the checkup, under its card on the Assistant tab. It
   looks for devices on the Wi-Fi that answer or call themselves like a camera, and for tags
   nearby; a connected sensor also listens for devices that keep sending. A list helps to look

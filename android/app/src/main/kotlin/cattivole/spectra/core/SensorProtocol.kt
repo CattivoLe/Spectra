@@ -43,10 +43,19 @@ data class LoraDevice(
 }
 
 object SensorProtocol {
-    const val VERSION = 12
+    const val VERSION = 13
 
     /** The first version that finds hardware addresses and wakes computers. 11 is not released. */
     const val LAN_HELP_VERSION = 12
+
+    /**
+     * The first version with roles: a sensor scans, or it is a trap on one network. What a trap says, messages 0x29 and
+     * 0x2A, is read in TrapProtocol.kt.
+     */
+    const val ROLE_VERSION = 13
+
+    /** The write that ends the watch and gives the radio back to the scans (v13). */
+    val backToScanning: ByteArray get() = byteArrayOf(0x12, 0x00)
 
     val SERVICE: UUID = UUID.fromString("53500001-8f2d-4b6a-9c1e-737065637472")
     val INFO: UUID = UUID.fromString("53500002-8f2d-4b6a-9c1e-737065637472")
@@ -823,7 +832,11 @@ data class SensorInfo(
     val watchCount: Int? = null,
     /** What the board can alert with, in the bits of [alerts] (bit0 sound, bit1 LED). Absent before firmware 0.10.1. */
     val outputs: Int? = null,
+    /** 1: it stands guard on a network and does not scan (v13). */
+    val role: Int? = null,
 ) {
+    val isTrap: Boolean get() = role == 1
+
     companion object {
         fun decode(json: String): SensorInfo? {
             val proto = jsonInt(json, "proto") ?: return null
@@ -850,6 +863,7 @@ data class SensorInfo(
                 alerts = jsonInt(json, "alerts"),
                 watchCount = jsonInt(json, "watch"),
                 outputs = jsonInt(json, "outputs"),
+                role = jsonInt(json, "role"),
             )
         }
 

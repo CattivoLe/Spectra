@@ -290,6 +290,20 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     /** One saved session, as [area]'s tab shows it. */
     fun history(area: HistoryArea, id: String) = nav.navigate("${Tab.of(area).historyRoute}/${Uri.encode(id)}")
     fun sensorTab() = nav.navigate("sensor")
+
+    /** A sensor that stands guard, the page of its settings and one of its guests. */
+    fun trap(id: String) = nav.navigate("trap/${Uri.encode(id)}") { launchSingleTop = true }
+    fun trapSetup(id: String) = nav.navigate("trap/${Uri.encode(id)}/setup") { launchSingleTop = true }
+    fun trapGuest(id: String, visitor: String) = nav.navigate("trap/${Uri.encode(id)}/guest/${Uri.encode(visitor)}") { launchSingleTop = true }
+
+    fun trapBait(id: String, bait: String) = nav.navigate("trap/${Uri.encode(id)}/bait/${Uri.encode(bait)}") { launchSingleTop = true }
+
+    /** A notice about a trap was tapped: the Sensor screen opens over any tab. A page of a trap that is open stays. */
+    fun sensorFromNotice() {
+        val route = nav.currentBackStackEntry?.destination?.route.orEmpty()
+        if (route != "sensor" && !route.startsWith("trap/")) sensorTab()
+    }
+
     /** The licenses open inside the tab whose history menu asked for them. */
     fun licenses() = nav.navigate(currentTab().licensesRoute)
     fun license(index: Int) = nav.navigate("${currentTab().licensesRoute}/$index")
@@ -353,6 +367,7 @@ fun SpectraApp(model: SpectraModel) {
 
     CheckupKeepsScreenOn(model)
     OpenFromReminder(model, navigator, ready = currentTab != null)
+    OpenFromSensorNotice(model, navigator, ready = currentTab != null)
 
     // The Bluetooth tab listens only while it is showing, its device cards included.
     val onBluetooth = currentTab == Tab.Bluetooth
@@ -420,8 +435,12 @@ fun SpectraApp(model: SpectraModel) {
                         PcapScreen(navigator::back, onAsk = assistantAsk(model, navigator))
                     }
                     composable("sensor") {
-                        SensorScreen(model, onBack = navigator::back, onFlash = { nav.navigate("flash") }, onLicenses = navigator::licenses, onAppLock = navigator::appLock)
+                        SensorScreen(model, onBack = navigator::back, onFlash = { nav.navigate("flash") }, onLicenses = navigator::licenses, onAppLock = navigator::appLock, onTrap = navigator::trap, onTrapSetup = navigator::trapSetup)
                     }
+                    composable("trap/{id}") { TrapScreen(model, navigator, it.text("id")) }
+                    composable("trap/{id}/setup") { TrapSetupScreen(model, navigator, it.text("id")) }
+                    composable("trap/{id}/guest/{visitor}") { TrapGuestScreen(model, navigator, it.text("id"), it.text("visitor")) }
+                    composable("trap/{id}/bait/{bait}") { TrapBaitScreen(model, navigator, it.text("id"), it.text("bait")) }
                     composable("flash") { FlashScreen(model) { nav.popBackStack() } }
                     composable("capture-pcap/{name}") {
                         val label = it.text("name")
@@ -577,6 +596,19 @@ private fun OpenFromReminder(model: SpectraModel, navigator: Navigator, ready: B
         val locked = model.lock.state.value.locked && !model.demo
         if (!ready || !inFront || locked || !model.checkups.loaded || !model.reminderTap.take()) return@LaunchedEffect
         navigator.checkupFromReminder(model.checkupUnderway, hasCheckup = model.checkups.latest != null)
+    }
+}
+
+/** Follows a tap on a notice about a trap, as [OpenFromReminder] does. */
+@Composable
+private fun OpenFromSensorNotice(model: SpectraModel, navigator: Navigator, ready: Boolean) {
+    val tapped by model.sensorTap.waiting.collectAsState()
+    val lock by model.lock.state.collectAsState()
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(tapped, ready, inFront, lock.locked) {
+        val locked = model.lock.state.value.locked && !model.demo
+        if (!ready || !inFront || locked || !model.sensorTap.take()) return@LaunchedEffect
+        navigator.sensorFromNotice()
     }
 }
 

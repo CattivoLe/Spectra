@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -47,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.FirmwareUpdateProgress
+import cattivole.spectra.core.RememberedSensor
 import cattivole.spectra.core.SensorBoard
 import cattivole.spectra.core.SensorInfo
 import cattivole.spectra.core.SensorProtocol
@@ -133,7 +137,7 @@ private fun List<BundledFirmware>.matching(info: SensorInfo): BundledFirmware? =
     SensorBoard.of(info.chip, info.name)?.let { board -> firstOrNull { it.board == board } }
 
 @Composable
-fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () -> Unit = {}, onLicenses: () -> Unit = {}, onAppLock: () -> Unit = {}) {
+fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () -> Unit = {}, onLicenses: () -> Unit = {}, onAppLock: () -> Unit = {}, onTrap: (String) -> Unit = {}, onTrapSetup: (String) -> Unit = {}) {
     model.generation
     // USB attach is not always delivered while the screen is up, so the port is
     // re-read here. An unchanged list does not redraw.
@@ -177,6 +181,29 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
             dismissButton = { TextButton(onClick = { pending = null }) { Text(tr("Cancel")) } },
         )
     }
+    // Nobody sees what is found any more.
+    DisposableEffect(Unit) { onDispose { if (link.isLookingForMore) link.stopSearching() } }
+    var renaming by remember { mutableStateOf<RememberedSensor?>(null) }
+    renaming?.let { sensor ->
+        RenameSensorDialog(sensor, onDismiss = { renaming = null }) { name ->
+            link.rename(sensor.id, name)
+            renaming = null
+        }
+    }
+    var removing by remember { mutableStateOf<String?>(null) }
+    removing?.let { id ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(tr("Remove this sensor?")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    link.forget(id)
+                    removing = null
+                }) { Text(tr("Remove sensor"), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("Cancel")) } },
+        )
+    }
     val included = remember(model.usb.bundles) { bundledFirmware(model.usb.bundles.values) }
     var boardsOpen by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -208,6 +235,9 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
         },
     ) {
         freeCard("status") { SensorStatus(model) }
+        if (link.roster.sensors.isNotEmpty() && link.state !is SensorLink.State.Demo && link.state !is SensorLink.State.Searching) {
+            sensorList(model, onTrap, onRename = { renaming = it }, onRemove = { removing = it.id })
+        }
         card(
             header = tr("Flash from the phone"),
             key = "usb-flash",
@@ -249,6 +279,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                 )
             }
         }
+        trapOffer(link, model.traps::isRefused, onTrapSetup)
         if (link.isConnected) {
             card(
                 header = tr("Scanning"),
@@ -422,6 +453,15 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                 }
             }
         }
+        link.sensorId?.let { link.roster[it] }?.let { sensor ->
+            card(
+                key = "sensor-own",
+                rows = listOf(
+                    { ActionRow(tr("Rename sensor…"), Icons.Rounded.Edit, onClick = { renaming = sensor }) },
+                    { ActionRow(tr("Remove sensor"), Icons.Rounded.Delete, onClick = { removing = sensor.id }, tint = MaterialTheme.colorScheme.error) },
+                ),
+            )
+        }
 //        card(
 //            key = "demo",
 //            footer = tr("Made-up networks with drifting signal, for trying the app without a Cardputer."),
@@ -526,7 +566,9 @@ private fun SensorStatus(model: SpectraModel) {
         SensorLink.State.PoweredOff -> colors.warning to tr("Bluetooth is off")
         SensorLink.State.Unauthorized -> colors.warning to tr("Bluetooth permission is off")
         SensorLink.State.Unsupported -> colors.danger to tr("No Bluetooth radio")
-        SensorLink.State.Idle, SensorLink.State.Starting -> MaterialTheme.colorScheme.onSurfaceVariant to tr("Not connected")
+        SensorLink.State.Idle, SensorLink.State.Starting -> MaterialTheme.colorScheme.onSurfaceVariant to
+            // With traps alone there is nothing to connect to: they have links of their own.
+            if (link.roster.traps.isNotEmpty() && link.roster.scanners.isEmpty()) tr("No sensor scans now") else tr("Not connected")
     }
     val icon = when (link.state) {
         is SensorLink.State.Connected -> Icons.Rounded.CheckCircle

@@ -38,6 +38,8 @@ final class Edition {
     @ObservationIgnored private let location = LocationService()
     @ObservationIgnored private let joiner: WiFiJoiner
     @ObservationIgnored private let sniffer = TrafficSniffer()
+    /// Here from the launch: iOS starts the app in the background when a trap has something to tell.
+    @ObservationIgnored private let traps = TrapGuard()
 
     init(wifi: CurrentWiFi) {
         joiner = WiFiJoiner(wifi: wifi)
@@ -50,6 +52,7 @@ final class Edition {
             .environment(location)
             .environment(joiner)
             .environment(sniffer)
+            .environment(traps)
     }
 
     /// Connects them to the shared app. Called once, as the first window appears.
@@ -59,6 +62,11 @@ final class Edition {
         }
         history.locationProvider = { [weak location] in
             location?.coordinate.map { ($0.latitude, $0.longitude) }
+        }
+        link.onTrap = { [weak traps] in traps?.take($0) }
+        traps.onScanner = { [weak link] id in
+            // One sensor scans at a time: the one that does already goes on.
+            if let link, link.sensorID == nil { link.connect(to: id) }
         }
         location.start()
         traffic.held = { [weak sniffer] in sniffer?.assistantRecording }
@@ -111,6 +119,8 @@ final class Edition {
 
     typealias SavedNetworks = SavedNetworksView
     typealias SensorPassword = SensorPasswordButton
+    typealias TrapRow = TrapSensorRow
+    typealias TrapOffer = TrapOfferSection
 
     /// A sniffer screen a card's step opens, filled in with the recorded request.
     enum StepScreen: Hashable {

@@ -26,6 +26,7 @@ import cattivole.spectra.core.FirmwareUpload
 import cattivole.spectra.core.NetworkStore
 import cattivole.spectra.core.SensorInfo
 import cattivole.spectra.core.SensorProtocol
+import cattivole.spectra.core.SensorRoster
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -43,13 +44,15 @@ import java.util.UUID
  * its own the way iOS does, so the link asks for 517 and sizes firmware
  * chunks from whatever the sensor actually grants. The last sensor is
  * remembered by its hardware address, which Android exposes, and the next
- * launch connects to that address directly.
+ * launch connects to that address directly. Every sensor that was connected
+ * stays on the [roster]; this link is to one of those that scan.
  */
 class SensorLink(
     context: Context,
     private val store: NetworkStore,
     private val radio: BleRadio,
     private val history: HistoryStore,
+    val roster: SensorRoster = sensorRosterOf(context),
 ) : LanHelper {
     sealed class State {
         data object Starting : State()
@@ -69,6 +72,22 @@ class SensorLink(
         private set
     var discovered: List<Discovered> = emptyList()
         private set
+
+    /** Looking for one more sensor while this one stays connected. */
+    var isLookingForMore = false
+        private set
+
+    /** The connected sensor turned out to stand guard: whoever looks after traps takes it over. */
+    var onTrap: ((String) -> Unit)? = null
+
+    /** The sensor this link is to, or was last asked to be to. */
+    private var sensorAddress: String? = null
+
+    /** The one let go of for the sensor that is being connected: it goes on if that one turns out to be a trap. */
+    private var previous: String? = null
+
+    /** The sensor that is connected, or that a connection is asked for. */
+    val sensorId: String? get() = sensorAddress.takeIf { state is State.Connected || state is State.Connecting }
     var info: SensorInfo? = null
         private set
     var batteryLevel: Int? = null
@@ -195,6 +214,8 @@ class SensorLink(
     /** The name the sensor reports over GATT this session. */
     private var gapName: String? = null
     private var userDisconnected = false
+    /** The current connection was asked for as with a sensor nearby: Android gives it up in half a minute. */
+    private var isDirect = false
     private var shouldReconnect = false
     /**
      * The activity is not on screen. The GATT client is closed so a later
@@ -226,6 +247,9 @@ class SensorLink(
         liveInterval = if (saved in liveIntervals) saved else 30
         val savedAlerts = prefs.getInt(KEY_ALERTS, AlertMode.SoundAndLight.flags)
         alertMode = AlertMode.entries.firstOrNull { it.flags == savedAlerts } ?: AlertMode.SoundAndLight
+        // Versions before the list knew one sensor. Without a name of its own it was kept under its address.
+        val last = prefs.getString(KEY_SENSOR, null)
+        roster.migrate(last, prefs.getString(KEY_SENSOR_NAME, null)?.takeIf { it != last && it != "Spectra" }.orEmpty())
         radio.addListener { result -> onScan(result) }
         radio.onAdapterChange { adapterChanged() }
         refreshAvailability(connectSaved = false)
@@ -251,6 +275,7 @@ class SensorLink(
         reconnectJob?.cancel()
         rebootJob?.cancel()
         shouldReconnect = false
+        isLookingForMore = false
         radio.setWants(sensor = false, devices = radioKeepsDevices())
         closeGatt()
         resetSession()
@@ -264,6 +289,7 @@ class SensorLink(
     private fun adapterChanged() {
         if (state is State.Demo) return
         if (adapter?.isEnabled != true) {
+            isLookingForMore = false
             closeGatt()
             resetSession()
             state = State.PoweredOff
@@ -300,12 +326,87 @@ class SensorLink(
         publish()
     }
 
-    fun stopSearching() {
-        if (state !is State.Searching) return
-        radio.setWants(sensor = false, devices = radioKeepsDevices())
-        state = State.Idle
+    /** Looks for sensors the phone does not know yet, without letting go of the connected one. */
+    fun lookForMore() {
+        if (sensorId == null) {
+            startSearching()
+            return
+        }
+        found.clear()
+        discovered = emptyList()
+        isLookingForMore = true
+        tuneRadio()
         publish()
     }
+
+    fun stopSearching() {
+        if (state !is State.Searching && !isLookingForMore) return
+        isLookingForMore = false
+        if (state is State.Searching) state = State.Idle
+        tuneRadio()
+        publish()
+    }
+
+    /** Listens for sensors while one is looked for. */
+    private fun tuneRadio() = radio.setWants(sensor = state is State.Searching || isLookingForMore, devices = radioKeepsDevices())
+
+    /** Scans with another sensor of the list, or with one just found. The one connected before is let go of, and stays on the list. */
+    fun switchTo(address: String, name: String = address) {
+        if (address == sensorId || firmwareUpdate?.isRunning == true) return
+        previous = sensorId
+        connectOrRemember(address, name)
+    }
+
+    /** A sensor that stood guard scans again. One scans at a time: the one that does already goes on. */
+    fun offer(address: String) {
+        if (state is State.Demo || sensorId != null || prefs.getString(KEY_SENSOR, null) != null) return
+        connectOrRemember(address, boardName(address))
+    }
+
+    private fun connectOrRemember(address: String, name: String) {
+        if (!pausedByBackground && readyForRadio()) {
+            connect(address, name)
+            return
+        }
+        // It is connected as the last one once the app is in front and Bluetooth is on.
+        userDisconnected = false
+        prefs.edit().putString(KEY_SENSOR, address).putString(KEY_SENSOR_NAME, name).apply()
+        publish()
+    }
+
+    /** Lets go of the sensor for another link of this app to take it. It stays on the list. */
+    fun letGo(address: String) {
+        if (sensorId == address) disconnect() else forgetLast(address)
+    }
+
+    /** Forgets a sensor of the list. What it saved in History stays. */
+    fun forget(address: String) {
+        letGo(address)
+        roster.remove(address)
+        publish()
+    }
+
+    /** The next launch does not go looking for it. */
+    private fun forgetLast(address: String) {
+        if (prefs.getString(KEY_SENSOR, null) == address) prefs.edit().remove(KEY_SENSOR).remove(KEY_SENSOR_NAME).apply()
+    }
+
+    fun rename(address: String, title: String) {
+        roster.rename(address, title)
+        if (address == sensorId) {
+            when (state) {
+                is State.Connected -> state = State.Connected(shownName(address, boardName(address)))
+                is State.Connecting -> state = State.Connecting(shownName(address, boardName(address)))
+                else -> Unit
+            }
+        }
+        publish()
+    }
+
+    /** The name the person gave it, else [name]. */
+    private fun shownName(address: String, name: String): String = roster[address]?.title ?: name
+
+    private fun boardName(address: String): String = roster[address]?.board.orEmpty().ifEmpty { "Spectra" }
 
     /**
      * [background] keeps the request pending until the sensor is in range,
@@ -320,9 +421,17 @@ class SensorLink(
             null
         } ?: return
         userDisconnected = false
+        reconnectJob?.cancel()
+        val replaced = gatt != null
         closeGatt()
-        state = State.Connecting(name)
-        radio.setWants(sensor = false, devices = radioKeepsDevices())
+        // What the sensor before it said is not about this one.
+        if (replaced) resetSession()
+        sensorAddress = address
+        isDirect = !background
+        // A link that comes back by itself does not end the search.
+        if (!background) isLookingForMore = false
+        state = State.Connecting(shownName(address, name))
+        tuneRadio()
         publish()
         gatt = openGatt(device, background)
         if (gatt == null) scheduleReconnect(address, name)
@@ -362,12 +471,15 @@ class SensorLink(
     fun disconnect() {
         userDisconnected = true
         shouldReconnect = false
+        isLookingForMore = false
+        previous = null
         reconnectJob?.cancel()
         rebootJob?.cancel()
         prefs.edit().remove(KEY_SENSOR).remove(KEY_SENSOR_NAME).apply()
         closeGatt()
         resetSession()
         state = State.Idle
+        tuneRadio()
         publish()
     }
 
@@ -766,7 +878,7 @@ class SensorLink(
 
     fun noteDeviceScan(active: Boolean) {
         deviceScanWanted = active
-        radio.setWants(sensor = state is State.Searching, devices = active)
+        tuneRadio()
     }
 
     private var deviceScanWanted = false
@@ -794,9 +906,11 @@ class SensorLink(
             name == "ESP32-C5" ||
             name == "WROOM32" ||
             (name?.startsWith("Spectra-") == true)
-        if (!spectra || state !is State.Searching) return
+        if (!spectra || (state !is State.Searching && !isLookingForMore)) return
         val address = result.device.address ?: return
-        if (shouldReconnect && address == prefs.getString(KEY_SENSOR, null)) {
+        // It has a link of its own.
+        if (roster[address]?.isTrap == true) return
+        if (state is State.Searching && shouldReconnect && address == prefs.getString(KEY_SENSOR, null)) {
             // Back after a reboot or out of range: no need to pick it again.
             connect(address, name ?: "Spectra")
             return
@@ -955,6 +1069,7 @@ class SensorLink(
                         shouldReconnect = false
                         firmwareUpdate = FirmwareUpdateProgress(FirmwareUpdateProgress.Stage.Succeeded(info?.fw ?: current.name))
                         publish()
+                        handOver()
                         return@launch
                     }
                     else -> Unit
@@ -1053,27 +1168,30 @@ class SensorLink(
                     }
                     if (!started) {
                         val name = (state as? State.Connecting)?.name ?: "Spectra"
-                        val address = prefs.getString(KEY_SENSOR, null)
+                        val address = sensorAddress
                         closeGatt()
                         if (address != null) scheduleReconnect(address, name)
                     }
                     return@launch
                 }
                 val wasConnected = state is State.Connected
-                val address = runCatching { gatt.device.address }.getOrNull() ?: prefs.getString(KEY_SENSOR, null)
-                val name = (state as? State.Connected)?.name ?: prefs.getString(KEY_SENSOR_NAME, null) ?: "Spectra"
+                val address = runCatching { gatt.device.address }.getOrNull() ?: sensorAddress
+                val name = (state as? State.Connected)?.name ?: (state as? State.Connecting)?.name
+                    ?: prefs.getString(KEY_SENSOR_NAME, null) ?: "Spectra"
+                // One of the list that did not answer at once is waited for.
+                val isKnown = isDirect && address != null && roster[address] != null
                 closeGatt()
                 resetSession()
                 when {
                     pausedByBackground || state is State.Demo || userDisconnected -> Unit
-                    address != null && (wasConnected || shouldReconnect) -> {
+                    address != null && (wasConnected || shouldReconnect || isKnown) -> {
                         // Out of range or rebooting: keep a request pending, which
                         // Android completes whenever the sensor comes back.
                         state = State.Connecting(name)
                         publish()
                         // A failure can come back at once; do not spin on it.
                         delay(800)
-                        if (!pausedByBackground && state is State.Connecting && this@SensorLink.gatt == null && !userDisconnected) {
+                        if (!pausedByBackground && state is State.Connecting && this@SensorLink.gatt == null && sensorAddress == address && !userDisconnected) {
                             connect(address, name, background = true)
                         }
                     }
@@ -1085,6 +1203,7 @@ class SensorLink(
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             scope.launch {
+                if (gatt != this@SensorLink.gatt) return@launch
                 val service = gatt.getService(SensorProtocol.SERVICE)
                 if (service == null) {
                     disconnect()
@@ -1100,6 +1219,7 @@ class SensorLink(
         @SuppressLint("MissingPermission")
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
             scope.launch {
+                if (gatt != this@SensorLink.gatt) return@launch
                 if (status == BluetoothGatt.GATT_SUCCESS) this@SensorLink.mtu = mtu
                 readInfo(gatt)
             }
@@ -1123,13 +1243,17 @@ class SensorLink(
                 if (gatt != this@SensorLink.gatt) return@launch
                 // Android caches a device's name from its first pairing or scan, so the
                 // sensor's own GAP name wins over it.
-                val name = gapName ?: (state as? State.Connecting)?.name ?: gatt.device.name ?: gatt.device.address
+                previous = null
+                val address = gatt.device.address
+                val board = gapName ?: info?.name ?: gatt.device.name.orEmpty()
+                roster.add(address, board)
+                val name = board.ifEmpty { boardName(address) }
                 prefs.edit()
-                    .putString(KEY_SENSOR, gatt.device.address)
+                    .putString(KEY_SENSOR, address)
                     .putString(KEY_SENSOR_NAME, name)
                     .apply()
-                state = State.Connected(name ?: "Spectra")
-                radio.setWants(sensor = false, devices = radioKeepsDevices())
+                state = State.Connected(shownName(address, name))
+                tuneRadio()
                 // The sensor keeps the last interval, and the phone sets it again on every connect.
                 enqueue(control, SensorProtocol.Command.SetInterval(liveInterval).data)
                 enqueue(control, SensorProtocol.Command.SetPeer(phoneName(app)).data)
@@ -1142,6 +1266,7 @@ class SensorLink(
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
             scope.launch {
+                if (gatt != this@SensorLink.gatt) return@launch
                 writing = false
                 if (characteristic.uuid == SensorProtocol.FIRMWARE && status == BluetoothGatt.GATT_SUCCESS) {
                     val next = upload?.onWriteCompleted()
@@ -1160,7 +1285,7 @@ class SensorLink(
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
-            scope.launch { receive(value) }
+            scope.launch { if (gatt == this@SensorLink.gatt) receive(value) }
         }
 
         @Deprecated("Deprecated in API 33")
@@ -1168,12 +1293,14 @@ class SensorLink(
             if (Build.VERSION.SDK_INT >= 33) return
             @Suppress("DEPRECATION")
             val value = characteristic.value ?: return
-            scope.launch { receive(value) }
+            scope.launch { if (gatt == this@SensorLink.gatt) receive(value) }
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun onInfo(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+        // The sensor may have been let go of since.
+        if (gatt != this.gatt) return
         if (characteristic.uuid == GAP_DEVICE_NAME) {
             gapName = value.toString(Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }.ifEmpty { null }
             subscribe(gatt)
@@ -1182,6 +1309,7 @@ class SensorLink(
         if (characteristic.uuid == SensorProtocol.INFO) {
             val parsed = SensorInfo.decode(value.toString(Charsets.UTF_8))
             info = parsed
+            if (handOver()) return
             if (parsed?.batteryLevel != null) batteryLevel = parsed.batteryLevel
             if (parsed?.isCharging != null) isCharging = parsed.isCharging
             if (parsed?.latitude != null && parsed.longitude != null) {
@@ -1190,6 +1318,25 @@ class SensorLink(
         }
         val nameChar = gatt.getService(GAP_SERVICE)?.getCharacteristic(GAP_DEVICE_NAME)
         if (nameChar == null || !gatt.readCharacteristic(nameChar)) subscribe(gatt)
+    }
+
+    /** Gives a sensor that says it stands guard to whoever looks after traps. True when it is not this link's any more. */
+    private fun handOver(): Boolean {
+        val taker = onTrap ?: return false
+        val address = gatt?.device?.address ?: return false
+        val trap = info?.takeIf { it.isTrap } ?: return false
+        // An update has to see the sensor back first.
+        if (firmwareUpdate?.isRunning == true) return false
+        roster.add(address, trap.name.orEmpty())
+        val scanner = previous
+        disconnect()
+        taker(address)
+        if (scanner != null && roster[scanner]?.isTrap == false) {
+            // It is the last one again, also when it is out of range now.
+            prefs.edit().putString(KEY_SENSOR, scanner).putString(KEY_SENSOR_NAME, boardName(scanner)).apply()
+            connect(scanner, boardName(scanner), background = true)
+        }
+        return true
     }
 
     @SuppressLint("MissingPermission")

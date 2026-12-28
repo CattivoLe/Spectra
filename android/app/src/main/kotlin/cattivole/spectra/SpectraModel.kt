@@ -26,6 +26,7 @@ import cattivole.spectra.platform.PhoneWifiScanner
 import cattivole.spectra.platform.StayProbes
 import cattivole.spectra.platform.StayRunner
 import cattivole.spectra.platform.TrafficSniffer
+import cattivole.spectra.platform.TrapGuard
 import cattivole.spectra.platform.WifiJoiner
 import cattivole.spectra.platform.checkupReminderStore
 import cattivole.spectra.platform.SensorLink
@@ -57,6 +58,11 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     val history = HistoryStore(app)
     val radio = BleRadio(app)
     val link = SensorLink(app, store, radio, history)
+
+    /** The sensors that stand guard. It outlives this model: its service goes on when the screens are gone. */
+    val traps = TrapGuard.of(app)
+    private val stopWatchingTraps = traps.observe { generation += 1 }
+    private val takeScanner: (String) -> Unit = link::offer
     val phone = PhoneWifiScanner(app, store)
     val ble = DeviceBleScanner(app, radio, link)
     val gatt = BleGattClient(app)
@@ -171,6 +177,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     /** A tap on that reminder. */
     val reminderTap = ReminderTap()
+
+    /** A tap on a notice about a trap. */
+    val sensorTap = ReminderTap()
 
     /** The end of the last saved checkup; null when there is none. */
     private val lastCheckup: Long? get() = checkups.document.checkups.firstOrNull()?.finishedAt
@@ -406,6 +415,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
             lan.datesChanged()
         }
         link.setWatched(watchedIds)
+        link.onTrap = traps::take
+        traps.onScanner = takeScanner
         val bump = {
             generation += 1
             autosaveOnScanFinish()
@@ -541,6 +552,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
 
     fun onForeground() {
         link.resumeFromForeground()
+        traps.refresh()
         ble.resumeIfWanted()
         if (ble.state is cattivole.spectra.platform.DeviceBleScanner.State.Unavailable) ble.availabilityChanged()
         phone.refresh()
@@ -556,6 +568,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     /** The permission dialog closed, or the user came back from Settings. */
     fun permissionsChanged() {
         link.refreshAvailability(connectSaved = true)
+        traps.refresh()
         radio.retry()
         ble.availabilityChanged()
         phone.refresh()
@@ -577,6 +590,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        stopWatchingTraps()
+        // A new screen may have taken this place already.
+        if (traps.onScanner === takeScanner) traps.onScanner = {}
         checkup.interrupt()
         stay.interrupt()
         phone.stop()

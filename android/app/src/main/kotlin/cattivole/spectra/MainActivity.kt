@@ -10,6 +10,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import cattivole.spectra.platform.CheckupReminderDesk
 import cattivole.spectra.platform.OwnerCheck
+import cattivole.spectra.platform.TrapNotices
 import cattivole.spectra.ui.AppLockGate
 import cattivole.spectra.ui.SpectraApp
 import cattivole.spectra.ui.SpectraTheme
@@ -23,6 +24,11 @@ class MainActivity : ComponentActivity() {
         val ownerCheck = OwnerCheck(this)
         model.reminderTap.arrived(
             fromReminder = intent.isFromReminder,
+            restored = savedInstanceState != null,
+            fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
+        )
+        model.sensorTap.arrived(
+            fromReminder = intent.has(TrapNotices.OPENED),
             restored = savedInstanceState != null,
             fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
         )
@@ -58,6 +64,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         model.reminderTap.arrived(intent.isFromReminder)
+        model.sensorTap.arrived(intent.has(TrapNotices.OPENED))
         model.usb.refresh()
     }
 

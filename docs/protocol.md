@@ -1,7 +1,7 @@
 # Spectra BLE protocol
 
 The Cardputer runs a GATT server; the iPhone is the central. Everything is
-little-endian. Version 10.
+little-endian. Version 13.
 
 ## Service
 
@@ -28,7 +28,7 @@ keyboard or battery reading, so `bat` is omitted. Older firmware advertised
 UTF-8 JSON, for example:
 
 ```json
-{"proto":12,"fw":"0.14.1","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
+{"proto":13,"fw":"0.15.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
 ```
 
 `interval` is the current automatic scan interval in seconds, 0 when off.
@@ -77,6 +77,11 @@ firmware ignores the commands and never answers, so an app asks only a sensor
 that says `proto` 12 or more. Version 11, controls `0x0E` and `0x0F` and
 message `0x26` belong to the movement watch, which is not released.
 
+Version 13 (firmware 0.15.0) adds the trap: controls `0x12`–`0x14`, messages
+`0x29` and `0x2A`, and `role` in Info: 0 scans the air, 1 is a trap on one
+network. An app offers the trap only to a sensor that says `proto` 13 or more.
+Older apps still connect to a trap: their scan commands do nothing.
+
 ## Control (write)
 
 First byte is the command.
@@ -98,6 +103,9 @@ First byte is the command.
 | `0x0D` | Set watch list (v9) | `u8` count (0–32), then count × `6` address bytes, first octet first |
 | `0x10` | Find hardware addresses (v12) | `u8` request id, `u8` SSID length (0–32), SSID bytes, `u8` count (1–32), count × `4` IPv4 bytes |
 | `0x11` | Wake a computer (v12) | `u8` request id, `u8` SSID length (0–32), SSID bytes, `6` hardware address, `4` IPv4 where it was last seen (zeros when unknown) |
+| `0x12` | Set role (v13) | `u8` role: 0 scanner, 1 trap. For a trap also: `u8` mask (0 storage, 1 camera, 2 Linux server), `u8` name length (0–24), name in UTF-8, `u8` SSID length (0–32), SSID bytes, `u8` password length (0–64), password bytes |
+| `0x13` | Ack guest (v13) | `u32` guest number, `u8` revision |
+| `0x14` | Set clock (v13) | `u32` seconds since 1970 |
 
 `0x05` adds one network to the list the sensor shows. Passwords are included
 so a known network can be joined from the picker. `0x09` clears that list;
@@ -170,6 +178,56 @@ seconds.
 Like every control command, these two work for anyone in Bluetooth range: the
 link is not paired. The most `0x11` can do is wake a computer that is set up
 to be woken.
+
+### The trap (v13)
+
+`0x12` gives the sensor its role and keeps it across reboot. There is one
+radio: a trap has to stay on the channel of its network, and a scan leaves it.
+So a trap does not scan, and `0x01`, `0x02`, `0x04`, `0x0A` and the sensor's
+own keyboard start nothing; the interval is remembered for later. `0x10` and
+`0x11` work as long as the trap is on its network. A firmware update closes
+the trap until the restart.
+
+A trap joins the network named in the command and stays there, joining again
+whenever it is lost. An empty SSID keeps the network and the password the
+sensor already has; an empty name takes the mask's usual one. A malformed
+command changes nothing. Whatever came of it, the sensor answers with `0x2A`.
+The password is stored in the sensor's flash, not encrypted, and is never sent
+back. Going back to scanning leaves the network but keeps the settings.
+
+| Mask | Open ports, in the order of the bits in `0x2A` | Bonjour |
+|---|---|---|
+| 0 storage | 21 FTP, 22 SSH, 80 HTTP, 445 SMB, 548 AFP, 5000 HTTP | `_smb`, `_device-info` |
+| 1 camera | 23 Telnet, 80 HTTP, 554 RTSP, 8080 HTTP | `_http`, `_rtsp` |
+| 2 Linux server | 22 SSH, 80 HTTP, 3306 MySQL, 5900 VNC, 8080 HTTP | `_ssh`, `_http` |
+
+The services only pretend: they greet, ask for a name and a password and
+refuse. Nothing a guest sends is run, and the query of a web address is dropped.
+The passwords guests try go to the phone in `0x29`, so that the owner can find
+their own among them. They can be read at FTP, Telnet, the web page and RTSP.
+At MySQL only the fact that one was sent is known, and SSH, SMB, AFP and VNC
+hang up before the guest gets to send one.
+
+`0x14` tells the sensor the time, which it does not know after a restart, and
+says that this phone knows the trap: until then no `0x29` or `0x2A` is sent.
+The sensor answers with `0x2A` and then every guest it remembers, those
+confirmed before included: another phone may have confirmed them. The phone
+sends it after subscribing to Results, on every connection.
+
+A guest is sent again every five seconds until `0x13` confirms it. `0x13`
+repeats the revision from the message: when the guest has done something more
+since, the revision is newer, and the confirmation does not count for that.
+With the confirmation the sensor erases the passwords that message had. If some
+did not fit, they follow at once under a newer revision. So each password is
+told once, to one phone, and the phone adds them to those it has.
+
+The sensor remembers 48 guests. When there is no room, confirmed ones go
+first, then the least alarming. About ten unconfirmed ones, the most alarming
+first, survive a restart. The sensor also blinks and beeps by itself, as set
+with `0x0C`: red for a scan or a login attempt, yellow for others.
+
+What the trap does not see: a half-open scan (`nmap -sS`), which never
+finishes a connection, and ports that are not in the table.
 
 After boot the automatic interval waits for a first Wi-Fi scan request,
 from the keyboard (Enter on the Wi-Fi tab) or from `0x01` / `0x02`; from
@@ -649,6 +707,54 @@ drop an address that several IPs share.
 The answer to `0x11`: the first 12 bytes of `0x27`, with type `0x28`. Status 0
 means the packet was sent to the whole subnet. Nothing ever answers such a
 packet, so it does not mean that the computer is awake.
+
+### `0x29` Guest of the trap (v13)
+
+One address at one port. Knocks less than a minute apart are one guest, sent
+again with the same number and a newer revision: the phone replaces what it
+has.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | type = `0x29` |
+| 1 | 4 | guest number (`u32`), unique for the sensor |
+| 5 | 1 | revision, wraps |
+| 6 | 4 | seconds since the first knock (`u32`), `0xFFFFFFFF` when not known |
+| 10 | 4 | seconds since the last one (`u32`), `0xFFFFFFFF` when not known |
+| 14 | 4 | IPv4 address |
+| 18 | 6 | hardware address, zeros when not known, as from behind a router |
+| 24 | 2 | port (`u16`) |
+| 26 | 1 | service: 0 SSH, 1 Telnet, 2 FTP, 3 HTTP, 4 SMB, 5 AFP, 6 RTSP, 7 MySQL, 8 VNC |
+| 27 | 1 | how far it went: 0 connected, 1 talked, 2 scans ports, 3 tried to sign in |
+| 28 | 1 | flags: bit0 = a password was sent |
+| 29 | 2 | knocks (`u16`) |
+| 31 | 2 | sign-in attempts (`u16`) |
+| 33 | 1 + *n* | user names tried, length and text (at most 32), several with `, ` between |
+| | 1 + *n* | what it asked for, length and text (at most 48) |
+| | 1 + *n* | what it calls itself, length and text (at most 48) |
+| | 1 + *n* | attempts to sign in not confirmed yet, length and text (at most 200): name, tab, password in UTF-8 (at most 64), with a line feed between attempts |
+
+The first three texts are printable ASCII. On a small MTU the last of them are
+cut; an attempt to sign in is sent whole or in the next message. What it
+asked for is `GET /path` for HTTP, `DESCRIBE url` for RTSP, the command for
+FTP, and `SMB1`, `SMB2`, `AFP`, `MySQL`, `TLS`, or `?` for what is none of these.
+A guest scans when it touched three ports within ten seconds.
+
+### `0x2A` State of the trap (v13)
+
+Sent after `0x14` and `0x12`, and whenever the state changes.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | type = `0x2A` |
+| 1 | 1 | role, as in `0x12` |
+| 2 | 1 | mask, as in `0x12` |
+| 3 | 1 | state: 0 off, 1 joining the network, 2 on guard, 3 the network is not found, 4 the network refuses the password (or the signal is too weak for the handshake) |
+| 4 | 4 | the sensor's IPv4 address, zeros when it is on no network |
+| 8 | 2 | open ports, a bit each in the order of the table under `0x12` |
+| 10 | 2 | guests that were forgotten unconfirmed, for lack of room (`u16`) |
+| 12 | 1 + *n* | name, length and text |
+| | 1 + *n* | SSID, length and bytes; empty when the trap was never set up |
 
 ### `0x20` Saved LoRa device (v7)
 

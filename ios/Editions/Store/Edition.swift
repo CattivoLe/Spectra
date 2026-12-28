@@ -126,6 +126,13 @@ final class Edition {
 
     struct SensorModules: View { var body: some View { EmptyView() } }
 
+    /// No sensor is a trap here: that takes the network's password.
+    struct TrapRow: View {
+        var id: String
+        var body: some View { EmptyView() }
+    }
+    struct TrapOffer: View { var body: some View { EmptyView() } }
+
     struct NetworkConnection: View {
         var ssid: String
         var hidden: Bool
