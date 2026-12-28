@@ -892,8 +892,9 @@ final class SensorLink: NSObject {
         }
     }
 
+    /// A sweep with 5 GHz takes half a minute.
     private func waitUntilNotScanning() async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(45))
         while store.isScanning, ContinuousClock.now < deadline, !firmwareCancel {
             try? await Task.sleep(for: .milliseconds(200))
         }

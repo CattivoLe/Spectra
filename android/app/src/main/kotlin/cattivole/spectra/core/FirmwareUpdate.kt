@@ -201,11 +201,19 @@ class FirmwareUpload(val image: ByteArray, chunkSize: Int) {
     var phase: Phase = Phase.Idle
         private set
 
+    /** Ready may come before Android confirms the write of Begin: that confirmation is not one of a chunk. */
+    private var isBeginWritten = false
+
     fun begin(): ByteArray {
         phase = Phase.WaitReady
         offset = 0
+        isBeginWritten = false
         return FirmwareUpdate.Command.Begin(image.size.toLong(), crc).data
     }
+
+    /** The sensor has not begun: it is in the middle of a sweep. */
+    fun isRefusedAsBusy(status: FirmwareUpdate.Status): Boolean = phase == Phase.WaitReady &&
+        status.phase == FirmwareUpdate.Status.Phase.FAILED && status.failure == FirmwareUpdate.Status.Failure.BUSY
 
     fun handle(status: FirmwareUpdate.Status): ByteArray? {
         when (status.phase) {
@@ -226,13 +234,17 @@ class FirmwareUpload(val image: ByteArray, chunkSize: Int) {
             FirmwareUpdate.Status.Phase.READY -> {
                 if (phase != Phase.WaitReady) return null
                 phase = Phase.Sending
-                return nextChunk()
+                return if (isBeginWritten) nextChunk() else null
             }
             FirmwareUpdate.Status.Phase.PROGRESS -> return null
         }
     }
 
     fun onWriteCompleted(): ByteArray? {
+        if (!isBeginWritten) {
+            isBeginWritten = true
+            return if (phase == Phase.Sending) nextChunk() else null
+        }
         if (phase != Phase.Sending) return null
         if (offset >= image.size) {
             phase = Phase.WaitDone

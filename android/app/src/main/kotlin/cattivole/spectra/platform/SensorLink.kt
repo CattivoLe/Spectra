@@ -729,11 +729,15 @@ class SensorLink(
             val chunk = minOf(FirmwareUpdate.MAX_CHUNK_BYTES, (mtu - 3 - 5).coerceAtLeast(1))
             val session = FirmwareUpload(image, chunk)
             upload = session
+            busyUntil = System.currentTimeMillis() + SWEEP_WAIT
             enqueue(firmwareChar, session.begin())
             firmwareUpdate = FirmwareUpdateProgress(FirmwareUpdateProgress.Stage.Uploading(0, image.size))
             publish()
         }
     }
+
+    /** Until when a sensor that is still sweeping is asked again. */
+    private var busyUntil = 0L
 
     fun cancelFirmwareUpdate() {
         firmwareCancel = true
@@ -815,7 +819,7 @@ class SensorLink(
     private suspend fun waitUntilReady(): Boolean {
         enqueue(control, SensorProtocol.Command.SetInterval(0).data)
         val start = System.currentTimeMillis()
-        while (store.isScanning && System.currentTimeMillis() - start < 20_000) {
+        while (store.isScanning && System.currentTimeMillis() - start < SWEEP_WAIT) {
             if (firmwareCancel) return false
             delay(200)
         }
@@ -826,6 +830,14 @@ class SensorLink(
         FirmwareUpdate.Status.decode(data)?.let { status ->
             val session = upload
             if (session != null) {
+                if (session.isRefusedAsBusy(status) && !firmwareCancel && System.currentTimeMillis() < busyUntil) {
+                    // Still sweeping, which a phone that has just connected cannot know. Ask again.
+                    updateJob = scope.launch {
+                        delay(BUSY_PAUSE)
+                        if (upload === session) enqueue(firmwareChar, session.begin())
+                    }
+                    return
+                }
                 val next = session.handle(status)
                 when (val phase = session.phase) {
                     is FirmwareUpload.Phase.Failed -> failUpdate(phase.failure.message)
@@ -1213,6 +1225,10 @@ class SensorLink(
         /** A sweep the sensor has to finish first, joining the network and the question itself. */
         private const val ANSWER_WAIT_MS = 45_000L
         const val RAW_BYTE_CAP = 1_000_000
+
+        /** An update waits this long for the sweep to end: one with 5 GHz takes half a minute. */
+        private const val SWEEP_WAIT = 45_000L
+        private const val BUSY_PAUSE = 2_000L
         val liveIntervals = listOf(0, 10, 30, 60, 120, 180, 240)
 
         /** The firmware that first tunes a raw capture to 5 GHz channels. */
