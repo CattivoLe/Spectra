@@ -41,7 +41,7 @@
 
 // The phone app finds this tag in a firmware.bin to show which version it
 // carries. The version below points into it, so the linker keeps the tag.
-static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.14.1";
+static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.14.2";
 static constexpr const char* kFirmwareVersion = kFirmwareTag + 11;
 
 // Wire protocol constants (UUIDs, command/message/update bytes) live in
@@ -1719,6 +1719,15 @@ static uint32_t blinkNextAt = 0;
 enum class LedState : uint8_t { Off, Lit, Power };
 static LedState ledState = LedState::Off;
 
+#if defined(SPECTRA_RGB_LED_PIN)
+// A WS2812 takes a colour once the line has been quiet for up to 280 us, and
+// the driver does not wait: two colours in a row would lose the second.
+static void ledWrite(uint8_t r, uint8_t g, uint8_t b) {
+  delayMicroseconds(300);
+  rgbLedWriteOrdered(SPECTRA_RGB_LED_PIN, SPECTRA_RGB_LED_ORDER, r, g, b);
+}
+#endif
+
 static void ledSet(uint8_t r, uint8_t g, uint8_t b) {
 #if SPECTRA_HAS_UI
   if (!M5.Led.isEnabled()) {
@@ -1731,8 +1740,7 @@ static void ledSet(uint8_t r, uint8_t g, uint8_t b) {
   // brightness, but this WS2812 sits bare on the board with no diffuser: half
   // power is still bright and does not glare up close.
   constexpr uint16_t kLevel = 128;
-  rgbLedWriteOrdered(SPECTRA_RGB_LED_PIN, SPECTRA_RGB_LED_ORDER, r * kLevel / 255, g * kLevel / 255,
-                     b * kLevel / 255);
+  ledWrite(r * kLevel / 255, g * kLevel / 255, b * kLevel / 255);
   ledState = (r | g | b) != 0 ? LedState::Lit : LedState::Off;
 #else
   (void)r;
@@ -1746,9 +1754,14 @@ static void ledSet(uint8_t r, uint8_t g, uint8_t b) {
 // phone's LED switch turns the power light off as well, for a dark room.
 static void ledRest() {
 #if SPECTRA_POWER_LIGHT
+  // Said again now and then: the LED does not answer, and a colour it missed
+  // would leave the board dark until the next blink.
+  constexpr uint32_t kRepeatMs = 3000;
+  static uint32_t saidAt = 0;
   if (alertFlags & kAlertLed) {
-    if (ledState != LedState::Power) {
-      rgbLedWriteOrdered(SPECTRA_RGB_LED_PIN, SPECTRA_RGB_LED_ORDER, 0, 6, 0);
+    if (ledState != LedState::Power || millis() - saidAt >= kRepeatMs) {
+      saidAt = millis();
+      ledWrite(0, 6, 0);
       ledState = LedState::Power;
     }
     return;
@@ -4577,8 +4590,9 @@ void setup() {
   loadStored();
   loadWifiCreds();
   loadAlertPrefs();
-  // The LED keeps its last colour through a restart: clear it first.
-  ledSet(0, 0, 0);
+  // The LED keeps its last colour through a restart, so it is told what to
+  // show even when that is nothing.
+  ledState = LedState::Lit;
   ledRest();
   updateInfo();
   setupWatchdog();
