@@ -6,6 +6,8 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
@@ -44,13 +46,15 @@ data class EspFlashProgress(val stage: Stage) {
     sealed class Stage {
         data object Preparing : Stage()
         data class Writing(val sent: Long, val total: Long) : Stage()
+        /** The chip fits several boards: the person says which one it is. Nothing is written yet. */
+        data class Choosing(val boards: List<SensorBoard>) : Stage()
         data object Checking : Stage()
         data object Restarting : Stage()
         data object Done : Stage()
         data class Failed(val failure: EspFlashFailure) : Stage()
 
         val isRunning: Boolean
-            get() = this is Preparing || this is Writing || this is Checking || this is Restarting
+            get() = this is Preparing || this is Choosing || this is Writing || this is Checking || this is Restarting
     }
 
     val isRunning: Boolean get() = stage.isRunning
@@ -446,6 +450,40 @@ object FlashBundle {
 }
 
 /**
+ * The included image for the chip that answered. The chip does not tell a Cardputer from a bare ESP32-S3 board, so
+ * [ask] does, also when only one of the two images is in the app: the other board would get it without a word.
+ */
+fun includedImage(
+    chip: EspChip,
+    included: Map<SensorBoard, FlashBundle.Image>,
+    ask: (List<SensorBoard>) -> SensorBoard,
+): FlashBundle.Image {
+    val boards = SensorBoard.entries.filter { it.chip == chip.title }
+    val ready = boards.filter { it in included }
+    if (ready.isEmpty()) throw EspFlashException(EspFlashFailure.NO_CHIP_IMAGE)
+    val board = if (boards.size == 1) boards.single() else ask(ready)
+    return included[board] ?: throw EspFlashException(EspFlashFailure.NO_CHIP_IMAGE)
+}
+
+/** Holds the flashing thread until the person says which board is plugged in, or cancels. */
+class BoardChoice {
+    private val answered = CountDownLatch(1)
+    @Volatile private var board: SensorBoard? = null
+
+    fun pick(choice: SensorBoard) {
+        board = choice
+        answered.countDown()
+    }
+
+    fun await(isCancelled: () -> Boolean): SensorBoard {
+        while (!answered.await(100, TimeUnit.MILLISECONDS)) {
+            if (isCancelled()) throw EspFlashException(EspFlashFailure.CANCELLED)
+        }
+        return board ?: throw EspFlashException(EspFlashFailure.CANCELLED)
+    }
+}
+
+/**
  * Syncs with the ROM, writes every segment, checks the MD5 the chip reports,
  * then resets it into the new firmware.
  */
@@ -476,9 +514,16 @@ class EspFlashSession(
             onProgress(EspFlashProgress.Stage.Preparing)
             if (!sync() && !resetIntoRom(kind)) throw EspFlashException(EspFlashFailure.NO_BOOTLOADER)
             val chip = detectChip()
-            val image = select(chip)
-            if (image.chip != chip) throw EspFlashException(EspFlashFailure.WRONG_BUNDLE)
+            // Before the choice: a person may take longer over it than the watchdog waits.
             disableWatchdogs(chip)
+            val image = try {
+                select(chip)
+            } catch (e: EspFlashException) {
+                // Nothing is written: the board goes back to the firmware it has.
+                restart(chip)
+                throw e
+            }
+            if (image.chip != chip) throw EspFlashException(EspFlashFailure.WRONG_BUNDLE)
             exchange(EspRom.spiAttach(), 1_000, EspFlashFailure.CHIP_REJECTED)
             exchange(EspRom.spiParams(image.flashSize), 1_000, EspFlashFailure.CHIP_REJECTED)
 
@@ -528,17 +573,25 @@ class EspFlashSession(
                 if (!EspRom.md5Matches(aligned, md5.data)) throw EspFlashException(EspFlashFailure.MISMATCH)
             }
             onProgress(EspFlashProgress.Stage.Restarting)
-            // USB-Serial-JTAG on the S3 can leave the force-download bit set, and the chip then ignores the new firmware.
-            if (chip == EspChip.S3) {
-                quietly { exchange(EspRom.writeReg(0x6000812C, 0, 0x1, 0), 1_000, EspFlashFailure.CHIP_REJECTED) }
-            }
-            runCatching { EspReset.play(pipe, EspReset.hardReset(), sleep) }
+            restart(chip)
             onProgress(EspFlashProgress.Stage.Done)
         } catch (e: EspFlashException) {
             throw e
         } catch (_: IOException) {
             throw EspFlashException(EspFlashFailure.LINK_DROPPED)
         }
+    }
+
+    private fun restart(chip: EspChip) {
+        // USB-Serial-JTAG on the S3 can leave the force-download bit set, and the chip then ignores its firmware.
+        // Not by exchange(), which sends nothing after a cancel.
+        if (chip == EspChip.S3) {
+            runCatching {
+                pipe.write(EspSlip.encode(EspRom.writeReg(0x6000812C, 0, 0x1, 0)))
+                pipe.read(1_000)
+            }
+        }
+        runCatching { EspReset.play(pipe, EspReset.hardReset(), sleep) }
     }
 
     private fun detectChip(): EspChip {

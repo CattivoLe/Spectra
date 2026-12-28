@@ -193,13 +193,14 @@ pio run -e esp32-s3-n8 -t upload          # a bare ESP32-S3 board with 8 MB of f
 
 The bare ESP32-S3 build is for any S3 board plugged in by the chip's own USB
 port. It has the Cardputer's chip, so the apps tell it apart by its name,
-`ESP32-S3`, and carry no image for it yet: flash it from a computer.
+`ESP32-S3`.
 
 The C5 dev board uses its USB-Serial/JTAG port. The WROOM-32 board uses the
 CH340 UART; if the upload never starts, set `upload_speed = 115200` for that
 environment. These builds report no battery and no LoRa cap. Rebuild the
 Android app after `pio run` and **Flash over USB** on the Sensor tab writes
-the image that matches the chip: Cardputer, ESP32-C5 or WROOM-32. A blank
+the image that matches the chip. A Cardputer and a bare ESP32-S3 have the same
+one, so the app asks which of them is plugged in. A blank
 chip is already in the ROM bootloader. Later images can also arrive over
 Bluetooth.
 
@@ -351,8 +352,9 @@ Assistant.
 
 If the matching `firmware/.pio/build/` directory is present, the Android build
 packs `bootloader.bin`, `partitions.bin`, `boot_app0.bin` and `firmware.bin`
-for the Cardputer, the ESP32-C5 and the WROOM-32. **Flash over USB** on the
-Sensor tab asks the chip which it is and writes that image. The bootloader
+for the Cardputer, the bare ESP32-S3, the ESP32-C5 and the WROOM-32. **Flash
+over USB** on the Sensor tab asks the chip which it is and writes that image;
+where two boards share the chip it asks you. The bootloader
 sits at `0` on the S3, `0x2000` on the C5 and `0x1000` on the WROOM-32. The
 same zip can be picked by hand: `flash.json` names the chip and lists each
 file with its offset. A build of another version than `firmware/src/main.cpp`

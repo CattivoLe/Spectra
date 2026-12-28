@@ -12,6 +12,7 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import cattivole.spectra.core.BoardChoice
 import cattivole.spectra.core.EspChip
 import cattivole.spectra.core.EspFlashException
 import cattivole.spectra.core.EspFlashFailure
@@ -20,6 +21,8 @@ import cattivole.spectra.core.EspFlashSession
 import cattivole.spectra.core.EspPipe
 import cattivole.spectra.core.EspReset
 import cattivole.spectra.core.FlashBundle
+import cattivole.spectra.core.SensorBoard
+import cattivole.spectra.core.includedImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +37,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Finds an Espressif chip or a CH340 UART in ROM download mode on the phone's
- * USB port and writes the flash bundle that matches the chip. A blank chip
+ * USB port and writes the flash bundle that matches the board: the chip tells
+ * it, and where two boards share a chip the person does. A blank chip
  * enumerates on its own. USB-Serial/JTAG (S3, C5) drops off the bus during
  * the DTR/RTS reset, so the pipe re-opens the same VID:PID before SYNC.
  */
@@ -49,6 +53,7 @@ class UsbEspFlasher(context: Context) {
     private val listeners = mutableListOf<() -> Unit>()
     private var job: Job? = null
     private var session: EspFlashSession? = null
+    private var choice: BoardChoice? = null
     private var pending: Int? = null
     @Volatile private var permissionLatch: CountDownLatch? = null
     @Volatile private var permissionOk = false
@@ -57,7 +62,7 @@ class UsbEspFlasher(context: Context) {
         private set
     var progress: EspFlashProgress? = null
         private set
-    var bundles: Map<EspChip, FlashBundle.Image> = emptyMap()
+    var bundles: Map<SensorBoard, FlashBundle.Image> = emptyMap()
         private set
     var bundledKnown = false
         private set
@@ -106,18 +111,18 @@ class UsbEspFlasher(context: Context) {
             app.registerReceiver(receiver, filter)
         }
         scope.launch(Dispatchers.IO) {
-            val found = linkedMapOf<EspChip, FlashBundle.Image>()
-            for (name in BUNDLED) {
+            val found = linkedMapOf<SensorBoard, FlashBundle.Image>()
+            for ((board, name) in BUNDLED) {
                 val loaded = runCatching {
                     app.assets.open(name).use { FlashBundle.load(it.readBytes()) }
                 }.getOrNull()
-                if (loaded is FlashBundle.Load.Ready) found[loaded.image.chip] = loaded.image
+                if (loaded is FlashBundle.Load.Ready && loaded.image.chip.title == board.chip) found[board] = loaded.image
             }
-            if (EspChip.S3 !in found) {
+            if (SensorBoard.CARDPUTER !in found) {
                 val legacy = runCatching {
                     app.assets.open("spectra-flash.zip").use { FlashBundle.load(it.readBytes()) }
                 }.getOrNull()
-                if (legacy is FlashBundle.Load.Ready) found.putIfAbsent(legacy.image.chip, legacy.image)
+                if (legacy is FlashBundle.Load.Ready && legacy.image.chip == EspChip.S3) found[SensorBoard.CARDPUTER] = legacy.image
             }
             publish {
                 bundles = found
@@ -192,6 +197,11 @@ class UsbEspFlasher(context: Context) {
         start(device)
     }
 
+    /** The answer to [EspFlashProgress.Stage.Choosing]. */
+    fun pick(board: SensorBoard) {
+        choice?.pick(board)
+    }
+
     fun cancel() {
         session?.cancelled = true
         job?.cancel()
@@ -220,7 +230,9 @@ class UsbEspFlasher(context: Context) {
                 return@launch
             }
             val flashing = EspFlashSession(pipe)
+            val answer = BoardChoice()
             session = flashing
+            choice = answer
             try {
                 withContext(Dispatchers.IO) {
                     flashing.flash(kind, { chip ->
@@ -228,7 +240,12 @@ class UsbEspFlasher(context: Context) {
                             if (picked.chip != chip) throw EspFlashException(EspFlashFailure.WRONG_BUNDLE)
                             picked
                         } else {
-                            included[chip] ?: throw EspFlashException(EspFlashFailure.NO_CHIP_IMAGE)
+                            includedImage(chip, included) { boards ->
+                                publish { progress = EspFlashProgress(EspFlashProgress.Stage.Choosing(boards)) }
+                                answer.await { flashing.cancelled }.also {
+                                    publish { progress = EspFlashProgress(EspFlashProgress.Stage.Preparing) }
+                                }
+                            }
                         }
                     }) { stage ->
                         publish { progress = EspFlashProgress(stage) }
@@ -243,6 +260,7 @@ class UsbEspFlasher(context: Context) {
                 publish { progress = EspFlashProgress(EspFlashProgress.Stage.Failed(EspFlashFailure.LINK_DROPPED)) }
             } finally {
                 session = null
+                choice = null
                 withContext(Dispatchers.IO) { runCatching { pipe.close() } }
             }
         }
@@ -461,9 +479,10 @@ class UsbEspFlasher(context: Context) {
         const val SILABS = 0x10C4
         val VENDORS = setOf(ESPRESSIF, CH340, SILABS, 0x0403)
         val BUNDLED = listOf(
-            "spectra-flash-esp32s3.zip",
-            "spectra-flash-esp32c5.zip",
-            "spectra-flash-esp32.zip",
+            SensorBoard.CARDPUTER to "spectra-flash-esp32s3.zip",
+            SensorBoard.S3 to "spectra-flash-esp32s3-n8.zip",
+            SensorBoard.C5 to "spectra-flash-esp32c5.zip",
+            SensorBoard.WROOM32 to "spectra-flash-esp32.zip",
         )
 
         /** CH340 ignores CDC line coding and comes up at 9600. The ROM listens at 115200. */

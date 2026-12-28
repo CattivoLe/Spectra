@@ -181,7 +181,7 @@ jobs:
           mkdir dist
           apk=$(ls android/app/build/outputs/apk/"$VARIANT"/*.apk)
           echo "APK: $apk ($(du -h "$apk" | cut -f1))"
-          for zip in spectra-flash-esp32s3.zip spectra-flash-esp32c5.zip spectra-flash-esp32.zip; do
+          for zip in spectra-flash-esp32s3.zip spectra-flash-esp32s3-n8.zip spectra-flash-esp32c5.zip spectra-flash-esp32.zip; do
             if ! unzip -l "$apk" "assets/$zip" > /dev/null; then
               echo "::error::$zip is missing from the APK"
               exit 1

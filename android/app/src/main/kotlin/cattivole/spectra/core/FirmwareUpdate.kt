@@ -146,8 +146,11 @@ object FirmwareUpdate {
 }
 
 /** The boards the firmware is built for. Mirrors `SensorFirmware.Board` in the iOS app. */
-enum class SensorBoard(val chip: String) {
-    CARDPUTER("ESP32-S3"), S3("ESP32-S3"), C5("ESP32-C5"), WROOM32("ESP32");
+enum class SensorBoard(val chip: String, val title: String) {
+    CARDPUTER("ESP32-S3", "M5Stack Cardputer"),
+    S3("ESP32-S3", "ESP32-S3 N8"),
+    C5("ESP32-C5", "ESP32-C5"),
+    WROOM32("ESP32", "WROOM-32");
 
     companion object {
         /**

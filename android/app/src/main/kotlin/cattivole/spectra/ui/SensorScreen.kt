@@ -111,19 +111,19 @@ private class PendingFirmware(val name: String, val data: ByteArray)
 /** The application image (firmware.bin) a flash bundle carries, with the board it is for and the version inside it. */
 private class BundledFirmware(val fileName: String, val data: ByteArray, val version: String?, val board: SensorBoard)
 
-private fun bundledFirmware(bundles: Collection<cattivole.spectra.core.FlashBundle.Image>): List<BundledFirmware> =
-    bundles.mapNotNull { image ->
+private fun bundledFirmware(bundles: Map<SensorBoard, cattivole.spectra.core.FlashBundle.Image>): List<BundledFirmware> =
+    bundles.mapNotNull { (board, image) ->
         // The bootloader is an ESP image too; the app sits at the highest offset.
         val app = image.segments
             .filter { it.data.isNotEmpty() && it.data[0] == cattivole.spectra.core.FirmwareUpdate.MAGIC }
             .maxByOrNull { it.offset } ?: return@mapNotNull null
         if (cattivole.spectra.core.FirmwareUpdate.validate(app.data) != null) return@mapNotNull null
-        val (board, suffix) = when (cattivole.spectra.core.FirmwareUpdate.chipName(app.data)) {
-            "ESP32-C5" -> SensorBoard.C5 to "-esp32-c5"
-            "ESP32" -> SensorBoard.WROOM32 to "-esp32"
-            // The one S3 bundle in the APK is the Cardputer's (flashTargets in build.gradle.kts).
-            "ESP32-S3" -> SensorBoard.CARDPUTER to ""
-            else -> return@mapNotNull null
+        if (cattivole.spectra.core.FirmwareUpdate.chipName(app.data) != board.chip) return@mapNotNull null
+        val suffix = when (board) {
+            SensorBoard.CARDPUTER -> ""
+            SensorBoard.S3 -> "-esp32-s3-n8"
+            SensorBoard.C5 -> "-esp32-c5"
+            SensorBoard.WROOM32 -> "-esp32"
         }
         BundledFirmware("firmware$suffix.bin", app.data, cattivole.spectra.core.FirmwareUpdate.taggedVersion(app.data), board)
     }
@@ -177,7 +177,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
             dismissButton = { TextButton(onClick = { pending = null }) { Text(tr("Cancel")) } },
         )
     }
-    val included = remember(model.usb.bundles) { bundledFirmware(model.usb.bundles.values) }
+    val included = remember(model.usb.bundles) { bundledFirmware(model.usb.bundles) }
     var boardsOpen by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     SpectraScreen(
@@ -288,14 +288,12 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                     key = "device",
                     footer = when {
                         connected && !info.ota -> tr("This firmware cannot take updates from the app. Connect the board with a USB cable and use Flash over USB once. After that, updates install from here.")
-                        connected && SensorBoard.of(info.chip, info.name) == SensorBoard.S3 ->
-                            tr("The app has no firmware for a bare ESP32-S3 board. Choose its own firmware.bin, or flash it from a computer.")
                         connected && SensorBoard.of(info.chip, info.name) == null ->
                             tr("The sensor does not say which board it is, so no firmware is offered: a wrong one would not start. Choose its own firmware.bin, or flash it over USB.")
                         connected && included.isNotEmpty() && included.matching(info) == null -> tr(
                             "The firmware inside the app is for %s, and this sensor is %s. Pick its own firmware.bin, or flash it over USB.",
-                            included.joinToString(", ") { it.board.chip },
-                            info.chip,
+                            included.joinToString(", ") { it.board.title },
+                            SensorBoard.of(info.chip, info.name)?.title ?: info.chip,
                         )
                         connected && older != null -> tr("The sensor's firmware is newer than the one inside the app (%s), so that one is not offered.", older.version.orEmpty())
                         connected && included.matching(info) != null -> tr("The app carries the firmware.bin from its last build. Rebuild the Android app after pio run and the new version shows up here.")
@@ -320,7 +318,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                             }
                         }
                         if (connected && info.ota && link.firmwareUpdate?.isRunning != true) {
-                            // The app carries an image per board; only the one for this sensor's chip is offered.
+                            // The app carries an image per board; only the one for this very board is offered.
                             val bundled = included.matching(info)
                             if (bundled != null && older == null) {
                                 val version = bundled.version
@@ -443,7 +441,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
 //        )
         freeCard("about", header = tr("About the sensor")) {
             Text(
-                tr("Android lists nearby networks by itself, including 5 and 6 GHz. A sensor adds what a phone cannot hear: clients, probe requests, deauth frames, hidden names and traffic. A Cardputer and a WROOM-32 hear 2.4 GHz only. An ESP32-C5 also hears 5 GHz. A blank board is flashed from this screen over USB."),
+                tr("Android lists nearby networks by itself, including 5 and 6 GHz. A sensor adds what a phone cannot hear: clients, probe requests, deauth frames, hidden names and traffic. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz only. An ESP32-C5 also hears 5 GHz. A blank board is flashed from this screen over USB."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -467,8 +465,8 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
             item(key = "boards-folded") {
                 CardCell(CardPosition.ONLY) {
                     ListRow(
-                        title = tr("4 boards"),
-                        subtitle = "Cardputer · Cardputer-Adv · ESP32-C5 · WROOM-32",
+                        title = tr("5 boards"),
+                        subtitle = "Cardputer · Cardputer-Adv · ESP32-S3 · ESP32-C5 · WROOM-32",
                         leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         trailing = { Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { boardsOpen = true },
@@ -490,6 +488,13 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                         ListRow(
                             title = "M5Stack Cardputer-Adv",
                             subtitle = tr("The same ESP32-S3. The LoRa cap with GPS fits this board."),
+                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
+                        )
+                    },
+                    {
+                        ListRow(
+                            title = "ESP32-S3 N8",
+                            subtitle = tr("No screen. 2.4 GHz, with the same client and deauth detail as the Cardputer. A faint green light shows that it has power."),
                             leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         )
                     },

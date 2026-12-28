@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,13 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import cattivole.spectra.SpectraModel
-import cattivole.spectra.core.EspChip
 import cattivole.spectra.core.EspFlashFailure
 import cattivole.spectra.core.EspFlashProgress
+import cattivole.spectra.core.SensorBoard
 import cattivole.spectra.platform.UsbEspFlasher
 
 @Composable
@@ -102,9 +104,35 @@ fun FlashScreen(model: SpectraModel, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirm = null }) { Text(tr("Cancel")) } },
         )
     }
+    (flasher.progress?.stage as? EspFlashProgress.Stage.Choosing)?.let { choosing ->
+        AlertDialog(
+            onDismissRequest = flasher::cancel,
+            // A tap beside the question must not end the flashing.
+            properties = DialogProperties(dismissOnClickOutside = false),
+            icon = { Icon(Icons.Rounded.Memory, contentDescription = null) },
+            title = { Text(tr("Which board is this?")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        tr(
+                            "Two boards have this chip, %s, and each needs its own firmware. The Cardputer has a screen and a keyboard, the ESP32-S3 N8 is a bare board without them.",
+                            choosing.boards.first().chip,
+                        ),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    choosing.boards.forEach { board ->
+                        FilledTonalButton(onClick = { flasher.pick(board) }, modifier = Modifier.fillMaxWidth()) { Text(board.title) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = flasher::cancel) { Text(tr("Cancel")) } },
+        )
+    }
     SpectraScreen(
         title = tr("Flash over USB"),
         onBack = onBack,
+        top = rememberScreenTop(if (flasher.progress?.isRunning == true) 1 else 0),
         subtitle = tr("ESP32-S3, ESP32-C5, WROOM-32"),
     ) {
         flasher.progress?.let { update -> flashProgress(update, flasher) }
@@ -112,18 +140,18 @@ fun FlashScreen(model: SpectraModel, onBack: () -> Unit) {
         card(
             header = tr("Firmware"),
             key = "flash-image",
-            footer = tr("Each board has its own image: bootloader, partition table and application from pio run. The phone writes the one that matches the chip it finds. firmware.bin on its own cannot start a blank chip."),
+            footer = tr("Each board has its own image: bootloader, partition table and application from pio run. The phone writes the one that matches the chip it finds, and asks when two boards have the same chip. firmware.bin on its own cannot start a blank chip."),
             rows = buildList {
                 if (chosen != null) {
                     add { InfoRow(tr("Image"), flasher.chosenName ?: chosen.chip.title) }
                     add { InfoRow(tr("Chip"), chosen.chip.title) }
                     add { InfoRow(tr("Size"), byteSize(chosen.segments.sumOf { it.data.size.toLong() })) }
                 } else {
-                    for (chip in EspChip.entries) {
-                        val image = flasher.bundles[chip]
+                    for (board in SensorBoard.entries) {
+                        val image = flasher.bundles[board]
                         add {
                             InfoRow(
-                                chip.title,
+                                board.title,
                                 if (image == null) tr("Not in this build") else byteSize(image.segments.sumOf { it.data.size.toLong() }),
                             )
                         }
@@ -148,7 +176,7 @@ fun FlashScreen(model: SpectraModel, onBack: () -> Unit) {
             card(
                 header = tr("USB devices"),
                 key = "flash-empty",
-                footer = tr("Plug in a Cardputer, an ESP32-C5 or a WROOM-32 with a cable that carries data. A blank chip is already in the bootloader. If a program is running, hold BOOT (G0 on the Cardputer), tap reset, and let go."),
+                footer = tr("Plug in a Cardputer, an ESP32-S3, an ESP32-C5 or a WROOM-32 with a cable that carries data. A blank chip is already in the bootloader. If a program is running, hold BOOT (G0 on the Cardputer), tap reset, and let go."),
                 rows = listOf {
                     Text(
                         tr("Nothing is plugged in."),
@@ -161,7 +189,7 @@ fun FlashScreen(model: SpectraModel, onBack: () -> Unit) {
             cardSection(
                 flasher.boards,
                 header = tr("USB devices"),
-                footer = tr("Plug in a Cardputer, an ESP32-C5 or a WROOM-32 with a cable that carries data. A blank chip is already in the bootloader. If a program is running, hold BOOT (G0 on the Cardputer), tap reset, and let go."),
+                footer = tr("Plug in a Cardputer, an ESP32-S3, an ESP32-C5 or a WROOM-32 with a cable that carries data. A blank chip is already in the bootloader. If a program is running, hold BOOT (G0 on the Cardputer), tap reset, and let go."),
                 key = { it.id },
                 sectionKey = "flash-boards",
                 dividerInset = 70.dp,
@@ -187,6 +215,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.flashProgress(update:
     freeCard("flash-progress", header = tr("Flashing"), padding = PaddingValues(0.dp)) {
         when (val stage = update.stage) {
             EspFlashProgress.Stage.Preparing -> ProgressRow(tr("Preparing the chip…"), null)
+            is EspFlashProgress.Stage.Choosing -> ProgressRow(tr("Waiting for the board to be chosen…"), null)
             is EspFlashProgress.Stage.Writing -> {
                 val fraction = if (stage.total > 0) stage.sent.toFloat() / stage.total else 0f
                 ProgressRow(

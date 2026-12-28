@@ -122,7 +122,7 @@ dependencies {
 }
 
 // A blank chip needs the bootloader and partition table, not just firmware.bin.
-// One zip per board that has a pio build on disk. The S3 zip is also written as
+// One zip per board that has a pio build on disk. The Cardputer's is also written as
 // spectra-flash.zip so an older asset name still loads. Missing builds are
 // removed so a stale image is not flashed onto the wrong board.
 val flashAssets = layout.buildDirectory.dir("generated/flashAssets")
@@ -168,6 +168,7 @@ fun firmwareBuild(env: String): File? =
 
 val flashTargets = listOf(
     FlashTarget("m5stack-cardputer-adv", "esp32s3", 8L * 1024 * 1024, 0L, "spectra-flash-esp32s3.zip"),
+    FlashTarget("esp32-s3-n8", "esp32s3", 8L * 1024 * 1024, 0L, "spectra-flash-esp32s3-n8.zip"),
     FlashTarget("esp32-c5-n4", "esp32c5", 4L * 1024 * 1024, 0x2000L, "spectra-flash-esp32c5.zip"),
     FlashTarget("esp32-wroom32-ch340", "esp32", 4L * 1024 * 1024, 0x1000L, "spectra-flash-esp32.zip"),
 )
@@ -223,7 +224,7 @@ tasks.register("packFlashBundle") {
                 put("boot_app0.bin", otadata.readBytes())
                 put("firmware.bin", firmware.readBytes())
             }
-            if (target.chip == "esp32s3") cardputer = zipFile
+            if (target.env == "m5stack-cardputer-adv") cardputer = zipFile
         }
         val legacy = dir.resolve("spectra-flash.zip")
         val source = cardputer

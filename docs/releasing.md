@@ -33,7 +33,7 @@ A release contains:
 | File | What it is |
 |------|------------|
 | `Spectra-X.Y.Z.apk` | the Android app, signed with the release key |
-| `spectra-flash-<chip>-F.zip` | firmware `F` for a blank board: bootloader, partition table, OTA data, app and `flash.json` with the offsets. `esp32s3` is the Cardputer ADV, `esp32c5` the ESP32-C5, `esp32` the WROOM-32, `esp32s3-n8` a bare ESP32-S3 board with 8 MB (not in the app). The app flashes the same zips over USB |
+| `spectra-flash-<chip>-F.zip` | firmware `F` for a blank board: bootloader, partition table, OTA data, app and `flash.json` with the offsets. `esp32s3` is the Cardputer ADV, `esp32c5` the ESP32-C5, `esp32` the WROOM-32, `esp32s3-n8` a bare ESP32-S3 board with 8 MB. The app flashes the same zips over USB |
 | `spectra-firmware-<chip>-F.bin` | the firmware app image alone, as an update from the app takes it |
 | `THIRD_PARTY_LICENSES.md` | the components and their licenses (the apps show the full texts) |
 | `SHA256SUMS.txt` | checksums of all the above |

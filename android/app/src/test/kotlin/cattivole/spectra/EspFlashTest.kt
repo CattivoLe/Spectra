@@ -1,5 +1,6 @@
 package cattivole.spectra
 
+import cattivole.spectra.core.BoardChoice
 import cattivole.spectra.core.EspChip
 import cattivole.spectra.core.EspFlashException
 import cattivole.spectra.core.EspFlashFailure
@@ -10,9 +11,13 @@ import cattivole.spectra.core.EspReset
 import cattivole.spectra.core.EspRom
 import cattivole.spectra.core.EspSlip
 import cattivole.spectra.core.FlashBundle
+import cattivole.spectra.core.SensorBoard
+import cattivole.spectra.core.includedImage
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -20,6 +25,7 @@ import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
 
 class EspFlashTest {
     @Test
@@ -241,6 +247,71 @@ class EspFlashTest {
         assertEquals(0, rom.md5Checks)
     }
 
+    private fun s3Image(mark: Byte) =
+        FlashBundle.Image(EspChip.S3, FlashBundle.FLASH_8MB, listOf(FlashBundle.Segment(0, byteArrayOf(0xE9.toByte(), mark, 0, 0))))
+
+    private fun failureOf(block: () -> Unit): EspFlashFailure? = (runCatching(block).exceptionOrNull() as? EspFlashException)?.failure
+
+    @Test
+    fun aChipOfTwoBoardsIsAskedAbout() {
+        val cardputer = s3Image(1)
+        val bare = s3Image(2)
+        val c5 = FlashBundle.Image(EspChip.C5, 4L * 1024 * 1024, listOf(FlashBundle.Segment(0x2000, byteArrayOf(0xE9.toByte(), 3, 0, 0))))
+        val all = mapOf(SensorBoard.CARDPUTER to cardputer, SensorBoard.S3 to bare, SensorBoard.C5 to c5)
+        var asked: List<SensorBoard>? = null
+        assertSame(bare, includedImage(EspChip.S3, all) { asked = it; SensorBoard.S3 })
+        assertEquals(listOf(SensorBoard.CARDPUTER, SensorBoard.S3), asked)
+        assertSame(cardputer, includedImage(EspChip.S3, all) { SensorBoard.CARDPUTER })
+        assertSame(c5, includedImage(EspChip.C5, all) { error("One board has this chip") })
+        // With one of the two images missing the board is still not known.
+        asked = null
+        assertSame(cardputer, includedImage(EspChip.S3, all - SensorBoard.S3) { asked = it; it.single() })
+        assertEquals(listOf(SensorBoard.CARDPUTER), asked)
+        assertEquals(EspFlashFailure.NO_CHIP_IMAGE, failureOf { includedImage(EspChip.ESP32, all) { error("Nothing to choose") } })
+    }
+
+    @Test
+    fun theChosenBoardsImageIsWritten() {
+        val rom = FakeRom()
+        val session = EspFlashSession(rom, sleep = {}, syncAttempts = 1, syncWindowMs = 50)
+        val all = mapOf(SensorBoard.CARDPUTER to s3Image(1), SensorBoard.S3 to s3Image(2))
+        val choice = BoardChoice()
+        session.flash(EspReset.Kind.USB_JTAG, { chip ->
+            includedImage(chip, all) {
+                assertTrue("The watchdog must not reset the chip during the question", rom.registerWrites > 0)
+                thread { choice.pick(SensorBoard.S3) }
+                choice.await { session.cancelled }
+            }
+        }) {}
+        assertEquals(2.toByte(), rom.bytes(0, 4)[1])
+    }
+
+    @Test
+    fun cancelAtTheQuestionWritesNothingAndRestartsTheBoard() {
+        val rom = object : FakeRom() {
+            val lines = ArrayList<Pair<Boolean, Boolean>>()
+            override fun setLines(dtr: Boolean, rts: Boolean) {
+                lines.add(dtr to rts)
+            }
+        }
+        val session = EspFlashSession(rom, sleep = {}, syncAttempts = 1, syncWindowMs = 50)
+        val choice = BoardChoice()
+        var before = 0
+        val failure = failureOf {
+            session.flash(EspReset.Kind.USB_JTAG, { chip ->
+                includedImage(chip, mapOf(SensorBoard.CARDPUTER to s3Image(1), SensorBoard.S3 to s3Image(2))) {
+                    before = rom.registerWrites
+                    session.cancelled = true
+                    choice.await { session.cancelled }
+                }
+            }) { if (it is EspFlashProgress.Stage.Done) fail("Cancelled") }
+        }
+        assertEquals(EspFlashFailure.CANCELLED, failure)
+        assertTrue(rom.begins.isEmpty())
+        assertEquals("The force-download bit is cleared", before + 1, rom.registerWrites)
+        assertEquals(listOf(false to true, false to false), rom.lines)
+    }
+
     private fun zipOf(vararg files: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
@@ -262,6 +333,7 @@ private open class FakeRom : EspPipe {
     val begins = ArrayList<Begin>()
     val beginSizes = ArrayList<Int>()
     var md5Checks = 0
+    var registerWrites = 0
     var sawSecurity = false
     var sawSpiAttach = false
 
@@ -305,7 +377,11 @@ private open class FakeRom : EspPipe {
                 reply(command)
             }
             EspRom.READ_REG -> reply(command, value = if (u32(data, 0) == EspChip.ESP32_MAGIC_REG) magic else 0L)
-            EspRom.SPI_PARAMS, EspRom.WRITE_REG -> reply(command)
+            EspRom.SPI_PARAMS -> reply(command)
+            EspRom.WRITE_REG -> {
+                registerWrites += 1
+                reply(command)
+            }
             EspRom.FLASH_BEGIN -> {
                 sequence = 0
                 cursor = u32(data, 12)
