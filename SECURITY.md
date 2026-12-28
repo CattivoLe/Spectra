@@ -47,7 +47,7 @@ or ones you have written permission to test. It is built to observe:
 - The checkup looks for devices and open ports only on a network the user has
   called their own. On any other it checks the connection, Bluetooth and the
   phone itself.
-- The hotel check (iPhone; second mode of the checkup) is the one place where the
+- The hotel check (second mode of the checkup) is the one place where the
   app looks at a network that is not the user's, and only after they tap **Check
   this network and Bluetooth**; until then, and with **Bluetooth only**, nothing is
   sent into it. It asks the devices what they are and nothing more: eight TCP ports
@@ -55,7 +55,7 @@ or ones you have written permission to test. It is built to observe:
   `OPTIONS` and the title of a start page. It never opens Telnet, NetBIOS, SMB or
   ADB, never asks the router about forwarded ports, never sends a password and never
   requests video. From what it finds there is no way to open the device. These questions
-  go through the Wi-Fi alone. Before them, to learn whether iOS lets the app reach the
+  go through the Wi-Fi alone. On the iPhone, before them, to learn whether iOS lets the app reach the
   local network, it announces there, for a moment, a Bonjour service named `Spectra-` and
   eight random characters. iOS makes that announcement and is not told to keep it to the
   Wi-Fi: with a cable plugged in it may go out there too.

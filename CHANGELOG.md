@@ -7,7 +7,7 @@ notes name.
 
 ## Unreleased
 
-- Hotel or rental on iPhone: a second mode of the checkup, under its card on the Assistant tab. It
+- Hotel or rental: a second mode of the checkup, under its card on the Assistant tab. It
   looks for devices on the Wi-Fi that answer or call themselves like a camera, and for tags
   nearby; a connected sensor also listens for devices that keep sending. A list helps to look
   around the room yourself. The network is looked at only after you agree, without passwords or
@@ -22,6 +22,8 @@ notes name.
   scanned. (Android)
 - A scan of the network no longer closes the app when a device gives an impossible port in the
   address of its description, or hangs up while it is being asked. (iOS)
+- A computer or a network drive that hangs up during the scan no longer closes the app, and one
+  that keeps silent no longer holds the scan. (Android)
 
 ## 2.3.0 (2026-12-27)
 

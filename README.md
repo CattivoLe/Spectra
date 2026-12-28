@@ -94,7 +94,7 @@ database.
   a sensor. Past checkups are kept, any of them can be shared as a PDF report without names
   or addresses unless you turn them on, and a reminder can call you for the next one once a
   week, a month or three months.
-- **Hotel or rental** (iPhone). The checkup's second mode, for a place you stay at: looks for
+- **Hotel or rental.** The checkup's second mode, for a place you stay at: looks for
   devices that answer or call themselves like a camera, for tags nearby and, with a sensor,
   for devices that keep sending over Wi-Fi, and gives a list to look around the room with.
   It looks at the network only after you agree, asks no passwords and opens no video. It
@@ -293,8 +293,9 @@ apart from History. `CheckupReminder` counts the dates of the reminders from the
 checkup, and the phone itself makes the notifications: on the iPhone three are scheduled
 ahead, on Android a deferred job makes each. No server takes part.
 
-The check of a hotel room is in `Model/Stay*.swift` and `UI/StayView.swift`. `StayRules` is its
-table of rules, shared with Android like that of the checkup; `StayScan` has the whole list
+The check of a hotel room is in `Model/Stay*.swift` and `UI/StayView.swift`, on Android in
+`core/Stay*.kt`, `platform/Stay*.kt` and `ui/StayScreens.kt`. `StayRules` is its
+table of rules, the same on both like that of the checkup; `StayScan` has the whole list
 of what is sent into someone else's network, apart from the scan of the LAN tab, and
 `StayRunner` starts it only after the consent. A stream the sensor hears is judged by one
 constant, `StayRules.streamWeight`: it stays "good to know" until it has been tried on real
