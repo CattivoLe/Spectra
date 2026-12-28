@@ -77,6 +77,7 @@ import cattivole.spectra.core.StayRules
 import cattivole.spectra.core.StaySign
 import cattivole.spectra.core.StayVerdict
 import cattivole.spectra.core.StayWeight
+import cattivole.spectra.core.sentences
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.Permissions
 import cattivole.spectra.platform.isWifi
@@ -330,7 +331,7 @@ private fun FindingCell(check: String, finding: StayFinding, onExplain: (Boolean
         finding.rate?.let { bitrate(it * 8.0) },
     ).joinToString(" · ")
     val lines = StayAdvice.about(finding).map { line -> line.label?.let { tr(line.text, tr(it)) } ?: tr(line.text) }
-    val spoken = (listOf(label, title, where) + lines).filter { it.isNotEmpty() }.joinToString(". ")
+    val spoken = sentences(listOf(label, title, where) + lines)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val art = DeviceArt.entries.firstOrNull { it.name.equals(finding.kind, ignoreCase = true) }
@@ -431,7 +432,7 @@ private fun LazyListScope.missed(record: StayRecord, context: Context) = card(
             val reason = record.reason(block)
             val why = reason?.let { tr(it.text) }.orEmpty()
             val hint = if (reason == StayReason.NO_PERMISSION) hint(CheckupBlock.TRACKERS, context) else null
-            val spoken = tr("%s: not checked. %s", tr(block.text), listOfNotNull(why, hint).joinToString(". "))
+            val spoken = tr("%s: not checked. %s", tr(block.text), sentences(listOfNotNull(why, hint)))
             ListRow(
                 title = tr(block.text),
                 subtitle = why,

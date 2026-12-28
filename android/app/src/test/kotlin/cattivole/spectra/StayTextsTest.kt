@@ -13,6 +13,7 @@ import cattivole.spectra.core.StayVerdict
 import cattivole.spectra.core.StayWeight
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.code
+import cattivole.spectra.core.sentences
 import cattivole.spectra.platform.StayStep
 import cattivole.spectra.ui.title
 import org.junit.Assert.assertEquals
@@ -107,6 +108,16 @@ class StayTextsTest {
         assertTrue(StayAdvice.opensSteps(look))
         assertFalse(StayAdvice.opensSteps(look.copy(explained = true)))
         for (weight in listOf("check", "note")) assertFalse(StayAdvice.opensSteps(look.copy(weight = weight)))
+    }
+
+    /** What a screen reader says has one full stop after each part, whether the part brings its own or not. */
+    @Test
+    fun spokenPartsEndWithOneStop() {
+        assertEquals(
+            "Worth checking. IPCamera. 192.0.2.20. Answers like a video camera. Named like a camera.",
+            sentences(listOf("Worth checking", "IPCamera", "", "192.0.2.20", "Answers like a video camera.", "Named like a camera.")),
+        )
+        assertEquals("", sentences(listOf("", "")))
     }
 
     /** How many tags there are stands in the title alone. A kind of a later version is just a tag. */

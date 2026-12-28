@@ -401,7 +401,8 @@ private fun FolderStrip(
 ) {
     val counts = chats.groupingBy { it.folderID }.eachCount()
     FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        // As far below the card above it as one card is from another.
+        Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

@@ -91,6 +91,7 @@ import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.code
 import cattivole.spectra.core.fingerprints
+import cattivole.spectra.core.sentences
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.LanScanner
 import cattivole.spectra.platform.Permissions
@@ -454,7 +455,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                         subtitleLines = 6,
                         titleLines = 3,
                         leading = { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)) },
-                        modifier = Modifier.clearAndSetSemantics { contentDescription = listOfNotNull(words, block.note()).joinToString(". ") },
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = sentences(listOfNotNull(words, block.note())) },
                     )
                 }
             },
@@ -714,7 +715,7 @@ private fun LazyListScope.missed(record: CheckupRecord, context: Context, old: B
                 val reason = record.reason(block)
                 val why = reason?.let { tr(it.text) }.orEmpty()
                 val hint = if (reason == CheckupReason.NO_PERMISSION && !old) hint(block, context) else null
-                val spoken = tr("%s: not checked. %s", block.title(), listOfNotNull(why, hint).joinToString(". "))
+                val spoken = tr("%s: not checked. %s", block.title(), sentences(listOfNotNull(why, hint)))
                 ListRow(
                     title = block.title(),
                     subtitle = why,

@@ -3,6 +3,9 @@ package cattivole.spectra.core
 /** A sentence about a finding. Both parts are English keys; [label] goes in place of `%s`. */
 data class StayLine(val text: String, val label: String? = null)
 
+/** Said one after another by a screen reader. Some of [parts] end with a full stop of their own. */
+fun sentences(parts: List<String>): String = parts.filter { it.isNotEmpty() }.joinToString(" ") { if (it.last() in ".!?") it else "$it." }
+
 /** The words of a hotel check, as English keys. Mirrors the iOS `StayAdvice`. */
 object StayAdvice {
     const val TITLE = "Hotel or rental"
