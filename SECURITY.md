@@ -55,9 +55,23 @@ or ones you have written permission to test. It is built to observe:
   guest itself is asked only when the owner presses a button for it. The summary of a guest
   tells the assistant's model how many passwords were tried and whether one is the owner's,
   not the passwords themselves, and so does the summary of the whole trap; what the guest says about itself is cleaned first, decides no
-  button and is not searched for on the web. The password of the trap's network lies in the sensor's flash without encryption, and the Bluetooth link
-  is not paired: somebody next to the sensor can switch the trap off, or be told the guests
-  and passwords that no phone has collected yet.
+  button and is not searched for on the web. The password of the trap's network lies in the sensor's flash
+  without encryption.
+- A sensor with firmware 1.15.0 obeys only the phones it is paired with, over an encrypted
+  Bluetooth link (LE Secure Connections). The first phone that pairs with a new or erased sensor
+  owns it, and others are taken only for the two minutes after its owner taps **Add a phone**. At
+  every connection the sensor proves with a key of its own that it is the one the phone was paired
+  with, and only then is it given the saved networks. Anyone else nearby sees that it is a Spectra
+  sensor, its model and firmware, and whether it has an owner. What this does not cover:
+  - A board without a screen has no code to compare. Whoever is nearby in the moment of pairing
+    can get in between or pair first, so pair it at home. The Cardputer shows a six-digit code.
+  - A stranger cannot command the sensor, but can hold its only connection for up to ten seconds
+    at a time, or jam it, and so keep the owner's phone away.
+  - Whoever holds the board in their hands can erase it with its button, flash it, and read its
+    memory over the cable: the passwords of the saved networks, the guests and the keys are not
+    encrypted there.
+  - Any phone nearby can connect to a sensor with older firmware and command it. The app says so,
+    and does not send it the saved passwords.
 - LAN discovery and port checks run against the subnet the phone has joined.
 - The checkup looks for devices and open ports only on a network the user has
   called their own. On any other it checks the connection, Bluetooth and the

@@ -8,7 +8,7 @@
 
 // 11 is taken by the movement watch on its own branch (feature/csi-motion),
 // together with controls 0x0E and 0x0F and message 0x26.
-inline constexpr uint8_t kProtocolVersion = 13;
+inline constexpr uint8_t kProtocolVersion = 14;
 
 // All UUIDs share one base; only the first group differs.
 inline constexpr char kServiceUuid[] = "53500001-8F2D-4B6A-9C1E-737065637472";
@@ -66,6 +66,27 @@ inline constexpr uint8_t kCmdAckGuest = 0x13;
 // The phone's clock (v13): u32 seconds since 1970. It also asks for the state of
 // the trap and its guests: only a phone that knows them sends it.
 inline constexpr uint8_t kCmdSetClock = 0x14;
+
+// Take another phone (v14): u8 seconds, 0 stops. Only a phone the sensor knows is obeyed.
+inline constexpr uint8_t kCmdAcceptPhone = 0x15;
+// Forget phones (v14): u8 whom, see kForgetOthers and kForgetAll.
+inline constexpr uint8_t kCmdForgetPhones = 0x16;
+inline constexpr uint8_t kForgetOthers = 0;
+// Everybody, and with them everything the sensor was told or has found.
+inline constexpr uint8_t kForgetAll = 1;
+// A phone cannot see whether a link is encrypted, and a false sensor can say anything.
+// So the sensor proves itself (v14): the phone sends 16 random bytes, and 0x2C brings
+// their HMAC-SHA256 with the sensor's key.
+inline constexpr uint8_t kCmdProve = 0x17;
+// Give the key (v14); 0x2D brings it. For a phone that has just paired.
+inline constexpr uint8_t kCmdGiveKey = 0x18;
+inline constexpr uint8_t kSensorKeyLength = 16;
+
+// "own" in Info and in 0x2B (v14): whose the sensor is for the phone that reads it.
+inline constexpr uint8_t kOwnNobody = 0;  // the first phone to pair gets it
+inline constexpr uint8_t kOwnOther = 1;
+inline constexpr uint8_t kOwnOpen = 2;    // another phone's, and it takes one more now
+inline constexpr uint8_t kOwnYours = 3;
 
 inline constexpr uint8_t kRoleScanner = 0;
 inline constexpr uint8_t kRoleTrap = 1;
@@ -132,6 +153,11 @@ inline constexpr uint8_t kMsgWake = 0x28;
 // A guest of the trap, and the trap's own state (v13).
 inline constexpr uint8_t kMsgGuest = 0x29;
 inline constexpr uint8_t kMsgTrapState = 0x2A;
+// Whose the sensor is (v14). Layout in Owner.h. It is also the sign that the link is
+// trusted: before it no command is obeyed.
+inline constexpr uint8_t kMsgOwner = 0x2B;
+inline constexpr uint8_t kMsgProof = 0x2C;
+inline constexpr uint8_t kMsgKey = 0x2D;
 inline constexpr uint8_t kMsgSavedLora = 0x20;
 inline constexpr uint8_t kMsgGps = 0x21;
 inline constexpr uint8_t kMsgUpdate = 0x30;

@@ -202,6 +202,31 @@ Bluetooth settings	Настройки Bluetooth
 Find sensor	Найти сенсор
 My sensors	Мои сенсоры
 Add another sensor	Добавить ещё сенсор
+Phones	Телефоны
+The sensor obeys only paired phones. If you lose the phone, hold the BOOT button on the board (G0 on a Cardputer) for 5 seconds and let go: that erases the sensor.	Сенсор слушается только привязанных телефонов. Если телефон потерян, подержите на плате кнопку BOOT (на Cardputer — G0) 5 секунд и отпустите: сенсор сотрётся.
+Paired phones	Привязанные телефоны
+Add a phone…	Добавить телефон…
+Forget the other phones	Забыть другие телефоны
+Erase sensor…	Стереть сенсор…
+Add a phone?	Добавить телефон?
+For two minutes this phone leaves the sensor alone. On the other one open Spectra, tap Find sensor and choose it.	Две минуты этот телефон не будет занимать сенсор. На другом откройте Spectra, нажмите «Найти сенсор» и выберите его.
+Wait for another phone	Ждать другой телефон
+Forget the other phones?	Забыть другие телефоны?
+Erase this sensor?	Стереть этот сенсор?
+It forgets all phones, passwords and records, and the next phone to connect owns it. To use it with this phone again, unpair it in the Bluetooth settings first.	Он забудет все телефоны, пароли и записи, а владельцем станет следующий подключившийся телефон. Чтобы снова подключить его к этому телефону, сначала удалите пару с ним в настройках Bluetooth.
+Erase sensor	Стереть сенсор
+On the other phone open Spectra, tap Find sensor and choose this one. When it is paired, disconnect it there: the sensor talks to one phone at a time.	На другом телефоне откройте Spectra, нажмите «Найти сенсор» и выберите этот. Когда он привяжется, отключите сенсор там: он держит связь с одним телефоном за раз.
+Waiting for another phone	Жду другой телефон
+Stop waiting	Больше не ждать
+This sensor belongs to another phone. On that phone open the sensor and tap Add a phone. If it is your sensor and that phone is gone, hold the BOOT button on the board (G0 on a Cardputer) for 5 seconds and let go: that erases the sensor.	Этот сенсор привязан к другому телефону. Откройте его там и нажмите «Добавить телефон». Если сенсор ваш, а того телефона больше нет, подержите на плате кнопку BOOT (на Cardputer — G0) 5 секунд и отпустите: сенсор сотрётся.
+This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, remove it from the list and add it again.	Это не тот сенсор, к которому привязан телефон, или его с тех пор стёрли. Если вы сами стёрли или прошили его, удалите сенсор из списка и добавьте снова.
+The phone and the sensor did not pair. Try again and agree when the phone asks. If the sensor has a screen, type in the code it shows.	Телефон и сенсор не связались. Попробуйте ещё раз и согласитесь, когда телефон спросит. Если у сенсора есть экран, введите код с него.
+The sensor does not know this phone any more. If you erased it yourself, unpair it in the Bluetooth settings, remove it from the list here and add it again.	Сенсор больше не помнит этот телефон. Если вы сами его стёрли, удалите пару с ним в настройках Bluetooth, удалите его здесь из списка и добавьте снова.
+Any phone nearby can connect to a sensor with this firmware. Newer firmware obeys only yours.	К сенсору с этой прошивкой может подключиться любой телефон рядом. С новой он слушается только вашего.
+Agree when the phone asks to pair. If the sensor has a screen, type in the code it shows.	Согласитесь, когда телефон предложит создать пару. Если у сенсора есть экран, введите код с него.
+Trap · Not connected	Ловушка · Нет связи
+Trap · Waits for another phone	Ловушка · Ждёт другой телефон
+The firmware is installed, but the phone is not paired with the sensor yet.	Прошивка установлена, но телефон ещё не привязан к сенсору.
 Looking for sensors nearby…	Ищу сенсоры рядом…
 One sensor scans at a time. Tap another one to scan with it.	Сканирует один сенсор за раз. Нажмите на другой, чтобы сканировать им.
 Scans	Сканирует

@@ -101,6 +101,8 @@ internal class TrapState(val short: String, val isGood: Boolean = false, val isB
             TrapGuard.Reach.BLUETOOTH_OFF -> TrapState(tr("Bluetooth is off"))
             TrapGuard.Reach.NO_PERMISSION -> TrapState(tr("Bluetooth permission is off"), isBad = true)
             TrapGuard.Reach.WAITING -> TrapState(tr("Trap · Not in range"))
+            TrapGuard.Reach.REFUSED -> TrapState(tr("Trap · Not connected"), isBad = true)
+            TrapGuard.Reach.ADDING_PHONE -> TrapState(tr("Trap · Waits for another phone"))
             TrapGuard.Reach.CONNECTED -> traps.journal.status(id)?.let { status ->
                 TrapState(
                     tr("Trap · %s", TrapTexts.state(status)),
@@ -302,6 +304,17 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
             }
         }
     }
+    var phonesAsk by remember { mutableStateOf<PhonesQuestion?>(null) }
+    phonesAsk?.let { question ->
+        PhonesDialog(question, onDismiss = { phonesAsk = null }) {
+            phonesAsk = null
+            when (question) {
+                PhonesQuestion.ADD -> traps.addPhone(id)
+                PhonesQuestion.FORGET -> traps.forgetOtherPhones(id)
+                PhonesQuestion.ERASE -> traps.erase(id)
+            }
+        }
+    }
     val status = traps.journal.status(id)
     val state = TrapState.of(traps, id)
     val connected = traps.reach(id) == TrapGuard.Reach.CONNECTED
@@ -370,6 +383,8 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
                 }
             },
         )
+        traps.refusal(id)?.let { reason -> refusalCard(traps.roster.name(id), reason) { traps.retry(id) } }
+        traps.addingUntil(id)?.let { until -> addingCard(until) { traps.retry(id) } }
         val about = tr("Nothing on a home network has to go to the trap, so any guest is worth a look. A TV, a router or an app that scans the network can be one too.")
         // Above the guests: this phone joins them, and the result stays in its place.
         if (connected && status?.state == TrapStatus.State.ON_GUARD) trapCheck(context, status, traps.checkOf(id)) { traps.check(id) }
@@ -380,6 +395,7 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
             TrapVisitorRow(visitor, visitor.name(model.lan.devices, names, traps.journal), TrapTexts.sorted(secrets.finds(visitor.tries)).firstOrNull(), now) { nav.trapGuest(id, visitor.id) }
         }
         if (status != null) trapBaits(traps.journal.baits, onNew = { namesBait = true }) { nav.trapBait(id, it.id) }
+        traps.phones(id)?.takeIf { connected }?.let { known -> phonesCard(known) { phonesAsk = it } }
         card(
             key = "actions",
             footer = tr("The firmware is updated while the sensor scans."),

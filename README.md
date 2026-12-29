@@ -333,7 +333,9 @@ On the Sensor screen (the sensor capsule on the Wi‑Fi tab), **Find sensor**
 lists the sensors in range; the app reconnects to the last one by itself. Bluetooth is
 not touched for a sensor before that button is pressed for the first time, and
 **Remove sensor** goes back to that state once no sensor is left; saved scans stay in History.
-**Add another sensor** puts more of them on the list: `SensorLink` talks to the one that
+The first phone that pairs with a sensor owns it (firmware 1.15.0), and **Add a phone** on its page
+lets another one in; the BOOT button held for 5 seconds and let go erases the sensor
+([docs/protocol.md](docs/protocol.md), "Whose the sensor is"). **Add another sensor** puts more of them on the list: `SensorLink` talks to the one that
 scans, `TrapGuard` (Editions/Full/Trap) to every one set as a trap, and the role each
 sensor reports decides which of the two has it. `-trapDemo` as a launch argument fills
 the trap's screens in the simulator. In the

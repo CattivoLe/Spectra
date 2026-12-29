@@ -11,6 +11,7 @@
 #include "Crc32.h"
 #include "LanHelp.h"
 #include "LoraCap.h"
+#include "Owner.h"
 #include "Protocol.h"
 #include "Stream.h"
 #include "Trap.h"
@@ -23,6 +24,7 @@
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <NimBLEDevice.h>
+#include <mbedtls/md.h>
 #include <Preferences.h>
 #include <Update.h>
 #include <WiFi.h>
@@ -148,6 +150,7 @@ static volatile bool resultsSubscribed = false;
 // subscribed. Handled in loop(), not the callback, to keep BLE work off the
 // host task.
 static volatile bool captureFlushPending = false;
+static volatile bool infoChanged = false;
 // When to tell a newly connected phone that the services may have changed.
 static uint32_t serviceChangedAt = 0;
 
@@ -411,7 +414,35 @@ static uint32_t trapClockSet = 0;  // what 0x14 brought, until the loop takes it
 // In this role the radio stays on the trap's network: nothing scans.
 static bool onTrapDuty() { return trapConfig.role == kRoleTrap; }
 
-static bool isConnected() { return server != nullptr && server->getConnectedCount() > 0; }
+// ---------------------------------------------------------------------------
+// Whose the sensor is (v14). The rules are in Owner.h.
+// ---------------------------------------------------------------------------
+
+// Set by the NimBLE host task, read from loop().
+static volatile bool linkTrusted = false;
+static volatile bool linkUp = false;
+static volatile uint16_t linkHandle = BLE_HS_CONN_HANDLE_NONE;
+static volatile uint32_t linkSince = 0;
+static volatile bool linkRefused = false;   // it paired while pairing was closed
+static volatile bool linkPaired = false;    // its keys were let in; they are written in two steps
+static volatile bool ownerChanged = false;  // tell the phone with 0x2B
+static volatile int phoneCount = 0;
+static volatile uint32_t acceptUntil = 0;   // 0: no other phone is taken
+static volatile uint32_t pairingCode = 0;   // on the screen while a phone pairs
+static volatile uint8_t forgetPending = 0;  // 1 + what 0x16 asked for
+static NimBLEAddress forgetAskedBy;
+static portMUX_TYPE proofMux = portMUX_INITIALIZER_UNLOCKED;
+static uint8_t proofNonce[kSensorKeyLength];
+static volatile bool proofAsked = false;
+static volatile bool keyAsked = false;
+static ble_store_write_fn *storeWrite = nullptr;
+
+static bool isAccepting() { return acceptUntil != 0 && static_cast<int32_t>(acceptUntil - millis()) > 0; }
+static bool pairingAllowed() { return mayPair(phoneCount, isAccepting()); }
+
+// A phone the sensor knows is on the line. Anybody else can connect too, but gets
+// nothing: neither commands nor messages pass.
+static bool isConnected() { return linkTrusted; }
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -931,6 +962,33 @@ static void appendQuoted(char *out, size_t cap, const char *text) {
   appendRaw(out, cap, "\"");
 }
 
+// Info has two faces: the whole of it for a phone the sensor knows, and for others
+// what they need to see that this is a sensor and whose it is.
+static portMUX_TYPE infoMux = portMUX_INITIALIZER_UNLOCKED;
+static char infoFull[513] = "{}";
+
+class InfoCallbacks : public NimBLECharacteristicCallbacks {
+  void onRead(NimBLECharacteristic *c, NimBLEConnInfo &info) override {
+    static char text[513];
+    if (linkTrusted) {
+      taskENTER_CRITICAL(&infoMux);
+      memcpy(text, infoFull, sizeof(text));
+      taskEXIT_CRITICAL(&infoMux);
+      // iOS may bring an app back with the link still up: it reads this and waits for 0x2B.
+      ownerChanged = true;
+    } else {
+      // A phone it knows may read before the link is encrypted.
+      const bool isKnown = NimBLEDevice::isBonded(info.getIdAddress());
+      snprintf(text, sizeof(text),
+               "{\"proto\":%u,\"fw\":\"%s\",\"name\":\"%s\",\"chip\":\"" SPECTRA_CHIP_NAME
+               "\",\"bands\":[" SPECTRA_BANDS_JSON "],\"interval\":%u,\"own\":%u}",
+               kProtocolVersion, kFirmwareVersion, kSensorName, static_cast<unsigned>(scanIntervalSec),
+               ownState(isKnown, phoneCount, isAccepting()));
+    }
+    c->setValue(text);
+  }
+};
+
 static void updateInfo() {
   char json[1100];
   const int bat = readBatteryPercent();
@@ -951,7 +1009,7 @@ static void updateInfo() {
     }
   }
   // An attribute holds 512 bytes, and NimBLE drops a longer value whole. The list of networks takes what the rest leaves.
-  char knownJson[260];
+  char knownJson[236];
   knownJson[0] = '\0';
   if (!phoneWifi.empty() || !knownWifi.empty()) {
     appendRaw(knownJson, sizeof(knownJson), ",\"known\":[");
@@ -992,18 +1050,123 @@ static void updateInfo() {
   snprintf(json, sizeof(json),
            "{\"proto\":%u,\"fw\":\"%s\",\"name\":\"%s\",\"chip\":\"" SPECTRA_CHIP_NAME
            "\",\"bands\":[" SPECTRA_BANDS_JSON "],\"interval\":%u,"
-           "\"alerts\":%u,\"outputs\":%u,\"watch\":%u,\"role\":%u%s%s%s%s}",
+           "\"alerts\":%u,\"outputs\":%u,\"watch\":%u,\"role\":%u,\"own\":%u,\"phones\":%d%s%s%s%s}",
            kProtocolVersion, kFirmwareVersion, kSensorName, scanIntervalSec, alertFlags, SPECTRA_ALERT_OUTPUTS, watchCount,
-           trapConfig.role, otaUpdatable ? ",\"ota\":true" : "", batJson, capJson, knownJson);
-  infoChar->setValue(json);
+           trapConfig.role, kOwnYours, static_cast<int>(phoneCount), otaUpdatable ? ",\"ota\":true" : "", batJson, capJson, knownJson);
+  taskENTER_CRITICAL(&infoMux);
+  snprintf(infoFull, sizeof(infoFull), "%s", json);
+  taskEXIT_CRITICAL(&infoMux);
+}
+
+static void countPhones() { phoneCount = NimBLEDevice::getNumBonds(); }
+
+// What NimBLE writes when a phone pairs. While pairing is closed nothing is written:
+// a stranger can neither add itself nor put its key in the place of the owner's. The
+// subscriptions are not kept: every connection makes its own, and one brought back by
+// NimBLE would come before the app is ready to listen.
+static int guardedStoreWrite(int kind, const union ble_store_value *value) {
+  switch (kind) {
+    case BLE_STORE_OBJ_TYPE_CCCD:
+      return 0;
+    case BLE_STORE_OBJ_TYPE_OUR_SEC:
+    case BLE_STORE_OBJ_TYPE_PEER_SEC:
+      if (!isGoodKey(value->sec.sc, value->sec.key_size)) {
+        linkRefused = true;
+        return BLE_HS_EAUTHOR;
+      }
+      [[fallthrough]];
+    case BLE_STORE_OBJ_TYPE_PEER_ADDR:
+      if (!linkPaired && !pairingAllowed()) {
+        linkRefused = true;
+        return BLE_HS_EAUTHOR;
+      }
+      linkPaired = true;
+      return storeWrite(kind, value);
+    default:
+      return storeWrite(kind, value);
+  }
+}
+
+// NimBLE asks this before it pairs with the list full. Its own answer is to drop the
+// oldest phone, so that any stranger could push out the owner just by asking.
+static int refuseWhenFull(ble_store_status_event *, void *) { return BLE_HS_ESTORE_CAP; }
+
+// NimBLE-Arduino answers a known phone that pairs anew by dropping the old key, and
+// anybody can call itself by the owner's address. There is no other way in than its
+// private handler; naming a private member in an explicit instantiation is allowed.
+using GapHandler = int (*)(ble_gap_event *, void *);
+template <GapHandler handler>
+struct LibraryGap {
+  friend GapHandler libraryGap() { return handler; }
+};
+GapHandler libraryGap();
+template struct LibraryGap<&NimBLEServer::handleGapEvent>;
+
+static int guardedGapEvent(ble_gap_event *event, void *arg) {
+  if (event->type == BLE_GAP_EVENT_REPEAT_PAIRING && !pairingAllowed()) {
+    return BLE_GAP_REPEAT_PAIRING_IGNORE;
+  }
+  return libraryGap()(event, arg);
 }
 
 class ServerCallbacks : public NimBLEServerCallbacks {
-  void onConnect(NimBLEServer *, NimBLEConnInfo &) override { linkChanged = true; }
+  void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
+    linkTrusted = false;
+    linkRefused = false;
+    linkPaired = false;
+    proofAsked = false;
+    keyAsked = false;
+    linkHandle = info.getConnHandle();
+    linkSince = millis();
+    linkUp = true;
+    linkChanged = true;
+    ble_gap_set_event_cb(info.getConnHandle(), guardedGapEvent, nullptr);
+    // The sensor asks for the encryption itself, and only where something can come of
+    // it: a stranger's phone does not even see a pairing request.
+    if (pairingAllowed() || NimBLEDevice::isBonded(info.getIdAddress())) {
+      NimBLEDevice::startSecurity(info.getConnHandle());
+    }
+  }
+
+  uint32_t onPassKeyDisplay() override {
+    pairingCode = 1 + esp_random() % 999999;
+    uiDirty = true;
+    return pairingCode;
+  }
+
+  void onAuthenticationComplete(NimBLEConnInfo &info) override {
+    pairingCode = 0;
+    uiDirty = true;
+    const LinkSecurity link{info.isEncrypted(), info.isBonded(), info.isAuthenticated(), linkRefused};
+    if (!isTrustedLink(link, SPECTRA_HAS_UI != 0)) {
+      if (link.isBonded && !link.wasRefused) {
+        // Paired without the code from the screen.
+        NimBLEDevice::deleteBond(info.getIdAddress());
+      }
+      countPhones();
+      server->disconnect(info.getConnHandle());
+      return;
+    }
+    const int before = phoneCount;
+    countPhones();
+    if (phoneCount > before) {
+      acceptUntil = 0;
+    }
+    infoChanged = true;
+    ownerChanged = true;
+    linkTrusted = true;
+    linkChanged = true;
+    if (resultsSubscribed) {
+      captureFlushPending = true;
+    }
+  }
 
   void onMTUChange(uint16_t mtu, NimBLEConnInfo &) override { attMtu = mtu; }
 
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
+    linkUp = false;
+    linkTrusted = false;
+    pairingCode = 0;
     // The interval stays. The phone set it, and the patrol keeps using it.
     peerName[0] = '\0';
     linkChanged = true;
@@ -1032,15 +1195,16 @@ class ResultsCallbacks : public NimBLECharacteristicCallbacks {
   void onSubscribe(NimBLECharacteristic *, NimBLEConnInfo &, uint16_t subValue) override {
     resultsSubscribed = subValue != 0;
     if (resultsSubscribed) {
+      ownerChanged = true;
       captureFlushPending = true;
     }
   }
 };
 
 class ControlCallbacks : public NimBLECharacteristicCallbacks {
-  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
+  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &info) override {
     const NimBLEAttValue value = c->getValue();
-    if (value.size() < 1 || otaActive) {
+    if (!linkTrusted || value.size() < 1 || otaActive) {
       return;
     }
     switch (value[0]) {
@@ -1226,6 +1390,32 @@ class ControlCallbacks : public NimBLECharacteristicCallbacks {
         if (value.size() >= 5) {
           trapClockSet = getU32(value.data() + 1);
         }
+        break;
+      case kCmdAcceptPhone: {
+        uint32_t seconds = 0;
+        if (parseAcceptPhone(value.data(), value.size(), seconds)) {
+          const uint32_t until = millis() + seconds * 1000;
+          acceptUntil = seconds == 0 ? 0 : until == 0 ? 1 : until;
+          ownerChanged = true;
+        }
+        break;
+      }
+      case kCmdForgetPhones:
+        if (value.size() >= 2 && value[1] <= kForgetAll) {
+          forgetAskedBy = info.getIdAddress();
+          forgetPending = 1 + value[1];
+        }
+        break;
+      case kCmdProve:
+        if (value.size() >= 1 + sizeof(proofNonce)) {
+          taskENTER_CRITICAL(&proofMux);
+          memcpy(proofNonce, value.data() + 1, sizeof(proofNonce));
+          proofAsked = true;
+          taskEXIT_CRITICAL(&proofMux);
+        }
+        break;
+      case kCmdGiveKey:
+        keyAsked = true;
         break;
       default:
         break;
@@ -1669,7 +1859,7 @@ static void otaAbortCommand() {
 class FirmwareCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
     const NimBLEAttValue value = c->getValue();
-    if (value.size() < 1 || value.data() == nullptr) {
+    if (!linkTrusted || value.size() < 1 || value.data() == nullptr) {
       return;
     }
     const uint8_t *bytes = value.data();
@@ -2858,6 +3048,20 @@ static void drawLoraList() {
   }
 }
 
+// The phone asks for these six digits: whoever types them in has seen the screen.
+static void drawPairingCode() {
+  auto &d = M5Cardputer.Display;
+  char code[8];
+  snprintf(code, sizeof(code), "%06lu", static_cast<unsigned long>(pairingCode));
+  d.setTextColor(TFT_WHITE, TFT_BLACK);
+  d.setCursor(4, 20);
+  d.print("Type this code on the phone");
+  d.setTextSize(4);
+  d.setCursor(48, 56);
+  d.print(code);
+  d.setTextSize(1);
+}
+
 static void drawUi() {
   if (otaPercent >= 0) {
     drawUpdating();
@@ -2885,6 +3089,10 @@ static void drawUi() {
              static_cast<unsigned>(scanIntervalSec));
   } else {
     snprintf(header, sizeof(header), "%s  waiting", deviceName);
+  }
+  if (pairingCode != 0) {
+    drawPairingCode();
+    return;
   }
   drawStatus(header);
   drawTabs();
@@ -3513,11 +3721,25 @@ static void runLoraScan() {
 // BLE setup
 // ---------------------------------------------------------------------------
 
+// A phone that writes over a bare link is told to pair, and older apps do then.
+static constexpr uint32_t kNeedsPairing =
+    NIMBLE_PROPERTY::WRITE_ENC | (SPECTRA_HAS_UI ? NIMBLE_PROPERTY::WRITE_AUTHEN : 0);
+
 static void setupBle() {
   snprintf(deviceName, sizeof(deviceName), "%s", kSensorName);
 
   NimBLEDevice::init(deviceName);
   NimBLEDevice::setMTU(517);
+  NimBLEDevice::setSecurityAuth(true, SPECTRA_HAS_UI != 0, true);
+  NimBLEDevice::setSecurityIOCap(SPECTRA_HAS_UI ? BLE_HS_IO_DISPLAY_ONLY : BLE_HS_IO_NO_INPUT_OUTPUT);
+  // Secure Connections only. Without a screen the switch would refuse every command:
+  // NimBLE then wants a typed code for each. There guardedStoreWrite turns down the
+  // older pairing.
+  ble_hs_cfg.sm_sc_only = SPECTRA_HAS_UI ? 1 : 0;
+  storeWrite = ble_hs_cfg.store_write_cb;
+  ble_hs_cfg.store_write_cb = guardedStoreWrite;
+  ble_hs_cfg.store_status_cb = refuseWhenFull;
+  countPhones();
 
   server = NimBLEDevice::createServer();
   server->setCallbacks(new ServerCallbacks());
@@ -3525,13 +3747,14 @@ static void setupBle() {
 
   NimBLEService *service = server->createService(kServiceUuid);
   infoChar = service->createCharacteristic(kInfoUuid, NIMBLE_PROPERTY::READ);
+  infoChar->setCallbacks(new InfoCallbacks());
   NimBLECharacteristic *control = service->createCharacteristic(
-      kControlUuid, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
+      kControlUuid, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR | kNeedsPairing);
   control->setCallbacks(new ControlCallbacks());
   resultsChar = service->createCharacteristic(kResultsUuid, NIMBLE_PROPERTY::NOTIFY);
   resultsChar->setCallbacks(new ResultsCallbacks());
   NimBLECharacteristic *firmware = service->createCharacteristic(
-      kFirmwareUuid, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
+      kFirmwareUuid, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR | kNeedsPairing);
   firmware->setCallbacks(new FirmwareCallbacks());
 
   // Advertise before the battery read. A stuck power-chip transaction must
@@ -5047,6 +5270,125 @@ static void setupWatchdog() {
   esp_task_wdt_reset();
 }
 
+// ---------------------------------------------------------------------------
+// Forgetting phones, and the button that makes the sensor nobody's
+// ---------------------------------------------------------------------------
+
+static HoldToErase eraseHold;
+
+// Everything the owner told the sensor or it has found goes with the phones: passwords
+// of networks, captures, guests of the trap.
+static void eraseAll() {
+#if SPECTRA_HAS_UI
+  showBanner("Erasing...");
+  drawUi();
+#endif
+  Preferences prefs;
+  prefs.begin("spectra", false);
+  prefs.clear();
+  prefs.end();
+  NimBLEDevice::deleteAllBonds();
+  WiFi.disconnect(false, true);
+  delay(300);
+  ESP.restart();
+}
+
+static void forgetOtherPhones(const NimBLEAddress &current) {
+  for (int i = NimBLEDevice::getNumBonds() - 1; i >= 0; --i) {
+    const NimBLEAddress phone = NimBLEDevice::getBondedAddress(i);
+    if (phone != current) {
+      NimBLEDevice::deleteBond(phone);
+    }
+  }
+}
+
+// The same for every phone of the owner. Made anew when phones are forgotten: with the
+// old one they could pose as this sensor.
+static void sensorKey(uint8_t *key, bool isNew = false) {
+  Preferences prefs;
+  prefs.begin("spectra", false);
+  if (isNew || !prefs.isKey("key") || prefs.getBytes("key", key, kSensorKeyLength) != kSensorKeyLength) {
+    esp_fill_random(key, kSensorKeyLength);
+    prefs.putBytes("key", key, kSensorKeyLength);
+  }
+  prefs.end();
+}
+
+static void serviceProof() {
+  if (!resultsSubscribed || !isConnected()) {
+    return;
+  }
+  uint8_t key[kSensorKeyLength];
+  if (keyAsked) {
+    keyAsked = false;
+    sensorKey(key);
+    uint8_t msg[1 + kSensorKeyLength] = {kMsgKey};
+    memcpy(msg + 1, key, sizeof(key));
+    sendLive(msg, sizeof(msg));
+  }
+  if (proofAsked) {
+    uint8_t nonce[sizeof(proofNonce)];
+    taskENTER_CRITICAL(&proofMux);
+    memcpy(nonce, proofNonce, sizeof(nonce));
+    proofAsked = false;
+    taskEXIT_CRITICAL(&proofMux);
+    sensorKey(key);
+    uint8_t msg[1 + 32] = {kMsgProof};
+    if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key, sizeof(key), nonce, sizeof(nonce), msg + 1) == 0) {
+      sendLive(msg, sizeof(msg));
+    }
+  }
+}
+
+static void serviceOwner() {
+#if SPECTRA_HAS_UI
+  const bool isDown = M5Cardputer.BtnA.isPressed();
+#else
+  const bool isDown = digitalRead(SPECTRA_ERASE_PIN) == LOW;
+#endif
+  const bool wasReady = eraseHold.isReady(millis());
+  if (eraseHold.look(isDown, millis()) && !otaActive) {
+    eraseAll();
+  }
+  if (eraseHold.isReady(millis()) && !wasReady) {
+    showBanner("Let go to erase all");
+  }
+
+  const uint8_t forget = forgetPending;
+  if (forget != 0) {
+    forgetPending = 0;
+    if (forget == 1 + kForgetOthers) {
+      forgetOtherPhones(forgetAskedBy);
+      uint8_t key[kSensorKeyLength];
+      sensorKey(key, true);
+      keyAsked = true;
+    } else {
+      eraseAll();
+    }
+    countPhones();
+    infoChanged = true;
+    ownerChanged = true;
+  }
+
+  if (linkUp && !linkTrusted && millis() - linkSince > (pairingAllowed() ? kPairingLinkMs : kStrangerLinkMs)) {
+    linkSince = millis();
+    server->disconnect(linkHandle);
+  }
+  if (infoChanged) {
+    infoChanged = false;
+    updateInfo();
+  }
+  if (ownerChanged && resultsSubscribed && isConnected()) {
+    ownerChanged = false;
+    uint8_t msg[kOwnerStateLength];
+    const uint32_t left = isAccepting() ? (acceptUntil - millis() + 999) / 1000 : 0;
+    encodeOwnerState(msg, phoneCount, left);
+    // The first thing the phone hears: it sends nothing until then.
+    sendLive(msg, sizeof(msg));
+  }
+  serviceProof();
+}
+
 void setup() {
 #if SPECTRA_HAS_UI
   auto cfg = M5.config();
@@ -5059,6 +5401,7 @@ void setup() {
 #else
   Serial.begin(115200);
   Serial.printf("Spectra %s on %s\n", kFirmwareVersion, kSensorName);
+  pinMode(SPECTRA_ERASE_PIN, INPUT_PULLUP);
 #endif
 
   WiFi.mode(WIFI_STA);
@@ -5151,7 +5494,12 @@ void loop() {
     saveWatch();
     updateInfo();
   }
-  serviceLed();
+  serviceOwner();
+  if (eraseHold.isReady(millis())) {
+    ledSet(255, 255, 255);
+  } else {
+    serviceLed();
+  }
   if (linkChanged) {
     linkChanged = false;
     uiDirty = true;

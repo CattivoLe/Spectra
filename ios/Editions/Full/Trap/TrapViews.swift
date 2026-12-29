@@ -73,6 +73,11 @@ struct TrapState {
             short = String(localized: "Trap · \(TrapTexts.state(status))")
             isGood = status.state == .onGuard
             isBad = status.state == .noNetwork || status.state == .badPassword
+        case .refused:
+            short = String(localized: "Trap · Not connected")
+            isBad = true
+        case .addingPhone:
+            short = String(localized: "Trap · Waits for another phone")
         case .waiting, nil:
             short = String(localized: "Trap · Not in range")
         }
@@ -267,6 +272,12 @@ struct TrapView: View {
                 }
             }
 
+            switch traps.reach[id] {
+            case .refused(let reason): SensorRefusalSection(name: traps.roster.name(of: id), reason: reason) { traps.retry(id) }
+            case .addingPhone(let until): SensorAddingSection(until: until) { traps.retry(id) }
+            default: EmptyView()
+            }
+
             if let status, traps.reach[id] == .connected, status.state == .onGuard { TrapCheckSection(id: id, status: status) }
 
             Section {
@@ -287,6 +298,16 @@ struct TrapView: View {
             }
 
             TrapBaitSection(id: id, fresh: $freshBait)
+
+            if let phones = traps.phones[id], traps.reach[id] == .connected {
+                SensorPhonesSection(phones: phones, addPhone: { traps.addPhone(id) }, forgetOthers: { traps.forgetOtherPhones(id) }) {
+                    Task {
+                        await traps.erase(id)
+                        link.forget(id)
+                        dismiss()
+                    }
+                }
+            }
 
             Section {
                 Button("Settings…", systemImage: "slider.horizontal.3") { settingUp = true }

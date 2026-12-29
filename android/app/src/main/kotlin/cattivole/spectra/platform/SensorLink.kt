@@ -24,7 +24,9 @@ import cattivole.spectra.core.FirmwareUpdate
 import cattivole.spectra.core.FirmwareUpdateProgress
 import cattivole.spectra.core.FirmwareUpload
 import cattivole.spectra.core.NetworkStore
+import cattivole.spectra.core.SensorHandshake
 import cattivole.spectra.core.SensorInfo
+import cattivole.spectra.core.SensorPhones
 import cattivole.spectra.core.SensorProtocol
 import cattivole.spectra.core.SensorRoster
 import kotlinx.coroutines.CompletableDeferred
@@ -90,6 +92,40 @@ class SensorLink(
     val sensorId: String? get() = sensorAddress.takeIf { state is State.Connected || state is State.Connecting }
     var info: SensorInfo? = null
         private set
+
+    /** Why the sensor asked for last was let go of. Its name comes with it: it may not be on the list. */
+    class Refused(val address: String, val name: String, val reason: SensorHandshake.Refusal)
+
+    var refusal: Refused? = null
+        private set
+
+    /** The phones the sensor knows; null when its firmware lets any phone in. */
+    var phones: SensorPhones? = null
+        private set
+
+    /** A sensor left alone for another phone to pair with it, and until when. */
+    class Adding(val address: String, val name: String, val until: Long)
+
+    var adding: Adding? = null
+        private set
+    private var addingJob: Job? = null
+
+    /** The system asks the person to agree to the pairing. */
+    val isPairing: Boolean get() = state is State.Connecting && handshake?.isPairing == true
+    private var handshake: SensorHandshake? = null
+    private var handshakeJob: Job? = null
+
+    /** Links in a row that broke before the sensor proved itself. */
+    private var brokenHandshakes = 0
+
+    /** Info is to be read again as soon as nothing is being written. */
+    private var readsAgain = false
+
+    /** The services are being looked at again on the same link. */
+    private var rediscovers = false
+
+    /** The phone held a pairing with it before this link: one made on it ends too soon to be told apart later. */
+    private var wasBonded = false
     var batteryLevel: Int? = null
         private set
     var isCharging: Boolean? = null
@@ -152,6 +188,12 @@ class SensorLink(
 
     private val app = context.applicationContext
     private val knownNetworks = savedNetworksOf(context)
+    private val keys = sensorKeysOf(context)
+
+    /** Passwords go only to a sensor that proved to be the person's own. */
+    private fun tellPassword(ssid: String, password: String) {
+        if (phones != null) enqueue(control, SensorProtocol.Command.RememberWifi(ssid, password).data)
+    }
 
     /** SSIDs the phone can rejoin because a password was stored for them. */
     fun knownSsids(): Set<String> = knownNetworks.all().mapNotNull { (ssid, pass) ->
@@ -165,7 +207,7 @@ class SensorLink(
     fun saveNetwork(ssid: String, password: String) {
         if (ssid.isBlank()) return
         knownNetworks.remember(ssid.trim(), password)
-        if (password.isNotEmpty()) control?.let { enqueue(it, SensorProtocol.Command.RememberWifi(ssid.trim(), password).data) }
+        if (password.isNotEmpty()) tellPassword(ssid.trim(), password)
         publish()
     }
 
@@ -192,7 +234,7 @@ class SensorLink(
             return
         }
         knownNetworks.remember(ssid, password)
-        control?.let { enqueue(it, SensorProtocol.Command.RememberWifi(ssid, password).data) }
+        tellPassword(ssid, password)
         publish()
     }
 
@@ -383,7 +425,50 @@ class SensorLink(
     fun forget(address: String) {
         letGo(address)
         roster.remove(address)
+        keys.forget(address)
+        if (refusal?.address == address) refusal = null
         publish()
+    }
+
+    // Phones of the sensor
+
+    /** Leaves the sensor alone, for another phone to pair with it: it holds one link at a time. */
+    fun addPhone() {
+        val address = sensorId ?: return
+        val name = (state as? State.Connected)?.name ?: return
+        if (phones == null) return
+        enqueue(control, SensorPhones.accept)
+        addingJob?.cancel()
+        addingJob = scope.launch {
+            delay(SETTLE_MS)
+            if (sensorId != address) return@launch
+            closeGatt()
+            resetSession()
+            userDisconnected = true
+            state = State.Idle
+            adding = Adding(address, name, System.currentTimeMillis() + SensorPhones.WINDOW * 1000L)
+            publish()
+            delay(SensorPhones.WINDOW * 1000L)
+            stopAdding()
+        }
+    }
+
+    fun stopAdding() {
+        val wait = adding ?: return
+        connectOrRemember(wait.address, wait.name)
+    }
+
+    fun forgetOtherPhones() = enqueue(control, SensorPhones.forgetOthers)
+
+    /** Makes it nobody's: it forgets every phone, every password and all it has found, and leaves the list. */
+    fun eraseSensor() {
+        val address = sensorId ?: return
+        if (phones == null) return
+        enqueue(control, SensorPhones.erase)
+        scope.launch {
+            delay(SETTLE_MS)
+            forget(address)
+        }
     }
 
     /** The next launch does not go looking for it. */
@@ -421,6 +506,8 @@ class SensorLink(
             null
         } ?: return
         userDisconnected = false
+        refusal = null
+        adding = null
         reconnectJob?.cancel()
         val replaced = gatt != null
         closeGatt()
@@ -473,6 +560,8 @@ class SensorLink(
         shouldReconnect = false
         isLookingForMore = false
         previous = null
+        adding = null
+        brokenHandshakes = 0
         reconnectJob?.cancel()
         rebootJob?.cancel()
         prefs.edit().remove(KEY_SENSOR).remove(KEY_SENSOR_NAME).apply()
@@ -652,6 +741,7 @@ class SensorLink(
     /** The sensor draws this list. Eighty is as many as its screen buffer keeps. */
     private fun pushKnownNetworks() {
         val ctrl = control ?: return
+        if (phones == null) return
         enqueue(ctrl, SensorProtocol.Command.ResetKnown.data)
         knownNetworks.all().filter { it.second.isNotEmpty() }.take(80).forEach { (ssid, password) ->
             enqueue(ctrl, SensorProtocol.Command.RememberWifi(ssid, password).data)
@@ -1058,6 +1148,14 @@ class SensorLink(
             var sawDrop = false
             val deadline = System.currentTimeMillis() + 45_000
             while (System.currentTimeMillis() < deadline) {
+                if (refusal != null) {
+                    shouldReconnect = false
+                    firmwareUpdate = FirmwareUpdateProgress(
+                        FirmwareUpdateProgress.Stage.Failed("The firmware is installed, but the phone is not paired with the sensor yet."),
+                    )
+                    publish()
+                    return@launch
+                }
                 when (val current = state) {
                     is State.Connecting, State.Searching, State.PoweredOff -> sawDrop = true
                     State.Idle -> {
@@ -1128,6 +1226,11 @@ class SensorLink(
     private fun closeGatt() {
         val current = gatt
         gatt = null
+        handshake = null
+        handshakeJob?.cancel()
+        phones = null
+        readsAgain = false
+        rediscovers = false
         gapName = null
         control = null
         firmwareChar = null
@@ -1161,6 +1264,14 @@ class SensorLink(
                         closeGatt()
                         return@launch
                     }
+                    wasBonded = runCatching { gatt.device.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
+                    handshake = SensorHandshake(keys.key(gatt.device.address))
+                    handshakeJob?.cancel()
+                    handshakeJob = scope.launch {
+                        // Some phones never report the end of a step. The person needs time to agree, or to type a code in.
+                        delay(HANDSHAKE_MS)
+                        if (handshake?.isDone == false) broken(gatt)
+                    }
                     val started = try {
                         gatt.discoverServices()
                     } catch (_: Exception) {
@@ -1180,6 +1291,7 @@ class SensorLink(
                     ?: prefs.getString(KEY_SENSOR_NAME, null) ?: "Spectra"
                 // One of the list that did not answer at once is waited for.
                 val isKnown = isDirect && address != null && roster[address] != null
+                if (breaks()) return@launch
                 closeGatt()
                 resetSession()
                 when {
@@ -1212,7 +1324,24 @@ class SensorLink(
                 control = service.getCharacteristic(SensorProtocol.CONTROL)
                 results = service.getCharacteristic(SensorProtocol.RESULTS)
                 firmwareChar = service.getCharacteristic(SensorProtocol.FIRMWARE)
+                if (rediscovers) {
+                    // The phone has dropped the subscription, the sensor has not.
+                    rediscovers = false
+                    results?.let { gatt.setCharacteristicNotification(it, true) }
+                    return@launch
+                }
+                // The sensor may still count the last link's subscription, and speak as soon as Info is read.
+                results?.let { gatt.setCharacteristicNotification(it, true) }
                 if (!gatt.requestMtu(517)) readInfo(gatt)
+            }
+        }
+
+        /** The sensor says so on every connection, for a phone that keeps its services since other firmware. */
+        @SuppressLint("MissingPermission")
+        override fun onServiceChanged(gatt: BluetoothGatt) {
+            scope.launch {
+                if (gatt != this@SensorLink.gatt || results == null) return@launch
+                rediscovers = runCatching { gatt.discoverServices() }.getOrDefault(false)
             }
         }
 
@@ -1241,26 +1370,7 @@ class SensorLink(
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             scope.launch {
                 if (gatt != this@SensorLink.gatt) return@launch
-                // Android caches a device's name from its first pairing or scan, so the
-                // sensor's own GAP name wins over it.
-                previous = null
-                val address = gatt.device.address
-                val board = gapName ?: info?.name ?: gatt.device.name.orEmpty()
-                roster.add(address, board)
-                val name = board.ifEmpty { boardName(address) }
-                prefs.edit()
-                    .putString(KEY_SENSOR, address)
-                    .putString(KEY_SENSOR_NAME, name)
-                    .apply()
-                state = State.Connected(shownName(address, name))
-                tuneRadio()
-                // The sensor keeps the last interval, and the phone sets it again on every connect.
-                enqueue(control, SensorProtocol.Command.SetInterval(liveInterval).data)
-                enqueue(control, SensorProtocol.Command.SetPeer(phoneName(app)).data)
-                pushKnownNetworks()
-                pushAlertSettings()
-                if (liveInterval == 0) enqueue(control, SensorProtocol.Command.ScanOnce.data)
-                publish()
+                handshake?.subscribed()?.let { take(it) }
             }
         }
 
@@ -1268,6 +1378,10 @@ class SensorLink(
             scope.launch {
                 if (gatt != this@SensorLink.gatt) return@launch
                 writing = false
+                if (readsAgain) {
+                    readAgain(gatt)
+                    return@launch
+                }
                 if (characteristic.uuid == SensorProtocol.FIRMWARE && status == BluetoothGatt.GATT_SUCCESS) {
                     val next = upload?.onWriteCompleted()
                     if (next != null) {
@@ -1285,7 +1399,7 @@ class SensorLink(
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
-            scope.launch { if (gatt == this@SensorLink.gatt) receive(value) }
+            scope.launch { if (gatt == this@SensorLink.gatt) hear(value) }
         }
 
         @Deprecated("Deprecated in API 33")
@@ -1293,7 +1407,7 @@ class SensorLink(
             if (Build.VERSION.SDK_INT >= 33) return
             @Suppress("DEPRECATION")
             val value = characteristic.value ?: return
-            scope.launch { if (gatt == this@SensorLink.gatt) receive(value) }
+            scope.launch { if (gatt == this@SensorLink.gatt) hear(value) }
         }
     }
 
@@ -1309,15 +1423,133 @@ class SensorLink(
         if (characteristic.uuid == SensorProtocol.INFO) {
             val parsed = SensorInfo.decode(value.toString(Charsets.UTF_8))
             info = parsed
-            if (handOver()) return
-            if (parsed?.batteryLevel != null) batteryLevel = parsed.batteryLevel
-            if (parsed?.isCharging != null) isCharging = parsed.isCharging
-            if (parsed?.latitude != null && parsed.longitude != null) {
-                capFix = CapFix(parsed.latitude, parsed.longitude, parsed.satellites ?: 0)
+            if (handshake?.isDone == true) {
+                // The whole Info of a sensor that has just proved itself.
+                if (absorb() && state is State.Connecting) begin(gatt)
+                publish()
+                return
+            }
+            handshake?.read(parsed?.proto ?: 0, parsed?.own)?.let { step ->
+                take(step)
+                if (gatt != this.gatt) return
+            }
+            if (handshake?.isPairing == true) {
+                if (wasBonded) {
+                    // Erased since.
+                    refuse(SensorHandshake.Refusal.FORGOTTEN)
+                    return
+                }
+                // The sensor asks too, but the answer to that may come as a quiet notice only.
+                if (gatt.device.bondState == BluetoothDevice.BOND_NONE) gatt.device.createBond()
+                publish()
             }
         }
         val nameChar = gatt.getService(GAP_SERVICE)?.getCharacteristic(GAP_DEVICE_NAME)
         if (nameChar == null || !gatt.readCharacteristic(nameChar)) subscribe(gatt)
+    }
+
+    /** Messages of the sensor. What it says before it proved itself is not taken. */
+    private fun hear(data: ByteArray) {
+        val hand = handshake ?: return
+        SensorPhones.decode(data)?.let {
+            phones = it
+            publish()
+        }
+        take(hand.receive(data))
+        if (handshake?.isDone == true) receive(data)
+    }
+
+    /** The next step with a sensor that has not proved itself yet. */
+    @SuppressLint("MissingPermission")
+    private fun take(step: SensorHandshake.Step) {
+        val gatt = gatt ?: return
+        when (step) {
+            SensorHandshake.Step.Wait -> Unit
+            is SensorHandshake.Step.Write -> control?.let {
+                writes.addLast(it to step.bytes)
+                drain()
+            }
+            SensorHandshake.Step.Old -> if (absorb()) begin(gatt)
+            is SensorHandshake.Step.Trusted -> {
+                step.newKey?.let { runCatching { keys.keep(gatt.device.address, it) } }
+                // Until now it told only whose it is.
+                if (state is State.Connecting) readAgain(gatt)
+            }
+            is SensorHandshake.Step.Refused -> refuse(step.reason)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readAgain(gatt: BluetoothGatt) {
+        readsAgain = writing
+        if (writing) return
+        val infoChar = gatt.getService(SensorProtocol.SERVICE)?.getCharacteristic(SensorProtocol.INFO)
+        if (infoChar == null || !gatt.readCharacteristic(infoChar)) begin(gatt)
+    }
+
+    /** What Info says of the sensor. False when it is a trap, and was handed over. */
+    private fun absorb(): Boolean {
+        val info = info ?: return true
+        if (handOver()) return false
+        if (info.batteryLevel != null) batteryLevel = info.batteryLevel
+        if (info.isCharging != null) isCharging = info.isCharging
+        if (info.latitude != null && info.longitude != null) capFix = CapFix(info.latitude, info.longitude, info.satellites ?: 0)
+        return true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun begin(gatt: BluetoothGatt) {
+        // Android caches a device's name from its first pairing or scan, so the
+        // sensor's own GAP name wins over it.
+        previous = null
+        brokenHandshakes = 0
+        handshakeJob?.cancel()
+        val address = gatt.device.address
+        val board = gapName ?: info?.name ?: gatt.device.name.orEmpty()
+        roster.add(address, board)
+        val name = board.ifEmpty { boardName(address) }
+        prefs.edit()
+            .putString(KEY_SENSOR, address)
+            .putString(KEY_SENSOR_NAME, name)
+            .apply()
+        state = State.Connected(shownName(address, name))
+        tuneRadio()
+        // The person came back before another phone did.
+        if ((phones?.secondsLeft ?: 0) > 0) enqueue(control, SensorPhones.acceptNoMore)
+        // The sensor keeps the last interval, and the phone sets it again on every connect.
+        enqueue(control, SensorProtocol.Command.SetInterval(liveInterval).data)
+        enqueue(control, SensorProtocol.Command.SetPeer(phoneName(app)).data)
+        pushKnownNetworks()
+        pushAlertSettings()
+        if (liveInterval == 0) enqueue(control, SensorProtocol.Command.ScanOnce.data)
+        publish()
+    }
+
+    private fun refuse(reason: SensorHandshake.Refusal) {
+        val address = sensorAddress ?: return
+        val name = (state as? State.Connecting)?.name ?: (state as? State.Connected)?.name ?: "Spectra"
+        disconnect()
+        refusal = Refused(address, name, reason)
+        publish()
+    }
+
+    /** The link broke before the sensor proved itself. True when it is not tried again. */
+    private fun breaks(): Boolean {
+        val hand = handshake ?: return false
+        if (hand.isDone) return false
+        brokenHandshakes += 1
+        if (!hand.isPairing && brokenHandshakes < 3) return false
+        refuse(SensorHandshake.Refusal.NOT_PAIRED)
+        return true
+    }
+
+    /** A handshake that came to nothing. */
+    private fun broken(of: BluetoothGatt) {
+        if (of !== gatt || breaks()) return
+        val address = sensorAddress ?: return
+        val name = (state as? State.Connecting)?.name ?: "Spectra"
+        closeGatt()
+        scheduleReconnect(address, name)
     }
 
     /** Gives a sensor that says it stands guard to whoever looks after traps. True when it is not this link's any more. */
@@ -1376,6 +1608,12 @@ class SensorLink(
         /** An update waits this long for the sweep to end: one with 5 GHz takes half a minute. */
         private const val SWEEP_WAIT = 45_000L
         private const val BUSY_PAUSE = 2_000L
+
+        /** The sensor hangs up on a phone that is slower than this to pair. */
+        private const val HANDSHAKE_MS = 75_000L
+
+        /** For the last command to go out and be obeyed before the link is closed. */
+        private const val SETTLE_MS = 700L
         val liveIntervals = listOf(0, 10, 30, 60, 120, 180, 240)
 
         /** The firmware that first tunes a raw capture to 5 GHz channels. */

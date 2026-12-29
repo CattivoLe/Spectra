@@ -31,6 +31,17 @@ and misses cameras on a fast Wi-Fi link.
 - What it cannot do: it does not scan while it stands guard, does not notice quick half-open scans
   (`nmap -sS`), and SSH guests leave no password, because the trap hangs up before they send it.
 
+**Whose sensor it is**
+
+- A sensor obeys only your phones now. The first phone that connects to it is asked to pair and
+  owns it; before, any phone nearby could command it. A Cardputer shows a six-digit code to type
+  in; a board without a screen has none, so pair it at home.
+- "Add a phone" on the sensor's page lets another one in for two minutes. The page also forgets the
+  other phones, or erases the sensor. When the phone is lost, hold the BOOT button (G0 on a
+  Cardputer) for 5 seconds and let go.
+- The saved passwords go only to a sensor that has proved to be the one you paired with. One on
+  older firmware is no longer given them: update it.
+
 **Several sensors**
 
 - The Sensor screen lists all of them, each with a name of your own. One scans at a time, and any

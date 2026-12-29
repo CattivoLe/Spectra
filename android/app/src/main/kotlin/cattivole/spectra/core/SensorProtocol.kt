@@ -43,16 +43,16 @@ data class LoraDevice(
 }
 
 object SensorProtocol {
-    const val VERSION = 13
+    const val VERSION = 14
 
     /** The first version that finds hardware addresses and wakes computers. 11 is not released. */
     const val LAN_HELP_VERSION = 12
 
     /**
      * The first version with roles: a sensor scans, or it is a trap on one network. What a trap says, messages 0x29 and
-     * 0x2A, is read in TrapProtocol.kt.
+     * 0x2A, is read in TrapProtocol.kt. 13 had them too and was never released: it obeyed any phone nearby.
      */
-    const val ROLE_VERSION = 13
+    const val ROLE_VERSION = 14
 
     /** The write that ends the watch and gives the radio back to the scans (v13). */
     val backToScanning: ByteArray get() = byteArrayOf(0x12, 0x00)
@@ -834,6 +834,11 @@ data class SensorInfo(
     val outputs: Int? = null,
     /** 1: it stands guard on a network and does not scan (v13). */
     val role: Int? = null,
+    /**
+     * Whose the sensor is, for the phone that reads it (v14): 0 nobody's, 1 another phone's, 2 another phone's that takes
+     * one more now, 3 this phone's.
+     */
+    val own: Int? = null,
 ) {
     val isTrap: Boolean get() = role == 1
 
@@ -864,6 +869,7 @@ data class SensorInfo(
                 watchCount = jsonInt(json, "watch"),
                 outputs = jsonInt(json, "outputs"),
                 role = jsonInt(json, "role"),
+                own = jsonInt(json, "own"),
             )
         }
 

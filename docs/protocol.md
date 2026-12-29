@@ -1,7 +1,7 @@
 # Spectra BLE protocol
 
 The Cardputer runs a GATT server; the iPhone is the central. Everything is
-little-endian. Version 13.
+little-endian. Version 14.
 
 ## Service
 
@@ -11,9 +11,9 @@ All UUIDs share one base; only the first group differs.
 |---|---|---|
 | Service | `53500001-8F2D-4B6A-9C1E-737065637472` | — |
 | Info | `53500002-8F2D-4B6A-9C1E-737065637472` | read |
-| Control | `53500003-8F2D-4B6A-9C1E-737065637472` | write |
+| Control | `53500003-8F2D-4B6A-9C1E-737065637472` | write, encrypted (v14) |
 | Results | `53500004-8F2D-4B6A-9C1E-737065637472` | notify |
-| Firmware | `53500005-8F2D-4B6A-9C1E-737065637472` | write |
+| Firmware | `53500005-8F2D-4B6A-9C1E-737065637472` | write, encrypted (v14) |
 
 The device advertises the service UUID and a name fixed in that firmware.
 The Cardputer build advertises `M5Cardputer`. The ESP32-C5 N4 build
@@ -28,7 +28,7 @@ keyboard or battery reading, so `bat` is omitted. Older firmware advertised
 UTF-8 JSON, for example:
 
 ```json
-{"proto":13,"fw":"1.15.0","chip":"ESP32-S3","bands":["2.4"],"interval":5,"ota":true,"bat":85,"chg":false}
+{"proto":14,"fw":"1.15.0","name":"M5Cardputer","chip":"ESP32-S3","bands":["2.4"],"interval":5,"role":0,"own":3,"phones":1,"ota":true,"bat":85,"chg":false}
 ```
 
 `interval` is the current automatic scan interval in seconds, 0 when off.
@@ -77,10 +77,59 @@ firmware ignores the commands and never answers, so an app asks only a sensor
 that says `proto` 12 or more. Version 11, controls `0x0E` and `0x0F` and
 message `0x26` belong to the movement watch, which is not released.
 
-Version 13 (firmware 1.15.0) adds the trap: controls `0x12`–`0x14`, messages
+Version 13 was never released. It adds the trap: controls `0x12`–`0x14`, messages
 `0x29` and `0x2A`, and `role` in Info: 0 scans the air, 1 is a trap on one
-network. An app offers the trap only to a sensor that says `proto` 13 or more.
+network. An app offers the trap only to a sensor that says `proto` 14 or more.
 Older apps still connect to a trap: their scan commands do nothing.
+
+Version 14 (firmware 1.15.0) gives the sensor an owner: controls `0x15`–`0x18`,
+messages `0x2B`–`0x2D`, and `own` and `phones` in Info.
+
+## Whose the sensor is (v14)
+
+The sensor obeys only the phones it is paired with, over an encrypted link.
+Anybody else can connect and read a short Info: `proto`, `fw`, `name`, `chip`,
+`bands`, `interval` and `own`. They get no message, and what they write is
+ignored. `own` is meant for the phone that reads it:
+
+| `own` | The sensor is |
+|---|---|
+| 0 | nobody's: the phone that pairs now owns it |
+| 1 | another phone's |
+| 2 | another phone's, and takes one more now |
+| 3 | this phone's |
+
+`phones` is the number of paired phones, six at most.
+
+**Pairing.** LE Secure Connections with bonding, nothing older. The Cardputer
+shows a six-digit code to type in on the phone; boards without a screen have no
+code (Just Works). A phone is taken only while the sensor has none, or for as
+long as `0x15` said. Otherwise no key is written, a known phone's key is not
+replaced, and a full list drops nobody. The sensor asks for the encryption
+itself, but only when something can come of it. It hangs up on a phone it does
+not know after 10 seconds, or after 60 while it takes one.
+
+**Connecting.** The phone reads Info and subscribes to Results. The first
+message of an encrypted link is `0x2B`, and the phone writes nothing before it.
+A system does not tell an app whether a link is encrypted, so a false sensor
+could send `0x2B` too and be given the saved networks. Therefore:
+
+- a phone that has no key of this sensor writes `0x18` and gets it in `0x2D`;
+- a phone that has one writes `0x17` with 16 random bytes and gets `0x2C`, the
+  HMAC-SHA256 of these bytes. A wrong one, or a sensor known before that now
+  says `own` 0, 1 or 2 or an older `proto`, is not the sensor it was.
+
+Only then does the phone read the whole Info and send anything else. The key is
+one for all phones of the sensor.
+
+**Letting go.** `0x16` 0 forgets all phones but the one that asks and makes a
+new key, which that phone gets in `0x2D` at once. `0x16` 1, or the button held
+for 5 to 15 seconds and let go (BOOT; G0 on a Cardputer), erases phones,
+passwords, captures, guests and settings, and restarts. A phone whose pairing
+the sensor has forgotten has to drop it in the system's Bluetooth settings.
+
+An app that knows nothing of version 14 works too: the system pairs it when it
+first writes a command. It does not check the proof.
 
 ## Control (write)
 
@@ -106,6 +155,10 @@ First byte is the command.
 | `0x12` | Set role (v13) | `u8` role: 0 scanner, 1 trap. For a trap also: `u8` mask (0 storage, 1 camera, 2 Linux server), `u8` name length (0–24), name in UTF-8, `u8` SSID length (0–32), SSID bytes, `u8` password length (0–64), password bytes |
 | `0x13` | Ack guest (v13) | `u32` guest number, `u8` revision |
 | `0x14` | Set clock (v13) | `u32` seconds since 1970 |
+| `0x15` | Accept another phone (v14) | `u8` seconds, 0 stops |
+| `0x16` | Forget phones (v14) | `u8` 0 all others, 1 all, with everything else the sensor keeps |
+| `0x17` | Prove yourself (v14) | 16 random bytes |
+| `0x18` | Give the key (v14) | — |
 
 `0x05` adds one network to the list the sensor shows. Passwords are included
 so a known network can be joined from the picker. `0x09` clears that list;
@@ -175,9 +228,9 @@ sends one command and waits for its answer before the next; the sensor keeps
 four at most, and finishes a running scan first, so an answer can take tens of
 seconds.
 
-Like every control command, these two work for anyone in Bluetooth range: the
-link is not paired. The most `0x11` can do is wake a computer that is set up
-to be woken.
+Before version 14 these two, like every control command, work for anyone in
+Bluetooth range. The most `0x11` can do is wake a computer that is set up to
+be woken.
 
 ### The trap (v13)
 
@@ -755,6 +808,28 @@ Sent after `0x14` and `0x12`, and whenever the state changes.
 | 10 | 2 | guests that were forgotten unconfirmed, for lack of room (`u16`) |
 | 12 | 1 + *n* | name, length and text |
 | | 1 + *n* | SSID, length and bytes; empty when the trap was never set up |
+
+### `0x2B` Whose the sensor is (v14)
+
+The first message of a link the sensor trusts; again after Info is read and
+whenever something in it changes.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | type = `0x2B` |
+| 1 | 1 | `own`, always 3 |
+| 2 | 1 | paired phones |
+| 3 | 1 | the most it takes |
+| 4 | 1 | seconds left to pair another phone, 0 when it takes none |
+
+### `0x2C` Proof (v14)
+
+`0x2C`, then 32 bytes: HMAC-SHA256 of the 16 bytes of `0x17` with the sensor's key.
+
+### `0x2D` Key (v14)
+
+`0x2D`, then 16 bytes. Sent after `0x18`, and to the phone that had the others
+forgotten.
 
 ### `0x20` Saved LoRa device (v7)
 

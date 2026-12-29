@@ -18,7 +18,12 @@
 // SPECTRA_POWER_LIGHT: the board has no power LED, so its RGB LED glows faintly
 // while nothing blinks. Without it a plugged-in board looks dead.
 
+//
+// SPECTRA_ERASE_PIN is the BOOT button, low while pressed. Held, it makes the
+// sensor nobody's again (HoldToErase in Owner.h). On the Cardputer it is G0.
+
 #if defined(SPECTRA_BOARD_C5)
+#define SPECTRA_ERASE_PIN 28
 #define SPECTRA_SENSOR_NAME "ESP32-C5"
 #define SPECTRA_CHIP_NAME "ESP32-C5"
 #define SPECTRA_BANDS_JSON "\"2.4\",\"5\""
@@ -59,6 +64,10 @@
 #define SPECTRA_HAS_BATTERY 1
 #define SPECTRA_WIFI_5G 0
 #define SPECTRA_ALERT_OUTPUTS 0x03
+#endif
+
+#ifndef SPECTRA_ERASE_PIN
+#define SPECTRA_ERASE_PIN 0
 #endif
 
 #ifndef SPECTRA_POWER_LIGHT

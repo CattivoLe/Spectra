@@ -38,7 +38,15 @@ struct SensorView: View {
                     status
                 }
 
-                if link.info?.isTrap == true {
+                if let refusal = link.refusal, link.state == .idle {
+                    SensorRefusalSection(name: link.roster[refusal.id.uuidString].map { link.roster.name(of: $0.id) } ?? refusal.name, reason: refusal.reason) {
+                        link.connect(to: refusal.id)
+                    }
+                }
+
+                if let adding = link.adding { SensorAddingSection(until: adding.until) { link.stopAdding() } }
+
+                if link.isConnected, link.info?.isTrap == true {
                     Section {
                         Label("This sensor is set as a trap: it guards a network and does not scan.", systemImage: "exclamationmark.triangle.fill")
                             .symbolRenderingMode(.multicolor)
@@ -140,6 +148,9 @@ struct SensorView: View {
                                 Label("This firmware speaks protocol \(info.proto); the app expects \(SensorProtocol.version). Update the one that is older.", systemImage: "exclamationmark.triangle.fill")
                                     .symbolRenderingMode(.multicolor)
                             }
+                            if case .connected = link.state, info.proto < SensorHandshake.version {
+                                Label("Any phone nearby can connect to a sensor with this firmware. Newer firmware obeys only yours.", systemImage: "lock.open.fill")
+                            }
                             if case .connected = link.state, info.ota, link.firmwareUpdate?.isRunning != true {
                                 firmwareButtons(info)
                             }
@@ -148,6 +159,10 @@ struct SensorView: View {
                         } footer: {
                             firmwareNote(info)
                         }
+                    }
+
+                    if let phones = link.phones, link.firmwareUpdate?.isRunning != true {
+                        SensorPhonesSection(phones: phones, addPhone: link.addPhone, forgetOthers: link.forgetOtherPhones, erase: link.eraseSensor)
                     }
 
                     Edition.TrapOffer { trapSetup = $0 }
@@ -556,6 +571,11 @@ struct SensorView: View {
                 .font(.title2)
                 .foregroundStyle(.secondary)
                 .buttonStyle(.borderless)
+            }
+            if link.isPairing {
+                Text("Agree when the phone asks to pair. If the sensor has a screen, type in the code it shows.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
 
         case .connected(let name):
