@@ -5,7 +5,76 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
-## Unreleased
+## 2.4.0 (2026-12-29)
+
+A sensor can now be a trap: left on your own network, it tells who tries to get in. The checkup
+learns to look around a hotel room, stands on the first tab and shows what you have put right, and
+there can be several sensors. The sensor firmware is 1.15.0, and the apps offer the update; a sensor
+on older firmware keeps working, without the trap, and misses cameras on a fast Wi-Fi link.
+
+**Trap** (Android, and iPhone except the App Store edition)
+
+- The sensor pretends to be a storage, a camera or a Linux server and lets nobody in. Over
+  Bluetooth it tells the phone who knocked, what they asked for and which names and passwords they
+  tried, so that you see if one of them is yours. While the phone is away it remembers the last 48
+  guests.
+- A password of a network saved in the app is recognized and gets a notice of its own. So does a
+  bait: a file with a made-up password that you leave where nobody should look.
+- A guest is shown by your own label or by the name it had in earlier scans or has at the router,
+  and "Find out its name" asks the device itself. Guests that go through the ports are marked as
+  scanners, with the program when it gives itself away: Nmap, masscan and others.
+- ✨ on a guest's page sums up what it did, how fast and with which program, and what to do about
+  it. With two or more guests the trap's own page has ✨ too: who matters most, who tried the same
+  password, came together or came back.
+- "Check the trap" knocks at it from the phone and tells whether the notice gets through. A device
+  that scans the network by itself can be left out of the alerts.
+- What it cannot do: it does not scan while it stands guard, does not notice quick half-open scans
+  (`nmap -sS`), and SSH guests leave no password, because the trap hangs up before they send it.
+
+**Whose sensor it is**
+
+- A sensor obeys only your phones now. The first phone that connects to it is asked to pair and
+  owns it; before, any phone nearby could command it. A Cardputer shows a six-digit code to type
+  in; a board without a screen has none, so pair it at home.
+- "Add a phone" on the sensor's page lets another one in for two minutes. The page also forgets the
+  other phones, or erases the sensor. When the phone is lost, hold the BOOT button (G0 on a
+  Cardputer) for 5 seconds and let go.
+- The saved passwords go only to a sensor that has proved to be the one you paired with. One on
+  older firmware is no longer given them: update it.
+
+**Several sensors**
+
+- The Sensor screen lists all of them, each with a name of your own. One scans at a time, and any
+  number can be traps. While none scans, the Wi‑Fi tab shows the trap and its guests instead of "No
+  sensor".
+
+**Hotel or rental**
+
+- A second mode of the checkup, under its card on the Checkup tab. It looks for devices on the
+  Wi-Fi that answer or call themselves like a camera, and for tags nearby; a connected sensor also
+  listens for devices that keep sending. A list helps to look around the room yourself. The network
+  is looked at only after you agree, without passwords or video, and "Bluetooth only" sends nothing
+  into it. It cannot find every camera, and each result says which ones. In the App Store edition it
+  is free.
+
+**Sensor**
+
+- A camera on a fast Wi-Fi link is noticed. The sensor does not hear the video itself, so it counts
+  by the short frames in which the camera asks for the air and the access point says what arrived.
+- An ESP32-C5 no longer restarts now and then during a sweep: its scan for networks takes 19
+  seconds, and the watchdog gave it 20.
+- The ESP32-S3 board shows that it has power, with a faint green light, and blinks on findings like
+  the ESP32-C5. The LED switch on the Sensor tab turns both off.
+- The app has the firmware of the ESP32-S3 board and updates it over Bluetooth. Over a USB cable it
+  asks which board is plugged in when the chip fits two: before, an ESP32-S3 board got the
+  Cardputer's firmware. (Android)
+- A firmware update from an Android phone no longer stops at once with “The sensor lost its place in
+  the image”: when the sensor was ready before Android confirmed the first command, the second part
+  of the image was sent before the first. On both phones the update waits long enough for a sweep of
+  both bands to end.
+- The Sensor screen opens the flasher page instead of offering to send its address. (iOS)
+
+**Checkup and screens**
 
 - The Internet tab no longer switches to the mobile network while the phone is on Wi-Fi: it did so
   whenever iOS kept back the name of the network, and the check, the speed test and the traceroute
@@ -80,75 +149,6 @@ notes name.
   a day, their names on the medium size, and when the network was scanned. It shows the last scan and does
   not scan by itself; after a day it says that the scan is old instead of "No new devices". Tap it to open
   the LAN tab. The Lock Screen has no names, and with the Face ID lock on there are none anywhere. (iOS)
-
-## 2.4.0 (2026-12-29)
-
-A sensor can now be a trap: left on your own network, it tells who tries to get in. The checkup
-learns to look around a hotel room, and there can be several sensors. The sensor firmware is
-1.15.0, and the apps offer the update; a sensor on older firmware keeps working, without the trap,
-and misses cameras on a fast Wi-Fi link.
-
-**Trap** (Android, and iPhone except the App Store edition)
-
-- The sensor pretends to be a storage, a camera or a Linux server and lets nobody in. Over
-  Bluetooth it tells the phone who knocked, what they asked for and which names and passwords they
-  tried, so that you see if one of them is yours. While the phone is away it remembers the last 48
-  guests.
-- A password of a network saved in the app is recognized and gets a notice of its own. So does a
-  bait: a file with a made-up password that you leave where nobody should look.
-- A guest is shown by your own label or by the name it had in earlier scans or has at the router,
-  and "Find out its name" asks the device itself. Guests that go through the ports are marked as
-  scanners, with the program when it gives itself away: Nmap, masscan and others.
-- ✨ on a guest's page sums up what it did, how fast and with which program, and what to do about
-  it. With two or more guests the trap's own page has ✨ too: who matters most, who tried the same
-  password, came together or came back.
-- "Check the trap" knocks at it from the phone and tells whether the notice gets through. A device
-  that scans the network by itself can be left out of the alerts.
-- What it cannot do: it does not scan while it stands guard, does not notice quick half-open scans
-  (`nmap -sS`), and SSH guests leave no password, because the trap hangs up before they send it.
-
-**Whose sensor it is**
-
-- A sensor obeys only your phones now. The first phone that connects to it is asked to pair and
-  owns it; before, any phone nearby could command it. A Cardputer shows a six-digit code to type
-  in; a board without a screen has none, so pair it at home.
-- "Add a phone" on the sensor's page lets another one in for two minutes. The page also forgets the
-  other phones, or erases the sensor. When the phone is lost, hold the BOOT button (G0 on a
-  Cardputer) for 5 seconds and let go.
-- The saved passwords go only to a sensor that has proved to be the one you paired with. One on
-  older firmware is no longer given them: update it.
-
-**Several sensors**
-
-- The Sensor screen lists all of them, each with a name of your own. One scans at a time, and any
-  number can be traps. While none scans, the Wi‑Fi tab shows the trap and its guests instead of "No
-  sensor".
-
-**Hotel or rental**
-
-- A second mode of the checkup, under its card on the Assistant tab. It looks for devices on the
-  Wi-Fi that answer or call themselves like a camera, and for tags nearby; a connected sensor also
-  listens for devices that keep sending. A list helps to look around the room yourself. The network
-  is looked at only after you agree, without passwords or video, and "Bluetooth only" sends nothing
-  into it. It cannot find every camera, and each result says which ones. In the App Store edition it
-  is free.
-
-**Sensor**
-
-- A camera on a fast Wi-Fi link is noticed. The sensor does not hear the video itself, so it counts
-  by the short frames in which the camera asks for the air and the access point says what arrived.
-- An ESP32-C5 no longer restarts now and then during a sweep: its scan for networks takes 19
-  seconds, and the watchdog gave it 20.
-- The ESP32-S3 board shows that it has power, with a faint green light, and blinks on findings like
-  the ESP32-C5. The LED switch on the Sensor tab turns both off.
-- The app has the firmware of the ESP32-S3 board and updates it over Bluetooth. Over a USB cable it
-  asks which board is plugged in when the chip fits two: before, an ESP32-S3 board got the
-  Cardputer's firmware. (Android)
-- A firmware update from an Android phone no longer stops at once with “The sensor lost its place in
-  the image”: when the sensor was ready before Android confirmed the first command, the second part
-  of the image was sent before the first. On both phones the update waits long enough for a sweep of
-  both bands to end.
-- The Sensor screen opens the flasher page instead of offering to send its address. (iOS)
 
 **Fixes and smaller things**
 
