@@ -62,7 +62,7 @@ final class DemoSensor {
         if Double.random(in: 0...1) > 0.2 {
             let hiddenBSSID = BSSID(bytes: [0x50, 0xC7, 0xBF, 0x1E, 0x77, 0xA7])
             emit(SensorProtocol.encode(.ssidReveal(
-                scanID: scanID, bssid: hiddenBSSID, rssi: -76, ssid: "HiddenCam_Stream"
+                scanID: scanID, bssid: hiddenBSSID, rssi: -76, ssid: "Backroom_AP"
             )))
         }
         // Traffic volume per active AP.

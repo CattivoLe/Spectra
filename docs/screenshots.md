@@ -70,8 +70,7 @@ After new screenshots, render it again (macOS, for the system font):
 
 The App Store edition has its own set, taken in the iOS simulator with made-up
 data ([`ScreenshotDemo.swift`](../ios/Spectra/Model/ScreenshotDemo.swift), debug
-builds in the simulator only). The speed test and the certificates of public
-sites are real.
+builds in the simulator only).
 
 ```sh
 cd ios
@@ -81,6 +80,6 @@ python3 Tools/iap_image.py        # the picture of the Spectra Pro purchase
 ```
 
 They land in `ios/fastlane/screenshots`, `creative` and `iap`; the texts of the
-store page are next to them in `metadata`. The assistant's picture needs Apple's
-on-device model, so it exists only in English, and its text is new every time:
-read it before using it.
+store page are next to them in `metadata`. The store shows the pictures in the order
+of their names and takes ten: Hotel or rental first, then the checkup, then the tabs.
+The hotel, its network and its camera are made up in `StayChecks.pretend()`.
