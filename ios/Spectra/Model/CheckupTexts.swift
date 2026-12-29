@@ -94,6 +94,15 @@ enum CheckupTexts {
         }
     }
 
+    /// Why the network has no name and what follows. In step with nameless in CheckupWords.kt.
+    static func nameless(_ location: CheckupAccess) -> String {
+        switch location {
+        case .denied, .notAsked: String(localized: "iOS names the network only to apps with precise location, and Spectra does not have it. So Spectra will ask about this network again next time.")
+        case .nameOff: String(localized: "The network name is turned off in the app, so Spectra will ask about this network again next time.")
+        case .allowed: String(localized: "The system did not name this network, so Spectra will ask again next time.")
+        }
+    }
+
     static func step(_ step: CheckupRunner.Step) -> String {
         switch step {
         case .wifi: String(localized: "Looking at the Wi‑Fi")

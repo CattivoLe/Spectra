@@ -49,7 +49,7 @@ import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupSceneLayout
 import cattivole.spectra.core.CheckupVerdict
 
-/** The checkup at the top of the Assistant tab: the scene and the card under it. */
+/** The checkup at the top of the Checkup tab: the scene and the card under it. */
 fun LazyListScope.checkupHeader(model: SpectraModel, nav: AssistantNav) {
     val running = model.checkup.running
     val latest = model.checkups.latest

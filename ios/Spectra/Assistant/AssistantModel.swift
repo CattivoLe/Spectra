@@ -4,7 +4,7 @@ import UIKit
 import LocalChatEngine
 import LocalChatKit
 
-/// Shared state of the Assistant tab: the chat store, the on-device engine and the model library.
+/// Shared state of the Checkup tab: the chat store, the on-device engine and the model library.
 @MainActor
 @Observable
 final class AssistantModel {

@@ -23,7 +23,7 @@ enum AssistantSupport {
         String(localized: "The model needs an iPhone with 6 GB of memory or more (such as iPhone 12 Pro, 13 Pro, 14 or later). This iPhone has \(ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory)): summaries still show their findings, but not the model's words.")
     }
 
-    /// What the Assistant tab says about this iPhone, `nil` when the assistant simply works here.
+    /// What the Checkup tab says about this iPhone, `nil` when the assistant simply works here.
     /// Ministral needs the memory; without it, Apple Intelligence writes the texts with nothing to download.
     static func note(apple: AppleModelStatus = AppleModel.status()) -> DeviceNote? {
         if runsHere { return nil }

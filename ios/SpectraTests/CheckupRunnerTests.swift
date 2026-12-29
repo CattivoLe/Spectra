@@ -363,6 +363,40 @@ struct CheckupRunnerTests {
         phone.runner.stop()
     }
 
+    /// Allowed in Settings while the question is on the screen: the network gets its name, and one that is known needs no question.
+    @Test func settingsMayNameTheNetworkInQuestion() async {
+        let phone = FakePhone().own
+        phone.link.ssid = nil
+        phone.location = .denied
+        phone.localNetwork = .denied
+        await phone.runner.prepare()
+        #expect(phone.runner.preparation == .question(CheckupNetwork(subnet: "192.0.2.0/24")))
+        phone.location = .allowed
+        phone.link.ssid = "Example Cafe"
+        await phone.runner.recheckAccess()
+        #expect(phone.runner.preparation == .question(CheckupNetwork(ssid: "Example Cafe", subnet: "192.0.2.0/24")))
+        #expect(phone.runner.access.localNetwork == .allowed)
+        phone.link.ssid = "Example Home"
+        await phone.runner.recheckAccess()
+        #expect(phone.runner.preparation == .access)
+        #expect(!phone.runner.isRunning)
+        // The system's own question is on the screen: nothing changes under it.
+        phone.runner.proceed()
+        await phone.runner.recheckAccess()
+        #expect(phone.runner.preparation == .asking)
+        phone.runner.leavePreparation()
+        await phone.runner.recheckAccess()
+        #expect(phone.runner.preparation == nil)
+    }
+
+    @Test func namelessNetworkSaysWhy() {
+        let refused = CheckupTexts.nameless(.denied)
+        #expect(refused.contains("precise location"))
+        #expect(CheckupTexts.nameless(.notAsked) == refused)
+        #expect(CheckupTexts.nameless(.nameOff).contains("turned off in the app"))
+        #expect(CheckupTexts.nameless(.allowed) == "The system did not name this network, so Spectra will ask again next time.")
+    }
+
     @Test func refusedAccessDoesNotEndTheRun() async throws {
         let phone = FakePhone().own
         phone.link.security = nil

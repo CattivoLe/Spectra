@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The checkup's screens, for the stack of the Assistant tab.
+/// The checkup's screens, for the stack of the Checkup tab.
 struct CheckupDestination: View {
     var route: CheckupRoute
     @Binding var path: NavigationPath
@@ -30,18 +30,30 @@ struct CheckupPreparationView: View {
     @Binding var path: NavigationPath
     @Environment(CheckupRunner.self) private var runner
     @Environment(StayRunner.self) private var stayRunner
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    /// It stays while the system asks and until the checkup begins: nothing else flashes by in between.
+    @State private var shown: CheckupRunner.Preparation?
 
     var body: some View {
         SpectraList {
-            if case .question(let network) = runner.preparation {
-                question(network)
-            } else {
-                access
+            switch shown {
+            case .question(let network): question(network)
+            case .access: access
+            case .asking, nil: EmptyView()
             }
         }
         .navigationTitle("Before the checkup")
         .navigationBarTitleDisplayMode(.inline)
         .task { await runner.prepare() }
+        .onChange(of: runner.preparation, initial: true) { _, preparation in
+            if let preparation, preparation != .asking { shown = preparation }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await runner.recheckAccess() } }
+        }
+        // iOS may tell the app about it only after the app is back on the screen.
+        .onChange(of: runner.access.location) { _, _ in Task { await runner.recheckAccess() } }
         .onDisappear { runner.leavePreparation() }
         // The checkup shows itself at the top of the tab.
         .onChange(of: runner.isRunning, initial: true) { _, running in
@@ -71,7 +83,7 @@ struct CheckupPreparationView: View {
                 Text("Continue").frame(maxWidth: .infinity)
             }
             .buttonStyle(.spectraPill)
-            .disabled(runner.preparation != .access || stayRunner.isRunning)
+            .disabled(stayRunner.isRunning)
             .listRowBackground(Color.clear)
         } footer: {
             Text("Keep Spectra open until the checkup ends: it stops when the app goes to the background.")
@@ -86,18 +98,41 @@ struct CheckupPreparationView: View {
                 .frame(width: 26)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.body.weight(.semibold))
-                Text(text).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
-                switch access {
-                case .allowed: MarkedText(text: Text("Allowed"), symbol: "checkmark").font(.footnote).foregroundStyle(SpectraStyle.accentText)
-                case .notAsked: Text("Not asked yet").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
-                case .nameOff: Text("Allowed, but the network name is turned off in the app").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
-                case .denied: Text("Not allowed").font(.footnote).foregroundStyle(SpectraStyle.caution)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.body.weight(.semibold))
+                    Text(text).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if access != .denied { state(access) }
+                }
+                .accessibilityElement(children: .combine)
+                if access == .denied {
+                    FlowLayout(spacing: 12, lineSpacing: 6) {
+                        state(access).padding(.vertical, 6)
+                        settingsButton
+                    }
                 }
             }
         }
         .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func state(_ access: CheckupAccess) -> some View {
+        switch access {
+        case .allowed: MarkedText(text: Text("Allowed"), symbol: "checkmark").font(.footnote).foregroundStyle(SpectraStyle.accentText)
+        case .notAsked: Text("Not asked yet").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+        case .nameOff: Text("Allowed, but the network name is turned off in the app").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+        case .denied: Text("Not allowed").font(.footnote).foregroundStyle(SpectraStyle.caution)
+        }
+    }
+
+    /// The system asks only once: after a refusal the way is through its settings.
+    @ViewBuilder private var settingsButton: some View {
+        if let settings = URL(string: UIApplication.openSettingsURLString) {
+            Button("Open Settings") { openURL(settings) }
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
     }
 
     @ViewBuilder private func question(_ network: CheckupNetwork) -> some View {
@@ -112,20 +147,32 @@ struct CheckupPreparationView: View {
             Text("In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check.")
             Text("Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.")
                 .foregroundStyle(SpectraStyle.secondaryText)
-            Group {
-                Button("Yes, it is mine") { runner.answer(own: true) }
-                Button("No, someone else's") { runner.answer(own: false) }
+            if !network.isRecognisable {
+                let location = runner.access.location
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(CheckupTexts.nameless(location)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+                    if location == .denied { settingsButton }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        Section {
+            VStack(spacing: 10) {
+                answer("Yes, it is mine", own: true)
+                answer("No, someone else's", own: false)
             }
             // The check of a hotel room goes first.
             .disabled(stayRunner.isRunning)
-        } footer: {
-            Group {
-                if !network.isRecognisable {
-                    Text("The system did not name this network, so Spectra will ask again next time.")
-                }
-            }
-            .footerText()
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
         }
+    }
+
+    private func answer(_ title: LocalizedStringKey, own: Bool) -> some View {
+        Button { runner.answer(own: own) } label: {
+            Text(title).multilineTextAlignment(.center).padding(.vertical, 6).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.spectraPill)
     }
 }
 
@@ -466,7 +513,7 @@ struct CheckupResultView: View {
             } footer: {
                 Group {
                     if isCurrent, !network.isRecognisable {
-                        Text("The system did not name this network, so Spectra will ask again next time.")
+                        Text(CheckupTexts.nameless(runner.access.location))
                     } else if own != was {
                         Text("The new answer applies from the next checkup.")
                     }

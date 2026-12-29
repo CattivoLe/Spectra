@@ -46,6 +46,9 @@ final class Edition {
         pro.start()
     }
 
+    /// Saved scans carry no place here.
+    func askForPlace() {}
+
     // MARK: Access
 
     func allows(_ feature: Feature) -> Bool { pro.isPro }
@@ -60,7 +63,7 @@ final class Edition {
         var body: some View { PaywallView(feature: feature) }
     }
 
-    /// Under the checkup on the Assistant tab without Pro: what the assistant does and the way to it.
+    /// Under the checkup on the Checkup tab without Pro: what the assistant does and the way to it.
     struct AssistantIntro: View {
         @State private var locked: Feature?
 

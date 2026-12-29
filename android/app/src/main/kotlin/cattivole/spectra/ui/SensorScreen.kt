@@ -559,12 +559,7 @@ private fun SensorStatus(model: SpectraModel) {
             is SensorLink.State.Connected -> OutlinedButton(onClick = link::disconnect) { Text(tr("Disconnect")) }
             SensorLink.State.Searching -> OutlinedButton(onClick = link::stopSearching) { Text(tr("Stop")) }
             is SensorLink.State.Connecting -> OutlinedButton(onClick = link::disconnect) { Text(tr("Cancel")) }
-            SensorLink.State.Unauthorized -> FilledTonalButton(onClick = {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }) { Text(tr("Open Settings")) }
+            SensorLink.State.Unauthorized -> FilledTonalButton(onClick = LocalRequestPermissions.current) { Text(tr("Allow access")) }
             SensorLink.State.PoweredOff -> FilledTonalButton(onClick = {
                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) { Text(tr("Bluetooth settings")) }

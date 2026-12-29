@@ -143,6 +143,7 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
     val trackers = if (needle.isEmpty()) TrackerDetector.trackers(heard.filter { it.isNearby(now) }, now) else emptyList()
     val alarming = trackers.any { it.second.level == TrackerAssessment.Level.ALERT }
     val state = ble.state
+    val requestPermissions = LocalRequestPermissions.current
     SpectraScreen(
         title = "Bluetooth",
         actions = {
@@ -212,6 +213,8 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
                         DeviceBleScanner.Availability.UNSUPPORTED -> tr("This phone has no Bluetooth Low Energy.")
                         DeviceBleScanner.Availability.STARTING -> tr("Starting Bluetooth…")
                     },
+                    action = if (state.why == DeviceBleScanner.Availability.UNAUTHORIZED) tr("Allow access") else null,
+                    onAction = if (state.why == DeviceBleScanner.Availability.UNAUTHORIZED) requestPermissions else null,
                 )
                 heard.isEmpty() && state is DeviceBleScanner.State.Scanning -> EmptyState(
                     Icons.AutoMirrored.Rounded.BluetoothSearching,

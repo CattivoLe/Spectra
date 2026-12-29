@@ -132,7 +132,7 @@ final class TabOpener {
     /// A reminder was tapped. It waits until the app is on the screen, and after a cold start until it is unlocked. On the
     /// way back from the background the lock closes in the same step: the tab may turn then, but under the cover.
     var isAskedForCheckup = false
-    /// The Assistant tab is in front because of it and has yet to show the last checkup.
+    /// The Checkup tab is in front because of it and has yet to show the last checkup.
     private(set) var owesCheckup = false
 
     func mayShowCheckup(isOnScreen: Bool, isLocked: Bool) -> Bool { isAskedForCheckup && isOnScreen && !isLocked }
@@ -140,7 +140,7 @@ final class TabOpener {
     func showCheckup() {
         isAskedForCheckup = false
         owesCheckup = true
-        wanted = .assistant
+        wanted = .checkup
     }
 
     /// Once for each tap.
@@ -153,7 +153,9 @@ final class TabOpener {
 struct RootView: View {
     /// No shared History tab: each tab with saved scans opens its own history (the clock in its top bar).
     enum Tab: String, Hashable {
-        case networks, lan, internet, bluetooth, assistant
+        /// Called the Assistant and the last one before it went first. Phones have the tab saved under that name.
+        case checkup = "assistant"
+        case networks, lan, internet, bluetooth
 
         private static let key = "lastTab"
 
@@ -172,7 +174,7 @@ struct RootView: View {
             let kept = [Edition.storage.history, Edition.storage.assistant].map { support.appending(path: $0).path }
             guard defaults.string(forKey: key) == nil, defaults.data(forKey: KnownHosts.storageKey) == nil,
                   !kept.contains(where: FileManager.default.fileExists) else { return }
-            Tab.assistant.remember(in: defaults)
+            Tab.checkup.remember(in: defaults)
         }
     }
 
@@ -248,6 +250,9 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
+            AssistantView()
+                .tabItem { Label("Checkup", systemImage: "checkmark.shield") }
+                .tag(Tab.checkup)
             if showsWiFi {
                 NetworksView(openSensor: { showSensor = true })
                     .tabItem { Label("Wi‑Fi", systemImage: "wifi") }
@@ -263,9 +268,6 @@ struct RootView: View {
             BLEView()
                 .tabItem { Label("Bluetooth", systemImage: "wave.3.right") }
                 .tag(Tab.bluetooth)
-            AssistantView()
-                .tabItem { Label("Assistant", systemImage: "sparkles") }
-                .tag(Tab.assistant)
         }
         .onChange(of: tab) { _, tab in tab.remember() }
         .onChange(of: tab, initial: true) { _, tab in tabs.shown = tab }

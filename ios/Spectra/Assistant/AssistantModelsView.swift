@@ -18,6 +18,17 @@ struct AssistantModelsView: View {
     var body: some View {
         NavigationStack {
             SpectraList {
+                if case .blocked(let blocker) = model.selection {
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(blocker.title).font(.headline)
+                            Text(blocker.message).font(.subheadline).foregroundStyle(SpectraStyle.secondaryText)
+                        }
+                        .padding(.vertical, 2)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+
                 AssistantEngineSection()
 
                 if let chat = model.assistantCatalogModel {
@@ -253,12 +264,7 @@ private struct AssistantEngineSection: View {
             Text("Engine")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                switch model.selection {
-                case .ready(let kind):
-                    Text("Summaries are written by \(kind.title).")
-                case .blocked(let blocker):
-                    Text(blocker.message).foregroundStyle(SpectraStyle.caution)
-                }
+                if let engine = model.selection.engine { Text("Summaries are written by \(engine.title).") }
                 Text("Both run on this iPhone: the findings and data never leave it. Apple's model needs no download but reads less data at once and does not support every language.")
             }
             .footerText()

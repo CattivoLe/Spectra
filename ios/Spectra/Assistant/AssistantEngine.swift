@@ -116,7 +116,7 @@ nonisolated enum AssistantEngineSelector {
 }
 
 extension EngineBlocker {
-    /// The headline of the Assistant tab when no engine can write.
+    /// The headline of the model's settings when no engine can write.
     var title: String {
         if ministral == .downloading || apple == .notReady && choice != .ministral {
             return String(localized: "The model is still downloading")
@@ -212,7 +212,7 @@ nonisolated enum AssistantEngineError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .contextTooLong:
-            String(localized: "There is too much data for Apple's model even after shortening it. Ministral reads more: Assistant tab → ⋯ → Engine and model.")
+            String(localized: "There is too much data for Apple's model even after shortening it. Ministral reads more: Checkup tab → ⋯ → Engine and model.")
         case .guardrail:
             String(localized: "Apple's safety filter stopped this text. The findings above are complete; try More detail, or switch to Ministral in Engine and model.")
         case .refusal:
@@ -222,7 +222,7 @@ nonisolated enum AssistantEngineError: Error, Equatable, LocalizedError {
         case .rateLimited:
             String(localized: "The system is busy and asked to wait. Try again in a moment, with Spectra on screen.")
         case .unavailable:
-            String(localized: "Apple's model did not answer: Apple Intelligence may still be preparing it. Try again later, or download Ministral under Assistant tab → ⋯ → Engine and model.")
+            String(localized: "Apple's model did not answer: Apple Intelligence may still be preparing it. Try again later, or download Ministral under Checkup tab → ⋯ → Engine and model.")
         }
     }
 }

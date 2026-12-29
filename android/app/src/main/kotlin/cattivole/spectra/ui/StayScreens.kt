@@ -1,8 +1,6 @@
 package cattivole.spectra.ui
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,7 +81,7 @@ import cattivole.spectra.platform.Permissions
 import cattivole.spectra.platform.isWifi
 import kotlinx.coroutines.delay
 
-/** The way to the hotel check, under the checkup at the top of the Assistant tab. */
+/** The way to the hotel check, under the checkup at the top of the Checkup tab. */
 fun LazyListScope.stayRow(model: SpectraModel, nav: AssistantNav) = card(
     key = "stay",
     dividerInset = 58.dp,
@@ -444,9 +442,7 @@ private fun LazyListScope.missed(record: StayRecord, context: Context) = card(
             )
         }
         if (record.missed.any { record.reason(it) == StayReason.NO_PERMISSION }) add {
-            ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-            })
+            ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = { Permissions.openSettings(context) })
         }
     },
 )

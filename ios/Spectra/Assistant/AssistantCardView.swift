@@ -34,7 +34,7 @@ struct AssistantCardView: View {
                 dismiss()
                 return
             }
-            // "Continue" in the Assistant tab's list: the stopped text is picked up as the card opens.
+            // "Continue" in the Checkup tab's list: the stopped text is picked up as the card opens.
             card = runner.takeContinue(id) ? runner.resume(loaded) : loaded
             folderName = await assistant.folderName(of: id)
         }
@@ -163,9 +163,9 @@ struct AssistantCardView: View {
         guard let subject = card.subject, runner?.searchesWeb(subject) == true else { return nil }
         let web = assistant.web
         if !web.isEnabled {
-            return String(localized: "With the internet on (Assistant tab → ⋯ → Internet), both also search the web for this device's model and known problems.")
+            return String(localized: "With the internet on (Checkup tab → ⋯ → Internet), both also search the web for this device's model and known problems.")
         }
-        if !web.isReady { return String(localized: "The web search is not set up: Assistant tab → ⋯ → Internet.") }
+        if !web.isReady { return String(localized: "The web search is not set up: Checkup tab → ⋯ → Internet.") }
         return web.confirmEachSearch ? String(localized: "Both also search the web through \(web.provider.title); you see the query first.")
                                      : String(localized: "Both also search the web through \(web.provider.title).")
     }

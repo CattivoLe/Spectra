@@ -222,6 +222,10 @@ In the latest pass: %d	В последнем проходе: %d
 Devices sending probe requests nearby, revealing networks they have connected to before.	Устройства рядом, рассылающие probe-запросы: по ним видно, к каким сетям они подключались раньше.
 Since the last scan	С последнего скана
 Wi-Fi is off	Wi-Fi выключен
+Access to Wi‑Fi around you	Доступ к Wi‑Fi вокруг
+Android shows apps the networks around, and the name of yours, only with precise location. “Nearby devices” is for the sensor and Bluetooth. The phone will ask about both.	Android показывает приложениям сети вокруг и имя вашей сети только с точной геопозицией. «Устройства поблизости» нужны для датчика и Bluetooth. Телефон спросит о том и другом.
+Not now	Не сейчас
+Allow access	Разрешить доступ
 No permission	Нет разрешения
 Location is off	Геолокация выключена
 Nothing heard	Ничего не слышно
@@ -1202,7 +1206,6 @@ M-Lab did not offer a server. Try again or pick Cloudflare.	M-Lab не пред�
 The assistant's model, chosen after comparing four small models on Spectra's own scenarios: it calls checks reliably and answers from what the app found. Fluent in Russian, although Russian is not officially supported.	Модель ассистента, выбранная после сравнения четырёх небольших моделей на сценариях Spectra: надёжно вызывает проверки и отвечает по тому, что нашло приложение. Бегло пишет по-русски, хотя официально русский не поддерживает.
 Not for chatting: it helps the web search find the right parts of pages by meaning, not only by matching words. In our trials it found the answer in all 16 cases, against 14 for matching words alone. Needs web search turned on.	Не для разговора: помогает поиску в интернете находить на страницах нужные куски по смыслу, а не только по совпадению слов. В наших пробах нашла ответ во всех 16 случаях против 14 у поиска по словам. Нужен включённый поиск в интернете.
 Model…	Модель…
-Download the model	Скачать модель
 The assistant runs a language model on this phone: nothing you ask leaves it. Download it once to start.	Ассистент работает на языковой модели прямо на телефоне: ничего из того, что вы спрашиваете, его не покидает. Чтобы начать, скачайте её один раз.
 Downloaded once from Hugging Face, then it works on this phone without the internet. The file is checked against its checksum.	Скачивается один раз с Hugging Face, дальше работает на телефоне без интернета. Файл сверяется с контрольной суммой.
 Search by meaning (optional)	Поиск по смыслу (необязательно)
@@ -1295,7 +1298,7 @@ Unencrypted protocols: %s.	Незашифрованные протоколы: %s
 Busiest address: %s.	Самый активный адрес: %s.
 No deauthentication frames or plain-text protocols.	Ни кадров деаутентификации, ни открытых протоколов.
 Scan every port of %s	Просканировать все порты %s
-The assistant's model is not downloaded yet: Assistant tab → ⋮ → Model.	Модель ассистента ещё не скачана: вкладка «Ассистент» → ⋮ → Модель.
+The assistant's model is not downloaded yet: Checkup tab → ⋮ → Model.	Модель ассистента ещё не скачана: вкладка «Осмотр» → ⋮ → Модель.
 The model did not load: %s	Модель не загрузилась: %s
 Summary	Сводка
 Findings	Находки
@@ -1495,6 +1498,7 @@ Location	Геопозиция
 Android gives apps the network's name and protection only with precise location. The checkup does not store where you are.	Android сообщает приложениям имя сети и её защиту только с точной геопозицией. Где вы находитесь, осмотр не сохраняет.
 Nearby devices	Устройства поблизости
 To notice tracking tags near you and to see the Wi‑Fi around.	Чтобы заметить метки-трекеры рядом с вами и видеть Wi‑Fi вокруг.
+Not asked yet	Ещё не спрашивали
 Not allowed	Не разрешено
 There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked.	Сейчас нет Wi‑Fi, поэтому проверим только Bluetooth и сам телефон.
 Keep Spectra open until the checkup ends: it stops when the app goes to the background.	Не сворачивайте Spectra до конца осмотра: в фоне он прервётся.
@@ -1504,6 +1508,8 @@ In your own network the checkup looks for devices and open ports. It does not sc
 Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.	Своя — та, за которую отвечаете вы: дома или в своём офисе. В отеле, кафе или у друзей — чужая.
 Yes, it is mine	Да, моя
 No, someone else's	Нет, чужая
+Android names the network only to apps with precise location, and Spectra does not have it. So Spectra will ask about this network again next time.	Android называет сеть только приложениям с точной геопозицией, а у Spectra её нет. Поэтому в следующий раз Spectra спросит об этой сети снова.
+Location is turned off on the phone, and Android names no networks then. So Spectra will ask about this network again next time.	На телефоне выключена геолокация, а без неё Android не называет сети. Поэтому в следующий раз Spectra спросит об этой сети снова.
 The system did not name this network, so Spectra will ask again next time.	Система не назвала эту сеть, поэтому в следующий раз Spectra спросит снова.
 Your network	Ваша сеть
 Someone else's network	Чужая сеть
@@ -1805,11 +1811,11 @@ Searches and reads each page into clean text, and has an image search. Key at fi
 Searching the web: «%s»…	Ищу в интернете: «%s»…
 Sources	Источники
 The web search failed (%s): the text uses only what the app measured.	Поиск в интернете не удался (%s): текст опирается только на измерения приложения.
-The web search is not set up: Assistant tab → ⋮ → Internet.	Поиск в интернете не настроен: вкладка «Ассистент» → ⋮ → «Интернет».
+The web search is not set up: Checkup tab → ⋮ → Internet.	Поиск в интернете не настроен: вкладка «Осмотр» → ⋮ → «Интернет».
 Using an earlier search: «%s»	Беру прежний поиск: «%s»
 Waiting for your OK to search the web…	Жду вашего согласия на поиск в интернете…
 Web search declined: the text uses only what the app measured.	Поиск отклонён: текст опирается только на измерения приложения.
-With the internet on (Assistant tab → ⋮ → Internet), both also search the web for this device's model and known problems.	Если включить интернет («Ассистент» → ⋮ → «Интернет»), обе кнопки ещё ищут в сети модель устройства и известные проблемы.
+With the internet on (Checkup tab → ⋮ → Internet), both also search the web for this device's model and known problems.	Если включить интернет («Осмотр» → ⋮ → «Интернет»), обе кнопки ещё ищут в сети модель устройства и известные проблемы.
 You.com's own web index; returns the pages' text. Pictures are the pages' previews. Key at you.com/platform, with free credits.	Собственный веб-индекс You.com; возвращает текст страниц. Картинки — превью страниц. Ключ — на you.com/platform, с бесплатными кредитами.
 Your own metasearch server, no key	Свой сервер метапоиска, без ключа
 no connection	нет соединения

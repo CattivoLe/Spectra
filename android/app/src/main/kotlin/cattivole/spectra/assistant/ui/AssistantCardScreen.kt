@@ -68,7 +68,7 @@ fun AssistantCardScreen(model: SpectraModel, nav: AssistantNav, id: UUID) {
     var card by remember { mutableStateOf<AssistantCard?>(null) }
     LaunchedEffect(id) {
         val loaded = assistant.cards.card(id) ?: return@LaunchedEffect nav.back()
-        // "Continue" in the Assistant tab's list: the stopped text is picked up as the card opens.
+        // "Continue" in the Checkup tab's list: the stopped text is picked up as the card opens.
         card = if (assistant.cards.takeContinue(id)) assistant.cards.resume(loaded) else loaded
     }
     val current = card ?: return
@@ -144,8 +144,8 @@ fun AssistantCardScreen(model: SpectraModel, nav: AssistantNav, id: UUID) {
             if (offers.isNotEmpty()) {
                 val webHint = when {
                     current.subject?.let { cattivole.spectra.assistant.CardWeb.lookup(model, it, CardAction.DETAILS) } == null -> null
-                    !assistant.web.isEnabled -> tr("With the internet on (Assistant tab → ⋮ → Internet), both also search the web for this device's model and known problems.")
-                    !assistant.web.isReady -> tr("The web search is not set up: Assistant tab → ⋮ → Internet.")
+                    !assistant.web.isEnabled -> tr("With the internet on (Checkup tab → ⋮ → Internet), both also search the web for this device's model and known problems.")
+                    !assistant.web.isReady -> tr("The web search is not set up: Checkup tab → ⋮ → Internet.")
                     assistant.web.confirmEachSearch -> tr("Both also search the web through %s; you see the query first.", assistant.web.provider.title)
                     else -> tr("Both also search the web through %s.", assistant.web.provider.title)
                 }

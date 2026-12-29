@@ -331,12 +331,12 @@
         }
       }
     },
-    "Apple's model did not answer: Apple Intelligence may still be preparing it. Try again later, or download Ministral under Assistant tab → ⋯ → Engine and model.": {
+    "Apple's model did not answer: Apple Intelligence may still be preparing it. Try again later, or download Ministral under Checkup tab → ⋯ → Engine and model.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Модель Apple не ответила: возможно, Apple Intelligence ещё её готовит. Попробуйте позже или скачайте Ministral: вкладка «Ассистент» → ⋯ → Движок и модель."
+            "value": "Модель Apple не ответила: возможно, Apple Intelligence ещё её готовит. Попробуйте позже или скачайте Ministral: вкладка «Осмотр» → ⋯ → Движок и модель."
           }
         }
       }
@@ -3315,12 +3315,12 @@
         }
       }
     },
-    "The assistant's model is not downloaded yet: Assistant tab → ⋯ → Engine and model.": {
+    "The assistant's model is not downloaded yet: Checkup tab → ⋯ → Engine and model.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Модель ассистента ещё не скачана: вкладка «Ассистент» → ⋯ → Движок и модель."
+            "value": "Модель ассистента ещё не скачана: вкладка «Осмотр» → ⋯ → Движок и модель."
           }
         }
       }
@@ -3696,12 +3696,12 @@
         }
       }
     },
-    "There is too much data for Apple's model even after shortening it. Ministral reads more: Assistant tab → ⋯ → Engine and model.": {
+    "There is too much data for Apple's model even after shortening it. Ministral reads more: Checkup tab → ⋯ → Engine and model.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Данных слишком много для модели Apple даже после сокращения. Ministral читает больше: вкладка «Ассистент» → ⋯ → Движок и модель."
+            "value": "Данных слишком много для модели Apple даже после сокращения. Ministral читает больше: вкладка «Осмотр» → ⋯ → Движок и модель."
           }
         }
       }
@@ -19298,13 +19298,24 @@
         }
       }
     },
-    "Download the model": {
+    "iOS names the network only to apps with precise location, and Spectra does not have it. So Spectra will ask about this network again next time.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Скачать модель"
+            "value": "iOS называет сеть только приложениям с точной геопозицией, а у Spectra её нет. Поэтому в следующий раз Spectra спросит об этой сети снова."
+          }
+        }
+      }
+    },
+    "The network name is turned off in the app, so Spectra will ask about this network again next time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя сети выключено в приложении, поэтому в следующий раз Spectra спросит об этой сети снова."
           }
         }
       }
@@ -20642,13 +20653,13 @@
         }
       }
     },
-    "The web search is not set up: Assistant tab → ⋯ → Internet.": {
+    "The web search is not set up: Checkup tab → ⋯ → Internet.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Поиск в интернете не настроен: вкладка «Ассистент» → ⋯ → «Интернет»."
+            "value": "Поиск в интернете не настроен: вкладка «Осмотр» → ⋯ → «Интернет»."
           }
         }
       }
@@ -20840,13 +20851,13 @@
         }
       }
     },
-    "With the internet on (Assistant tab → ⋯ → Internet), both also search the web for this device's model and known problems.": {
+    "With the internet on (Checkup tab → ⋯ → Internet), both also search the web for this device's model and known problems.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если включить интернет («Ассистент» → ⋯ → «Интернет»), обе кнопки ещё ищут в сети модель устройства и известные проблемы."
+            "value": "Если включить интернет («Осмотр» → ⋯ → «Интернет»), обе кнопки ещё ищут в сети модель устройства и известные проблемы."
           }
         }
       }
@@ -22768,7 +22779,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Поиск в интернете разрешён: наружу уходит текст запроса, его видно в истории поиска («Ассистент» → ⋯ → «Интернет»). Если включено чтение страниц, телефон ещё и открывает найденные страницы, как браузер. Кроме этого интернет нужен только для скачивания моделей."
+            "value": "Поиск в интернете разрешён: наружу уходит текст запроса, его видно в истории поиска («Осмотр» → ⋯ → «Интернет»). Если включено чтение страниц, телефон ещё и открывает найденные страницы, как браузер. Кроме этого интернет нужен только для скачивания моделей."
           }
         }
       }

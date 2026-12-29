@@ -2,9 +2,9 @@ import SwiftUI
 import LocalChatEngine
 import LocalChatKit
 
-/// The Assistant tab: the checkup on top, for everybody, and under it the journal of summary cards (✨ on a screen makes
-/// one), in folders, and the way to the model, internet search and privacy settings. Mirrors AssistantHomeScreen in
-/// AssistantScreens.kt.
+/// The Checkup tab: the checkup on top, for everybody, and under it the journal of summary cards (✨ on a screen makes
+/// one), in folders. The menu leads to the settings of the summaries: the model, internet search and privacy. What the
+/// model lacks is said there and on the summaries, not here. Mirrors AssistantHomeScreen in AssistantScreens.kt.
 struct AssistantView: View {
     @Environment(AssistantModel.self) private var model
     @Environment(Edition.self) private var edition
@@ -44,12 +44,7 @@ struct AssistantView: View {
         let id = UUID()
     }
 
-    /// Why no engine can write, when none can: the tab says so instead of the journal.
-    private var blocker: EngineBlocker? {
-        if case .blocked(let blocker) = model.selection { return blocker }
-        return nil
-    }
-    private var noModel: Bool { blocker != nil }
+    private var noModel: Bool { model.selection.engine == nil }
     private var recording: UUID? {
         if let id = model.recordingFolderID, folders.contains(where: { $0.id == id }) { return id }
         return UserDefaults.standard.string(forKey: "assistant.summariesFolder").flatMap(UUID.init(uuidString:))
@@ -65,7 +60,7 @@ struct AssistantView: View {
                 if hasJournal { journal } else { Edition.AssistantIntro() }
             }
             .raisesTop(on: checkupRunner.current)
-            .navigationTitle("Assistant")
+            .navigationTitle("Checkup")
             .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
             .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path, resultAwaitedAfter: $resultAwaitedAfter) }
             // Not by watching the runner: under another tab this view may learn of the end only when it is back.
@@ -180,7 +175,7 @@ struct AssistantView: View {
         let hasWindow = showModels || showPrivacy || showWeb || moving != nil || naming != nil || confirmErase || errorText != nil || notice != nil
         let next = AwaitedResult(
             after: resultAwaitedAfter, isUnderway: checkupRunner.isRunning,
-            isWatched: tabs.shown == .assistant && path.isEmpty && !hasWindow, latest: checkups.latest?.id)
+            isWatched: tabs.shown == .checkup && path.isEmpty && !hasWindow, latest: checkups.latest?.id)
         if next != .wait { resultAwaitedAfter = nil }
         if next == .open { path.append(CheckupRoute.result) }
     }
@@ -193,10 +188,6 @@ struct AssistantView: View {
         }
         if let error = model.loadError, model.selection.engine == .ministral {
             Text("Could not load the model: \(error)").font(.footnote).foregroundStyle(SpectraStyle.caution)
-        }
-        if let blocker, !chats.isEmpty {
-            // Saved summaries stay readable; the reason sits above them.
-            Text(blocker.message).font(.footnote).foregroundStyle(SpectraStyle.caution)
         }
         if !noModel {
             Section {
@@ -211,7 +202,7 @@ struct AssistantView: View {
             }
         }
         if shown.isEmpty {
-            Section { emptyState }
+            if !noModel { Section { emptyState } }
         } else {
             Section {
                 ForEach(shown) { chat in row(chat) }
@@ -324,10 +315,12 @@ struct AssistantView: View {
                 }
                 Divider()
             }
-            // The engine (automatic, Ministral or Apple Intelligence) and Ministral's file: download, delete, free up space.
-            Button("Engine and model…", systemImage: "cpu") { showModels = true }
-            Button("Internet…", systemImage: "globe") { showWeb = true }
-            Button("Privacy…", systemImage: "hand.raised") { showPrivacy = true }
+            Section("Summaries") {
+                // The engine (automatic, Ministral or Apple Intelligence) and Ministral's file: download, delete, free up space.
+                Button("Engine and model…", systemImage: "cpu") { showModels = true }
+                Button("Internet…", systemImage: "globe") { showWeb = true }
+                Button("Privacy…", systemImage: "hand.raised") { showPrivacy = true }
+            }
             if !chats.isEmpty {
                 Divider()
                 Button("Delete all summaries", systemImage: "trash", role: .destructive) { confirmErase = true }
@@ -339,20 +332,7 @@ struct AssistantView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if let blocker, chats.isEmpty {
-            ContentUnavailableView {
-                Label(blocker.title, systemImage: "sparkles")
-            } description: {
-                Text(blocker.message)
-                    .footerText()
-            } actions: {
-                if blocker.offersDownload {
-                    Button("Download the model") { showModels = true }.buttonStyle(.spectraPill)
-                } else {
-                    Button("Engine and model…") { showModels = true }.buttonStyle(.bordered)
-                }
-            }
-        } else if let folder, shown.isEmpty {
+        if let folder {
             ContentUnavailableView {
                 Label("The folder is empty", systemImage: "folder")
             } description: {

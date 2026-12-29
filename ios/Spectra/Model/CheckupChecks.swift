@@ -190,13 +190,14 @@ extension CheckupChecks {
                 await wifi.refresh()
             },
             localNetwork: {
-                if lan.state == .localNetworkDenied { return .denied }
+                if lan.state == .localNetworkDenied, scan.askedAfter != lan.launches { return .denied }
                 if let kept = defaults.string(forKey: localNetworkKey) { return kept == "denied" ? .denied : .allowed }
                 return lan.scanCount > 0 || !lan.knownHosts.networks.isEmpty ? .allowed : .notAsked
             },
             askLocalNetwork: {
                 let answer = await LocalNetworkAccess.check()
                 guard !Task.isCancelled else { return }
+                scan.askedAfter = lan.launches
                 // No answer is no refusal: the scan goes ahead, as it does on the LAN tab.
                 defaults.set(answer == .denied ? "denied" : "allowed", forKey: localNetworkKey)
             },
@@ -218,7 +219,11 @@ extension CheckupChecks {
     private static let localNetworkKey = "checkupLocalNetwork"
 
     /// The last scan the checkup has started, by `LANScanner.launches`.
-    private final class OwnScan { var number: Int? }
+    private final class OwnScan {
+        var number: Int?
+        /// The last scan there had been when iOS was asked about the local network: its answer is newer than that scan.
+        var askedAfter: Int?
+    }
 
     private static func location(_ wifi: WiFiInfo) -> CheckupAccess {
         .location(isDecided: wifi.isDecided, isAuthorized: wifi.isAuthorized, isPrecise: wifi.isPrecise, isNameOn: wifi.enabled)

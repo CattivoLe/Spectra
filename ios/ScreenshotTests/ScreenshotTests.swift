@@ -12,7 +12,7 @@ final class ScreenshotTests: XCTestCase {
     private var prefix = ""
 
     /// The order of the tabs with a sensor added.
-    private enum Tab: Int { case wifi, lan, internet, bluetooth, assistant }
+    private enum Tab: Int { case checkup, wifi, lan, internet, bluetooth }
 
     override func setUp() {
         continueAfterFailure = false

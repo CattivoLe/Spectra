@@ -26,16 +26,14 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         authorization == .authorizedWhenInUse || authorization == .authorizedAlways
     }
 
-    /// Ask for permission the first time, and keep a fix flowing once granted.
+    /// Keeps a fix flowing once it is allowed. Asks for nothing: at launch nobody knows yet what it is for.
     func start() {
-        switch manager.authorizationStatus {
-        case .notDetermined:
-            manager.requestWhenInUseAuthorization()
-        case .authorizedWhenInUse, .authorizedAlways:
-            manager.startUpdatingLocation()
-        default:
-            break
-        }
+        if isAuthorized { manager.startUpdatingLocation() }
+    }
+
+    /// Asks the first time. The system's question says what the location is for.
+    func ask() {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
     }
 
     func stop() {

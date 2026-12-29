@@ -30,7 +30,7 @@ nonisolated struct CheckupHistory: Equatable {
     }
 }
 
-/// Every checkup kept on the phone. Opened by the clock on the Assistant tab and from the last result.
+/// Every checkup kept on the phone. Opened by the clock on the Checkup tab and from the last result.
 struct CheckupHistoryView: View {
     @Binding var path: NavigationPath
     @Environment(CheckupStore.self) private var store

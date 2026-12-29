@@ -108,13 +108,21 @@ class CheckupSceneTest {
 
     // The tab the app opens on
 
-    private fun open(last: String?, earlier: Boolean) = FirstTab.choose(last, earlier, assistant = "assistant", usual = "networks")
+    private fun open(last: String?, earlier: Boolean) = FirstTab.choose(last, earlier, checkup = "assistant", usual = "networks")
 
     @Test
     fun newInstallOpensOnTheCheckup() = assertEquals("assistant", open(last = null, earlier = false))
 
     @Test
     fun updateWithoutASavedTabOpensAsBefore() = assertEquals("networks", open(last = null, earlier = true))
+
+    /** Up to 2.3.0 the checkup's tab was the Assistant and stood last. Phones have it saved under that name. */
+    @Test
+    fun tabSavedAsTheAssistantOpensTheCheckup() {
+        assertEquals("assistant", open(last = "assistant", earlier = true))
+        assertEquals(cattivole.spectra.ui.CHECKUP_GRAPH, cattivole.spectra.ui.tabOf("assistant-tab"))
+        assertEquals(cattivole.spectra.ui.CHECKUP_GRAPH, cattivole.spectra.ui.tabOrder.first())
+    }
 
     @Test
     fun savedTabStays() {

@@ -226,6 +226,16 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         get() = prefs.getBoolean(CHECKUP_ACCESS, false)
         private set(value) = prefs.edit().putBoolean(CHECKUP_ACCESS, value).apply()
 
+    /** Android has been asked for the accesses. */
+    var accessAsked: Boolean
+        get() = prefs.getBoolean(ACCESS_ASKED, false)
+        set(value) = prefs.edit().putBoolean(ACCESS_ASKED, value).apply()
+
+    /** The Wi‑Fi tab has said what it needs the accesses for: it does so once. */
+    var wifiAccessExplained: Boolean
+        get() = prefs.getBoolean(WIFI_ACCESS_EXPLAINED, false)
+        set(value) = prefs.edit().putBoolean(WIFI_ACCESS_EXPLAINED, value).apply()
+
     /** The network the phone is on and whose it is by the user's word; null when that has not been said. */
     suspend fun checkupNetwork(): Pair<CheckupLink, Boolean?> {
         while (!checkups.loaded) kotlinx.coroutines.delay(20)
@@ -395,6 +405,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     private var savedRevision = 0
 
     init {
+        // Up to 2.3.0 the app asked for the accesses at every start. Settled at the first start of a later one: by the
+        // second a new installation has data too.
+        if (!prefs.contains(ACCESS_ASKED)) accessAsked = hadEarlierData || prefs.contains(LAST_TAB)
         // Before anything listens: the lists may start filling before any screen shows, and the saved sessions are
         // read from disk meanwhile.
         store.earlier = { history.sightings.first(it) }
@@ -599,6 +612,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         const val AUTOSAVE_HISTORY = "autosaveHistory"
         const val LAST_TAB = "lastTab"
         const val CHECKUP_ACCESS = "checkupAccessSettled"
+        const val ACCESS_ASKED = "accessAsked"
+        const val WIFI_ACCESS_EXPLAINED = "wifiAccessExplained"
         const val WATCHED = "watchedIds"
         const val HIDE_TRUSTED = "hideTrustedHosts"
         const val NOTIFY_NEW = "notifyNewDevices"

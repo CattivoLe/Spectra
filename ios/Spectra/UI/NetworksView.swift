@@ -7,6 +7,7 @@ struct NetworksView: View {
     @Environment(SensorLink.self) private var link
     @Environment(WatchList.self) private var watchList
     @Environment(CurrentWiFi.self) private var wifi
+    @Environment(Edition.self) private var edition
     @Environment(LANScanner.self) private var scanner
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
@@ -338,6 +339,7 @@ struct NetworksView: View {
             }
             .searchable(text: $search, prompt: Text("Name, BSSID or maker"))
             .refreshable { link.scanNow() }
+            .onAppear { edition.askForPlace() }
             .task(id: store.scanCount) { await wifi.refresh() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await wifi.refresh() } }

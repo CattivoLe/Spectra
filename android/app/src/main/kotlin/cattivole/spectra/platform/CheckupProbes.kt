@@ -1,7 +1,6 @@
 package cattivole.spectra.platform
 
 import android.content.Context
-import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -135,10 +134,7 @@ class PhoneCheckupProbes(
         silence(ble.trouble, allowed = Build.VERSION.SDK_INT >= 31 || oldAndroidHears(), hears = ble.hearsForCheckup)
 
     /** Up to Android 11 a Bluetooth scan is silent without location, both the permission and the switch. */
-    private fun oldAndroidHears(): Boolean {
-        if (!Permissions.canScanWifi(app)) return false
-        return Build.VERSION.SDK_INT < 28 || app.getSystemService(LocationManager::class.java)?.isLocationEnabled != false
-    }
+    private fun oldAndroidHears(): Boolean = Permissions.canScanWifi(app) && Permissions.isLocationOn(app)
 
     override fun tags(): List<CheckupTag> =
         TrackerDetector.trackers(ble.heard.values, System.currentTimeMillis()).map { CheckupTag.of(it.second) }

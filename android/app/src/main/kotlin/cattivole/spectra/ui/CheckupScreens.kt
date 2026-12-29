@@ -1,8 +1,8 @@
 package cattivole.spectra.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.clickable
@@ -113,6 +113,8 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
     var agreed by rememberSaveable { mutableStateOf(false) }
     /** What is remembered about the network of [link]. */
     var owned by remember { mutableStateOf<Boolean?>(null) }
+    /** What the app lacks; it changes when something is allowed in the settings. */
+    var missing by remember { mutableStateOf(Permissions.missing(context)) }
     /** The question has been on the screen: losing the network then is the user's to answer too. */
     var questioned by rememberSaveable { mutableStateOf(false) }
     val start = { found: CheckupLink, own: Boolean? ->
@@ -140,23 +142,25 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
     }
     // Back from the system's question, or from the app's settings when the system does not ask any more.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (goesOn(asking, Permissions.missing(context))) {
+        val left = Permissions.missing(context)
+        if (left != missing) {
             // Allowed in the settings: nothing but this tells the app.
-            if (!asking && !asked) model.permissionsChanged()
-            asked = true
+            model.permissionsChanged()
+            missing = left
         }
+        if (goesOn(asking, left)) asked = true
     }
     val now = link
     SpectraScreen(title = tr("Before the checkup"), onBack = nav::back) {
         when (preparation(asked, agreed, questioned, now, owned)) {
-            Preparation.ACCESS -> access(context, now) {
+            Preparation.ACCESS -> access(context, missing, model.accessAsked, now) {
                 agreed = true
                 // Nothing may be missing any more. The system then has nothing to ask, and the screen would not come back.
                 if (goesOn(asking = false, Permissions.missing(context))) asked = true
                 asking = true
                 request()
             }
-            Preparation.QUESTION -> question(now?.network) { own ->
+            Preparation.QUESTION -> question(now?.network, context, missing) { own ->
                 if (now != null) {
                     model.answerCheckup(now, own)
                     start(now, own)
@@ -200,7 +204,8 @@ internal fun preparation(asked: Boolean, agreed: Boolean, questioned: Boolean, l
 /** Whether the accesses are done with: they have been asked for, or none is [missing]. */
 internal fun goesOn(asking: Boolean, missing: List<String>): Boolean = asking || missing.isEmpty()
 
-private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinue: () -> Unit) {
+private fun LazyListScope.access(context: Context, missing: List<String>, askedBefore: Boolean, link: CheckupLink?, onContinue: () -> Unit) {
+    val refused = isRefused(askedBefore, mayAskAgain = Permissions.mayAskAgain(context, missing))
     card(
         key = "access",
         footer = if (link != null && !link.isLocal) tr(NO_NETWORK) else null,
@@ -211,10 +216,11 @@ private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinu
                 AccessRow(
                     Icons.Rounded.LocationOn, tr("Location"),
                     tr("Android gives apps the network's name and protection only with precise location. The checkup does not store where you are."),
+                    refused,
                 )
             }
             if (!Permissions.hasNearby(context)) add {
-                AccessRow(Icons.Rounded.Bluetooth, tr("Nearby devices"), tr("To notice tracking tags near you and to see the Wi‑Fi around."))
+                AccessRow(Icons.Rounded.Bluetooth, tr("Nearby devices"), tr("To notice tracking tags near you and to see the Wi‑Fi around."), refused)
             }
         },
     )
@@ -234,28 +240,53 @@ private fun LazyListScope.proceed(onContinue: () -> Unit) = item(key = "continue
     }
 }
 
+/**
+ * Whether an access that is missing was refused, or has not been asked for yet: Android does not say. [mayAskAgain] is
+ * its word that one was refused and the question can still be shown.
+ */
+internal fun isRefused(askedBefore: Boolean, mayAskAgain: Boolean): Boolean = askedBefore || mayAskAgain
+
+/** An access the app misses. Once [refused], the settings are the sure way: Android stops asking after the second "no". */
 @Composable
-private fun AccessRow(icon: ImageVector, title: String, text: String) {
+private fun AccessRow(icon: ImageVector, title: String, text: String, refused: Boolean) {
     ListRow(
         title = title,
         subtitle = text,
         subtitleLines = 10,
-        detail = tr("Not allowed"),
+        detail = if (refused) null else tr("Not asked yet"),
+        detailContent = if (refused) ({ Refused() }) else null,
         leading = { IconTile(icon, MaterialTheme.colorScheme.primary) },
     )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-private fun LazyListScope.question(network: CheckupNetwork?, onAnswer: (own: Boolean) -> Unit) {
-    freeCard(
-        key = "question",
-        footer = if (network?.isRecognisable == true) null else tr("The system did not name this network, so Spectra will ask again next time."),
-    ) {
+@Composable
+private fun Refused() {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(tr("Not allowed"), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall, color = Spectra.colors.warning)
+        SettingsButton()
+    }
+}
+
+@Composable
+private fun SettingsButton() {
+    val context = LocalContext.current
+    FilledTonalButton(onClick = { Permissions.openSettings(context) }) { Text(tr("Open Settings")) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.question(network: CheckupNetwork?, context: Context, missing: List<String>, onAnswer: (own: Boolean) -> Unit) {
+    val hasLocation = Manifest.permission.ACCESS_FINE_LOCATION !in missing
+    freeCard(key = "question") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr("Is this your network?"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             network?.ssid?.let { Text(tr("Wi‑Fi “%s”", it), style = MaterialTheme.typography.titleMedium) }
             Text(tr("In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check."), style = MaterialTheme.typography.bodyMedium)
             Quiet(OWN_HINT)
+            if (network?.isRecognisable != true) {
+                Quiet(nameless(hasLocation, Permissions.isLocationOn(context)))
+                if (!hasLocation) SettingsButton()
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilledTonalButton(onClick = { onAnswer(true) }) { Text(tr("Yes, it is mine")) }
                 FilledTonalButton(onClick = { onAnswer(false) }) { Text(tr("No, someone else's")) }
@@ -460,7 +491,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                 }
             },
         )
-        if (network != null) network(model, record, network, old) { answering = network }
+        if (network != null) network(context, model, record, network, old) { answering = network }
         card(
             key = "past",
             dividerInset = 52.dp,
@@ -727,9 +758,7 @@ private fun LazyListScope.missed(record: CheckupRecord, context: Context, old: B
             }
             if (old) return@buildList
             if (CheckupReason.NO_PERMISSION in reasons) add {
-                ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = {
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-                })
+                ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = { Permissions.openSettings(context) })
             }
             if (reasons.any(::isWorthRetrying)) add {
                 ActionRow(tr("Check again"), Icons.Rounded.Refresh, onClick = onAgain, enabled = !busy)
@@ -754,7 +783,7 @@ internal fun hint(block: CheckupBlock, context: Context): String? = when {
 }
 
 /** Whose network it is; for an [old] checkup, whose it was called then. */
-private fun LazyListScope.network(model: SpectraModel, record: CheckupRecord, network: CheckupNetwork, old: Boolean, onChange: () -> Unit) {
+private fun LazyListScope.network(context: Context, model: SpectraModel, record: CheckupRecord, network: CheckupNetwork, old: Boolean, onChange: () -> Unit) {
     val was = record.place == CheckupPlace.OWN.code
     val own = if (old) was else model.checkups.known(network)?.own ?: was
     card(
@@ -762,7 +791,7 @@ private fun LazyListScope.network(model: SpectraModel, record: CheckupRecord, ne
         key = "network",
         footer = when {
             old -> null
-            !network.isRecognisable -> tr("The system did not name this network, so Spectra will ask again next time.")
+            !network.isRecognisable -> tr(nameless(Permissions.hasLocation(context), Permissions.isLocationOn(context)))
             own != was -> tr("The new answer applies from the next checkup.")
             else -> null
         },

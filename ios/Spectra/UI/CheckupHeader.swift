@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Where the checkup leads from the Assistant tab. A type of its own: a checkup's id is a UUID, and so is a summary's.
+/// Where the checkup leads from the Checkup tab. A type of its own: a checkup's id is a UUID, and so is a summary's.
 enum CheckupRoute: Hashable {
     /// `result` is the last checkup, whichever that is by then.
     case preparation, result, history
@@ -36,7 +36,7 @@ nonisolated enum AwaitedResult {
     }
 }
 
-/// What a tapped reminder does on the Assistant tab.
+/// What a tapped reminder does on the Checkup tab.
 nonisolated enum ReminderLanding {
     /// The last result, with only the tab behind it.
     case result
@@ -62,11 +62,11 @@ nonisolated enum ReminderLanding {
 
     /// The window is closed: whether the tab itself is still wanted. Whoever has opened something else meanwhile stays there.
     static func isStillWanted(from opened: NavigationPath, now path: NavigationPath, on tab: RootView.Tab?) -> Bool {
-        path == opened && tab == .assistant
+        path == opened && tab == .checkup
     }
 }
 
-/// The checkup at the top of the Assistant tab: the scene and the card under it, as the first sections of the list.
+/// The checkup at the top of the Checkup tab: the scene and the card under it, as the first sections of the list.
 struct CheckupHeader: View {
     @Binding var path: NavigationPath
 

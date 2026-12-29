@@ -7,7 +7,7 @@ notes name.
 
 ## Unreleased
 
-- Hotel or rental: a second mode of the checkup, under its card on the Assistant tab. It
+- Hotel or rental: a second mode of the checkup, under its card on the Checkup tab. It
   looks for devices on the Wi-Fi that answer or call themselves like a camera, and for tags
   nearby; a connected sensor also listens for devices that keep sending. A list helps to look
   around the room yourself. The network is looked at only after you agree, without passwords or
@@ -59,6 +59,16 @@ notes name.
 - The LAN tab keeps its title: History moved into its menu. LAN and Internet have different icons (iOS)
 - Small grey text is darker in the light theme, and the buttons of the room list no longer look
   switched off (iOS)
+- The Assistant tab is now the Checkup tab and stands first. The ✨ summaries stay on their screens
+  and are kept under the checkup, as before. That there is no model yet is said in the settings of
+  the summaries, not on the first screen.
+- Nothing is asked for at the first start. The checkup says what each access is for before the
+  system asks, and the Wi-Fi tab asks when it is opened. (iOS: location in the Full edition;
+  Android: location and nearby devices)
+- An access that was refused has a button to the app's settings next to it, and a network without a
+  name says why it has none.
+- The answers to "Is this your network?" look like buttons, and a switched off Continue no longer
+  flashes by (iOS)
 
 ## 2.3.0 (2026-12-27)
 

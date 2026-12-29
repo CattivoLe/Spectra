@@ -41,6 +41,13 @@ internal fun CheckupBlock.note(): String? = when (this) {
     else -> null
 }
 
+/** Why the network has no name and what follows, in English: the screen translates it. In step with CheckupTexts.nameless of the iPhone. */
+internal fun nameless(hasLocation: Boolean, isLocationOn: Boolean): String = when {
+    !hasLocation -> "Android names the network only to apps with precise location, and Spectra does not have it. So Spectra will ask about this network again next time."
+    !isLocationOn -> "Location is turned off on the phone, and Android names no networks then. So Spectra will ask about this network again next time."
+    else -> "The system did not name this network, so Spectra will ask again next time."
+}
+
 /** "Not checked: devices, DNS". */
 internal fun CheckupRecord.missedWords(): String = tr(
     "Not checked: %s",

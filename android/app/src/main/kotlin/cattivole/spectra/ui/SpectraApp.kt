@@ -1,8 +1,6 @@
 package cattivole.spectra.ui
 
-import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -18,16 +16,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -38,9 +37,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
@@ -59,10 +58,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -92,13 +87,13 @@ private enum class Tab(
     val idle: ImageVector,
     val area: HistoryArea? = null,
 ) {
+    // Called the Assistant and the last one before it went first: phones have the tab saved by that route.
+    Checkup(CHECKUP_GRAPH, "assistant", { tr("Checkup") }, Icons.Filled.VerifiedUser, Icons.Outlined.VerifiedUser),
     Networks("wifi-tab", "networks", { "Wi‑Fi" }, Icons.Filled.Wifi, Icons.Outlined.Wifi, HistoryArea.WIFI),
     Lan("lan-tab", "lan", { "LAN" }, Icons.Filled.Lan, Icons.Outlined.Lan, HistoryArea.LAN),
     // Checks of the way out: connection, link, speed, route and the phone's own traffic.
     Internet("internet-tab", "internet", { tr("Internet") }, Icons.Filled.Public, Icons.Outlined.Public, HistoryArea.INTERNET),
-    Bluetooth("bluetooth-tab", "bluetooth", { "Bluetooth" }, Icons.Filled.Bluetooth, Icons.Outlined.Bluetooth, HistoryArea.BLUETOOTH),
-    // As on iOS, the sensor is a screen of the Wi‑Fi tab and its place in the bar went to the assistant.
-    Assistant("assistant-tab", "assistant", { tr("Assistant") }, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome);
+    Bluetooth("bluetooth-tab", "bluetooth", { "Bluetooth" }, Icons.Filled.Bluetooth, Icons.Outlined.Bluetooth, HistoryArea.BLUETOOTH);
 
     /** Where this tab shows a summary card: each tab has its own copy of the screen (see [Navigator.card]). */
     val cardRoute: String get() = "$start/card"
@@ -109,7 +104,7 @@ private enum class Tab(
     /** The licenses, opened from this tab's history menu. */
     val licensesRoute: String get() = "$start/licenses"
 
-    /** The app lock's settings, opened from the Sensor screen's menu and the Assistant's. */
+    /** The app lock's settings, opened from the Sensor screen's menu and the Checkup tab's. */
     val lockRoute: String get() = "$start/lock"
 
     companion object {
@@ -117,6 +112,7 @@ private enum class Tab(
     }
 }
 
+internal const val CHECKUP_GRAPH = "assistant-tab"
 private const val CHECKUP = "assistant/checkup"
 private const val PAST_CHECKUPS = "assistant/checkups"
 private const val STAY = "assistant/stay"
@@ -131,7 +127,7 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     /** A summary card opens in the tab it was asked from, so going back returns to that screen. */
     override fun card(id: java.util.UUID) {
         val hierarchy = nav.currentBackStackEntry?.destination?.hierarchy?.mapNotNull { it.route }?.toList().orEmpty()
-        val tab = Tab.entries.firstOrNull { it.graph in hierarchy } ?: Tab.Assistant
+        val tab = Tab.entries.firstOrNull { it.graph in hierarchy } ?: Tab.Checkup
         nav.navigate("${tab.cardRoute}/$id")
     }
 
@@ -159,7 +155,7 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
 
     /** The open checkup is gone: the list is what remains, wherever it was opened from. */
     fun leaveDeletedCheckup() {
-        if (!nav.popBackStack(PAST_CHECKUPS, inclusive = false)) nav.navigate(PAST_CHECKUPS) { popUpTo(Tab.Assistant.start) }
+        if (!nav.popBackStack(PAST_CHECKUPS, inclusive = false)) nav.navigate(PAST_CHECKUPS) { popUpTo(Tab.Checkup.start) }
     }
 
     override fun stay() = nav.navigate(STAY) { launchSingleTop = true }
@@ -168,7 +164,7 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
 
     /** The check has begun: its screen takes the place of the preparation. */
     fun stayStarted() {
-        if (!nav.popBackStack(STAY, inclusive = false)) nav.navigate(STAY) { popUpTo(Tab.Assistant.start) }
+        if (!nav.popBackStack(STAY, inclusive = false)) nav.navigate(STAY) { popUpTo(Tab.Checkup.start) }
     }
 
     /** When and how often to be reminded of a checkup. */
@@ -178,15 +174,15 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     fun checkupFromReminder(underway: Boolean, hasCheckup: Boolean) {
         val landing = ReminderTap.landing(underway, hasCheckup, atResult = nav.currentBackStackEntry?.destination?.route == CHECKUP)
         if (landing == ReminderTap.Landing.STAY) return
-        if (currentTab() != Tab.Assistant) openTab(nav, Tab.Assistant)
+        if (currentTab() != Tab.Checkup) openTab(nav, Tab.Checkup)
         // The tab comes back as it was left; now its first screen is wanted.
-        openTab(nav, Tab.Assistant)
+        openTab(nav, Tab.Checkup)
         if (landing == ReminderTap.Landing.RESULT) checkupResult()
     }
 
     /** Back to the checkup at the top of its tab. */
     fun checkupHeader() {
-        nav.popBackStack(Tab.Assistant.start, inclusive = false)
+        nav.popBackStack(Tab.Checkup.start, inclusive = false)
     }
 
     fun openLan() = openTab(nav, Tab.Lan)
@@ -305,37 +301,28 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
 fun SpectraApp(model: SpectraModel) {
     val context = LocalContext.current
     var prompted by remember { mutableStateOf(false) }
+    /** Android will show no question any more, and nothing but the settings is left. The checkup goes on without them. */
+    var opensSettings by remember { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         model.permissionsChanged()
+        val left = Permissions.missing(context)
+        if (opensSettings && left.isNotEmpty() && !Permissions.mayAskAgain(context, left)) Permissions.openSettings(context)
+        opensSettings = false
     }
-    val requestPermissions = {
+    /** [insists] is a tap on what does not work without the access. */
+    val requestPermissions = { insists: Boolean ->
         val missing = Permissions.missing(context)
-        val activity = Permissions.activity(context)
-        val showDialog = activity != null && missing.any {
-            ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
-        }
+        val showDialog = Permissions.mayAskAgain(context, missing)
         when {
             missing.isEmpty() -> model.permissionsChanged()
-            prompted && !showDialog -> context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.fromParts("package", context.packageName, null)
-                },
-            )
+            prompted && !showDialog -> Permissions.openSettings(context)
             else -> {
                 prompted = true
+                model.accessAsked = true
+                opensSettings = insists && !showDialog
                 permissions.launch(missing.toTypedArray())
             }
         }
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && !prompted && Permissions.missing(context).isNotEmpty()) {
-                requestPermissions()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val nav = rememberNavController()
     val navigator = remember(nav) { Navigator(nav) }
@@ -345,10 +332,23 @@ fun SpectraApp(model: SpectraModel) {
     // Kept for as long as this back stack: it is built on the first tab.
     val start = rememberSaveable {
         val last = Tab.entries.firstOrNull { it.graph == model.lastTab }
-        FirstTab.choose(last, hasEarlierData = !model.isFirstStart, assistant = Tab.Assistant, usual = Tab.Networks).graph
+        FirstTab.choose(last, hasEarlierData = !model.isFirstStart, checkup = Tab.Checkup, usual = Tab.Networks).graph
     }
     LaunchedEffect(currentTab) {
         if (currentTab != null) model.lastTab = currentTab.graph
+    }
+
+    // Nothing is asked at the start: the checkup says why on its own screen, and the Wi‑Fi tab here, once.
+    var explains by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(currentTab) {
+        if (currentTab == Tab.Networks && !model.demo && !model.wifiAccessExplained && Permissions.missing(context).isNotEmpty()) explains = true
+    }
+    if (explains) {
+        WifiAccessDialog { goesOn ->
+            explains = false
+            model.wifiAccessExplained = true
+            if (goesOn) requestPermissions(false)
+        }
     }
 
     CheckupKeepsScreenOn(model)
@@ -371,7 +371,7 @@ fun SpectraApp(model: SpectraModel) {
         }
     }
 
-    ProvideScreenServices(notify = notify, bottomBar = true, requestPermissions = requestPermissions) {
+    ProvideScreenServices(notify = notify, bottomBar = true, requestPermissions = { requestPermissions(currentTab != Tab.Checkup) }) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0),
@@ -538,10 +538,10 @@ fun SpectraApp(model: SpectraModel) {
                     historyScreens(model, navigator, Tab.Bluetooth)
                     composable("saved/ble/{entry}/{address}") { BleDetail(model, navigator, it.text("address"), it.text("entry")) }
                 }
-                navigation(startDestination = Tab.Assistant.start, route = Tab.Assistant.graph) {
-                    composable(Tab.Assistant.start) { cattivole.spectra.assistant.ui.AssistantHomeScreen(model, navigator) }
-                    composable("${Tab.Assistant.cardRoute}/{id}") { summaryCard(model, navigator, it) }
-                    composable(Tab.Assistant.lockRoute) { AppLockScreen(model, navigator::back) }
+                navigation(startDestination = Tab.Checkup.start, route = Tab.Checkup.graph) {
+                    composable(Tab.Checkup.start) { cattivole.spectra.assistant.ui.AssistantHomeScreen(model, navigator) }
+                    composable("${Tab.Checkup.cardRoute}/{id}") { summaryCard(model, navigator, it) }
+                    composable(Tab.Checkup.lockRoute) { AppLockScreen(model, navigator::back) }
                     composable("assistant/models") { cattivole.spectra.assistant.ui.AssistantModelsScreen(model, navigator) }
                     composable("assistant/searches") { cattivole.spectra.assistant.ui.AssistantSearchesScreen(model, navigator) }
                     composable("assistant/searches/{id}") {
@@ -637,6 +637,18 @@ private fun NavBackStackEntry.mac(key: String): MacAddress? = MacAddress.parse(t
 
 internal fun MacAddress.routeId(): String = text.replace(':', '-')
 
+/** What the Wi‑Fi tab needs the accesses for, before Android asks about them: its own question does not say. */
+@Composable
+private fun WifiAccessDialog(onAnswer: (goesOn: Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text(tr("Access to Wi‑Fi around you")) },
+        text = { Text(tr("Android shows apps the networks around, and the name of yours, only with precise location. “Nearby devices” is for the sensor and Bluetooth. The phone will ask about both.")) },
+        confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(tr("Continue")) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(tr("Not now")) } },
+    )
+}
+
 private fun openTab(nav: NavHostController, tab: Tab) {
     fun isOnTab() = nav.currentBackStackEntry?.destination?.hierarchy?.any { it.route == tab.graph } == true
     if (isOnTab()) {
@@ -654,6 +666,12 @@ private fun openTab(nav: NavHostController, tab: Tab) {
     // It comes back as it was left, but not on a screen of another tab that was opened from it.
     while (!isOnTab() && nav.popBackStack()) Unit
 }
+
+/** The bar from left to right. */
+internal val tabOrder: List<String> get() = Tab.entries.map { it.graph }
+
+/** The tab saved under [route], if there still is one. */
+internal fun tabOf(route: String?): String? = tabOrder.firstOrNull { it == route }
 
 private val tabStarts = Tab.entries.map { it.start }.toSet()
 

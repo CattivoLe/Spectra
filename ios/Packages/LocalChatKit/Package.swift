@@ -2,7 +2,7 @@
 import PackageDescription
 
 // Summary storage (SQLite under iOS Data Protection), model downloads and web search (with page reading) for the
-// Assistant tab. Plain GRDB, no SQLCipher: the app ships no encryption of its own (see ChatStore).
+// Checkup tab. Plain GRDB, no SQLCipher: the app ships no encryption of its own (see ChatStore).
 let package = Package(
     name: "LocalChatKit",
     platforms: [.iOS("18.0")],

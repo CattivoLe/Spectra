@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.location.LocationManager
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -174,10 +173,7 @@ class PhoneWifiScanner(
         publish()
     }
 
-    private fun locationEnabled(): Boolean {
-        val manager = app.getSystemService(LocationManager::class.java) ?: return true
-        return if (Build.VERSION.SDK_INT >= 28) manager.isLocationEnabled else true
-    }
+    private fun locationEnabled(): Boolean = Permissions.isLocationOn(app)
 
     private fun publish() {
         listeners.toList().forEach { it() }

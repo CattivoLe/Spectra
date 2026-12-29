@@ -228,6 +228,6 @@ enum class CheckupChecklist(val code: String, val text: String, val where: Strin
 
 /** Whether the app opens for the first time: then it starts on the checkup, otherwise where it always did. */
 object FirstTab {
-    fun <T> choose(last: T?, hasEarlierData: Boolean, assistant: T, usual: T): T =
-        last ?: if (hasEarlierData) usual else assistant
+    fun <T> choose(last: T?, hasEarlierData: Boolean, checkup: T, usual: T): T =
+        last ?: if (hasEarlierData) usual else checkup
 }
