@@ -16,7 +16,11 @@ notes name.
   that you leave where nobody should look. "Check the trap" knocks at it from the phone and tells
   whether the notice gets through. While the phone is away the sensor remembers the last 48
   guests. A device that scans the network by itself can be left out of the alerts.
-  Quick half-open scans (`nmap -sS`) are not noticed.
+  Quick half-open scans (`nmap -sS`) are not noticed. A guest is shown by your own label or by the
+  name it had in earlier scans or has at the router, and "Find out its name" asks the device
+  itself. Guests that go through the ports are marked as scanners, with the program when it gives
+  itself away: Nmap, masscan and others.
+- iPhone: the Sensor screen opens the flasher page instead of offering to send its address.
 - Several sensors: the Sensor screen lists all of them, each with a name of your own. One scans at
   a time, and any number can be traps.
 - Hotel or rental: a second mode of the checkup, under its card on the Assistant tab. It

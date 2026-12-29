@@ -49,7 +49,10 @@ or ones you have written permission to test. It is built to observe:
   guests try are shown to the owner, whose own may be among them: the sensor keeps them,
   not encrypted, until a phone confirms that it has them, and the phone keeps them in the
   app's own files, out of backups, until the guests are cleared. They are compared with the
-  saved networks and the baits on the phone, and a notice never shows the password. Its own
+  saved networks and the baits on the phone, and a notice never shows the password. One sent
+  inside an address, as in `rtsp://name:password@host`, is hidden where the request is shown. A guest
+  is named from what the phone knows, and the home router is asked about its address; the
+  guest itself is asked only when the owner presses the button for it. Its own
   network's password lies in the sensor's flash without encryption, and the Bluetooth link
   is not paired: somebody next to the sensor can switch the trap off, or be told the guests
   and passwords that no phone has collected yet.

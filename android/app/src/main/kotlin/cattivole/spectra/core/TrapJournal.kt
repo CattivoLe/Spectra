@@ -97,6 +97,8 @@ class TrapJournal(
         /** How each trap was last known to be set, for the time it is out of range. */
         val statuses: Map<String, TrapStatus> = emptyMap(),
         val baits: List<TrapBait> = emptyList(),
+        /** What visitors turned out to be called, by visitor. */
+        val names: Map<String, String> = emptyMap(),
     )
 
     data class Forgotten(val seq: Long, val revision: Int)
@@ -152,6 +154,8 @@ class TrapJournal(
         return guest.tries - old?.tries.orEmpty().toSet()
     }
 
+    fun visits(visitor: String, sensor: String): List<TrapVisit> = document.visits.filter { it.sensor == sensor && it.visitor == visitor }
+
     fun visitors(sensor: String): List<TrapVisitor> = TrapVisitor.all(document.visits.filter { it.sensor == sensor })
 
     fun clear(sensor: String) = change { before ->
@@ -159,17 +163,33 @@ class TrapJournal(
         val marks = gone.sortedByDescending { it.time }.map { Forgotten(it.seq, it.revision) }
         before.copy(
             visits = kept,
+            names = before.names.of(kept),
             forgotten = before.forgotten + (sensor to (marks + before.forgotten[sensor].orEmpty()).take(FORGOTTEN_LIMIT)),
         )
     }
 
     /** The sensor left the list: nothing about it stays. */
     fun remove(sensor: String) = change { before ->
+        val kept = before.visits.filterNot { it.sensor == sensor }
         before.copy(
-            visits = before.visits.filterNot { it.sensor == sensor },
+            visits = kept,
+            names = before.names.of(kept),
             forgotten = before.forgotten - sensor,
             statuses = before.statuses - sensor,
         )
+    }
+
+    // Names
+
+    fun name(visitor: String): String? = document.names[visitor]
+
+    /** Only for a guest that is still here. */
+    fun setName(visitor: String, name: String) = change { it.copy(names = (it.names + (visitor to name)).of(it.visits)) }
+
+    /** The names go with their guests. */
+    private fun Map<String, String>.of(visits: List<TrapVisit>): Map<String, String> {
+        val here = visits.mapTo(HashSet()) { it.visitor }
+        return filterKeys { it in here }
     }
 
     // Alerts
@@ -233,6 +253,7 @@ internal object TrapCodec {
         })
         .put("statuses", JSONObject().apply { document.statuses.forEach { (sensor, status) -> put(sensor, status(status)) } })
         .put("baits", JSONArray(document.baits.map(::bait)))
+        .put("names", JSONObject(document.names))
         .toString()
 
     fun decode(text: String): TrapJournal.Document? = runCatching {
@@ -251,6 +272,7 @@ internal object TrapCodec {
                 all.keys().asSequence().associateWith { status(all.getJSONObject(it)) }
             },
             baits = root.optJSONArray("baits")?.objects().orEmpty().map(::bait),
+            names = root.optJSONObject("names")?.let { all -> all.keys().asSequence().associateWith(all::getString) }.orEmpty(),
         )
     }.getOrNull()
 

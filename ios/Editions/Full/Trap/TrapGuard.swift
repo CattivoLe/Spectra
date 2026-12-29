@@ -33,6 +33,19 @@ final class TrapGuard: NSObject {
     @ObservationIgnored var knock: (_ ip: String, _ port: UInt16, _ path: String) async -> Bool = { await TrapKnock.knock($0, port: $1, path: $2) }
     @ObservationIgnored var showCheck: (_ id: String, _ trap: String) async -> Bool = { await TrapNotifier.showCheck(of: $0, trap: $1) }
 
+    /// Guests that are asked for their names, by visitor. False: nobody answered.
+    private(set) var asking: [String: Bool] = [:]
+    @ObservationIgnored var ask: (_ ip: String, _ directly: Bool) async -> String? = { await TrapNames.ask($0, directly: $1) }
+    /// Read anew each time, as the networks are.
+    @ObservationIgnored var known: () -> TrapNames = { TrapNames(labels: DeviceLabels(), hosts: KnownHosts()) }
+    @ObservationIgnored var showNotice: (TrapAlertPlanner.Plan, TrapVisit, _ trap: String, _ name: String?, TrapScan?) -> Void = {
+        TrapNotifier.show($0, visit: $1, trap: $2, name: $3, scan: $4)
+    }
+    /// When the router was asked about a guest: one that does not know is not asked at every knock.
+    @ObservationIgnored private var askedRouter: [String: Date] = [:]
+    /// The latest notice about each guest.
+    @ObservationIgnored private var notices: [String: (TrapAlertPlanner.Plan, TrapVisit)] = [:]
+
     /// A sensor scans again: `SensorLink` may have it.
     @ObservationIgnored var onScanner: (UUID) -> Void = { _ in }
 
@@ -111,13 +124,43 @@ final class TrapGuard: NSObject {
         waiting[id] = nil
         hasOrder.remove(id)
         refused.remove(id)
+        notices = notices.filter { $0.value.1.sensor != id }
         journal.remove(id)
         TrapNotifier.remove(sensor: id)
     }
 
     func clear(_ id: String) {
+        notices = notices.filter { $0.value.1.sensor != id }
         journal.clear(id)
         TrapNotifier.remove(sensor: id)
+    }
+
+    // MARK: Names
+
+    /// Asks the guest itself, too, so it may notice.
+    func askName(of visitor: TrapVisitor) async {
+        guard asking[visitor.id] != true else { return }
+        asking[visitor.id] = true
+        let name = await ask(visitor.ip, true)
+        if let name { journal.setName(name, of: visitor.id) }
+        asking[visitor.id] = name == nil ? false : nil
+    }
+
+    func forgetAsking(_ visitor: String) {
+        if asking[visitor] == false { asking[visitor] = nil }
+    }
+
+    /// An address changes hands, so an old guest is not looked up. The guest itself hears nothing.
+    private func askRouter(_ visit: TrapVisit, then: @escaping () -> Void) {
+        let visitor = visit.visitor, now = Date.now
+        guard visit.isOwn != true, journal.name(of: visitor) == nil, now.timeIntervalSince(visit.when) < 3600,
+              askedRouter[visitor].map({ now.timeIntervalSince($0) > 600 }) ?? true else { return }
+        askedRouter[visitor] = now
+        Task { [weak self] in
+            guard let self, let name = await self.ask(visit.ip, false) else { return }
+            self.journal.setName(name, of: visitor)
+            then()
+        }
     }
 
     // MARK: Check
@@ -275,7 +318,21 @@ final class TrapGuard: NSObject {
         // A device that is not worth a notice otherwise is worth one with the person's own password.
         guard visit.isOwn != true, !finds.isEmpty || !journal.isMuted(visit.visitor) else { return }
         let plan = planner.note("\(visit.sensor) \(visit.visitor)", level: visit.level, port: visit.port, users: TrapTexts.names(in: visit.users), finds: Set(finds), at: .now)
-        TrapNotifier.show(plan, visit: visit, trap: roster.name(of: visit.sensor))
+        let guest = "\(visit.sensor) \(visit.visitor)"
+        notices[guest] = (plan, visit)
+        show(plan, visit)
+        // The notice waits a moment for the rest of what the guest does: the name mostly comes in time.
+        askRouter(visit) { [weak self] in
+            if let self, let (plan, visit) = self.notices[guest], plan.due > .now { self.show(plan, visit) }
+        }
+    }
+
+    private func show(_ plan: TrapAlertPlanner.Plan, _ visit: TrapVisit) {
+        let names = known(), kept = journal.name(of: visit.visitor)
+        let name = names.label(ip: visit.ip, mac: visit.mac, kept: kept) ?? kept ?? names.host(ip: visit.ip, mac: visit.mac)
+        // What the guest was months ago says little about now.
+        let around = journal.visits(of: visit.visitor, at: visit.sensor).filter { abs($0.when.timeIntervalSince(visit.when)) < 3600 }
+        showNotice(plan, visit, roster.name(of: visit.sensor), name, TrapScan(around))
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -303,12 +360,18 @@ final class TrapGuard: NSObject {
             self?.receive(guest(4, ip: 60, mac: [0x3C, 0x22, 0xFB, 0x44, 0x55, 0x66], port: 80, service: .http, level: .talk, age: 0, request: "GET \(path)", client: "Spectra"), from: camera)
             return true
         }
+        ask = { _, directly in
+            try? await Task.sleep(for: .seconds(1))
+            return directly ? "Office-MacBook" : nil
+        }
         let phone: [UInt8] = [0x3C, 0x22, 0xFB, 0x11, 0x22, 0x33], unknown = [UInt8](repeating: 0, count: 6)
         receive(Data([TrapProtocol.state, 1, 1, 2, 192, 168, 1, 77, 0x0F, 0, 0, 0]) + bytes("IPCamera-02") + bytes("Attic"), from: camera)
         for message in [
             guest(1, ip: 50, mac: phone, port: 80, service: .http, level: .login, age: 200, logins: 3, users: "admin, root", request: "GET /login", client: "curl/8.7.1", tries: "admin\tadmin\nroot\t12345678\nadmin\tAttic-2019\nadmin\t\(bait.password)"),
             guest(2, ip: 50, mac: phone, port: 23, service: .telnet, level: .scan, age: 230),
             guest(3, ip: 1, mac: unknown, port: 554, service: .rtsp, level: .talk, age: 90, request: "OPTIONS *"),
+            guest(5, ip: 64, mac: [0x3C, 0x22, 0xFB, 0x77, 0x88, 0x99], port: 80, service: .http, level: .scan, age: 30,
+                  request: "GET /nice%20ports%2C/Tri%6Eity.txt%2ebak", client: "Mozilla/5.0 (compatible; Nmap Scripting Engine;"),
         ] { receive(message, from: camera) }
     }
     #endif

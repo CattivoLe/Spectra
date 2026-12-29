@@ -98,3 +98,27 @@ enum class TrapCheck {
         fun newPath(): String = "/spectra-check-" + "%08x".format(java.util.Locale.ROOT, SecureRandom().nextInt())
     }
 }
+
+/** What a guest asked for, without a password that was part of the address: `rtsp://admin:secret@…`. Mirrors TrapSecrets.swift. */
+object TrapRequest {
+    const val HIDDEN = "•••"
+
+    /** The sensor cuts a request here, so the end of an address may be missing. */
+    private const val LIMIT = 48
+    private val named = Regex("((?:password|passwd|pass|pwd)=)[^&;/\\s]+", RegexOption.IGNORE_CASE)
+
+    fun hidingPassword(request: String): String {
+        val text = named.replace(request, "$1$HIDDEN")
+        val scheme = text.indexOf("://")
+        val colon = if (scheme < 0) -1 else text.indexOf(':', scheme + 3)
+        if (colon < 0) return text
+        val start = text.substring(0, colon + 1)
+        val rest = text.substring(colon + 1)
+        val at = rest.lastIndexOf('@')
+        if (at >= 0) return start + HIDDEN + rest.substring(at)
+        // No @: a port, or a password whose end was cut off.
+        val port = rest.substringBefore('/')
+        val isPort = port.length <= 5 && port.all { it in '0'..'9' } && (port.length < rest.length || request.length < LIMIT)
+        return if (isPort) text else start + HIDDEN
+    }
+}

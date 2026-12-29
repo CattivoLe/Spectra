@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ is a program that looks for devices, their open ports and what answers there. Somebody runs it on this device.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — программа, которая ищет устройства, их открытые порты и то, что за ними отвечает. Кто-то запустил её на этом устройстве."
+          }
+        }
+      }
+    },
     "%@ · %lld more": {
       "localizations": {
         "ru": {
@@ -457,6 +467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Спрашиваем роутер"
+          }
+        }
+      }
+    },
+    "Asking…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваю…"
           }
         }
       }
@@ -1384,6 +1404,16 @@
         }
       }
     },
+    "Find out its name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Узнать имя"
+          }
+        }
+      }
+    },
     "Finding devices": {
       "localizations": {
         "ru": {
@@ -1952,6 +1982,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Это пароль сохранённой сети «%@»."
+          }
+        }
+      }
+    },
+    "It went through several ports within seconds: so do programs that look for a way in. Some TVs, routers and home apps look around the network like that too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гость за секунды прошёл по нескольким портам: так делают программы, которые ищут, куда войти. Так же осматриваются в сети некоторые телевизоры, роутеры и домашние приложения."
           }
         }
       }
@@ -2531,6 +2571,16 @@
         }
       }
     },
+    "Nobody told the name. The device may be gone, or it keeps its name to itself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя никто не назвал. Устройство могло уйти из сети или не сообщает своё имя."
+          }
+        }
+      }
+    },
     "None of them is a bait or the password of a saved network. If you know one as yours from elsewhere, change it everywhere you use it.": {
       "localizations": {
         "ru": {
@@ -3032,6 +3082,16 @@
         }
       }
     },
+    "Open the flasher page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть страницу прошивки"
+          }
+        }
+      }
+    },
     "Open the list and look at the names and makers.": {
       "localizations": {
         "ru": {
@@ -3308,6 +3368,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Говорил со службой"
+          }
+        }
+      }
+    },
+    "The app asks the router and the device itself, so its owner may notice. The device chooses the name by itself, and it can be made up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение спросит роутер и само устройство, поэтому его владелец может это заметить. Имя устройство называет само, и оно может быть выдуманным."
           }
         }
       }
@@ -3729,16 +3799,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Блокировка экрана включена"
-          }
-        }
-      }
-    },
-    "Send the flasher page to a computer": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отправить страницу прошивки на компьютер"
           }
         }
       }
@@ -4622,6 +4682,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Этот iPhone не поддерживает Apple Intelligence."
+          }
+        }
+      }
+    },
+    "This is a scanner": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это сканер"
+          }
+        }
+      }
+    },
+    "This is a scanner: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это сканер: %@"
           }
         }
       }

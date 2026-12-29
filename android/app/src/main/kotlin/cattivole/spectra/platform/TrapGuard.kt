@@ -17,19 +17,25 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import cattivole.spectra.core.DeviceLabels
+import cattivole.spectra.core.KnownHosts
 import cattivole.spectra.core.SensorProtocol
 import cattivole.spectra.core.SerialQueue
+import cattivole.spectra.core.TextStore
 import cattivole.spectra.core.TrapAlertPlanner
 import cattivole.spectra.core.TrapBait
 import cattivole.spectra.core.TrapCheck
 import cattivole.spectra.core.TrapFind
 import cattivole.spectra.core.TrapGuest
 import cattivole.spectra.core.TrapJournal
+import cattivole.spectra.core.TrapNames
 import cattivole.spectra.core.TrapProtocol
+import cattivole.spectra.core.TrapScan
 import cattivole.spectra.core.TrapSecrets
 import cattivole.spectra.core.TrapSetup
 import cattivole.spectra.core.TrapStatus
 import cattivole.spectra.core.TrapVisit
+import cattivole.spectra.core.TrapVisitor
 import cattivole.spectra.core.u8
 import cattivole.spectra.ui.TrapTexts
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -42,6 +48,7 @@ import kotlinx.coroutines.launch
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Keeps a link to every sensor that stands guard, several at once, next to the one [SensorLink] has with the scanner. A
@@ -98,6 +105,12 @@ class TrapGuard private constructor(private val app: Context) {
 
     /** What the sensor will say the phone asked for, while a check goes on. */
     private val expected = HashMap<String, String>()
+
+    /** Guests that are asked for their names, by visitor. */
+    private val asking = HashMap<String, Boolean>()
+
+    /** When the router was asked about a guest: one that does not know is not asked at every knock. */
+    private val askedRouter = HashMap<String, Long>()
     private val notices = TrapNotices(app, scope)
     private val listeners = mutableListOf<() -> Unit>()
     private var active = false
@@ -237,6 +250,56 @@ class TrapGuard private constructor(private val app: Context) {
 
     /** What tried passwords are compared with. Read anew each time: the networks are changed elsewhere too. */
     fun secrets(): TrapSecrets = TrapSecrets(journal.baits, savedNetworksOf(app).all())
+
+    // Names
+
+    /** True while a guest is asked for its name, false when nobody answered. */
+    fun isAsking(visitor: String): Boolean? = asking[visitor]
+
+    /** Asks the guest itself, too, so it may notice. */
+    fun askName(visitor: TrapVisitor) {
+        if (asking[visitor.id] == true) return
+        asking[visitor.id] = true
+        publish()
+        scope.launch {
+            val name = HostNames.ask(app, visitor.ip, directly = true)
+            if (name != null) journal.setName(visitor.id, name)
+            if (name != null) asking.remove(visitor.id) else asking[visitor.id] = false
+            publish()
+        }
+    }
+
+    fun forgetAsking(visitor: String) {
+        if (asking[visitor] != false) return
+        asking.remove(visitor)
+        publish()
+    }
+
+    /** An address changes hands, so an old guest is not looked up. The guest itself hears nothing. */
+    private fun askRouter(visit: TrapVisit) {
+        val visitor = visit.visitor
+        val now = System.currentTimeMillis()
+        if (visit.isOwn || journal.name(visitor) != null || now - visit.time > RECENT_MS) return
+        if (now - (askedRouter[visitor] ?: 0) < ROUTER_MS) return
+        askedRouter[visitor] = now
+        scope.launch {
+            journal.setName(visitor, HostNames.ask(app, visit.ip, directly = false) ?: return@launch)
+            publish()
+        }
+    }
+
+    private fun who(visit: TrapVisit): TrapNotices.Who {
+        val saved = app.getSharedPreferences("spectra-hosts", Context.MODE_PRIVATE)
+        val readOnly = object : TextStore {
+            override fun read(key: String): String? = saved.getString(key, null)
+            override fun write(key: String, value: String) = Unit
+        }
+        val names = TrapNames(DeviceLabels(readOnly), KnownHosts(readOnly))
+        val kept = journal.name(visit.visitor)
+        // What the guest was months ago says little about now.
+        val around = journal.visits(visit.visitor, visit.sensor).filter { abs(it.time - visit.time) < RECENT_MS }
+        return TrapNotices.Who(names.label(visit.ip, visit.mac, kept) ?: kept ?: names.host(visit.ip, visit.mac), TrapScan.of(around))
+    }
 
     // Check
 
@@ -570,7 +633,9 @@ class TrapGuard private constructor(private val app: Context) {
         val plan = planner.note(
             "${visit.sensor} ${visit.visitor}", visit.level, visit.port, TrapTexts.names(visit.users), finds.toSet(), System.currentTimeMillis(),
         )
-        notices.show(plan, visit, roster.name(visit.sensor)) { plan.news.finds.isNotEmpty() || !journal.isMuted(visit.visitor) }
+        // The notice waits a moment for the rest of what the guest does: the name mostly comes in time.
+        askRouter(visit)
+        notices.show(plan, visit, roster.name(visit.sensor), { who(visit) }) { plan.news.finds.isNotEmpty() || !journal.isMuted(visit.visitor) }
     }
 
     /** Every IPv4 address of this phone: through a VPN its place on the Wi‑Fi is not the first one Android names. */
@@ -585,6 +650,8 @@ class TrapGuard private constructor(private val app: Context) {
         /** The sensor reads a command within a second, or two when it is just leaving a scan. */
         private const val ORDER_MS = 8_000L
         private const val CHECK_MS = 15_000L
+        private const val RECENT_MS = 3_600_000L
+        private const val ROUTER_MS = 600_000L
         private const val RETRY_MS = 800L
         private const val LONGEST_RETRY_MS = 30_000L
         private const val SETUP_MS = 40_000L

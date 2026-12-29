@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import cattivole.spectra.MainActivity
 import cattivole.spectra.R
 import cattivole.spectra.core.TrapAlertPlanner
+import cattivole.spectra.core.TrapScan
 import cattivole.spectra.core.TrapVisit
 import cattivole.spectra.ui.TrapTexts
 import cattivole.spectra.ui.tr
@@ -28,7 +29,7 @@ class TrapNotices(private val context: Context, private val scope: CoroutineScop
         ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "spectra:trap")?.apply { setReferenceCounted(false) }
 
     /** Shows the notice at the planned time, in place of the one that is waiting or was shown about the same guest. */
-    fun show(plan: TrapAlertPlanner.Plan, visit: TrapVisit, trap: String, stillWanted: () -> Boolean) {
+    fun show(plan: TrapAlertPlanner.Plan, visit: TrapVisit, trap: String, who: () -> Who, stillWanted: () -> Boolean) {
         val tag = "${prefix(visit.sensor)}${visit.visitor}"
         waiting.remove(tag)?.cancel()
         val wait = (plan.due - System.currentTimeMillis()).coerceAtLeast(0)
@@ -37,20 +38,24 @@ class TrapNotices(private val context: Context, private val scope: CoroutineScop
         waiting[tag] = scope.launch {
             delay(wait)
             waiting.remove(tag)
-            if (stillWanted()) post(tag, plan.news, visit, trap)
+            if (stillWanted()) post(tag, plan.news, visit, trap, who())
             if (waiting.isEmpty() && awake?.isHeld == true) awake.release()
         }
     }
 
-    private fun post(tag: String, news: TrapAlertPlanner.News, visit: TrapVisit, trap: String) {
+    /** What is known of a guest by the time its notice is due. */
+    data class Who(val name: String?, val scan: TrapScan?)
+
+    private fun post(tag: String, news: TrapAlertPlanner.News, visit: TrapVisit, trap: String, who: Who) {
         if (!NewDeviceNotifier.allowed(context)) return
         nameChannel()
         // The password itself is not shown: a notice is seen on a locked phone too.
         val finds = TrapTexts.sorted(news.finds)
         val lines = finds.map(TrapTexts::explain) + listOfNotNull(
-            listOfNotNull(visit.ip, TrapTexts.maker(visit.mac)).joinToString(" · "),
+            listOfNotNull(who.name, visit.ip, if (who.name == null) TrapTexts.maker(visit.mac) else null).joinToString(" · "),
             if (news.ports.size == 1) TrapTexts.service(visit.service, visit.port) else tr("Ports: %s", TrapTexts.ports(news.ports)),
             news.users.takeIf { it.isNotEmpty() }?.let { tr("Names tried: %s", it.sorted().joinToString(", ")) },
+            who.scan?.let(TrapTexts::title),
         )
         manager?.notify(tag, NOTICE_ID, notice("$trap: ${finds.firstOrNull()?.let(TrapTexts::title) ?: TrapTexts.title(news.level)}", lines))
     }

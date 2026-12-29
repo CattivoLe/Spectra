@@ -105,6 +105,8 @@ final class TrapJournal {
         /// How each trap was last known to be set, for the time it is out of range.
         var statuses: [String: TrapStatus] = [:]
         var baits: [TrapBait]?
+        /// What visitors turned out to be called, by visitor.
+        var names: [String: String]?
     }
 
     nonisolated struct Forgotten: Codable, Equatable, Sendable {
@@ -180,6 +182,10 @@ final class TrapJournal {
         return guest.tries.filter { !old.contains($0) }
     }
 
+    func visits(of visitor: String, at sensor: String) -> [TrapVisit] {
+        document.visits.filter { $0.sensor == sensor && $0.visitor == visitor }
+    }
+
     func visitors(of sensor: String) -> [TrapVisitor] {
         TrapVisitor.all(document.visits.filter { $0.sensor == sensor })
     }
@@ -189,6 +195,7 @@ final class TrapJournal {
         let marks = gone.map { Forgotten(seq: $0.seq, revision: $0.revision) }
         document.forgotten[sensor] = Array((marks + (document.forgotten[sensor] ?? [])).prefix(Self.forgottenLimit))
         document.visits.removeAll { $0.sensor == sensor }
+        forgetNames()
         save()
     }
 
@@ -197,7 +204,29 @@ final class TrapJournal {
         document.visits.removeAll { $0.sensor == sensor }
         document.forgotten[sensor] = nil
         document.statuses[sensor] = nil
+        forgetNames()
         save()
+    }
+
+    // MARK: Names
+
+    func name(of visitor: String) -> String? { document.names?[visitor] }
+
+    /// Only for a guest that is still here.
+    func setName(_ name: String, of visitor: String) {
+        guard self.name(of: visitor) != name, document.visits.contains(where: { $0.visitor == visitor }) else { return }
+        let here = Set(document.visits.map(\.visitor))
+        var names = (document.names ?? [:]).filter { here.contains($0.key) }
+        names[visitor] = name
+        document.names = names
+        save()
+    }
+
+    /// The names go with their guests.
+    private func forgetNames() {
+        guard let names = document.names else { return }
+        let here = Set(document.visits.map(\.visitor)), left = names.filter { here.contains($0.key) }
+        document.names = left.isEmpty ? nil : left
     }
 
     // MARK: Alerts

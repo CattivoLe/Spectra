@@ -197,6 +197,7 @@ struct TrapView: View {
     var id: String
     @Environment(TrapGuard.self) private var traps
     @Environment(SensorLink.self) private var link
+    @Environment(LANScanner.self) private var lan
     @Environment(\.dismiss) private var dismiss
     @State private var settingUp = false
     @State private var confirmScan = false
@@ -209,6 +210,7 @@ struct TrapView: View {
         let state = TrapState(traps, id)
         let visitors = traps.journal.visitors(of: id)
         let secrets = traps.secrets()
+        let names = TrapNames(labels: lan.labels, hosts: lan.knownHosts)
         SpectraForm {
             Section {
                 Label {
@@ -250,7 +252,7 @@ struct TrapView: View {
                     NavigationLink {
                         TrapVisitorView(sensor: id, visitor: visitor.id)
                     } label: {
-                        TrapVisitorRow(visitor: visitor, find: TrapTexts.sorted(secrets.finds(in: visitor.tries)).first)
+                        TrapVisitorRow(visitor: visitor, name: visitor.name(lan, names, traps.journal), find: TrapTexts.sorted(secrets.finds(in: visitor.tries)).first)
                     }
                 }
                 if visitors.isEmpty {
@@ -313,22 +315,24 @@ struct TrapView: View {
 
 private struct TrapVisitorRow: View {
     var visitor: TrapVisitor
+    var name: String
     var find: TrapFind?
-    @Environment(LANScanner.self) private var lan
 
     var body: some View {
+        let scan = visitor.isOwn ? nil : TrapScan(visitor.visits)
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Image(systemName: TrapTexts.symbol(visitor.level))
                 .foregroundStyle(visitor.isOwn ? Color.secondary : visitor.level >= .scan ? SpectraStyle.alertText : SpectraStyle.caution)
                 .frame(width: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(visitor.isOwn ? String(localized: "This iPhone") : visitor.name(lan))
+                Text(visitor.isOwn ? String(localized: "This iPhone") : name)
                 if let find {
                     Text(TrapTexts.title(find)).font(.footnote.weight(.semibold)).foregroundStyle(SpectraStyle.alertText)
-                } else {
+                } else if scan == nil || visitor.level > .scan {
                     Text(TrapTexts.title(visitor.level)).font(.footnote)
                 }
+                if let scan { Text(TrapTexts.title(scan)).font(.footnote) }
                 Text("Ports: \(TrapTexts.ports(visitor.ports))")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -350,9 +354,17 @@ private extension TrapVisitor {
         return device
     }
 
-    @MainActor func name(_ lan: LANScanner) -> String {
-        if let device = device(lan), device.displayName != ip { return device.displayName }
-        return TrapTexts.maker(mac) ?? ip
+    /// The person's own name for it first, then what the device is called, and only then who made it.
+    @MainActor func name(_ lan: LANScanner, _ names: TrapNames, _ journal: TrapJournal) -> String {
+        ownName(lan, names, journal) ?? device(lan).flatMap { $0.displayName == ip ? nil : $0.displayName } ?? TrapTexts.maker(mac) ?? ip
+    }
+
+    /// Nil when only its maker or address is known.
+    @MainActor func ownName(_ lan: LANScanner, _ names: TrapNames, _ journal: TrapJournal) -> String? {
+        let device = device(lan), kept = journal.name(of: id)
+        if let name = device?.customName ?? names.label(ip: ip, mac: mac, kept: kept) { return name }
+        if let device, ![ip, device.identity.manufacturer, device.manufacturer].contains(device.displayName) { return device.displayName }
+        return kept ?? names.host(ip: ip, mac: mac)
     }
 }
 
@@ -365,8 +377,17 @@ private struct TrapVisitorView: View {
     @State private var showsPasswords = false
 
     var body: some View {
+        let guest = traps.journal.visitors(of: sensor).first { $0.id == visitor }
+        let names = TrapNames(labels: lan.labels, hosts: lan.knownHosts)
         SpectraForm {
-            if let guest = traps.journal.visitors(of: sensor).first(where: { $0.id == visitor }) {
+            if let guest {
+                if !guest.isOwn, let scan = TrapScan(guest.visits) {
+                    Section {
+                        Label(TrapTexts.title(scan), systemImage: "dot.viewfinder").foregroundStyle(SpectraStyle.alertText)
+                    } footer: {
+                        Text(TrapTexts.explain(scan))
+                    }
+                }
                 Section {
                     InfoRow("IP address", value: guest.ip)
                     if let mac = guest.mac { InfoRow("MAC address", value: mac) }
@@ -377,6 +398,19 @@ private struct TrapVisitorView: View {
                 } footer: {
                     if guest.mac == nil {
                         Text("The sensor could not see its hardware address: the guest may come from behind the router.")
+                    }
+                }
+                if !guest.isOwn, guest.ownName(lan, names, traps.journal) == nil, traps.reach[sensor] == .connected {
+                    Section {
+                        if traps.asking[visitor] == true {
+                            LabeledContent("Asking…") { ProgressView() }
+                        } else {
+                            Button("Find out its name", systemImage: "questionmark.bubble") { Task { await traps.askName(of: guest) } }
+                        }
+                    } footer: {
+                        Text(traps.asking[visitor] == false
+                            ? "Nobody told the name. The device may be gone, or it keeps its name to itself."
+                            : "The app asks the router and the device itself, so its owner may notice. The device chooses the name by itself, and it can be made up.")
                     }
                 }
                 if !guest.tries.isEmpty {
@@ -417,7 +451,8 @@ private struct TrapVisitorView: View {
                 Text("Nobody has knocked yet.").foregroundStyle(.secondary)
             }
         }
-        .navigationTitle(visitor)
+        .navigationTitle(guest.map { $0.isOwn ? String(localized: "This iPhone") : $0.name(lan, names, traps.journal) } ?? visitor)
+        .onDisappear { traps.forgetAsking(visitor) }
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -443,7 +478,7 @@ private struct TrapVisitRow: View {
                 if visit.request == "?" {
                     Text("Asked for something the service does not know")
                 } else if !visit.request.isEmpty {
-                    Text("Asked for: \(visit.request)")
+                    Text("Asked for: \(TrapRequest.hidingPassword(visit.request))")
                 }
                 if !visit.client.isEmpty { Text("Calls itself: \(visit.client)") }
                 if visit.last == nil { Text("The sensor did not know the time.") }

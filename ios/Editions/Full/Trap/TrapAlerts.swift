@@ -104,6 +104,15 @@ enum TrapTexts {
         return address.manufacturer
     }
 
+    static func title(_ scan: TrapScan) -> String {
+        scan.tool.map { String(localized: "This is a scanner: \($0)") } ?? String(localized: "This is a scanner")
+    }
+
+    static func explain(_ scan: TrapScan) -> String {
+        scan.tool.map { String(localized: "\($0) is a program that looks for devices, their open ports and what answers there. Somebody runs it on this device.") }
+            ?? String(localized: "It went through several ports within seconds: so do programs that look for a way in. Some TVs, routers and home apps look around the network like that too.")
+    }
+
     /// What it means that a guest tried this password.
     static func title(_ find: TrapFind) -> String {
         switch find {
@@ -149,13 +158,14 @@ enum TrapNotifier {
     }
 
     /// Shows the notice at the planned time, in place of the one that is waiting or was shown about the same guest.
-    static func show(_ plan: TrapAlertPlanner.Plan, visit: TrapVisit, trap: String, now: Date = .now) {
+    static func show(_ plan: TrapAlertPlanner.Plan, visit: TrapVisit, trap: String, name: String? = nil, scan: TrapScan? = nil, now: Date = .now) {
         let content = UNMutableNotificationContent()
         // The password itself is not shown: a notice is seen on a locked phone too.
         let finds = TrapTexts.sorted(plan.news.finds)
         content.title = "\(trap): \(finds.first.map({ TrapTexts.title($0) }) ?? TrapTexts.title(plan.news.level))"
-        let who = [visit.ip, TrapTexts.maker(visit.mac)].compactMap { $0 }.joined(separator: " · ")
+        let who = [name, visit.ip, name == nil ? TrapTexts.maker(visit.mac) : nil].compactMap { $0 }.joined(separator: " · ")
         var lines = finds.map({ TrapTexts.explain($0) }) + [who]
+        if let scan { lines.append(TrapTexts.title(scan)) }
         lines.append(plan.news.ports.count == 1
             ? TrapTexts.service(visit.service, port: visit.port)
             : String(localized: "Ports: \(TrapTexts.ports(plan.news.ports))"))

@@ -74,3 +74,23 @@ nonisolated struct TrapSecrets {
         tries.compactMap { find($0.password) }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 }
+
+/// What a guest asked for, without a password that was part of the address: `rtsp://admin:secret@…`. Mirrors TrapSecrets.kt.
+nonisolated enum TrapRequest {
+    static let hidden = "•••"
+    /// The sensor cuts a request here, so the end of an address may be missing.
+    private static let limit = 48
+
+    static func hidingPassword(_ request: String) -> String {
+        let named = request.replacingOccurrences(of: "((?:password|passwd|pass|pwd)=)[^&;/\\s]+", with: "$1\(hidden)",
+                                                 options: [.regularExpression, .caseInsensitive])
+        guard let scheme = named.range(of: "://"), let colon = named[scheme.upperBound...].firstIndex(of: ":") else { return named }
+        let start = named[...colon]
+        let rest = named[named.index(after: colon)...]
+        if let at = rest.lastIndex(of: "@") { return start + hidden + rest[at...] }
+        // No @: a port, or a password whose end was cut off.
+        let port = rest.prefix { $0 != "/" }
+        let isPort = port.count <= 5 && port.allSatisfy { $0.isASCII && $0.isNumber } && (port.count < rest.count || request.count < limit)
+        return isPort ? named : start + hidden
+    }
+}

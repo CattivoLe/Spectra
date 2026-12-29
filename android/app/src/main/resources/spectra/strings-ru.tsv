@@ -2527,6 +2527,14 @@ None of them is a bait or the password of a saved network. If you know one as yo
 Asked for something the service does not know	Спросил то, чего служба не знает
 Asked for: %s	Запросил: %s
 Calls itself: %s	Называет себя: %s
+This is a scanner	Это сканер
+This is a scanner: %s	Это сканер: %s
+%s is a program that looks for devices, their open ports and what answers there. Somebody runs it on this device.	%s — программа, которая ищет устройства, их открытые порты и то, что за ними отвечает. Кто-то запустил её на этом устройстве.
+It went through several ports within seconds: so do programs that look for a way in. Some TVs, routers and home apps look around the network like that too.	Гость за секунды прошёл по нескольким портам: так делают программы, которые ищут, куда войти. Так же осматриваются в сети некоторые телевизоры, роутеры и домашние приложения.
+Asking…	Спрашиваю…
+Find out its name	Узнать имя
+Nobody told the name. The device may be gone, or it keeps its name to itself.	Имя никто не назвал. Устройство могло уйти из сети или не сообщает своё имя.
+The app asks the router and the device itself, so its owner may notice. The device chooses the name by itself, and it can be made up.	Приложение спросит роутер и само устройство, поэтому его владелец может это заметить. Имя устройство называет само, и оно может быть выдуманным.
 The sensor did not know the time.	Сенсор не знал времени.
 Guests: %d	Гостей: %d
 The sensor pretends to be a storage, a camera or a server on your network and tells you who tries to get in. It does not scan meanwhile: it has one radio.	Сенсор притворяется хранилищем, камерой или сервером в вашей сети и сообщает, кто пытается войти. Сканировать в это время он не может: радио у него одно.

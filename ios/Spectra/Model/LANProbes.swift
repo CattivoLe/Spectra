@@ -21,22 +21,32 @@ nonisolated enum LANProbes {
     /// the iPhone itself uses another DNS server; a host with an mDNS
     /// responder answers for its own address.
     static func reverseName(_ ip: String, gateway: String?) -> String? {
-        let id = UInt16.random(in: 1 ... .max)
-        guard let query = LANIdentity.ptrQuery(for: ip, id: id) else { return nil }
-        if let gateway, gateway != ip {
-            for reply in exchangeUDP(ip: gateway, port: 53, payload: query, timeout: .milliseconds(700)) {
-                // The router's own domain (".lan", ".home") says nothing about the host.
-                if let name = LANIdentity.parsePTR(reply, id: id), let host = name.split(separator: ".").first {
-                    return String(host)
-                }
-            }
-        }
+        if let name = routerName(ip, gateway: gateway) { return name }
+        guard let query = LANIdentity.ptrQuery(for: ip, id: .random(in: 1 ... .max)) else { return nil }
         for reply in exchangeUDP(ip: ip, port: 5353, payload: query, timeout: .milliseconds(700)) {
             if let name = LANIdentity.parsePTR(reply) {
                 return name
             }
         }
         return nil
+    }
+
+    /// What the router calls the host. The host itself hears nothing of it.
+    static func routerName(_ ip: String, gateway: String?) -> String? {
+        let id = UInt16.random(in: 1 ... .max)
+        guard let gateway, gateway != ip, let query = LANIdentity.ptrQuery(for: ip, id: id) else { return nil }
+        for reply in exchangeUDP(ip: gateway, port: 53, payload: query, timeout: .milliseconds(700)) {
+            // The router's own domain (".lan", ".home") says nothing about the host.
+            if let name = LANIdentity.parsePTR(reply, id: id), let host = name.split(separator: ".").first {
+                return String(host)
+            }
+        }
+        return nil
+    }
+
+    /// Asks everybody who may know one host's name: the router, the host's mDNS, and Windows.
+    static func deviceName(_ ip: String, gateway: String?) -> String? {
+        reverseName(ip, gateway: gateway) ?? windowsHost(ip, smb: false)?.computerName
     }
 
     // MARK: UPnP

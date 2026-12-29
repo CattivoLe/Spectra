@@ -1,5 +1,11 @@
 package cattivole.spectra
 
+import cattivole.spectra.core.DeviceLabel
+import cattivole.spectra.core.DeviceLabels
+import cattivole.spectra.core.DeviceTrust
+import cattivole.spectra.core.KnownHosts
+import cattivole.spectra.core.LanDevice
+import cattivole.spectra.core.LanIdentity
 import cattivole.spectra.core.MemoryTextStore
 import cattivole.spectra.core.SensorProtocol
 import cattivole.spectra.core.TrapAlertPlanner
@@ -10,12 +16,16 @@ import cattivole.spectra.core.TrapGuest
 import cattivole.spectra.core.TrapJournal
 import cattivole.spectra.core.TrapLevel
 import cattivole.spectra.core.TrapMask
+import cattivole.spectra.core.TrapNames
 import cattivole.spectra.core.TrapProtocol
+import cattivole.spectra.core.TrapRequest
+import cattivole.spectra.core.TrapScan
 import cattivole.spectra.core.TrapServiceKind
 import cattivole.spectra.core.TrapSecrets
 import cattivole.spectra.core.TrapSetup
 import cattivole.spectra.core.TrapStatus
 import cattivole.spectra.core.TrapTry
+import cattivole.spectra.core.TrapVisit
 import cattivole.spectra.platform.TrapKnock
 import cattivole.spectra.ui.TrapTexts
 import org.junit.Assert.assertArrayEquals
@@ -364,6 +374,154 @@ class TrapTest {
         }
         // Nobody listens on the discard port.
         assertFalse(TrapKnock.knock(null, "127.0.0.1", 9, "/", 1_000))
+    }
+
+    // Passwords in an address
+
+    @Test
+    fun aPasswordInAnAddressIsNotShown() {
+        val cases = listOf(
+            "GET /" to "GET /",
+            "OPTIONS *" to "OPTIONS *",
+            "DESCRIBE rtsp://192.0.2.50:554/live" to "DESCRIBE rtsp://192.0.2.50:554/live",
+            "OPTIONS rtsp://192.0.2.50:554" to "OPTIONS rtsp://192.0.2.50:554",
+            "OPTIONS rtsp://guest@192.0.2.50:554/live" to "OPTIONS rtsp://guest@192.0.2.50:554/live",
+            "DESCRIBE rtsp://guest:Attic-2019@192.0.2.50/live" to "DESCRIBE rtsp://guest:•••@192.0.2.50/live",
+            "OPTIONS rtsp://guest:a@b/c:d@192.0.2.50/" to "OPTIONS rtsp://guest:•••@192.0.2.50/",
+            "DESCRIBE rtsp://guest:12345678901234567890123456" to "DESCRIBE rtsp://guest:•••",
+            "DESCRIBE rtsp://a-guest-with-a-very-long-na:1234" to "DESCRIBE rtsp://a-guest-with-a-very-long-na:•••",
+            "OPTIONS rtsp://guest:Attic" to "OPTIONS rtsp://guest:•••",
+            "DESCRIBE /user=admin&password=Attic&channel=1" to "DESCRIBE /user=admin&password=•••&channel=1",
+            "GET /login;PWD=Attic-2019/x" to "GET /login;PWD=•••/x",
+            "GET /user=admin&password=&channel=1" to "GET /user=admin&password=&channel=1",
+        )
+        for ((request, shown) in cases) assertEquals(shown, TrapRequest.hidingPassword(request))
+    }
+
+    // Scanners
+
+    private fun visit(port: Int, seconds: Int? = 0, level: TrapLevel = TrapLevel.TOUCH, request: String = "", client: String = "") =
+        TrapVisit(guest(seq = port % 251, port = port), "a", now, isOwn = false)
+            .copy(first = seconds?.let { now + it * 1000 }, level = level, request = request, client = client)
+
+    private fun scan(vararg visits: TrapVisit) = TrapScan.of(visits.toList())
+
+    @Test
+    fun aScannerIsKnownByItsTraces() {
+        assertEquals("Nmap", scan(visit(80, client = "Mozilla/5.0 (compatible; Nmap Scripting Engine;"))?.tool)
+        assertEquals("Nmap", scan(visit(22, client = "SSH-2.0-Nmap-SSH2-Hostkey"))?.tool)
+        assertEquals("Nmap", scan(visit(80, request = "GET /nice%20ports%2C/Tri%6Eity.txt%2ebak"))?.tool)
+        assertEquals("masscan", scan(visit(80, client = "masscan/1.3 (https://github.com/robertdavidgr"))?.tool)
+        assertEquals("ZGrab", scan(visit(80, client = "Mozilla/5.0 zgrab/0.x"))?.tool)
+        assertNull(scan(visit(80, request = "GET /", client = "curl/8.7.1")))
+        assertNull(scan())
+    }
+
+    @Test
+    fun severalPortsWithinSecondsAreAScan() {
+        assertNotNull(scan(visit(22), visit(80, 4), visit(445, 10)))
+        assertNull(scan(visit(22), visit(80, 4), visit(445, 11)))
+        assertNull(scan(visit(22), visit(80, 4), visit(80, 5)))
+        // An hour later, after somebody else's knock.
+        assertEquals(TrapScan(null), scan(visit(21, -3600), visit(22), visit(80, 4), visit(445, 9)))
+        // Without times nothing is known; the sensor's own word is enough.
+        assertNull(scan(visit(22, null), visit(80, null), visit(445, null)))
+        assertNotNull(scan(visit(22, null, TrapLevel.SCAN)))
+        // It signs in later: a scan still.
+        assertNotNull(scan(visit(22, level = TrapLevel.LOGIN), visit(80, level = TrapLevel.LOGIN), visit(445, level = TrapLevel.LOGIN)))
+    }
+
+    @Test
+    fun thisAppIsAScannerOnlyWhenItScans() {
+        assertNull(scan(visit(80, client = "Spectra")))
+        assertEquals("Spectra", scan(visit(80, level = TrapLevel.SCAN, client = "Spectra"))?.tool)
+    }
+
+    // Names
+
+    private val mac = "3C:22:FB:11:22:33"
+
+    @Test
+    fun aGuestIsNamedAfterAnEarlierScan() {
+        val names = TrapNames(
+            hosts = listOf(
+                listOf("mac:3C:22:FB:11:22:33", "name:office-pc", "ip:192.168.1.7"), listOf("name:printer", "ip:192.168.1.50"),
+                listOf("name:tv", "ip:192.168.1.60"), listOf("name:tablet", "ip:192.168.1.60"), listOf("ip:192.168.1.61"),
+                listOf("mac:00:11:22:33:44:55", "name:nas", "ip:192.168.1.62"),
+            ),
+        )
+        // The hardware address is surer than the one on the network.
+        assertEquals("office-pc", names.host("192.168.1.50", mac))
+        assertEquals("printer", names.host("192.168.1.50", null))
+        assertEquals("printer", names.host("192.168.1.50", "AA:BB:CC:00:00:01"))
+        // Two devices had it, one has no name, one is another device.
+        assertNull(names.host("192.168.1.60", null))
+        assertNull(names.host("192.168.1.61", null))
+        assertNull(names.host("192.168.1.62", "AA:BB:CC:00:00:01"))
+        assertEquals("nas", names.host("192.168.1.62", null))
+    }
+
+    @Test
+    fun thePersonsLabelIsFound() {
+        val names = TrapNames(
+            labels = mapOf(
+                "mac:3C:22:FB:11:22:33" to DeviceLabel("My laptop"), "name:printer" to DeviceLabel("Printer in the hall"),
+                "name:office-pc" to DeviceLabel("Work", prints = listOf("mac:00:11:22:33:44:55", "name:office-pc")),
+                "name:tv" to DeviceLabel(trust = DeviceTrust.TRUSTED),
+            ),
+            hosts = listOf(listOf("name:printer", "ip:192.168.1.50"), listOf("name:tv", "ip:192.168.1.60")),
+        )
+        assertEquals("My laptop", names.label("192.168.1.9", mac, null))
+        assertEquals("Printer in the hall", names.label("192.168.1.50", null, null))
+        assertEquals("Printer in the hall", names.label("192.168.1.9", null, "Printer.local"))
+        // The same name on another card is another device.
+        assertNull(names.label("192.168.1.9", "AA:BB:CC:00:00:01", "Office-PC"))
+        assertEquals("Work", names.label("192.168.1.9", null, "Office-PC"))
+        assertNull(names.label("192.168.1.60", null, null))
+    }
+
+    @Test
+    fun namesAreReadFromWhatTheScansLeft() {
+        val store = MemoryTextStore()
+        val device = LanDevice("192.168.1.50").apply { hostnames = listOf("Office-PC.local") }
+        KnownHosts(store).classify(listOf(device), "home")
+        DeviceLabels(store).set(DeviceLabel("Work"), device)
+        val names = TrapNames(DeviceLabels(store), KnownHosts(store))
+        assertEquals("office-pc", names.host("192.168.1.50", null))
+        assertEquals("Work", names.label("192.168.1.50", null, null))
+    }
+
+    @Test
+    fun namesAreKeptAsLongAsTheirGuests() {
+        val files = MemoryTextStore()
+        val journal = TrapJournal(files)
+        journal.setName(mac, "Nobody")
+        assertNull(journal.name(mac))
+        journal.receive(guest(), "a", now = now)
+        journal.receive(guest(), "b", now = now)
+        journal.setName(mac, "Office-PC")
+        assertEquals("Office-PC", TrapJournal(files).name(mac))
+        journal.clear("a")
+        assertEquals("Office-PC", journal.name(mac))
+        journal.remove("b")
+        assertNull(journal.name(mac))
+    }
+
+    @Test
+    fun aReverseLookupReadsTheRoutersDhcpName() {
+        val query = LanIdentity.ptrQuery("192.168.1.57", 0x1234)!!
+        assertEquals(43, query.size)
+        assertArrayEquals(byteArrayOf(0x12, 0x34), query.copyOf(2))
+        assertNull(LanIdentity.ptrQuery("not an ip", 1))
+
+        val head = query.copyOf().also { it[2] = 0x81.toByte(); it[3] = 0x80.toByte(); it[7] = 1 }
+        val target = byteArrayOf(14) + "Galaxy-Z-Fold4".encodeToByteArray() + byteArrayOf(3) + "lan".encodeToByteArray() + byteArrayOf(0)
+        val reply = head + byteArrayOf(0xC0.toByte(), 0x0C, 0, 0x0C, 0, 1, 0, 0, 0x0E, 0x10, 0, target.size.toByte()) + target
+        assertEquals("Galaxy-Z-Fold4.lan", LanIdentity.parsePtr(reply, 0x1234))
+        assertNull(LanIdentity.parsePtr(reply, 0x9999))
+        // Cut short, or no answer at all.
+        for (size in 0 until reply.size) assertNull(LanIdentity.parsePtr(reply.copyOf(size)))
+        assertNull(LanIdentity.parsePtr(query))
     }
 
     @Test

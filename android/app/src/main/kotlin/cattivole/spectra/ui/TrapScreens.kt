@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Delete
@@ -61,8 +62,12 @@ import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.TrapFind
+import cattivole.spectra.core.TrapJournal
 import cattivole.spectra.core.TrapLevel
 import cattivole.spectra.core.TrapMask
+import cattivole.spectra.core.TrapNames
+import cattivole.spectra.core.TrapRequest
+import cattivole.spectra.core.TrapScan
 import cattivole.spectra.core.TrapSetup
 import cattivole.spectra.core.TrapStatus
 import cattivole.spectra.core.TrapTry
@@ -271,6 +276,7 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
     val connected = traps.reach(id) == TrapGuard.Reach.CONNECTED
     val visitors = traps.journal.visitors(id)
     val secrets = remember(model.generation) { traps.secrets() }
+    val names = remember(model.generation) { TrapNames(model.lan.labels, model.lan.knownHosts) }
     val context = LocalContext.current
     var namesBait by remember { mutableStateOf(false) }
     if (namesBait) {
@@ -333,7 +339,7 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
             card(header = tr("Guests"), key = "guests-none", footer = about, rows = listOf { QuietRow(tr("Nobody has knocked yet.")) })
         }
         cardSection(visitors, header = tr("Guests"), footer = about, key = { "guest-${it.id}" }, sectionKey = "guests", dividerInset = 70.dp) { visitor ->
-            TrapVisitorRow(visitor, visitor.name(model.lan.devices), TrapTexts.sorted(secrets.finds(visitor.tries)).firstOrNull(), now) { nav.trapGuest(id, visitor.id) }
+            TrapVisitorRow(visitor, visitor.name(model.lan.devices, names, traps.journal), TrapTexts.sorted(secrets.finds(visitor.tries)).firstOrNull(), now) { nav.trapGuest(id, visitor.id) }
         }
         if (status != null) trapBaits(traps.journal.baits, onNew = { namesBait = true }) { nav.trapBait(id, it.id) }
         card(
@@ -388,9 +394,13 @@ private fun QuietRow(text: String) {
 
 @Composable
 private fun TrapVisitorRow(visitor: TrapVisitor, name: String, find: TrapFind?, now: Long, onOpen: () -> Unit) {
+    val scan = if (visitor.isOwn) null else remember(visitor) { TrapScan.of(visitor.visits) }
     ListRow(
         title = if (visitor.isOwn) tr("This phone") else name,
-        subtitle = find?.let(TrapTexts::title) ?: TrapTexts.title(visitor.level),
+        subtitle = listOfNotNull(
+            find?.let(TrapTexts::title) ?: TrapTexts.title(visitor.level).takeIf { scan == null || visitor.level > TrapLevel.SCAN },
+            scan?.let(TrapTexts::title),
+        ).joinToString("\n"),
         alert = find != null,
         detail = "${tr("Ports: %s", TrapTexts.ports(visitor.ports))} · ${ago(visitor.last, now)}",
         leading = {
@@ -413,8 +423,20 @@ private fun TrapVisitor.device(devices: List<LanDevice>): LanDevice? {
     return devices.firstOrNull { it.ipAddress == ip && (mac == null || it.macAddress == null) }
 }
 
-private fun TrapVisitor.name(devices: List<LanDevice>): String =
-    device(devices)?.displayName?.takeIf { it != ip } ?: TrapTexts.maker(mac) ?: ip
+/** The person's own name for it first, then what the device is called, and only then who made it. */
+private fun TrapVisitor.name(devices: List<LanDevice>, names: TrapNames, journal: TrapJournal): String =
+    ownName(devices, names, journal) ?: device(devices)?.displayName?.takeIf { it != ip } ?: TrapTexts.maker(mac) ?: ip
+
+/** Null when only its maker or address is known. */
+private fun TrapVisitor.ownName(devices: List<LanDevice>, names: TrapNames, journal: TrapJournal): String? {
+    val device = device(devices)
+    val kept = journal.name(id)
+    return device?.customName
+        ?: names.label(ip, mac, kept)
+        ?: device?.displayName?.takeIf { it !in setOf(ip, device.identity.manufacturer, device.manufacturer) }
+        ?: kept
+        ?: names.host(ip, mac)
+}
 
 /** One guest: what it is and all it did. */
 @Composable
@@ -424,10 +446,26 @@ fun TrapGuestScreen(model: SpectraModel, nav: Navigator, id: String, visitor: St
     val guest = journal.visitors(id).firstOrNull { it.id == visitor }
     val secrets = remember(model.generation) { model.traps.secrets() }
     var showsPasswords by remember { mutableStateOf(false) }
-    SpectraScreen(title = visitor, onBack = nav::back) {
+    val names = remember(model.generation) { TrapNames(model.lan.labels, model.lan.knownHosts) }
+    // An old answer says nothing about today.
+    DisposableEffect(visitor) { onDispose { model.traps.forgetAsking(visitor) } }
+    val title = when {
+        guest == null -> visitor
+        guest.isOwn -> tr("This phone")
+        else -> guest.name(model.lan.devices, names, journal)
+    }
+    SpectraScreen(title = title, onBack = nav::back) {
         if (guest == null) {
             card(key = "gone", rows = listOf { QuietRow(tr("Nobody has knocked yet.")) })
             return@SpectraScreen
+        }
+        val scan = if (guest.isOwn) null else TrapScan.of(guest.visits)
+        if (scan != null) {
+            card(
+                key = "scan",
+                footer = TrapTexts.explain(scan),
+                rows = listOf { ListRow(title = TrapTexts.title(scan), leading = { IconTile(Icons.Rounded.Radar, Spectra.colors.danger) }) },
+            )
         }
         card(
             key = "who",
@@ -441,6 +479,24 @@ fun TrapGuestScreen(model: SpectraModel, nav: Navigator, id: String, visitor: St
                 }
             },
         )
+        if (!guest.isOwn && guest.ownName(model.lan.devices, names, journal) == null && model.traps.reach(id) == TrapGuard.Reach.CONNECTED) {
+            val asking = model.traps.isAsking(visitor)
+            card(
+                key = "name",
+                footer = if (asking == false) {
+                    tr("Nobody told the name. The device may be gone, or it keeps its name to itself.")
+                } else {
+                    tr("The app asks the router and the device itself, so its owner may notice. The device chooses the name by itself, and it can be made up.")
+                },
+                rows = listOf {
+                    if (asking == true) {
+                        QuietRow(tr("Asking…"))
+                    } else {
+                        ActionRow(tr("Find out its name"), Icons.Rounded.Badge, onClick = { model.traps.askName(guest) })
+                    }
+                },
+            )
+        }
         val tries = guest.tries
         if (tries.isNotEmpty()) {
             card(
@@ -513,7 +569,7 @@ private fun TrapVisitRow(visit: TrapVisit) {
         when (visit.request) {
             "" -> null
             "?" -> tr("Asked for something the service does not know")
-            else -> tr("Asked for: %s", visit.request)
+            else -> tr("Asked for: %s", TrapRequest.hidingPassword(visit.request))
         },
         if (visit.client.isNotEmpty()) tr("Calls itself: %s", visit.client) else null,
         if (visit.last == null) tr("The sensor did not know the time.") else null,

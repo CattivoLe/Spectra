@@ -160,8 +160,8 @@ struct SensorView: View {
 
                 if !link.isConnected {
                     Section {
-                        ShareLink(item: SensorFirmware.flasher) {
-                            Label("Send the flasher page to a computer", systemImage: "square.and.arrow.up")
+                        Link(destination: SensorFirmware.flasher) {
+                            Label("Open the flasher page", systemImage: "safari")
                         }
                     } header: {
                         Text("First time")

@@ -4,6 +4,7 @@ import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.TrapFind
 import cattivole.spectra.core.TrapLevel
 import cattivole.spectra.core.TrapMask
+import cattivole.spectra.core.TrapScan
 import cattivole.spectra.core.TrapServiceKind
 import cattivole.spectra.core.TrapStatus
 
@@ -35,6 +36,12 @@ object TrapTexts {
     fun ports(ports: Collection<Int>): String = ports.sorted().joinToString(", ")
 
     fun maker(mac: String?): String? = mac?.let(MacAddress::parse)?.vendor()
+
+    fun title(scan: TrapScan): String = scan.tool?.let { tr("This is a scanner: %s", it) } ?: tr("This is a scanner")
+
+    fun explain(scan: TrapScan): String =
+        scan.tool?.let { tr("%s is a program that looks for devices, their open ports and what answers there. Somebody runs it on this device.", it) }
+            ?: tr("It went through several ports within seconds: so do programs that look for a way in. Some TVs, routers and home apps look around the network like that too.")
 
     /** What it means that a guest tried this password. */
     fun title(find: TrapFind): String = when (find) {

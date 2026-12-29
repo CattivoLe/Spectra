@@ -305,6 +305,154 @@ struct TrapTests {
         #expect(await TrapKnock.knock("127.0.0.1", port: 9, path: "/", limit: .seconds(1)) == false)
     }
 
+    // MARK: Passwords in an address
+
+    @Test func aPasswordInAnAddressIsNotShown() {
+        let cases = [
+            ("GET /", "GET /"),
+            ("OPTIONS *", "OPTIONS *"),
+            ("DESCRIBE rtsp://192.0.2.50:554/live", "DESCRIBE rtsp://192.0.2.50:554/live"),
+            ("OPTIONS rtsp://192.0.2.50:554", "OPTIONS rtsp://192.0.2.50:554"),
+            ("OPTIONS rtsp://guest@192.0.2.50:554/live", "OPTIONS rtsp://guest@192.0.2.50:554/live"),
+            ("DESCRIBE rtsp://guest:Attic-2019@192.0.2.50/live", "DESCRIBE rtsp://guest:•••@192.0.2.50/live"),
+            ("OPTIONS rtsp://guest:a@b/c:d@192.0.2.50/", "OPTIONS rtsp://guest:•••@192.0.2.50/"),
+            ("DESCRIBE rtsp://guest:12345678901234567890123456", "DESCRIBE rtsp://guest:•••"),
+            ("DESCRIBE rtsp://a-guest-with-a-very-long-na:1234", "DESCRIBE rtsp://a-guest-with-a-very-long-na:•••"),
+            ("OPTIONS rtsp://guest:Attic", "OPTIONS rtsp://guest:•••"),
+            ("DESCRIBE /user=admin&password=Attic&channel=1", "DESCRIBE /user=admin&password=•••&channel=1"),
+            ("GET /login;PWD=Attic-2019/x", "GET /login;PWD=•••/x"),
+            ("GET /user=admin&password=&channel=1", "GET /user=admin&password=&channel=1"),
+        ]
+        for (request, shown) in cases { #expect(TrapRequest.hidingPassword(request) == shown) }
+    }
+
+    // MARK: Scanners
+
+    private func visit(_ port: UInt16, at seconds: TimeInterval? = 0, level: TrapLevel = .touch, request: String = "", client: String = "") -> TrapVisit {
+        var visit = TrapVisit(guest(seq: UInt32(port % 251), port: port), from: "a", at: now, isOwn: false)
+        visit.first = seconds.map { now.addingTimeInterval($0) }
+        visit.level = level
+        visit.request = request
+        visit.client = client
+        return visit
+    }
+
+    @Test func aScannerIsKnownByItsTraces() {
+        #expect(TrapScan([visit(80, client: "Mozilla/5.0 (compatible; Nmap Scripting Engine;")])?.tool == "Nmap")
+        #expect(TrapScan([visit(22, client: "SSH-2.0-Nmap-SSH2-Hostkey")])?.tool == "Nmap")
+        #expect(TrapScan([visit(80, request: "GET /nice%20ports%2C/Tri%6Eity.txt%2ebak")])?.tool == "Nmap")
+        #expect(TrapScan([visit(80, client: "masscan/1.3 (https://github.com/robertdavidgr")])?.tool == "masscan")
+        #expect(TrapScan([visit(80, client: "Mozilla/5.0 zgrab/0.x")])?.tool == "ZGrab")
+        #expect(TrapScan([visit(80, request: "GET /", client: "curl/8.7.1")]) == nil)
+        #expect(TrapScan([]) == nil)
+    }
+
+    @Test func severalPortsWithinSecondsAreAScan() {
+        #expect(TrapScan([visit(22), visit(80, at: 4), visit(445, at: 10)]) != nil)
+        #expect(TrapScan([visit(22), visit(80, at: 4), visit(445, at: 11)]) == nil)
+        #expect(TrapScan([visit(22), visit(80, at: 4), visit(80, at: 5)]) == nil)
+        // An hour later, after somebody else's knock.
+        #expect(TrapScan([visit(21, at: -3600), visit(22), visit(80, at: 4), visit(445, at: 9)])?.tool == nil)
+        // Without times nothing is known; the sensor's own word is enough.
+        #expect(TrapScan([visit(22, at: nil), visit(80, at: nil), visit(445, at: nil)]) == nil)
+        #expect(TrapScan([visit(22, at: nil, level: .scan)]) != nil)
+        // It signs in later: a scan still.
+        #expect(TrapScan([visit(22, level: .login), visit(80, level: .login), visit(445, level: .login)]) != nil)
+    }
+
+    @Test func thisAppIsAScannerOnlyWhenItScans() {
+        #expect(TrapScan([visit(80, client: "Spectra")]) == nil)
+        #expect(TrapScan([visit(80, level: .scan, client: "Spectra")])?.tool == "Spectra")
+    }
+
+    // MARK: Names
+
+    private let mac = "3C:22:FB:11:22:33"
+
+    @Test func aGuestIsNamedAfterAnEarlierScan() {
+        let names = TrapNames(hosts: [
+            ["mac:3C:22:FB:11:22:33", "name:office-pc", "ip:192.168.1.7"], ["name:printer", "ip:192.168.1.50"],
+            ["name:tv", "ip:192.168.1.60"], ["name:tablet", "ip:192.168.1.60"], ["ip:192.168.1.61"], ["mac:00:11:22:33:44:55", "name:nas", "ip:192.168.1.62"],
+        ])
+        // The hardware address is surer than the one on the network.
+        #expect(names.host(ip: "192.168.1.50", mac: mac) == "office-pc")
+        #expect(names.host(ip: "192.168.1.50", mac: nil) == "printer")
+        #expect(names.host(ip: "192.168.1.50", mac: "AA:BB:CC:00:00:01") == "printer")
+        // Two devices had it, one has no name, one is another device.
+        #expect(names.host(ip: "192.168.1.60", mac: nil) == nil)
+        #expect(names.host(ip: "192.168.1.61", mac: nil) == nil)
+        #expect(names.host(ip: "192.168.1.62", mac: "AA:BB:CC:00:00:01") == nil)
+        #expect(names.host(ip: "192.168.1.62", mac: nil) == "nas")
+    }
+
+    @Test func thePersonsLabelIsFound() {
+        let names = TrapNames(
+            labels: [
+                "mac:3C:22:FB:11:22:33": DeviceLabel(name: "My laptop"), "name:printer": DeviceLabel(name: "Printer in the hall"),
+                "name:office-pc": DeviceLabel(name: "Work", prints: ["mac:00:11:22:33:44:55", "name:office-pc"]), "name:tv": DeviceLabel(trust: .trusted),
+            ],
+            hosts: [["name:printer", "ip:192.168.1.50"], ["name:tv", "ip:192.168.1.60"]]
+        )
+        #expect(names.label(ip: "192.168.1.9", mac: mac, kept: nil) == "My laptop")
+        #expect(names.label(ip: "192.168.1.50", mac: nil, kept: nil) == "Printer in the hall")
+        #expect(names.label(ip: "192.168.1.9", mac: nil, kept: "Printer.local") == "Printer in the hall")
+        // The same name on another card is another device.
+        #expect(names.label(ip: "192.168.1.9", mac: "AA:BB:CC:00:00:01", kept: "Office-PC") == nil)
+        #expect(names.label(ip: "192.168.1.9", mac: nil, kept: "Office-PC") == "Work")
+        #expect(names.label(ip: "192.168.1.60", mac: nil, kept: nil) == nil)
+    }
+
+    @Test func namesAreKeptAsLongAsTheirGuests() async {
+        let file = FileManager.default.temporaryDirectory.appending(path: "trap-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let journal = TrapJournal(file: file)
+        journal.setName("Nobody", of: mac)
+        #expect(journal.name(of: mac) == nil)
+        journal.receive(guest(), from: "a", at: now)
+        journal.receive(guest(), from: "b", at: now)
+        journal.setName("Office-PC", of: mac)
+        await journal.flush()
+        #expect(TrapJournal(file: file).name(of: mac) == "Office-PC")
+        journal.clear("a")
+        #expect(journal.name(of: mac) == "Office-PC")
+        journal.remove("b")
+        #expect(journal.name(of: mac) == nil)
+    }
+
+    @Test func aNoticeNamesTheGuest() async throws {
+        let traps = try standingGuard()
+        var shown: [(name: String?, scan: TrapScan?)] = [], asked: [Bool] = []
+        traps.known = { TrapNames() }
+        traps.showNotice = { shown.append(($3, $4)) }
+        traps.ask = { _, directly in asked.append(directly); return directly ? nil : "Office-PC" }
+        traps.receive(message(1, request: "GET /nice%20ports"), from: "a")
+        #expect(shown.count == 1 && shown[0].name == nil && shown[0].scan?.tool == "Nmap")
+        // The router tells the name before the notice is due: it is put in place of the first one.
+        for _ in 0..<200 where shown.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(shown.count == 2 && shown[1].name == "Office-PC")
+        #expect(traps.journal.name(of: mac) == "Office-PC")
+        traps.receive(message(2, request: "GET /"), from: "a")
+        #expect(shown.last?.name == "Office-PC")
+        // The guest itself was never asked.
+        #expect(asked == [false])
+    }
+
+    @Test func aSilentGuestStaysWithoutAName() async throws {
+        let traps = try standingGuard()
+        traps.known = { TrapNames() }
+        traps.showNotice = { _, _, _, _, _ in }
+        traps.ask = { _, _ in nil }
+        traps.receive(message(1), from: "a")
+        let guest = try #require(traps.journal.visitors(of: "a").first)
+        await traps.askName(of: guest)
+        #expect(traps.asking[guest.id] == false)
+        traps.forgetAsking(guest.id)
+        #expect(traps.asking.isEmpty)
+        traps.ask = { _, _ in "Office-PC" }
+        await traps.askName(of: guest)
+        #expect(traps.asking.isEmpty && traps.journal.name(of: mac) == "Office-PC")
+    }
+
     /// A guard without Bluetooth: messages are handed to it.
     private func standingGuard() throws -> TrapGuard {
         let name = "trap-tests-\(UUID().uuidString)"
