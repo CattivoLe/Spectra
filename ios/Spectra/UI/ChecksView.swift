@@ -124,14 +124,14 @@ struct ChecksView: View {
             let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             row {
                 HStack(spacing: 12) {
-                    TrafficLight(access: path.light, lamp: 11)
+                    FindingMark(path.access?.sign ?? .unknown).font(.title)
                     verdict
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 checkButton
             }
             .padding(.vertical, 4)
-            // The line under the row starts at the traffic light, not at the text after it.
+            // The line under the row starts at the sign, not at the text after it.
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             if probe.running {
                 VStack(alignment: .leading, spacing: 8) {

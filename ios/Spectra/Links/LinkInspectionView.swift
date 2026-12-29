@@ -73,8 +73,7 @@ struct LinkInspectionView: View {
                         Label {
                             Text(nested.site.isEmpty ? nested.link : nested.site)
                         } icon: {
-                            Image(systemName: nested.verdict.symbol)
-                                .foregroundStyle(nested.verdict.color)
+                            FindingMark(nested.verdict.sign)
                         }
                     }
                 }
@@ -202,8 +201,7 @@ struct LinkInspectionView: View {
                                 .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     } icon: {
-                        Image(systemName: final.verdict.symbol)
-                            .foregroundStyle(final.verdict.color)
+                        FindingMark(final.verdict.sign)
                     }
                     if Self.sameAddress(trace.final, url) {
                         // No redirect: the link already is its final address.
@@ -267,9 +265,8 @@ private struct VerdictHeader: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: verdict.symbol)
+            FindingMark(verdict.sign)
                 .font(.system(size: 34))
-                .foregroundStyle(verdict.color)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verdict.title)
                     .font(.headline)
@@ -290,24 +287,7 @@ private struct FindingRow: View {
         Label {
             Text(finding.text)
         } icon: {
-            Image(systemName: symbol)
-                .foregroundStyle(color)
-        }
-    }
-
-    private var symbol: String {
-        switch finding.severity {
-        case .danger: "xmark.octagon.fill"
-        case .caution: "exclamationmark.triangle.fill"
-        case .info: finding.kind == .official ? "checkmark.seal.fill" : "info.circle"
-        }
-    }
-
-    private var color: Color {
-        switch finding.severity {
-        case .danger: SpectraStyle.alertText
-        case .caution: SpectraStyle.caution
-        case .info: finding.kind == .official ? SpectraStyle.accentText : SpectraStyle.secondaryText
+            FindingMark(finding.sign)
         }
     }
 }
@@ -331,21 +311,21 @@ extension LinkInspection.Verdict {
         }
     }
 
-    var symbol: String {
+    nonisolated var sign: FindingSign {
         switch self {
-        case .noFlags: "checkmark.shield.fill"
-        case .caution: "exclamationmark.triangle.fill"
-        case .suspicious: "exclamationmark.shield.fill"
-        case .dangerous: "xmark.shield.fill"
+        case .noFlags: .fine
+        case .caution, .suspicious: .soon
+        case .dangerous: .now
         }
     }
+}
 
-    var color: Color {
-        switch self {
-        case .noFlags: SpectraStyle.accentText
-        case .caution: SpectraStyle.caution
-        case .suspicious: SpectraStyle.caution
-        case .dangerous: SpectraStyle.alertText
+nonisolated extension LinkInspection.Finding {
+    var sign: FindingSign {
+        switch severity {
+        case .danger: .now
+        case .caution: .soon
+        case .info: kind == .official ? .fine : .tip
         }
     }
 }

@@ -537,7 +537,7 @@ struct SensorBar: View {
     }
 }
 
-/// One live security finding, colored by severity. Expanded, it says what the
+/// One live security finding with the sign of its level. Expanded, it says what the
 /// finding means; the rows under it list what raised it.
 struct ThreatRow: View {
     var finding: Threats.Finding
@@ -557,18 +557,14 @@ struct ThreatRow: View {
             if let art {
                 DeviceArtView(art: art)
             } else {
-                Image(systemName: "exclamationmark.shield.fill")
+                FindingMark(finding.weight)
                     .font(.title2)
-                    .foregroundStyle(finding.weight.markColor)
                     .frame(width: 40, height: 40)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Circle()
-                        .fill(finding.weight.markColor)
-                        .frame(width: 7, height: 7)
-                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
-                        .accessibilityLabel(Text(finding.weight.label))
+                    // Without a drawing the sign stands in its place.
+                    if art != nil { FindingMark(finding.weight).font(.subheadline) }
                     Text(finding.title)
                         .font(.body.weight(.semibold))
                 }
@@ -737,11 +733,13 @@ struct NetworkRow: View {
             .foregroundStyle(reading.ssid == nil ? SpectraStyle.secondaryText : Color.primary)
     }
 
+    /// A lock, or the sign of the level when the protection asks for something; the line below names the protection.
+    /// Red only for the person's own network: a neighbour's cannot be fixed.
     private func lockText(_ reading: AccessPointReading) -> Text {
-        Text(Image(systemName: reading.securitySymbol))
+        let level = weight.flatMap { $0 >= .soon ? $0 : nil }
+        return Text(Image(systemName: level?.sign.symbol ?? reading.securitySymbol))
             .font(.caption)
-            // Red only for the person's own network: a neighbour's cannot be fixed.
-            .foregroundStyle((weight ?? .tip).color)
+            .foregroundStyle((level ?? .tip).color)
     }
 }
 

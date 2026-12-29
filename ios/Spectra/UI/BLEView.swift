@@ -581,11 +581,13 @@ struct TrackerRow: View {
                             .lineLimit(1)
                     }
                 }
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(assessment.weight.color)
-                    .accessibilityLabel(assessment.weight >= .soon ? Text(verbatim: "\(assessment.weight.label): \(detail)") : Text(detail))
-                    .lineLimit(large ? nil : 2)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if assessment.weight >= .soon { FindingMark(assessment.weight) }
+                    Text(detail)
+                        .lineLimit(large ? nil : 2)
+                }
+                .font(.caption)
+                .foregroundStyle(assessment.weight.color)
                 if large { level }
             }
             Spacer(minLength: 8)

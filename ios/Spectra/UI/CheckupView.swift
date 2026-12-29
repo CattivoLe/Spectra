@@ -571,7 +571,7 @@ private struct CheckupActionRow: View {
             let weight = action.knownWeight ?? .tip
             let title = CheckupTexts.title(action)
             VStack(alignment: .leading, spacing: 3) {
-                MarkedText(text: Text(CheckupTexts.weight(weight)), symbol: weight.symbol)
+                MarkedText(text: Text(CheckupTexts.weight(weight)), symbol: weight.sign.symbol)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(weight.color)
                 Text(title).foregroundStyle(Color.primary)
@@ -686,11 +686,11 @@ private struct CheckupDevicesView: View {
 /// A sign and a word close together: a `Label` in a list keeps the sign in a wide column.
 struct MarkedText: View {
     var text: Text
-    var symbol: String
+    var symbol: String?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: symbol).accessibilityHidden(true)
+            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
             text
         }
     }

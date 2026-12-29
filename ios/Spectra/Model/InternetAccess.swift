@@ -64,7 +64,7 @@ nonisolated struct ResourceReach: Codable, Equatable, Sendable, Identifiable {
     var id: String { host }
 }
 
-/// The traffic light: what this connection lets through.
+/// What this connection lets through.
 nonisolated enum InternetAccess: String, Codable, Sendable {
     /// Foreign sites open and so do the services that are often blocked.
     case full

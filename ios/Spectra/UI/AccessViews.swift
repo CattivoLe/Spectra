@@ -18,49 +18,16 @@ extension InternetAccess {
         case .none: linkText("Neither foreign sites nor allow-listed ones answer.")
         }
     }
-
-    /// A real signal's colours, the same in light and dark: the lamps sit in a dark housing either way.
-    fileprivate var lamp: Color {
-        switch self {
-        case .full: Color(hex: 0x30D158)
-        case .filtered, .whitelistOnly: Color(hex: 0xFFC400)
-        case .none: Color(hex: 0xFF3B30)
-        }
-    }
 }
 
-/// Three lamps in a dark housing, one lit: green for the open internet, yellow for blocked services or an allow-list,
-/// red for nothing. An unlit lamp keeps a dim tint of its own colour, so all three read as lamps.
-struct TrafficLight: View {
-    var access: InternetAccess?
-    var lamp: CGFloat = 12
-
-    var body: some View {
-        VStack(spacing: lamp * 0.3) {
-            // Blocked services and an allow-list share the yellow lamp; the title tells them apart.
-            ForEach([InternetAccess.none, .whitelistOnly, .full], id: \.self) { state in
-                let lit = access?.lamp == state.lamp
-                Circle()
-                    .fill(state.lamp.opacity(lit ? 1 : 0.22))
-                    .frame(width: lamp, height: lamp)
-                    .shadow(color: lit ? state.lamp.opacity(0.9) : .clear, radius: lamp * 0.45)
-            }
-        }
-        .padding(lamp * 0.4)
-        .background(Color(hex: 0x26282C), in: .rect(cornerRadius: lamp * 0.7))
-        // The title next to it says the same in words.
-        .accessibilityHidden(true)
-    }
-}
-
-/// The verdict with its lamp, and the sites behind it.
+/// The verdict with its sign, and the sites behind it.
 struct AccessSection: View {
     var report: AccessReport
 
     var body: some View {
         Section {
             HStack(spacing: 14) {
-                TrafficLight(access: report.verdict)
+                FindingMark(report.verdict.sign).font(.title)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(report.verdict.title)
                         .font(.headline)
@@ -99,7 +66,7 @@ private struct ReachRow: View {
     var body: some View {
         LabeledContent {
             Text(reach.ok ? millis(reach.millis ?? 0) : linkText("No reply"))
-                .foregroundStyle(reach.ok ? SpectraStyle.accentText : SpectraStyle.alertText)
+                .foregroundStyle(reach.sign.color)
                 .monospacedDigit()
         } label: {
             VStack(alignment: .leading, spacing: 1) {
@@ -252,11 +219,6 @@ private struct ResourceChip: View {
     var check: () -> Void
     var remove: () -> Void
 
-    private var color: Color {
-        guard let reach else { return SpectraStyle.secondaryText }
-        return reach.ok ? Color(light: 0x2E9E6B, dark: 0x6CC79B) : SpectraStyle.alert
-    }
-
     var body: some View {
         // A menu of its own per chip, not .contextMenu: inside one List row
         // SwiftUI handed a long press to the wrong chip and removed another site.
@@ -269,9 +231,8 @@ private struct ResourceChip: View {
                     ProgressView()
                         .controlSize(.mini)
                 } else {
-                    Circle()
-                        .fill(reach == nil ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(color))
-                        .frame(width: 7, height: 7)
+                    FindingMark(reach?.sign ?? .unknown)
+                        .font(.caption)
                 }
                 Text(host)
                     .font(.subheadline.weight(.medium))
@@ -287,7 +248,7 @@ private struct ResourceChip: View {
             .foregroundStyle(Color.primary)
             .background(SpectraStyle.card, in: .capsule)
             .overlay {
-                Capsule().strokeBorder(reach?.ok == false && !checking ? SpectraStyle.alert.opacity(0.5) : Color.primary.opacity(0.1))
+                Capsule().strokeBorder(reach?.ok == false && !checking ? SpectraStyle.caution.opacity(0.5) : Color.primary.opacity(0.1))
             }
             .contentShape(.capsule)
         } primaryAction: {

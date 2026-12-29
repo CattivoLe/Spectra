@@ -73,8 +73,7 @@ struct NetworkDetailView: View {
                             Text(note.text)
                                 .accessibilityLabel(Text(verbatim: "\(note.weight.label): \(note.text)"))
                         } icon: {
-                            Image(systemName: note.weight == .tip ? "info.circle.fill" : note.weight.symbol)
-                                .foregroundStyle(note.weight.color)
+                            FindingMark(note.weight.sign)
                         }
                         .font(.subheadline)
                     }

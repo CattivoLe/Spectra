@@ -10,14 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -49,6 +45,7 @@ import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupSceneLayout
 import cattivole.spectra.core.CheckupVerdict
+import cattivole.spectra.core.sign
 
 /** The checkup at the top of the Checkup tab: the scene and the card under it. */
 fun LazyListScope.checkupHeader(model: SpectraModel, nav: AssistantNav) {
@@ -241,12 +238,5 @@ private val SIGN = 30.dp
 /** The verdict's sign: a shape as well as a colour, and never green. */
 @Composable
 internal fun VerdictSign(verdict: CheckupVerdict, size: Dp = SIGN) {
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val (icon, tint) = when (verdict) {
-        CheckupVerdict.ACT -> Icons.Rounded.Report to Spectra.colors.danger
-        CheckupVerdict.IMPROVE -> Icons.Rounded.Warning to Spectra.colors.warning
-        CheckupVerdict.INCOMPLETE -> Icons.AutoMirrored.Rounded.Help to quiet
-        CheckupVerdict.CLEAR -> Icons.Rounded.CheckCircle to MaterialTheme.colorScheme.primary
-    }
-    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+    FindingMark(verdict.sign, size = size)
 }

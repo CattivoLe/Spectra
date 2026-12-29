@@ -212,7 +212,7 @@ private struct FindingRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Circle().fill(finding.risk.color).frame(width: 10, height: 10)
+            FindingMark(finding.risk.sign).font(.subheadline).frame(width: 18)
             Text(finding.text).font(.subheadline)
         }
         .accessibilityElement(children: .combine)

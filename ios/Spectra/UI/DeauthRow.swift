@@ -9,9 +9,9 @@ struct DeauthRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
+            // The badge beside the title says the same in a word.
+            FindingMark(DangerScale.deauth(level).sign)
                 .font(.title2)
-                .foregroundStyle(color)
                 .frame(width: 40)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -98,14 +98,6 @@ struct DeauthRow: View {
             ? String(localized: "all devices")
             : event.target.description
         return "\(linkText(event.reasonDescription)) → \(target)"
-    }
-
-    private var icon: String {
-        switch level {
-        case .critical: "xmark.shield.fill"
-        case .warning: "exclamationmark.shield.fill"
-        case .info: "shield.fill"
-        }
     }
 
     private var color: Color {

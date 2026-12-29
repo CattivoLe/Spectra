@@ -10,9 +10,8 @@ struct CertificateDetailView: View {
         SpectraList {
             Section {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(Image(systemName: symbol))
+                    FindingMark(observation.sign)
                         .font(.title2)
-                        .foregroundStyle(color)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(observation.host)
                             .font(.title3.weight(.semibold))
@@ -127,16 +126,6 @@ struct CertificateDetailView: View {
         }
         .navigationTitle("Certificate")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var symbol: String {
-        if observation.error != nil { return "questionmark.circle" }
-        return fine ? "checkmark.seal.fill" : "xmark.seal.fill"
-    }
-
-    private var color: Color {
-        if observation.error != nil { return SpectraStyle.secondaryText }
-        return fine ? SpectraStyle.accentText : DangerScale.intercepted.color
     }
 
     private var verdict: String {

@@ -25,19 +25,15 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WaterfallChart
@@ -111,6 +107,8 @@ import cattivole.spectra.core.SecondaryChannel
 import cattivole.spectra.core.SignalQuality
 import cattivole.spectra.core.TrackedNetwork
 import cattivole.spectra.core.WifiClient
+import cattivole.spectra.core.asksForAction
+import cattivole.spectra.core.sign
 import cattivole.spectra.platform.Permissions
 import cattivole.spectra.platform.PhoneWifiScanner
 import cattivole.spectra.platform.SensorLink
@@ -646,10 +644,12 @@ fun NetworkRow(
             dimmed = !network.wasInLastScan,
             leading = { SignalHump(reading.rssi, reading.channel, inRange = network.isInRange) },
             badges = {
+                // A lock, or the sign of the level when the protection asks for something; the line below names it.
+                val level = weight?.takeIf { it.asksForAction }
                 Icon(
-                    if (reading.auth.strength == AuthMode.Strength.NONE) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                    level?.sign?.icon ?: Icons.Rounded.Lock,
                     contentDescription = listOfNotNull(weight?.title(), reading.auth.shownName()).joinToString(", "),
-                    tint = weight.color(),
+                    tint = level.color(),
                     modifier = Modifier.size(15.dp),
                 )
                 if (known) Icon(Icons.Rounded.Key, contentDescription = tr("Password saved"), tint = quiet, modifier = Modifier.size(15.dp))
@@ -718,8 +718,15 @@ fun ThreatRow(finding: Threats.Finding, expanded: Boolean = false, onClick: (() 
         subtitle = detail,
         titleLines = 2,
         subtitleLines = if (expanded) Int.MAX_VALUE else 3,
-        weight = finding.weight,
-        leading = { if (art == null) IconTile(Icons.Rounded.GppBad, finding.weight.markColor()) else DeviceArtView(art, size = 40.dp) },
+        // Without a drawing the sign stands in its place.
+        weight = finding.weight.takeIf { art != null },
+        leading = {
+            if (art == null) {
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { FindingMark(finding.weight.sign, size = 26.dp, label = finding.weight.title()) }
+            } else {
+                DeviceArtView(art, size = 40.dp)
+            }
+        },
         trailing = if (onClick != null) {
             {
                 Icon(
@@ -743,11 +750,12 @@ fun DeauthRow(event: DeauthEvent, severity: Threats.Severity? = null) {
         Threats.Severity.WARNING -> DeauthEvent.Severity.WARNING
         null -> event.severity
     }
-    val tint = DangerScale.deauth(level).color()
-    val (icon, badge) = when (level) {
-        DeauthEvent.Severity.CRITICAL -> Icons.Rounded.GppBad to tr("ATTACK")
-        DeauthEvent.Severity.WARNING -> Icons.Rounded.GppMaybe to tr("SUSPICIOUS")
-        DeauthEvent.Severity.INFO -> Icons.Rounded.Shield to tr("INFO")
+    val sign = DangerScale.deauth(level).sign
+    val tint = sign.color()
+    val badge = when (level) {
+        DeauthEvent.Severity.CRITICAL -> tr("ATTACK")
+        DeauthEvent.Severity.WARNING -> tr("SUSPICIOUS")
+        DeauthEvent.Severity.INFO -> tr("INFO")
     }
     WithCopyMenu(
         listOf(
@@ -759,7 +767,7 @@ fun DeauthRow(event: DeauthEvent, severity: Threats.Severity? = null) {
         ListRow(
             title = if (event.isBroadcast) tr("Broadcast deauth") else tr("Targeted deauth"),
             subtitle = "${tr(event.reasonDescription)} → ${if (event.isBroadcast) tr("all devices") else event.target.text}",
-            leading = { IconTile(icon, tint) },
+            leading = { IconTile(sign.icon, tint) },
             // Under the words: beside the title it would leave no room for it.
             detailContent = { Pill(badge, tint, Modifier.padding(top = 3.dp)) },
             trailing = {

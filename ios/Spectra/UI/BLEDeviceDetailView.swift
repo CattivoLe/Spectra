@@ -214,7 +214,7 @@ struct BLEDeviceDetailView: View {
         let minutes = Int(assessment.presentFor / 60)
         return Section {
             if weight >= .soon {
-                Label(assessment.advice, systemImage: weight.symbol)
+                Label(assessment.advice, systemImage: weight.sign.symbol)
                     .font(.subheadline)
                     .foregroundStyle(weight.color)
                     .accessibilityLabel(Text(verbatim: "\(weight.label): \(assessment.advice)"))

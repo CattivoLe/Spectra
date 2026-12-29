@@ -108,30 +108,3 @@ nonisolated enum Units {
             .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...1))))
     }
 }
-
-// MARK: - Urgency
-
-/// One look for one scale: every finding takes its color, sign and word from here, whatever the screen.
-extension CheckupWeight {
-    var symbol: String {
-        switch self {
-        case .now: "exclamationmark.octagon.fill"
-        case .soon: "exclamationmark.triangle.fill"
-        case .tip: "lightbulb"
-        }
-    }
-
-    /// For words and signs.
-    var color: Color {
-        switch self {
-        case .now: SpectraStyle.alertText
-        case .soon: SpectraStyle.caution
-        case .tip: SpectraStyle.secondaryText
-        }
-    }
-
-    /// For dots and outlines, which bear a brighter red than words do.
-    var markColor: Color { self == .now ? SpectraStyle.alert : color }
-
-    var label: String { CheckupTexts.weight(self) }
-}

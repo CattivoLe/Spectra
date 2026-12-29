@@ -83,12 +83,14 @@ import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupTarget
 import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.DeviceArt
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.code
 import cattivole.spectra.core.fingerprints
 import cattivole.spectra.core.sentences
+import cattivole.spectra.core.sign
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.LanScanner
 import cattivole.spectra.platform.Permissions
@@ -628,7 +630,7 @@ private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecor
     val context = LocalContext.current
     var open by rememberSaveable(record.id, action.rule) { mutableStateOf(false) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val icon = weight.icon
+    val icon = weight.sign.icon
     val tint = weight.color()
     val title = action.title()
     val spoken = tr("%s. %s", weight.title(), title)
@@ -835,9 +837,7 @@ private fun LazyListScope.checklist(model: SpectraModel, record: CheckupRecord) 
 /** [trouble] is the urgency of the action it became; null when there is none. */
 @Composable
 private fun KnownRow(text: String, trouble: CheckupWeight?) {
-    val icon = trouble?.icon ?: Icons.Rounded.Check
-    val tint = if (trouble == null) MaterialTheme.colorScheme.primary else trouble.color()
-    ListRow(title = text, titleLines = 3, leading = { Icon(icon, null, Modifier.size(22.dp), tint = tint) })
+    ListRow(title = text, titleLines = 3, leading = { FindingMark(trouble?.sign ?: FindingSign.FINE, size = 22.dp) })
 }
 
 @Composable

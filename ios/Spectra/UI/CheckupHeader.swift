@@ -260,11 +260,6 @@ struct CheckupVerdictSign: View {
     var verdict: CheckupVerdict
 
     var body: some View {
-        switch verdict {
-        case .act: Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(SpectraStyle.alertText)
-        case .improve: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SpectraStyle.caution)
-        case .incomplete: Image(systemName: "questionmark.circle.fill").foregroundStyle(SpectraStyle.secondaryText)
-        case .clear: Image(systemName: "checkmark.circle.fill").foregroundStyle(SpectraStyle.accentText)
-        }
+        FindingMark(verdict.sign)
     }
 }

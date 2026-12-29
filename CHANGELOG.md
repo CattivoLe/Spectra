@@ -78,6 +78,10 @@ notes name.
   network is red only when you said it is yours, a device marked Trusted is judged a step milder, and
   no internet is amber: it is a breakdown, not a danger. Screen readers say the level where only the
   color showed it.
+- One set of signs next to it, so a level is told by its shape too: an octagon for Now, a triangle for
+  Soon, an “i” for Good to know, a tick when all is well and a question mark for what was not checked.
+  They replace the colored dots, the traffic light of the Internet tab, and the shields, seals and
+  bulbs that used to say the same in different ways.
 
 ## 2.3.0 (2026-12-27)
 

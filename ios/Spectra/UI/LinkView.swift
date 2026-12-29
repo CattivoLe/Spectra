@@ -236,8 +236,7 @@ struct LinkView: View {
                     CertificateDetailView(observation: observation)
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: observationSymbol(observation))
-                            .foregroundStyle(observationColor(observation))
+                        FindingMark(observation.sign)
                             .frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(observation.host)
@@ -258,16 +257,6 @@ struct LinkView: View {
             Text("Four well-known sites are asked for their certificates without loading a page. A proxy, an antivirus or an attacker on the network has to sign them itself, and that shows here.")
                 .footerText()
         }
-    }
-
-    private func observationSymbol(_ observation: TLSObservation) -> String {
-        if observation.error != nil { return "questionmark.circle" }
-        return observation.trusted && observation.expected ? "checkmark.seal.fill" : "xmark.seal.fill"
-    }
-
-    private func observationColor(_ observation: TLSObservation) -> Color {
-        if observation.error != nil { return SpectraStyle.secondaryText }
-        return observation.trusted && observation.expected ? SpectraStyle.accentText : DangerScale.intercepted.color
     }
 
     private func tlsVerdict(_ check: TLSCheck) -> String {
@@ -306,8 +295,7 @@ struct LinkView: View {
                 Label {
                     Text(lies ? "Invents addresses for names that do not exist" : "Does not invent addresses for missing names")
                 } icon: {
-                    Image(systemName: lies ? "info.circle" : "checkmark.circle")
-                        .foregroundStyle(DangerScale.inventedNames.color)
+                    FindingMark(lies ? DangerScale.inventedNames.sign : .fine)
                 }
                 .font(.subheadline)
             }
@@ -326,9 +314,7 @@ struct LinkView: View {
                         }
                     }
                 } icon: {
-                    Image(systemName: weight?.symbol ?? "checkmark.circle")
-                        .foregroundStyle((weight ?? .tip).color)
-                        .accessibilityLabel(Text(weight?.label ?? ""))
+                    FindingMark(weight?.sign ?? .fine, label: weight?.label)
                 }
                 .font(.subheadline)
             }
@@ -374,6 +360,7 @@ struct LinkView: View {
                         Text(DiscoveredPort.serviceName(for: port.port))
                             .foregroundStyle(SpectraStyle.secondaryText)
                         Spacer(minLength: 8)
+                        if port.open { FindingMark(DangerScale.openPort(port.port).sign).font(.subheadline) }
                         Text(port.open ? LocalizedStringKey("port.open") : "Closed")
                             .font(.subheadline.weight(port.open ? .semibold : .regular))
                             .foregroundStyle((port.open ? DangerScale.openPort(port.port) : .tip).color)

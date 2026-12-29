@@ -79,8 +79,7 @@ struct LANView: View {
                             summaryRow(
                                 "Open Wi-Fi",
                                 detail: "This network has no password. Anyone nearby can join it and read traffic that is not encrypted.",
-                                systemImage: "wifi.exclamationmark",
-                                color: (DangerScale.wifi(.open, isOwn: checkups.isOwn(ssid: wifi.current?.ssid)) ?? .soon).color
+                                sign: (DangerScale.wifi(.open, isOwn: checkups.isOwn(ssid: wifi.current?.ssid)) ?? .soon).sign
                             )
                         }
                         if wifi.needsLocationAccess, let settings = URL(string: UIApplication.openSettingsURLString) {
@@ -96,7 +95,7 @@ struct LANView: View {
                             summaryRow(
                                 "No risky services found",
                                 detail: "Open ports were checked against known weak services.",
-                                systemImage: "checkmark.shield.fill", color: SpectraStyle.accentText
+                                sign: .fine
                             )
                         }
                     }
@@ -259,6 +258,10 @@ struct LANView: View {
                 Text("The next scan of this network becomes the baseline: nothing in it is marked New.")
             }
         }
+    }
+
+    private func summaryRow(_ title: LocalizedStringKey, detail: LocalizedStringKey, sign: FindingSign) -> some View {
+        summaryRow(title, detail: detail, systemImage: sign.symbol, color: sign.color)
     }
 
     private func summaryRow(_ title: LocalizedStringKey, detail: LocalizedStringKey, systemImage: String, color: Color) -> some View {
@@ -470,12 +473,9 @@ struct DeviceRow: View {
     /// The worst thing the open ports say about the host.
     @ViewBuilder private var reason: some View {
         if let finding = device.riskFindings.first, finding.weight >= .soon {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Circle()
-                    .fill(finding.weight.markColor)
-                    .frame(width: 7, height: 7)
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.5 }
-                    .accessibilityLabel(Text(finding.weight.label))
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                FindingMark(finding.weight)
+                    .font(.caption)
                 Text(finding.title)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(finding.weight.color)

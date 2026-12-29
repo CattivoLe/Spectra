@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.AbroadView
 import cattivole.spectra.core.ExternalAddress
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.InternetAccess
 import cattivole.spectra.core.InternetPath
 import cattivole.spectra.core.LinkParse
@@ -45,6 +46,7 @@ import cattivole.spectra.core.RegionReach
 import cattivole.spectra.core.RemoteNote
 import cattivole.spectra.core.RemoteTrace
 import cattivole.spectra.core.TraceHop
+import cattivole.spectra.core.sign
 import cattivole.spectra.platform.LinkProbe
 import java.util.Locale
 
@@ -57,7 +59,7 @@ fun LazyListScope.connectionEntry(model: SpectraModel, nav: Navigator) {
         footer = tr("The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address."),
         key = "connection",
         rows = buildList {
-            add { VerdictRow(link, path.light, onOpen = { nav.connection() }) }
+            add { VerdictRow(link, path.access, onOpen = { nav.connection() }) }
             val down = model.speed.result?.downBps ?: link.report?.speed?.downBps
             val up = model.speed.result?.upBps ?: link.report?.speed?.upBps
             if (link.running) {
@@ -79,7 +81,7 @@ private fun routerName(model: SpectraModel): String? {
 
 /** What the last check found, which opens the whole report, and the button that checks. */
 @Composable
-private fun VerdictRow(link: LinkProbe, light: InternetAccess?, onOpen: () -> Unit) {
+private fun VerdictRow(link: LinkProbe, access: InternetAccess?, onOpen: () -> Unit) {
     val report = link.report
     val words = @Composable { modifier: Modifier ->
         Column(modifier.then(if (report != null) Modifier.clickable(onClick = onOpen) else Modifier).padding(vertical = 4.dp)) {
@@ -114,14 +116,14 @@ private fun VerdictRow(link: LinkProbe, light: InternetAccess?, onOpen: () -> Un
     if (LocalDensity.current.fontScale > 1.3f) {
         Column(outer, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrafficLight(light)
+                FindingMark(access?.sign ?: FindingSign.UNKNOWN, size = 30.dp)
                 words(Modifier.weight(1f))
             }
             button()
         }
     } else {
         Row(outer, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TrafficLight(light)
+            FindingMark(access?.sign ?: FindingSign.UNKNOWN, size = 30.dp)
             words(Modifier.weight(1f))
             button()
         }

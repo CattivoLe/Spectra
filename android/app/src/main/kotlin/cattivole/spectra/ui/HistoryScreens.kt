@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.MyLocation
@@ -78,6 +77,7 @@ import cattivole.spectra.core.forArea
 import cattivole.spectra.core.only
 import cattivole.spectra.core.hasStoredPassword
 import cattivole.spectra.core.passesWifiFilter
+import cattivole.spectra.core.sign
 import cattivole.spectra.core.worst
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -458,7 +458,7 @@ private fun SessionHeader(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (entry.captureId != null) Icon(Icons.Rounded.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                if (entry.deauths.isNotEmpty()) Icon(Icons.Rounded.GppBad, contentDescription = tr("Deauth detected"), tint = entry.deauths.map { DangerScale.deauth(it.severity) }.worst().color(), modifier = Modifier.size(16.dp))
+                entry.deauths.map { DangerScale.deauth(it.severity) }.worst()?.let { FindingMark(it.sign, size = 16.dp, label = tr("Deauth detected")) }
             }
             Text(
                 listOfNotNull(if (placeFirst) "$day, $time" else time, place.takeIf { !placeFirst }, entry.importedFrom).joinToString(" · "),

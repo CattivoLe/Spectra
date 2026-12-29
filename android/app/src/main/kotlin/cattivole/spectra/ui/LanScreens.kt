@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -48,7 +47,6 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -69,7 +67,6 @@ import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.WifiOff
@@ -106,6 +103,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.runtime.rememberCoroutineScope
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.weight
 import cattivole.spectra.core.weightOfPort
 import kotlinx.coroutines.launch
@@ -116,6 +114,7 @@ import cattivole.spectra.core.mayBeSamsungTv
 import cattivole.spectra.core.LanHelp
 import cattivole.spectra.core.VulnQuery
 import cattivole.spectra.core.canWake
+import cattivole.spectra.core.sign
 import cattivole.spectra.core.webAddress
 
 private const val LAN_HELD_BY_VPN = "The VPN that is on takes the local network into its tunnel and does not let apps go around it, so devices here cannot be reached. Turn the VPN off, let it bypass the local network, or leave Spectra out of it in the VPN app."
@@ -350,7 +349,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
             card(key = "open-wifi", header = tr("Open Wi-Fi"), rows = listOf {
                 NoteRow(
                     tr("This network has no password. Anyone nearby can join it and read traffic that is not encrypted."),
-                    DangerScale.wifi(AuthMode(0), model.isOwnCurrentWifi),
+                    DangerScale.wifi(AuthMode(0), model.isOwnCurrentWifi) ?: CheckupWeight.SOON,
                 )
             })
         }
@@ -362,7 +361,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
                 ListRow(
                     title = tr("No risky services found"),
                     subtitle = tr("Open ports were checked against known weak services."),
-                    leading = { IconTile(Icons.Rounded.VerifiedUser, Spectra.colors.success) },
+                    leading = { IconTile(FindingSign.FINE.icon, FindingSign.FINE.color()) },
                 )
             })
         }
@@ -608,11 +607,14 @@ private fun VulnerabilityAnswerRow(answer: VulnAnswer) {
     ListRow(
         title = answer.query.label,
         subtitleContent = {
-            Text(
-                vulnerabilityCount(answer),
-                style = MaterialTheme.typography.bodyMedium,
-                color = answer.weight.color(),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                answer.weight?.let { FindingMark(it.sign, size = 15.dp, label = it.title()) }
+                Text(
+                    vulnerabilityCount(answer),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = answer.weight.color(),
+                )
+            }
         },
     )
 }
@@ -628,7 +630,10 @@ private fun VulnerabilityRow(item: KnownVulnerability, ofModel: Boolean, onOpen:
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val words = marks.joinToString(" · ")
                 val spoken = "${weight.title()}, $words"
-                Text(words, Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium, color = weight.color())
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    FindingMark(weight.sign, size = 14.dp)
+                    Text(words, Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium, color = weight.color())
+                }
                 Text(
                     item.summary,
                     style = MaterialTheme.typography.bodyMedium,
@@ -642,7 +647,7 @@ private fun VulnerabilityRow(item: KnownVulnerability, ofModel: Boolean, onOpen:
     )
 }
 
-/** Red for now, amber for soon, grey for what is only worth knowing. */
+/** The sign of its level, then the words. */
 @Composable
 private fun FindingRow(finding: RiskFinding) {
     val spoken = finding.weight.title()
@@ -650,10 +655,7 @@ private fun FindingRow(finding: RiskFinding) {
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = spoken }.padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier.padding(top = 8.dp).size(7.dp).clip(CircleShape)
-                .background(if (finding.weight == CheckupWeight.TIP) MaterialTheme.colorScheme.outline else finding.weight.markColor()),
-        )
+        FindingMark(finding.weight.sign, Modifier.padding(top = 3.dp), size = 18.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             SideOrUnder(
                 main = { Text(tr(finding.title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) },
@@ -908,14 +910,14 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                     }
                 },
                 footer = tr("Judged from the open ports alone. Nothing was logged in to or tested."),
-                dividerInset = 35.dp,
+                dividerInset = 46.dp,
             ) { finding ->
                 if (finding != null) {
                     FindingRow(finding)
                 } else {
                     ListRow(
                         title = if (device.openPorts.isEmpty()) tr("No open ports, nothing to assess.") else tr("No known risks on the open ports."),
-                        leading = { Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Spectra.colors.success, modifier = Modifier.size(22.dp)) },
+                        leading = { FindingMark(FindingSign.FINE, size = 22.dp) },
                     )
                 }
             }
@@ -929,11 +931,11 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                 rows = buildList {
                     when {
                         table == null -> Unit
-                        !table.supported -> add { NoteRow(tr("The router does not answer UPnP, so its forwardings cannot be read from here."), warning = false) }
+                        !table.supported -> add { NoteRow(tr("The router does not answer UPnP, so its forwardings cannot be read from here."), FindingSign.UNKNOWN) }
                         table.mappings.isEmpty() -> add {
                             ListRow(
                                 title = tr("No forwarded ports"),
-                                leading = { IconTile(Icons.Rounded.Shield, Spectra.colors.success, size = 32.dp) },
+                                leading = { FindingMark(FindingSign.FINE, size = 22.dp) },
                             )
                         }
                         else -> table.mappings.forEach { rule ->
@@ -1245,7 +1247,7 @@ private fun PortTile(
                 val accent = MaterialTheme.colorScheme.primary
                 if (page != null) Icon(Icons.Rounded.ArrowOutward, null, tint = accent, modifier = Modifier.size(12.dp))
                 if (stream != null) Icon(Icons.Rounded.PlayArrow, null, tint = accent, modifier = Modifier.size(12.dp))
-                if (mark != null) Box(Modifier.size(6.dp).clip(CircleShape).background(mark.markColor()))
+                if (mark != null) FindingMark(mark.sign, size = 14.dp)
                 if (kept) Icon(Icons.Rounded.Bookmark, tr("Web interfaces"), tint = accent, modifier = Modifier.size(12.dp))
             }
         }

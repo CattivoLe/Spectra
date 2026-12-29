@@ -581,8 +581,7 @@ struct DeviceDetailView: View {
                         Text("The router does not answer UPnP requests, so its forwardings cannot be listed from here.")
                             .foregroundStyle(SpectraStyle.secondaryText)
                     } icon: {
-                        Image(systemName: "questionmark.circle")
-                            .foregroundStyle(SpectraStyle.secondaryText)
+                        FindingMark(.unknown)
                     }
                     .font(.subheadline)
                 } else if table.byHost.isEmpty {
@@ -590,8 +589,7 @@ struct DeviceDetailView: View {
                         Text("No ports are forwarded from the internet.")
                             .foregroundStyle(SpectraStyle.secondaryText)
                     } icon: {
-                        Image(systemName: "checkmark.shield.fill")
-                            .foregroundStyle(SpectraStyle.accentText)
+                        FindingMark(.fine)
                     }
                 } else {
                     ForEach(table.byHost, id: \.host) { group in
@@ -647,9 +645,7 @@ struct DeviceDetailView: View {
                     .foregroundStyle(SpectraStyle.secondaryText)
                 if large {
                     Spacer(minLength: 0)
-                    Image(systemName: "globe")
-                        .foregroundStyle(weight.color)
-                        .accessibilityLabel(Text(weight.label))
+                    FindingMark(weight)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -664,9 +660,7 @@ struct DeviceDetailView: View {
             }
             if !large {
                 Spacer(minLength: 0)
-                Image(systemName: "globe")
-                    .foregroundStyle(weight.color)
-                    .accessibilityLabel(Text(weight.label))
+                FindingMark(weight)
             }
         }
     }
@@ -681,8 +675,7 @@ struct DeviceDetailView: View {
                     Text(device.openPorts.isEmpty ? "No open ports, nothing to assess." : "No known risks on the open ports.")
                         .foregroundStyle(SpectraStyle.secondaryText)
                 } icon: {
-                    Image(systemName: "checkmark.shield.fill")
-                        .foregroundStyle(SpectraStyle.accentText)
+                    FindingMark(.fine)
                 }
             } else {
                 ForEach(findings) { finding in
@@ -703,17 +696,15 @@ struct DeviceDetailView: View {
         }
     }
 
-    /// Red for now, amber for soon, grey for what is only worth knowing.
+    /// The sign of its level, then the words.
     private func findingRow(_ finding: RiskFinding) -> some View {
         let ports = Text(finding.ports.map(String.init).joined(separator: ", "))
             .font(.footnote.monospacedDigit().weight(.medium))
             .foregroundStyle(finding.weight.color)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Circle()
-                .fill(finding.weight == .tip ? AnyShapeStyle(.tertiary) : AnyShapeStyle(finding.weight.markColor))
-                .frame(width: 7, height: 7)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
-                .accessibilityLabel(Text(finding.weight.label))
+            FindingMark(finding.weight)
+                .font(.subheadline)
+                .frame(width: 18)
             VStack(alignment: .leading, spacing: 3) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

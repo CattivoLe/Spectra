@@ -74,7 +74,7 @@ struct PortTile: View {
             VStack(spacing: 5) {
                 if kind == .web { Image(systemName: "arrow.up.right") }
                 if kind == .stream { Image(systemName: "play.fill") }
-                if let mark { Circle().fill(mark.markColor).frame(width: 6, height: 6) }
+                if let mark { FindingMark(mark.sign).font(.system(size: 11)) }
                 if kept { Image(systemName: "bookmark.fill") }
             }
             .font(.system(size: 9, weight: .bold))

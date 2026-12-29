@@ -101,8 +101,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.SignalQuality
 import cattivole.spectra.core.asksForAction
+import cattivole.spectra.core.sign
 import kotlinx.coroutines.delay
 
 // Ambient services
@@ -480,7 +482,7 @@ fun ListRow(
     monoSubtitle: Boolean = false,
     /** A red dot before the title: something is being recorded. */
     alert: Boolean = false,
-    /** How urgent the finding in this row is: a dot of its color before the title. */
+    /** How urgent the finding in this row is: its sign before the title, when it asks for something. */
     weight: CheckupWeight? = null,
 ) {
     val wrap = rowLines()
@@ -502,9 +504,14 @@ fun ListRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val dot = if (weight.asksForAction) weight.markColor() else if (alert) Spectra.colors.alert else null
                 val urgency = weight?.takeIf { it.asksForAction }?.title()
-                if (dot != null) Box(Modifier.semantics { if (urgency != null) contentDescription = urgency }.align(Alignment.Top).padding(top = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() / 2 } - 3.5.dp).size(7.dp).clip(CircleShape).background(dot))
+                // On the first line of the title, however many it takes.
+                val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() / 2 }
+                if (weight != null && urgency != null) {
+                    FindingMark(weight.sign, Modifier.align(Alignment.Top).padding(top = line - 8.dp), size = 16.dp, label = urgency)
+                } else if (alert) {
+                    Box(Modifier.align(Alignment.Top).padding(top = line - 3.5.dp).size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
+                }
                 Text(
                     title,
                     style = MaterialTheme.typography.bodyLarge,
@@ -552,12 +559,11 @@ fun Mark(text: String, weight: CheckupWeight? = null, modifier: Modifier = Modif
     Text(text, modifier.semantics { contentDescription = spoken }, color = if (weight == null) MaterialTheme.colorScheme.primary else weight.color(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
 }
 
-/** Why a row is worth a look: a dot and a few words in the color of the urgency, which is also spoken. */
+/** Why a row is worth a look: a sign and a few words in the color of the urgency, which is also spoken. */
 @Composable
 fun RiskReason(text: String, weight: CheckupWeight, modifier: Modifier = Modifier) {
-    val spoken = weight.title()
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.semantics { contentDescription = spoken }.size(7.dp).clip(CircleShape).background(weight.markColor()))
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        FindingMark(weight.sign, size = 15.dp, label = weight.title())
         Text(
             text,
             style = MaterialTheme.typography.bodySmall,
@@ -683,7 +689,7 @@ fun InfoRow(
     mono: Boolean = false,
     valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     copyable: Boolean = false,
-    /** How urgent the value is: its color, and a word for those who do not see it. */
+    /** How urgent the value is: its sign and color, and a word for those who see neither. */
     weight: CheckupWeight? = null,
     onClick: (() -> Unit)? = null,
 ) {
@@ -697,14 +703,17 @@ fun InfoRow(
     Layout(
         content = {
             Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                value,
-                Modifier.semantics { if (urgency != null) contentDescription = "$value, $urgency" },
-                style = MaterialTheme.typography.bodyLarge.merge(Tabular),
-                letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                color = if (weight == null) valueColor else weight.color(),
-                textAlign = TextAlign.End,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (weight != null) FindingMark(weight.sign, size = 16.dp)
+                Text(
+                    value,
+                    Modifier.semantics { if (urgency != null) contentDescription = "$value, $urgency" },
+                    style = MaterialTheme.typography.bodyLarge.merge(Tabular),
+                    letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                    color = if (weight == null) valueColor else weight.color(),
+                    textAlign = TextAlign.End,
+                )
+            }
         },
         modifier = modifier.fillMaxWidth().then(interaction).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 13.dp),
     ) { (name, shown), constraints ->
@@ -752,22 +761,21 @@ fun NoteRow(text: String, warning: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** A finding inside a card: its sign and color are its urgency; without one it is a plain word that all is well. */
+/** What a check says inside a card, with its sign; [label] is the urgency, spoken. */
 @Composable
-fun NoteRow(text: String, weight: CheckupWeight?, modifier: Modifier = Modifier) {
+fun NoteRow(text: String, sign: FindingSign, modifier: Modifier = Modifier, label: String? = null) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            weight?.takeIf { it.asksForAction }?.icon ?: Icons.Rounded.Info,
-            contentDescription = weight?.title(),
-            tint = weight.color(),
-            modifier = Modifier.size(20.dp),
-        )
+        FindingMark(sign, label = label)
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }
+
+/** A finding inside a card. */
+@Composable
+fun NoteRow(text: String, weight: CheckupWeight, modifier: Modifier = Modifier) = NoteRow(text, weight.sign, modifier, weight.title())
 
 /** A row that reads as a button inside a card. */
 @OptIn(ExperimentalFoundationApi::class)

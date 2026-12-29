@@ -223,9 +223,9 @@ private struct StayFindingRow: View {
     var body: some View {
         let weight = finding.knownWeight ?? .note, title = StayTexts.title(finding)
         VStack(alignment: .leading, spacing: 4) {
-            MarkedText(text: Text(StayTexts.weight(weight)), symbol: weight == .note ? "info.circle" : "exclamationmark.triangle.fill")
+            MarkedText(text: Text(StayTexts.weight(weight)), symbol: finding.sign.symbol)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(weight == .note || finding.isExplained ? AnyShapeStyle(SpectraStyle.secondaryText) : AnyShapeStyle(SpectraStyle.caution))
+                .foregroundStyle(finding.sign.color)
             Text(verbatim: title).font(.body.weight(.semibold))
             if !details(title).isEmpty { Text(verbatim: details(title)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText) }
             ForEach(StayTexts.reasons(finding), id: \.self) { Text($0).font(.subheadline) }
@@ -327,10 +327,10 @@ struct StayVerdictSign: View {
     var verdict: StayVerdict
 
     var body: some View {
-        switch verdict {
-        case .look, .check: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SpectraStyle.caution)
-        case .partial: Image(systemName: "questionmark.circle.fill").foregroundStyle(SpectraStyle.secondaryText)
-        case .quiet: Image(systemName: "magnifyingglass").foregroundStyle(SpectraStyle.secondaryText)
+        if let sign = verdict.sign {
+            FindingMark(sign)
+        } else {
+            Image(systemName: "magnifyingglass").foregroundStyle(SpectraStyle.secondaryText)
         }
     }
 }

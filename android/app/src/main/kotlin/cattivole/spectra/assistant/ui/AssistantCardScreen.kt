@@ -2,15 +2,12 @@ package cattivole.spectra.assistant.ui
 
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -49,6 +46,8 @@ import cattivole.spectra.assistant.CardFinding
 import cattivole.spectra.assistant.CardRisk
 import cattivole.spectra.assistant.AssistantModel
 import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.FindingSign
+import cattivole.spectra.ui.FindingMark
 import cattivole.spectra.ui.Spectra
 import cattivole.spectra.ui.SpectraScreen
 import cattivole.spectra.ui.card
@@ -222,7 +221,7 @@ private fun FindingRow(finding: CardFinding) {
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.padding(top = 6.dp).size(10.dp).background(finding.risk.color(), CircleShape))
+        FindingMark(finding.risk.sign, Modifier.padding(top = 1.dp), size = 18.dp, label = finding.risk.label())
         Text(finding.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }
@@ -355,12 +354,15 @@ private fun timing(entry: CardEntry): String? {
 }
 
 @Composable
-fun CardRisk.color(): Color = when (this) {
-    CardRisk.CRITICAL -> CheckupWeight.NOW.color()
-    CardRisk.WARNING -> CheckupWeight.SOON.color()
-    CardRisk.INFO -> CheckupWeight.TIP.color()
-    CardRisk.OK -> Spectra.colors.success
-}
+fun CardRisk.color(): Color = sign.color()
+
+val CardRisk.sign: FindingSign
+    get() = when (this) {
+        CardRisk.CRITICAL -> FindingSign.NOW
+        CardRisk.WARNING -> FindingSign.SOON
+        CardRisk.INFO -> FindingSign.TIP
+        CardRisk.OK -> FindingSign.FINE
+    }
 
 fun CardRisk.label(): String = when (this) {
     CardRisk.CRITICAL -> CheckupWeight.NOW.title()
