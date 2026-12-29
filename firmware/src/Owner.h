@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "Protocol.h"
 
@@ -38,6 +39,19 @@ struct LinkSecurity {
 // did not type it in is not let in.
 inline constexpr bool isTrustedLink(const LinkSecurity &link, bool showsCode) {
   return link.isEncrypted && link.isBonded && !link.wasRefused && (link.isAuthenticated || !showsCode);
+}
+
+// The pairings are kept in a part of the flash that all firmware of a board shares, and
+// Launcher lets a Cardputer have many. A phone paired with something else is not an
+// owner here, so the sensor keeps a list of its own: 7 bytes a phone, address and type.
+inline constexpr size_t kPhoneIdLength = 7;
+inline bool isListedPhone(const uint8_t *list, size_t length, const uint8_t *phone) {
+  for (size_t i = 0; i + kPhoneIdLength <= length; i += kPhoneIdLength) {
+    if (memcmp(list + i, phone, kPhoneIdLength) == 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Whether the key a phone paired with is worth keeping. The older pairing gives its

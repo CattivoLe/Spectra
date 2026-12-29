@@ -1060,6 +1060,62 @@ static void updateInfo() {
 
 static void countPhones() { phoneCount = NimBLEDevice::getNumBonds(); }
 
+static volatile bool phonesChanged = false;  // the list in the flash is behind
+
+static void phoneId(const NimBLEAddress &phone, uint8_t *out) {
+  memcpy(out, phone.getVal(), 6);
+  out[6] = phone.getType();
+}
+
+// Which phones are paired with this firmware; see isListedPhone.
+static void savePhones() {
+  uint8_t list[kPhonesMax * kPhoneIdLength];
+  size_t length = 0;
+  for (int i = 0; i < NimBLEDevice::getNumBonds() && length < sizeof(list); ++i) {
+    phoneId(NimBLEDevice::getBondedAddress(i), list + length);
+    length += kPhoneIdLength;
+  }
+  Preferences prefs;
+  prefs.begin("spectra", false);
+  if (length > 0) {
+    prefs.putBytes("phones", list, length);
+  } else if (prefs.isKey("phones")) {
+    prefs.remove("phones");
+  }
+  prefs.end();
+}
+
+// Before Bluetooth starts: with nobody paired here, whatever lies there is not ours.
+// It may also be of a layout that NimBLE does not read, and would stay for ever.
+static bool dropForeignPairings() {
+  Preferences prefs;
+  prefs.begin("spectra", false);
+  const bool isOwned = prefs.isKey("phones");
+  prefs.end();
+  if (!isOwned && prefs.begin("nimble_bond", false)) {
+    prefs.clear();
+    prefs.end();
+  }
+  return isOwned;
+}
+
+// After it started: phones another firmware has added since.
+static void dropForeignPhones() {
+  uint8_t list[kPhonesMax * kPhoneIdLength];
+  Preferences prefs;
+  prefs.begin("spectra", true);
+  const size_t length = prefs.isKey("phones") ? prefs.getBytes("phones", list, sizeof(list)) : 0;
+  prefs.end();
+  for (int i = NimBLEDevice::getNumBonds() - 1; i >= 0; --i) {
+    const NimBLEAddress phone = NimBLEDevice::getBondedAddress(i);
+    uint8_t id[kPhoneIdLength];
+    phoneId(phone, id);
+    if (!isListedPhone(list, length, id)) {
+      NimBLEDevice::deleteBond(phone);
+    }
+  }
+}
+
 // What NimBLE writes when a phone pairs. While pairing is closed nothing is written:
 // a stranger can neither add itself nor put its key in the place of the owner's. The
 // subscriptions are not kept: every connection makes its own, and one brought back by
@@ -1151,6 +1207,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     countPhones();
     if (phoneCount > before) {
       acceptUntil = 0;
+      phonesChanged = true;
     }
     infoChanged = true;
     ownerChanged = true;
@@ -3728,6 +3785,7 @@ static constexpr uint32_t kNeedsPairing =
 static void setupBle() {
   snprintf(deviceName, sizeof(deviceName), "%s", kSensorName);
 
+  const bool isOwned = dropForeignPairings();
   NimBLEDevice::init(deviceName);
   NimBLEDevice::setMTU(517);
   NimBLEDevice::setSecurityAuth(true, SPECTRA_HAS_UI != 0, true);
@@ -3739,6 +3797,9 @@ static void setupBle() {
   storeWrite = ble_hs_cfg.store_write_cb;
   ble_hs_cfg.store_write_cb = guardedStoreWrite;
   ble_hs_cfg.store_status_cb = refuseWhenFull;
+  if (isOwned) {
+    dropForeignPhones();
+  }
   countPhones();
 
   server = NimBLEDevice::createServer();
@@ -5366,8 +5427,13 @@ static void serviceOwner() {
       eraseAll();
     }
     countPhones();
+    phonesChanged = true;
     infoChanged = true;
     ownerChanged = true;
+  }
+  if (phonesChanged) {
+    phonesChanged = false;
+    savePhones();
   }
 
   if (linkUp && !linkTrusted && millis() - linkSince > (pairingAllowed() ? kPairingLinkMs : kStrangerLinkMs)) {

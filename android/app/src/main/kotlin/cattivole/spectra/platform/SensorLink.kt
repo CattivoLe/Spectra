@@ -1147,7 +1147,8 @@ class SensorLink(
         rebootJob = scope.launch {
             var sawDrop = false
             val deadline = System.currentTimeMillis() + 45_000
-            while (System.currentTimeMillis() < deadline) {
+            // New firmware may ask to pair: the person needs time to type the code in, and the sensor hangs up by itself.
+            while (System.currentTimeMillis() < deadline || isPairing) {
                 if (refusal != null) {
                     shouldReconnect = false
                     firmwareUpdate = FirmwareUpdateProgress(

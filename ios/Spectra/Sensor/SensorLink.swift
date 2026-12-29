@@ -1102,7 +1102,8 @@ final class SensorLink: NSObject {
         shouldReconnect = true
         var sawDrop = false
         let deadline = ContinuousClock.now.advanced(by: .seconds(45))
-        while ContinuousClock.now < deadline {
+        // New firmware may ask to pair: the person needs time to type the code in, and the sensor hangs up by itself.
+        while ContinuousClock.now < deadline || isPairing {
             switch state {
             case .connecting, .searching, .bluetoothUnavailable:
                 sawDrop = true

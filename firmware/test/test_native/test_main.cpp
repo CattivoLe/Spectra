@@ -835,6 +835,19 @@ static void test_owner_trusted_link() {
   TEST_ASSERT_FALSE(isTrustedLink({true, true, true, true}, false));  // paired while closed
 }
 
+static void test_owner_phones_of_other_firmware() {
+  const uint8_t list[] = {1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 7, 1};
+  const uint8_t second[] = {1, 2, 3, 4, 5, 7, 1};
+  const uint8_t otherType[] = {1, 2, 3, 4, 5, 7, 0};
+  const uint8_t across[] = {2, 3, 4, 5, 6, 0, 1};
+  TEST_ASSERT_TRUE(isListedPhone(list, sizeof(list), list));
+  TEST_ASSERT_TRUE(isListedPhone(list, sizeof(list), second));
+  TEST_ASSERT_FALSE(isListedPhone(list, sizeof(list), otherType));
+  TEST_ASSERT_FALSE(isListedPhone(list, sizeof(list), across));
+  TEST_ASSERT_FALSE(isListedPhone(list, 13, second));
+  TEST_ASSERT_FALSE(isListedPhone(list, 0, list));
+}
+
 static void test_owner_commands() {
   uint32_t seconds = 7;
   const uint8_t open[] = {kCmdAcceptPhone, 120};
@@ -874,6 +887,7 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_owner_who_may_pair);
   RUN_TEST(test_owner_trusted_link);
+  RUN_TEST(test_owner_phones_of_other_firmware);
   RUN_TEST(test_owner_commands);
   RUN_TEST(test_owner_hold_to_erase);
   RUN_TEST(test_trap_ssh_names_the_client);

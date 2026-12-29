@@ -105,9 +105,11 @@ ignored. `own` is meant for the phone that reads it:
 shows a six-digit code to type in on the phone; boards without a screen have no
 code (Just Works). A phone is taken only while the sensor has none, or for as
 long as `0x15` said. Otherwise no key is written, a known phone's key is not
-replaced, and a full list drops nobody. The sensor asks for the encryption
-itself, but only when something can come of it. It hangs up on a phone it does
-not know after 10 seconds, or after 60 while it takes one.
+replaced, and a full list drops nobody. Pairings left in the flash by other
+firmware of the same board (Launcher keeps several on a Cardputer) do not count.
+The sensor asks for the encryption itself, but only when something can come of
+it. It hangs up on a phone it does not know after 10 seconds, or after 60 while
+it takes one.
 
 **Connecting.** The phone reads Info and subscribes to Results. The first
 message of an encrypted link is `0x2B`, and the phone writes nothing before it.
