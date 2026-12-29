@@ -59,14 +59,17 @@ private struct TrapState {
 
 /// Offered to a scanner: the same board can stand guard instead.
 struct TrapOfferSection: View {
+    /// The screen shows the setup itself: a sheet of a section closes at once, and this one goes away with the link.
+    var setUp: (String) -> Void
     @Environment(SensorLink.self) private var link
     @Environment(TrapGuard.self) private var traps
-    @State private var settingUp = false
 
     var body: some View {
         if case .connected = link.state, let info = link.info, link.firmwareUpdate?.isRunning != true {
             Section {
-                Button("Set as a trap…", systemImage: "shield.lefthalf.filled") { settingUp = true }
+                Button("Set as a trap…", systemImage: "shield.lefthalf.filled") {
+                    if let id = link.sensorID?.uuidString { setUp(id) }
+                }
                     .disabled(info.proto < SensorProtocol.roleVersion || link.sensorID == nil)
             } header: {
                 Text("Trap")
@@ -78,9 +81,6 @@ struct TrapOfferSection: View {
                 } else {
                     Text("The sensor pretends to be a storage, a camera or a server on your network and tells you who tries to get in. It does not scan meanwhile: it has one radio.")
                 }
-            }
-            .sheet(isPresented: $settingUp) {
-                if let id = link.sensorID?.uuidString { TrapSetupView(id: id) }
             }
         }
     }

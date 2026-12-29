@@ -13,6 +13,8 @@ struct SensorView: View {
     @State private var confirmRemove = false
     @State private var renaming: RememberedSensor?
     @State private var newName = ""
+    /// The sensor that is being set as a trap.
+    @State private var trapSetup: String?
 
     /// Asking veilixlab.com for a newer firmware.
     private enum FirmwareCheck: Equatable {
@@ -148,7 +150,7 @@ struct SensorView: View {
                         }
                     }
 
-                    Edition.TrapOffer()
+                    Edition.TrapOffer { trapSetup = $0 }
 
                     Edition.SensorModules()
 
@@ -251,6 +253,9 @@ struct SensorView: View {
                 }
                 .presentationDetents([.height(400)])
                 .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: Binding(get: { trapSetup != nil }, set: { if !$0 { trapSetup = nil } })) {
+                if let trapSetup { Edition.TrapSetupSheet(id: trapSetup) }
             }
             .sensoryFeedback(.selection, trigger: pendingFirmware?.id)
             .sensoryFeedback(.impact(weight: .medium), trigger: installTaps)

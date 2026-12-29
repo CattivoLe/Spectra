@@ -131,7 +131,14 @@ final class Edition {
         var id: String
         var body: some View { EmptyView() }
     }
-    struct TrapOffer: View { var body: some View { EmptyView() } }
+    struct TrapOffer: View {
+        var setUp: (String) -> Void
+        var body: some View { EmptyView() }
+    }
+    struct TrapSetupSheet: View {
+        var id: String
+        var body: some View { EmptyView() }
+    }
 
     struct NetworkConnection: View {
         var ssid: String

@@ -121,6 +121,7 @@ final class Edition {
     typealias SensorPassword = SensorPasswordButton
     typealias TrapRow = TrapSensorRow
     typealias TrapOffer = TrapOfferSection
+    typealias TrapSetupSheet = TrapSetupView
 
     /// A sniffer screen a card's step opens, filled in with the recorded request.
     enum StepScreen: Hashable {

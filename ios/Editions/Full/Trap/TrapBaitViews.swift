@@ -68,18 +68,18 @@ struct TrapBaitSection: View {
                     place = ""
                     isNaming = true
                 }
+                .alert("New bait", isPresented: $isNaming) {
+                    TextField("Work laptop", text: $place)
+                    Button("Create") { fresh = traps.journal.addBait(place.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                        .disabled(place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Where will you put it? This is how you will tell which file was read.")
+                }
             } header: {
                 Text("Baits")
             } footer: {
                 Text("A file with a made-up password to this trap. Put it where nobody should look: on a computer, in a cloud, in notes. If somebody tries the password here, the file has been read.")
-            }
-            .alert("New bait", isPresented: $isNaming) {
-                TextField("Work laptop", text: $place)
-                Button("Create") { fresh = traps.journal.addBait(place.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                    .disabled(place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Where will you put it? This is how you will tell which file was read.")
             }
         }
     }
