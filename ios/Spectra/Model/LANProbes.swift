@@ -152,7 +152,7 @@ nonisolated enum LANProbes {
         if smb {
             readSMB(ip, into: &host)
         }
-        if host.computerName == nil && host.domain == nil && host.shares.isEmpty && !host.guestSession && host.hardwareAddress == nil {
+        if host.computerName == nil && host.domain == nil && host.shares.isEmpty && !host.guestSession && host.hardwareAddress == nil && host.isCertain != true {
             return nil
         }
         return host
@@ -176,9 +176,11 @@ nonisolated enum LANProbes {
         var established = status == LANIdentity.smbSuccess && session != 0
         if status == LANIdentity.smbMoreProcessing, session != 0,
            writeAll(sock, LANIdentity.smbSessionSetup(ntlm: LANIdentity.ntlmType3(), messageID: 2, sessionID: session)),
-           let second = readFrame(sock),
-           LANIdentity.smbStatus(LANIdentity.smbPayload(second)) == LANIdentity.smbSuccess {
-            established = true
+           let second = readFrame(sock) {
+            established = LANIdentity.smbStatus(LANIdentity.smbPayload(second)) == LANIdentity.smbSuccess
+            host.isCertain = true
+        } else if status != LANIdentity.smbMoreProcessing {
+            host.isCertain = true
         }
         guard established else { return }
         host.guestSession = true
@@ -186,7 +188,10 @@ nonisolated enum LANProbes {
         for share in guestShares {
             let request = LANIdentity.smbTreeConnect(share: share, ip: ip, messageID: messageID, sessionID: session)
             messageID += 1
-            guard writeAll(sock, request), let response = readFrame(sock) else { break }
+            guard writeAll(sock, request), let response = readFrame(sock) else {
+                host.isCertain = nil
+                break
+            }
             if LANIdentity.smbStatus(LANIdentity.smbPayload(response)) == LANIdentity.smbSuccess {
                 host.shares.append(share)
             }

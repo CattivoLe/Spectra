@@ -8,14 +8,20 @@ import android.os.Build
 import cattivole.spectra.core.CheckupHost
 import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.CheckupReason
+import cattivole.spectra.core.CheckupRules
+import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupTag
+import cattivole.spectra.core.DeviceTrust
 import cattivole.spectra.core.DnsSubstitution
+import cattivole.spectra.core.LanDevice
+import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.PhoneFacts
 import cattivole.spectra.core.PortMapping
 import cattivole.spectra.core.TlsObservation
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.WifiProtection
+import cattivole.spectra.core.fingerprints
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -138,6 +144,57 @@ class PhoneCheckupProbes(
 
     override fun tags(): List<CheckupTag> =
         TrackerDetector.trackers(ble.heard.values, System.currentTimeMillis()).map { CheckupTag.of(it.second) }
+
+    override suspend fun localTrouble(): CheckupReason? = if (lan.reachesLan()) null else CheckupReason.VPN
+
+    override suspend fun look(subjects: List<CheckupSubject>, network: CheckupNetwork?): List<CheckupHost?> {
+        val listed = subjects.map { lan.device(it, network) }
+        val ips = subjects.zip(listed) { subject, device -> device?.ipAddress ?: subject.ip }
+        val found = lan.look(ips.filterNotNull().toSet(), isListed = lan.isStillOn(network))
+        return subjects.indices.map { index ->
+            val device = ips[index]?.let(found::get) ?: return@map null
+            // Not in the list: the address may be another device's by now.
+            if (listed[index] == null && !CheckupRules.isSameDevice(subjects[index].prints, device.fingerprints)) return@map null
+            CheckupHost.of(device).copy(trust = lan.trust(subjects[index], network))
+        }
+    }
+
+    override suspend fun router(network: CheckupNetwork?): CheckupHost? {
+        val listed = lan.gatewayOn(network)
+        val ip = listed?.ipAddress ?: lan.lanRoute()?.subnet?.gateway ?: return null
+        return lan.look(setOf(ip), isListed = listed != null)[ip]?.let(CheckupHost::of)
+    }
+
+    override suspend fun forwardings(network: CheckupNetwork?): CheckupProbes.Forwardings? {
+        val isListed = lan.gatewayOn(network) != null
+        val mappings = lan.forwardingsNow(isListed) ?: return null
+        return CheckupProbes.Forwardings(mappings, if (isListed) lan.devices.map(CheckupHost::of) else null)
+    }
+
+    override fun trust(subject: CheckupSubject, network: CheckupNetwork?): DeviceTrust = lan.trust(subject, network)
+}
+
+/** The list may be of another network by now: the same address there is another device. */
+internal fun LanScanner.isStillOn(network: CheckupNetwork?): Boolean {
+    val router = devices.firstOrNull { it.isGateway }?.macAddress?.text
+    return network != null && listed?.copy(gateway = router)?.mayBe(network) == true
+}
+
+internal fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? {
+    if (!isStillOn(network)) return null
+    val list = devices
+    return CheckupRules.indexOf(subject.prints, list.map { it.fingerprints })?.let(list::get)
+}
+
+private fun LanScanner.gatewayOn(network: CheckupNetwork?): LanDevice? =
+    if (isStillOn(network)) devices.firstOrNull { it.isGateway } else null
+
+private fun LanScanner.trust(subject: CheckupSubject, network: CheckupNetwork?): DeviceTrust {
+    device(subject, network)?.let { return it.trust }
+    // Not in the list: the mark is kept by what the device was recognised by.
+    fun prints(kind: String) = subject.prints.filter { it.startsWith(kind) }.map { it.removePrefix(kind) }
+    val device = LanDevice(subject.ip.orEmpty(), prints("mac:").firstNotNullOfOrNull(MacAddress::parse), prints("name:"))
+    return labels.label(device)?.trust ?: DeviceTrust.UNKNOWN
 }
 
 /** Why tags are not heard; null when they are. [hears] is whether the radio's scan really runs. */
@@ -209,4 +266,27 @@ class DemoCheckupProbes(private val lan: LanScanner, private val scope: Coroutin
     override fun listen(on: Boolean) = Unit
     override fun bluetoothTrouble(): CheckupReason? = null
     override fun tags(): List<CheckupTag> = listOf(CheckupTag(TrackerAssessment.Kind.TILE, TrackerAssessment.Level.INFO, false, 1))
+
+    /** The camera has stopped taking Telnet commands; the rest is as it was. */
+    override suspend fun look(subjects: List<CheckupSubject>, network: CheckupNetwork?): List<CheckupHost?> {
+        delay(2000)
+        return subjects.map { subject ->
+            val device = lan.device(subject, network) ?: return@map null
+            device.openPorts = device.openPorts.filter { it.number != 23 }
+            CheckupHost.of(device)
+        }
+    }
+
+    override suspend fun router(network: CheckupNetwork?): CheckupHost? {
+        delay(2000)
+        return lan.devices.firstOrNull { it.isGateway }?.let(CheckupHost::of)
+    }
+
+    override suspend fun forwardings(network: CheckupNetwork?): CheckupProbes.Forwardings {
+        delay(2000)
+        return CheckupProbes.Forwardings(emptyList(), lan.devices.map(CheckupHost::of))
+    }
+
+    override fun trust(subject: CheckupSubject, network: CheckupNetwork?): DeviceTrust =
+        lan.device(subject, network)?.trust ?: DeviceTrust.UNKNOWN
 }

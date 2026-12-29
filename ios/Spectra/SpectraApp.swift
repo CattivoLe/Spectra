@@ -24,6 +24,7 @@ struct SpectraApp: App {
     @State private var assistant: AssistantModel
     @State private var checkups: CheckupStore
     @State private var checkupRunner: CheckupRunner
+    @State private var rechecker: CheckupRechecker
     @State private var stays: StayStore
     @State private var stayRunner: StayRunner
     @State private var reminders: CheckupReminders
@@ -65,6 +66,9 @@ struct SpectraApp: App {
         _stayRunner = State(initialValue: stayRunner)
         runner.isOtherRunning = { [weak stayRunner] in stayRunner?.isRunning == true }
         stayRunner.isOtherRunning = { [weak runner] in runner?.isRunning == true }
+        let rechecker = CheckupRechecker(store: checkups, checks: checks)
+        rechecker.isOtherRunning = { [weak runner, weak stayRunner] in runner?.isRunning == true || stayRunner?.isRunning == true }
+        _rechecker = State(initialValue: rechecker)
         let reminders = CheckupReminders(access: { .init(edition) }, lastCheckup: { checkups.checkups.first?.finished })
         _reminders = State(initialValue: reminders)
         checkups.onChanged = { [weak reminders] in reminders?.refresh() }
@@ -100,6 +104,7 @@ struct SpectraApp: App {
                 .environment(wifi)
                 .environment(checkups)
                 .environment(checkupRunner)
+                .environment(rechecker)
                 .environment(stays)
                 .environment(stayRunner)
                 .environment(reminders)
@@ -192,6 +197,7 @@ struct RootView: View {
     @Environment(BLEScanner.self) private var bleScanner
     @Environment(AssistantModel.self) private var assistant
     @Environment(CheckupRunner.self) private var checkupRunner
+    @Environment(CheckupRechecker.self) private var rechecker
     @Environment(StayRunner.self) private var stayRunner
     @Environment(StayStore.self) private var stays
     @Environment(CheckupStore.self) private var checkups
@@ -309,12 +315,17 @@ struct RootView: View {
             }
         }
         .onAppear { linkProbe.onFinished = keepConnection }
+        // A checkup looks at everything anyway.
+        .onChange(of: checkupRunner.isRunning || stayRunner.isRunning) { _, isRunning in
+            if isRunning { rechecker.stop() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { autosaveNow() }
             // Scans do not work out of sight: what is half done would look like an answer.
             if phase == .background {
                 checkupRunner.interrupt()
                 stayRunner.interrupt()
+                rechecker.stop()
             }
             if phase == .active {
                 checkups.loadIfNeeded()

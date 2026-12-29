@@ -65,7 +65,7 @@ class CheckupReport(
             words: CheckupReportWords,
         ): CheckupReport {
             val changes = comparison?.run { fixed + new + gone }.orEmpty()
-            val devices = CheckupRules.visible(record).flatMap { it.subjects } + changes.mapNotNull { it.subject }
+            val devices = (CheckupRules.visible(record) + record.fixed.map { it.action }).flatMap { it.subjects } + changes.mapNotNull { it.subject }
             return Writer(names, CheckupReportCast(names, devices, words), words).write(record, comparison, about)
         }
 
@@ -105,6 +105,12 @@ class CheckupReport(
                     ),
                 ),
                 section("What to fix", CheckupRules.visible(record).mapNotNull { action(it, record) }),
+                section(
+                    "Fixed after the checkup",
+                    record.fixed.filter { CheckupRule.of(it.rule) != null }.map {
+                        listOf(item(words.title(it.action.copy(subjects = cast.shown(it.subjects)))))
+                    },
+                ),
                 comparison?.let(::changes),
                 section(
                     "What was checked",

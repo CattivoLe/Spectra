@@ -200,6 +200,7 @@ struct CheckupResultView: View {
     @Environment(StayRunner.self) private var stayRunner
     @Environment(Edition.self) private var edition
     @Environment(CheckupReminders.self) private var reminders
+    @Environment(CheckupRechecker.self) private var rechecker
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var showsAll = false
@@ -227,6 +228,7 @@ struct CheckupResultView: View {
                 verdict(checkup)
                 comparison(checkup)
                 actions(checkup)
+                fixed(checkup)
                 unchecked(checkup)
                 hidden(checkup)
                 if isCurrent {
@@ -243,6 +245,8 @@ struct CheckupResultView: View {
                 }
             }
         }
+        .sensoryFeedback(.success, trigger: rechecker.fixes)
+        .onChange(of: rechecker.fixes) { AccessibilityNotification.Announcement(String(localized: "Fixed")).post() }
         .navigationTitle("Checkup")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -389,6 +393,25 @@ struct CheckupResultView: View {
     }
 
     // MARK: Actions
+
+    /// What another look at one finding has found put right.
+    @ViewBuilder private func fixed(_ checkup: Checkup) -> some View {
+        if let fixes = checkup.fixed?.filter({ $0.action.knownRule != nil }), !fixes.isEmpty {
+            Section("Fixed") {
+                ForEach(fixes) { fix in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(SpectraStyle.accentText).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(CheckupTexts.title(fix))
+                            Text("Checked: \(CheckupTexts.time(fix.date))").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
 
     @ViewBuilder private func actions(_ checkup: Checkup) -> some View {
         let (shown, more) = CheckupRules.pick(CheckupRules.visible(checkup))
@@ -537,6 +560,9 @@ private struct CheckupActionRow: View {
     @Environment(LANScanner.self) private var lan
     @Environment(BLEScanner.self) private var ble
     @Environment(TabOpener.self) private var tabs
+    @Environment(CheckupRunner.self) private var runner
+    @Environment(StayRunner.self) private var stayRunner
+    @Environment(CheckupRechecker.self) private var rechecker
 
     var body: some View {
         DisclosureGroup {
@@ -553,6 +579,7 @@ private struct CheckupActionRow: View {
                     .accessibilityElement(children: .combine)
                 }
                 if let hide {
+                    if let rule = action.knownRule, CheckupRecheck.isPossible(rule) { again(rule) }
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 20) { buttons(hide) }
                         VStack(alignment: .leading, spacing: 4) { buttons(hide) }
@@ -575,6 +602,36 @@ private struct CheckupActionRow: View {
             .padding(.vertical, 2)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("\(CheckupTexts.weight(weight)). \(title)"))
+        }
+    }
+
+    /// Looks at this finding alone. What came of it stays under the steps; once fixed, the action leaves the list.
+    @ViewBuilder private func again(_ rule: CheckupRule) -> some View {
+        if rechecker.isRunning(rule, in: checkup.id) {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Checking…").font(.subheadline).foregroundStyle(SpectraStyle.secondaryText)
+            }
+            .frame(minHeight: 44)
+            .accessibilityElement(children: .combine)
+        } else {
+            if let note = rechecker.note(rule, in: checkup.id) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(CheckupTexts.recheck(note.outcome, of: rule)).font(.subheadline.weight(.medium))
+                    Text("Checked: \(CheckupTexts.time(note.at))").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Button { rechecker.check(rule, in: checkup.id) } label: {
+                // Not a Label: a List widens its icon and moves the line under the row to its title.
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.clockwise").accessibilityHidden(true)
+                    Text("Check again")
+                }
+            }
+            .buttonStyle(.borderless)
+            .frame(minHeight: 44)
+            .disabled(rechecker.running != nil || runner.isRunning || stayRunner.isRunning)
         }
     }
 

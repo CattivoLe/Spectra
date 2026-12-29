@@ -5,6 +5,7 @@ import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupChange
 import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupRecheck
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupReminder
 import cattivole.spectra.core.CheckupReportWords
@@ -166,6 +167,23 @@ internal fun nextReminder(at: Long, day: (Long) -> String = { fullDate(it, now =
 /** Under "Time for a checkup": when the [last] one ended, and nothing else about it. */
 internal fun reminderText(last: Long?, now: Long, day: (Long, Long) -> String = { it, today -> fullDate(it, today) }): String =
     if (last == null) tr("Check your network and phone") else tr("The last one was on %s", day(last, now))
+
+// Another look
+
+/** What another look at one finding came to. */
+internal fun CheckupRecheck.Outcome.words(rule: CheckupRule): String = when (this) {
+    CheckupRecheck.Outcome.Fixed -> tr("Fixed")
+    is CheckupRecheck.Outcome.Partly -> tr("Fixed on %d of %d", fixed, of)
+    CheckupRecheck.Outcome.Still -> when (rule) {
+        in CheckupRecheck.byMark -> tr("Still on the network. If you know this device, mark it as Trusted.")
+        in CheckupRecheck.hidesPassword ->
+            tr("Still reachable. Spectra cannot see whether there is a password: if you have set one, hide this action.")
+        else -> tr("Still there")
+    }
+    CheckupRecheck.Outcome.Silent -> tr("No answer. The device may be off, asleep or no longer on the network.")
+    CheckupRecheck.Outcome.OtherNetwork -> tr("The phone is on another network now")
+    is CheckupRecheck.Outcome.Unchecked -> tr("Could not check: %s", tr(reason.text))
+}
 
 // Report
 

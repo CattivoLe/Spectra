@@ -97,6 +97,13 @@ notes name.
   status wraps instead of running off the screen. (Android)
 - With large text, names in the lists wrap instead of being cut, from a smaller text size than before.
   On the Wi-Fi tab History then moves into the menu, so that the title stays whole. (iOS)
+- Check again on a finding of the last checkup looks only at what it is about, one device or one
+  setting, instead of the whole network, and takes up to half a minute. What was put right moves to
+  "Fixed", also in the report. No answer does not count as fixed, and an open port with a password
+  behind it is said to be still reachable: the password cannot be seen from outside. Tracking tags
+  have no such button: half a minute of silence does not prove that a tag is gone.
+- Folders open to guests, a video stream or a page of a device are no longer warned about after they
+  were closed: the app remembered them until it was started again.
 
 ## 2.3.0 (2026-12-27)
 

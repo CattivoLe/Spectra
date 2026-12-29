@@ -1497,6 +1497,96 @@
         }
       }
     },
+    "Fixed on %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправлено на %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "Still on the network. If you know this device, mark it as Trusted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё ещё в сети. Если знаете это устройство, отметьте его как доверенное."
+          }
+        }
+      }
+    },
+    "Still reachable. Spectra cannot see whether there is a password: if you have set one, hide this action.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступ всё ещё открыт. Есть ли там пароль, Spectra не видит: если вы его поставили, скройте этот пункт."
+          }
+        }
+      }
+    },
+    "Still there": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё ещё есть"
+          }
+        }
+      }
+    },
+    "No answer. The device may be off, asleep or no longer on the network.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет ответа. Устройство может быть выключено, спать или уже не быть в сети."
+          }
+        }
+      }
+    },
+    "The phone is on another network now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон сейчас в другой сети"
+          }
+        }
+      }
+    },
+    "Could not check: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить: %@"
+          }
+        }
+      }
+    },
+    "Checked: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверено: %@"
+          }
+        }
+      }
+    },
+    "Fixed after the checkup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправлено после осмотра"
+          }
+        }
+      }
+    },
     "fixed %lld": {
       "localizations": {
         "ru": {

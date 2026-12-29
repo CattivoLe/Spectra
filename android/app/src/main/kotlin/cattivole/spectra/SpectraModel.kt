@@ -12,6 +12,7 @@ import cattivole.spectra.platform.BleGattClient
 import cattivole.spectra.platform.BleRadio
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.CheckupProbes
+import cattivole.spectra.platform.CheckupRechecker
 import cattivole.spectra.platform.CheckupReminderDesk
 import cattivole.spectra.platform.CheckupRunner
 import cattivole.spectra.platform.DemoCheckupProbes
@@ -146,6 +147,12 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     var stay = stayRunner()
         private set
 
+    /** Another look at one finding of the last checkup. */
+    var recheck = checkupRechecker()
+        private set
+
+    private fun checkupRechecker() = CheckupRechecker(viewModelScope, checkups, checkupProbes, isBusy = { checkupUnderway || stay.running })
+
     private fun stayRunner() = StayRunner(
         viewModelScope, stayProbes, time = android.os.SystemClock::elapsedRealtime, isBusy = { checkupUnderway }, finished = stays::add,
     )
@@ -159,6 +166,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
      */
     fun startStay(link: CheckupLink, agreed: Boolean, newPlace: Boolean): Boolean {
         if (!stay.start(link, agreed)) return false
+        recheck.stop()
         stays.begin(newPlace)
         return true
     }
@@ -276,6 +284,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     fun startCheckup(link: CheckupLink, own: Boolean?) {
         if (stay.running) return
         checkupAccessSettled = true
+        // A checkup looks at everything anyway.
+        recheck.stop()
         checkup.start(if (own == true) CheckupPlace.OWN else CheckupPlace.FOREIGN, link)
     }
 
@@ -540,6 +550,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         stays = StayStore()
         stayProbes = DemoStayProbes(lan)
         stay = stayRunner()
+        recheck.stop()
+        recheck = checkupRechecker()
         reminders = CheckupReminders(MemoryTextStore()) { generation += 1 }
         observeCheckups()
     }
@@ -555,6 +567,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         }
         stays.observe { generation += 1 }
         stay.observe { generation += 1 }
+        recheck.observe { generation += 1 }
     }
 
     fun onForeground() {
@@ -587,6 +600,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
             beginning?.cancel()
             checkup.interrupt()
             stay.interrupt()
+            recheck.stop()
         }
         autosave()
         ble.suspend()
@@ -597,6 +611,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         checkup.interrupt()
         stay.interrupt()
+        recheck.stop()
         phone.stop()
         wifiJoiner.stop()
         gatt.disconnect()

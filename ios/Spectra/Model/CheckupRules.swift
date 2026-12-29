@@ -21,6 +21,8 @@ nonisolated struct CheckupHost: Equatable, Sendable {
     var port5000: Port5000 = .web
     /// The router's rules that are on and lead here.
     var inbound: [PortMapping] = []
+    /// It shares folders, but the talk about guests broke off: what is known of them is not of this look.
+    var guestsUnknown = false
 }
 
 /// A Bluetooth tag nearby.
@@ -162,17 +164,23 @@ nonisolated enum CheckupRules {
         let subjects = hosts.compactMap { host -> (host: CheckupHost, weight: CheckupWeight)? in
             let weight = host.trust == .trusted ? rule.weight.lowered : rule.weight
             return weight.map { (host, $0) }
-        }.sorted { a, b in
-            if a.weight != b.weight { return a.weight > b.weight }
-            let (left, right) = ((a.host.name ?? a.host.ip).lowercased(), (b.host.name ?? b.host.ip).lowercased())
-            if left != right { return left < right }
-            return (parseIP(a.host.ip) ?? 0) < (parseIP(b.host.ip) ?? 0)
-        }
-        guard let worst = subjects.first?.weight else { return nil }
-        return CheckupAction(rule: rule.rawValue, weight: worst.rawValue, subjects: subjects.map { host, weight in
+        }.map { host, weight in
             CheckupSubject(name: host.name, ip: host.ip, kind: host.kind == .unknown ? nil : host.kind.rawValue.lowercased(),
                            ports: ports(host)?.sorted(), prints: host.prints, weight: weight.rawValue)
-        })
+        }
+        let sorted = ordered(subjects)
+        return sorted.first.map { CheckupAction(rule: rule.rawValue, weight: $0.weight, subjects: sorted) }
+    }
+
+    /// The devices of one action: the most urgent first, then by name.
+    static func ordered(_ subjects: [CheckupSubject]) -> [CheckupSubject] {
+        subjects.sorted { a, b in
+            let (urgent, other) = (CheckupWeight(rawValue: a.weight) ?? .tip, CheckupWeight(rawValue: b.weight) ?? .tip)
+            if urgent != other { return urgent > other }
+            let (left, right) = (a.title.lowercased(), b.title.lowercased())
+            if left != right { return left < right }
+            return (a.ip.flatMap(parseIP) ?? 0) < (b.ip.flatMap(parseIP) ?? 0)
+        }
     }
 
     private static func tagActions(_ tags: [CheckupTag]) -> [CheckupAction] {
@@ -193,7 +201,7 @@ nonisolated enum CheckupRules {
         ].compactMap { $0 }
     }
 
-    private static func goesFirst(_ a: CheckupAction, _ b: CheckupAction) -> Bool {
+    static func goesFirst(_ a: CheckupAction, _ b: CheckupAction) -> Bool {
         let (left, right) = (a.knownWeight ?? .tip, b.knownWeight ?? .tip)
         if left != right { return left > right }
         return (a.knownRule?.order ?? .max) < (b.knownRule?.order ?? .max)

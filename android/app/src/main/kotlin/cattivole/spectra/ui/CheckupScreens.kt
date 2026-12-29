@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,10 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -55,9 +59,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -75,16 +82,15 @@ import cattivole.spectra.core.CheckupMark
 import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.CheckupPlace
 import cattivole.spectra.core.CheckupReason
+import cattivole.spectra.core.CheckupRecheck
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupStore
-import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupTarget
 import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.FindingSign
-import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.code
@@ -94,6 +100,8 @@ import cattivole.spectra.core.sign
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.LanScanner
 import cattivole.spectra.platform.Permissions
+import cattivole.spectra.platform.device
+import cattivole.spectra.platform.isStillOn
 import kotlinx.coroutines.delay
 
 // Preparation
@@ -382,6 +390,18 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
         )
     }
 
+    // A finding was put right: its row is gone, so the word of it comes from the screen.
+    val fixes = model.recheck.fixes
+    var told by remember(model.recheck) { mutableStateOf(fixes) }
+    val view = LocalView.current
+    LaunchedEffect(fixes) {
+        if (fixes == told) return@LaunchedEffect
+        told = fixes
+        if (Build.VERSION.SDK_INT >= 30) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        @Suppress("DEPRECATION")
+        view.announceForAccessibility(tr("Fixed"))
+    }
+
     SpectraScreen(
         title = tr("Checkup"),
         onBack = nav::back,
@@ -449,6 +469,22 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                         if (all) tr("Show fewer") else tr("%d more", pick.more.size),
                         if (all) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                         onClick = { all = !all },
+                    )
+                }
+            },
+        )
+        // What another look at one finding has found put right.
+        val fixed = record.fixed.filter { CheckupRule.of(it.rule) != null }
+        if (fixed.isNotEmpty()) card(
+            header = tr("Fixed"),
+            key = "fixed",
+            rows = fixed.map { fix ->
+                {
+                    ListRow(
+                        title = fix.action.title(),
+                        subtitle = tr("Checked: %s", dayTime(fix.at)),
+                        titleLines = 4,
+                        leading = { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)) },
                     )
                 }
             },
@@ -659,10 +695,43 @@ private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecor
                 Text(tr(step), style = MaterialTheme.typography.bodyMedium)
             }
         }
+        if (onHide != null && CheckupRecheck.isPossible(rule)) Again(model, record, rule)
         if (onHide != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             way(model, nav, context, record, rule, action)?.let { (label, go) -> FilledTonalButton(onClick = go) { Text(label) } }
             TextButton(onClick = onHide) { Text(tr("Hide")) }
         }
+    }
+}
+
+/** Looks at this finding alone. What came of it stays under the steps; once fixed, the action leaves the list. */
+@Composable
+private fun Again(model: SpectraModel, record: CheckupRecord, rule: CheckupRule) {
+    val recheck = model.recheck
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val running = recheck.isRunning(rule, record.id)
+    val note = recheck.note(rule, record.id)
+    Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (running) {
+            Row(
+                Modifier.heightIn(min = 48.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text(tr("Checking…"), style = MaterialTheme.typography.bodyMedium, color = quiet)
+            }
+        } else if (note != null) {
+            Text(note.outcome.words(rule), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(tr("Checked: %s", dayTime(note.at)), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = quiet)
+        }
+    }
+    if (!running) FilledTonalButton(
+        onClick = { recheck.check(rule, record.id) },
+        enabled = recheck.running == null && !model.checkupUnderway && !model.stay.running,
+    ) {
+        Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(tr("Check again"))
     }
 }
 
@@ -714,21 +783,9 @@ private fun Context.openSettings(rule: CheckupRule) {
     runCatching { startActivity(Intent(page)) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
 }
 
-/** The list may be of another network by now: the same address there is another device. */
-private fun LanScanner.isStillOn(network: CheckupNetwork?): Boolean {
-    val router = devices.firstOrNull { it.isGateway }?.macAddress?.text
-    return network != null && listed?.copy(gateway = router)?.mayBe(network) == true
-}
-
 /** A scan of [network] has ended since the app was opened. */
 private fun LanScanner.hasScanned(network: CheckupNetwork?): Boolean =
     network != null && lastScanned?.mayBe(network) == true && isStillOn(network)
-
-private fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? {
-    if (!isStillOn(network)) return null
-    val list = devices
-    return CheckupRules.indexOf(subject.prints, list.map { it.fingerprints })?.let(list::get)
-}
 
 /** An [old] one says only why: what the phone allows now is not what it allowed then. */
 private fun LazyListScope.missed(record: CheckupRecord, context: Context, old: Boolean, busy: Boolean, onAgain: () -> Unit) {

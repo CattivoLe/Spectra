@@ -2459,3 +2459,12 @@ Networks it looks for	Какие сети ищет
 In the picture	На картинке
 Looking for a network: %d	Ищут сеть: %d
 Looking for a network	Ищет сеть
+Fixed on %d of %d	Исправлено на %d из %d
+Still on the network. If you know this device, mark it as Trusted.	Всё ещё в сети. Если знаете это устройство, отметьте его как доверенное.
+Still reachable. Spectra cannot see whether there is a password: if you have set one, hide this action.	Доступ всё ещё открыт. Есть ли там пароль, Spectra не видит: если вы его поставили, скройте этот пункт.
+Still there	Всё ещё есть
+No answer. The device may be off, asleep or no longer on the network.	Нет ответа. Устройство может быть выключено, спать или уже не быть в сети.
+The phone is on another network now	Телефон сейчас в другой сети
+Could not check: %s	Не удалось проверить: %s
+Checked: %s	Проверено: %s
+Fixed after the checkup	Исправлено после осмотра

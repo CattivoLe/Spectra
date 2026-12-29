@@ -84,6 +84,23 @@ enum CheckupTexts {
         }
     }
 
+    /// What another look at one finding came to.
+    static func recheck(_ outcome: CheckupRecheck.Outcome, of rule: CheckupRule) -> String {
+        switch outcome {
+        case .fixed: String(localized: "Fixed")
+        case .partly(let fixed, let all): String(localized: "Fixed on \(fixed) of \(all)")
+        case .still where CheckupRecheck.byMark.contains(rule): String(localized: "Still on the network. If you know this device, mark it as Trusted.")
+        case .still where CheckupRecheck.hidesPassword.contains(rule):
+            String(localized: "Still reachable. Spectra cannot see whether there is a password: if you have set one, hide this action.")
+        case .still: String(localized: "Still there")
+        case .silent: String(localized: "No answer. The device may be off, asleep or no longer on the network.")
+        case .otherNetwork: String(localized: "The phone is on another network now")
+        case .unchecked(let why): String(localized: "Could not check: \(reason(why))")
+        }
+    }
+
+    static func title(_ fix: CheckupFix) -> String { title(fix.action) }
+
     /// Which access to allow, for a block without one.
     static func hint(_ block: CheckupBlock) -> String? {
         switch block {

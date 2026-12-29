@@ -147,6 +147,20 @@ data class CheckupAction(
     val value: String? = null,
 )
 
+/** What was an action until another look found it put right. */
+data class CheckupFix(
+    val rule: String,
+    /** How urgent it was. */
+    val weight: String,
+    /** The devices it was put right on; empty for a rule that is not about a device. */
+    val subjects: List<CheckupSubject> = emptyList(),
+    val value: String? = null,
+    /** Unix milliseconds. */
+    val at: Long,
+) {
+    val action: CheckupAction get() = CheckupAction(rule, weight, subjects, value = value)
+}
+
 /** One checkup: what was looked at and every action, the hidden ones too. The verdict is worked out when shown. */
 data class CheckupRecord(
     val id: String,
@@ -163,6 +177,8 @@ data class CheckupRecord(
      * there; null in a record made before this was kept, and where the network cannot be recognised.
      */
     val unseen: List<List<String>>? = null,
+    /** What was put right since, by another look at it alone. */
+    val fixed: List<CheckupFix> = emptyList(),
 ) {
     fun isDone(block: CheckupBlock): Boolean = blocks[block.code]?.isDone == true
 

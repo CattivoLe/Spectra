@@ -235,6 +235,18 @@ final class CheckupStore {
         if unsaved?.id == checkup.id { change(&unsaved!) } else if checkups.first?.id == checkup.id { change(&checkups[0]) }
     }
 
+    // MARK: Looking again
+
+    /// Puts what another look at one finding has found into the checkup it is of. Older ones are only read.
+    func settle(_ look: CheckupRecheck.Look, in id: String, at now: Date = .now) {
+        guard let checkup = checkup(id), isCurrent(checkup) else { return }
+        let settled = CheckupRecheck.settle(look, in: checkup, known: known(checkup.network), at: now.milliseconds) {
+            CheckupRules.isCovered($0, on: checkup.network, by: hidden, among: look.facts.hosts)
+        }
+        if unsaved?.id == id { unsaved = settled } else if checkups.first?.id == id { checkups[0] = settled }
+        save { $0.settle(look, in: id, at: now) }
+    }
+
     // MARK: Checklist
 
     /// `nil` takes the mark off.

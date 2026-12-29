@@ -128,6 +128,8 @@ data class CheckupHost(
     val port5000: Port5000 = Port5000.WEB,
     /** The router's rules that are on and lead here. */
     val inbound: List<PortMapping> = emptyList(),
+    /** It shares folders, but the talk about guests broke off: what is known of them is not of this look. */
+    val guestsUnknown: Boolean = false,
 ) {
     companion object {
         fun of(device: LanDevice) = of(device, device.riskFindings.associate { it.code to it.ports })
@@ -148,6 +150,7 @@ data class CheckupHost(
             webPorts = device.profile.banners.map { it.port }.toSet(),
             port5000 = device.port5000,
             inbound = device.profile.inbound.filter { it.enabled },
+            guestsUnknown = device.openPorts.any { it.number == 445 } && device.profile.windows?.certain != true,
         )
     }
 }
@@ -319,20 +322,20 @@ object CheckupRules {
         val subjects = hosts.mapNotNull { host ->
             val weight = if (host.trust == DeviceTrust.TRUSTED) rule.weight.lowered else rule.weight
             weight?.let { host to it }
-        }.sortedWith(
-            compareBy<Pair<CheckupHost, CheckupWeight>> { it.second }
-                .thenBy { (it.first.name ?: it.first.ip).lowercase() }
-                .thenBy { address(it.first.ip) },
-        )
-        val worst = subjects.firstOrNull()?.second ?: return null
-        return CheckupAction(
-            rule.code, worst.code,
-            subjects.map { (host, weight) ->
-                val kind = host.kind.takeUnless { it == DeviceArt.UNKNOWN }?.name?.lowercase()
-                CheckupSubject(host.name, host.ip, kind, ports(rule, host), host.prints, weight.code)
-            },
-        )
+        }.map { (host, weight) ->
+            val kind = host.kind.takeUnless { it == DeviceArt.UNKNOWN }?.name?.lowercase()
+            CheckupSubject(host.name, host.ip, kind, ports(rule, host), host.prints, weight.code)
+        }
+        val sorted = ordered(subjects)
+        return sorted.firstOrNull()?.let { CheckupAction(rule.code, it.weight, sorted) }
     }
+
+    /** The devices of one action: the most urgent first, then by name. */
+    internal fun ordered(subjects: List<CheckupSubject>): List<CheckupSubject> = subjects.sortedWith(
+        compareBy<CheckupSubject> { CheckupWeight.of(it.weight) ?: CheckupWeight.TIP }
+            .thenBy { (it.name ?: it.ip).orEmpty().lowercase() }
+            .thenBy { address(it.ip.orEmpty()) },
+    )
 
     /** The ports that led to [rule], for the two rules whose wording tells one port from another. */
     private fun ports(rule: CheckupRule, host: CheckupHost): List<Int>? {
@@ -361,7 +364,7 @@ object CheckupRules {
     }
 
     /** More urgent first, then as in the table. */
-    private val order = compareBy<CheckupAction>(
+    internal val order = compareBy<CheckupAction>(
         { CheckupWeight.of(it.weight)?.ordinal ?: Int.MAX_VALUE },
         { CheckupRule.of(it.rule)?.ordinal ?: Int.MAX_VALUE },
     )
