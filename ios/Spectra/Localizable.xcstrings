@@ -1396,12 +1396,12 @@
         }
       }
     },
-    "Everything else stays free: the checkup, device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.": {
+    "Everything else stays free: the checkup, device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check, and the speed test.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Всё остальное бесплатно: осмотр, устройства сети и риски портов, оповещения о новых устройствах, Bluetooth и предупреждения о трекерах, проверка ссылок и QR, проверка соединения со светофором доступа и тест скорости."
+            "value": "Всё остальное бесплатно: осмотр, устройства сети и риски портов, оповещения о новых устройствах, Bluetooth и предупреждения о трекерах, проверка ссылок и QR, проверка соединения и тест скорости."
           }
         }
       }
@@ -3932,6 +3932,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "App Store сейчас недоступен."
+          }
+        }
+      }
+    },
+    "Asking the App Store for the price…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Узнаём цену в App Store…"
           }
         }
       }

@@ -109,6 +109,9 @@ notes name.
   away or a block that was not checked is counted apart as "not checked", never as fixed.
 - "Since the last checkup" no longer says that the question about a folder's password was put right
   when the folder had in fact become open to guests.
+- The Spectra Pro screen starts with the price and the button; what Pro adds comes below, the checkup
+  report and the reminders first. While the price is loading, it no longer says that the App Store is
+  not reachable. (App Store edition)
 
 ## 2.3.0 (2026-12-27)
 

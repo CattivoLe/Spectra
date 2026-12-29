@@ -145,6 +145,9 @@ final class ScreenshotTests: XCTestCase {
         scan()
         app.navigationBars.buttons[t("Сводка", "Summary")].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Spectra Pro"].firstMatch.waitForExistence(timeout: 5))
+        // The price comes from the App Store.
+        let buy = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", t("Открыть Pro за", "Unlock Pro for"))).firstMatch
+        XCTAssertTrue(buy.waitForExistence(timeout: 15) && buy.isHittable)
         sleep(3)
         shot("pro")
     }

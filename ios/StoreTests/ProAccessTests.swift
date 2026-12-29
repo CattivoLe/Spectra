@@ -119,6 +119,18 @@ struct ProRuleTests {
         #expect(await make() != nil)
     }
 
+    @Test func reportAndRemindersComeFirst() {
+        #expect(Feature.listed(first: nil) == Feature.allCases)
+        #expect(Feature.listed(first: nil).prefix(2) == [.checkupReport, .checkupReminders])
+        // What the person came for is above them, and is not named twice.
+        #expect(Feature.listed(first: .appLock).prefix(3) == [.appLock, .checkupReport, .checkupReminders])
+        for feature in Feature.allCases {
+            #expect(Feature.listed(first: feature).first == feature)
+            #expect(Set(Feature.listed(first: feature)) == Set(Feature.allCases))
+            #expect(Feature.listed(first: feature).count == Feature.allCases.count)
+        }
+    }
+
     @Test func everyFeatureHasAPlaceOnThePaywall() {
         #expect(Feature.allCases.count == 9)
         #expect(!Feature.allCases.map(\.rawValue).contains("whoTalks"))

@@ -2,6 +2,12 @@ import StoreKit
 import SwiftUI
 
 extension Feature {
+    /// What the person tried to use, then the rest in their own order.
+    static func listed(first: Feature?) -> [Feature] {
+        guard let first else { return allCases }
+        return [first] + allCases.filter { $0 != first }
+    }
+
     var title: LocalizedStringKey {
         switch self {
         case .assistant: "On-device assistant"
@@ -58,12 +64,13 @@ struct ProBadge: View {
     }
 }
 
-/// Spectra Pro: what it unlocks, the one purchase, Restore purchases. Shows the owner why they have Pro instead.
+/// Spectra Pro: the one purchase and Restore purchases, then what it unlocks. Shows the owner why they have Pro instead.
 struct PaywallView: View {
     /// What the person tried to use; it goes first in the list.
     var feature: Feature?
     @Environment(ProAccess.self) private var pro
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// The testing switch stays out of the App Store pictures.
     private var showsTesting: Bool {
@@ -74,42 +81,13 @@ struct PaywallView: View {
         #endif
     }
 
-    private var features: [Feature] {
-        guard let feature else { return Feature.allCases }
-        return [feature] + Feature.allCases.filter { $0 != feature }
-    }
-
     var body: some View {
         NavigationStack {
             SpectraList {
-                Section {
-                    VStack(spacing: 10) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 40, weight: .semibold))
-                            .foregroundStyle(.tint)
-                            .frame(width: 76, height: 76)
-                            .background(.tint.opacity(0.12), in: .rect(cornerRadius: 18))
-                        Text(verbatim: "Spectra Pro")
-                            .font(.title2.bold())
-                        Text("One purchase, yours for good, shared with your family.")
-                            .font(.subheadline)
-                            .foregroundStyle(SpectraStyle.secondaryText)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .listRowBackground(Color.clear)
-                }
-
-                if let statusText {
-                    Section {
-                        Label(statusText, systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(SpectraStyle.accentText)
-                    }
-                }
+                if pro.isPro { owned } else { offer }
 
                 Section {
-                    ForEach(features) { item in
+                    ForEach(Feature.listed(first: feature)) { item in
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.body.weight(.medium))
@@ -124,38 +102,11 @@ struct PaywallView: View {
                 } header: {
                     Text("What Pro adds")
                 } footer: {
-                    Text("Everything else stays free: the checkup, device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.")
+                    Text("Everything else stays free: the checkup, device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check, and the speed test.")
                         .footerText()
                 }
 
-                if !pro.isPro {
-                    Section {
-                        buyButton
-                        if pro.pending {
-                            Label("Waiting for approval. Pro turns on as soon as the purchase is approved.", systemImage: "hourglass")
-                                .font(.footnote)
-                                .foregroundStyle(SpectraStyle.secondaryText)
-                        }
-                        if let failure = pro.failure {
-                            Text(failure).font(.footnote).foregroundStyle(SpectraStyle.alertText)
-                        }
-                    } footer: {
-                        Text("Bought Probe Lab before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.")
-                            .footerText()
-                    }
-                }
-
-                Section {
-                    Button {
-                        Task { await pro.restore() }
-                    } label: {
-                        HStack {
-                            Text("Restore purchases")
-                            if pro.restoring { Spacer(); ProgressView() }
-                        }
-                    }
-                    .disabled(pro.restoring)
-                }
+                if pro.isPro { Section { restoreButton } }
 
                 if showsTesting {
                     Section {
@@ -187,26 +138,93 @@ struct PaywallView: View {
         }
     }
 
+    /// The price and the button come before the list: nobody should have to look for them.
+    private var offer: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 14) {
+                heading("One purchase, yours for good, shared with your family.")
+                buyButton
+            }
+            .padding(.vertical, 6)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            restoreButton
+            if pro.pending {
+                Label("Waiting for approval. Pro turns on as soon as the purchase is approved.", systemImage: "hourglass")
+                    .font(.footnote)
+                    .foregroundStyle(SpectraStyle.secondaryText)
+            }
+            if let failure = pro.failure {
+                Text(failure).font(.footnote).foregroundStyle(SpectraStyle.alertText)
+            }
+        } footer: {
+            Text("Bought Probe Lab before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.")
+                .footerText()
+        }
+    }
+
+    private var owned: some View {
+        Section {
+            if let statusText { heading(statusText).padding(.vertical, 6) }
+        }
+    }
+
+    private func heading(_ text: LocalizedStringKey) -> some View {
+        HStack(spacing: 14) {
+            // With large text the room goes to the price.
+            if !textSize.isAccessibilitySize {
+                Image(systemName: pro.isPro ? "checkmark.seal.fill" : "sparkles")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.tint)
+                    .frame(width: 52, height: 52)
+                    .background(.tint.opacity(0.12), in: .rect(cornerRadius: 13))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "Spectra Pro").font(.title3.bold())
+                Text(text).font(.subheadline).foregroundStyle(SpectraStyle.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var restoreButton: some View {
+        Button {
+            Task { await pro.restore() }
+        } label: {
+            HStack {
+                Text("Restore purchases")
+                if pro.restoring { Spacer(); ProgressView() }
+            }
+        }
+        .disabled(pro.restoring)
+    }
+
     @ViewBuilder
     private var buyButton: some View {
         if let product = pro.product {
             Button {
                 Task { await pro.purchase() }
             } label: {
-                HStack {
-                    Spacer()
+                Group {
                     if pro.purchasing {
                         ProgressView().tint(SpectraStyle.accentText)
                     } else {
-                        Text("Unlock Pro for \(product.displayPrice)").font(.headline)
+                        Text("Unlock Pro for \(product.displayPrice)").font(.headline).multilineTextAlignment(.center)
                     }
-                    Spacer()
                 }
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
             }
             .buttonStyle(.spectraMain)
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             .disabled(pro.purchasing)
+            .accessibilityLabel("Unlock Pro for \(product.displayPrice)")
+        } else if pro.isAskingPrice {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Asking the App Store for the price…").foregroundStyle(SpectraStyle.secondaryText)
+            }
+            .frame(minHeight: 44)
         } else {
             HStack {
                 Text("The App Store is not reachable right now.")
