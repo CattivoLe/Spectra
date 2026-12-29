@@ -55,13 +55,16 @@ struct CheckupPreparationView: View {
             Text("Spectra needs access to a few things. The phone will ask about them. Whatever you do not allow stays unchecked.")
             row("Location", "location", access.location,
                 "iOS gives apps the network's name and protection only with precise location. The checkup does not store where you are.")
-            row("Local network", "network", access.localNetwork,
+            row("Local network", LANView.symbol, access.localNetwork,
                 "To find the devices on your network and ask the router which ports are open. Only on a network you call your own.")
             row("Bluetooth", "wave.3.right", access.bluetooth, "To notice tracking tags near you.")
         } footer: {
-            if let link = runner.link, !link.isJoined {
-                Text("There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked.")
+            Group {
+                if let link = runner.link, !link.isJoined {
+                    Text("There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked.")
+                }
             }
+            .footerText()
         }
         Section {
             Button { runner.proceed() } label: {
@@ -72,6 +75,7 @@ struct CheckupPreparationView: View {
             .listRowBackground(Color.clear)
         } footer: {
             Text("Keep Spectra open until the checkup ends: it stops when the app goes to the background.")
+                .footerText()
         }
     }
 
@@ -83,11 +87,11 @@ struct CheckupPreparationView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body.weight(.semibold))
-                Text(text).font(.footnote).foregroundStyle(.secondary)
+                Text(text).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                 switch access {
                 case .allowed: MarkedText(text: Text("Allowed"), symbol: "checkmark").font(.footnote).foregroundStyle(SpectraStyle.accentText)
-                case .notAsked: Text("Not asked yet").font(.footnote).foregroundStyle(.secondary)
-                case .nameOff: Text("Allowed, but the network name is turned off in the app").font(.footnote).foregroundStyle(.secondary)
+                case .notAsked: Text("Not asked yet").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+                case .nameOff: Text("Allowed, but the network name is turned off in the app").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                 case .denied: Text("Not allowed").font(.footnote).foregroundStyle(SpectraStyle.caution)
                 }
             }
@@ -107,7 +111,7 @@ struct CheckupPreparationView: View {
             .padding(.vertical, 2)
             Text("In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check.")
             Text("Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
             Group {
                 Button("Yes, it is mine") { runner.answer(own: true) }
                 Button("No, someone else's") { runner.answer(own: false) }
@@ -115,9 +119,12 @@ struct CheckupPreparationView: View {
             // The check of a hotel room goes first.
             .disabled(stayRunner.isRunning)
         } footer: {
-            if !network.isRecognisable {
-                Text("The system did not name this network, so Spectra will ask again next time.")
+            Group {
+                if !network.isRecognisable {
+                    Text("The system did not name this network, so Spectra will ask again next time.")
+                }
             }
+            .footerText()
         }
     }
 }
@@ -282,12 +289,12 @@ struct CheckupResultView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(CheckupTexts.verdict(verdict)).font(.title3.weight(.semibold))
-                    Text(CheckupTexts.time(checkup)).font(.footnote).foregroundStyle(.secondary)
+                    Text(CheckupTexts.time(checkup)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                     Text("Checked \(checkup.checkedCount) of \(CheckupBlock.allCases.count)").font(.subheadline)
                     if !checkup.unchecked.isEmpty {
                         Text("Not checked: \(CheckupTexts.inline(checkup.unchecked))")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
             }
@@ -324,7 +331,7 @@ struct CheckupResultView: View {
     @ViewBuilder private func changes(_ title: String, _ changes: [CheckupChange]) -> some View {
         if !changes.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(SpectraStyle.secondaryText)
                 ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
                     Text(CheckupTexts.title(change)).font(.subheadline)
                 }
@@ -384,13 +391,13 @@ struct CheckupResultView: View {
                     let why = reason.map(CheckupTexts.reason) ?? ""
                     VStack(alignment: .leading, spacing: 2) {
                         Text(CheckupTexts.block(block))
-                        Text(why).font(.footnote).foregroundStyle(.secondary)
+                        Text(why).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                         // The devices and the ports open to the internet need the same access: it is asked for once.
                         if isCurrent, reason == .noPermission, block != .forwarding || checkup.state(.devices)?.why != .noPermission, let hint = CheckupTexts.hint(block) {
-                            Text(hint).font(.footnote).foregroundStyle(.secondary)
+                            Text(hint).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                         }
                         ForEach(CheckupTexts.notes(block, isDone: false), id: \.self) { note in
-                            Text(note).font(.footnote).foregroundStyle(.secondary)
+                            Text(note).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -428,7 +435,7 @@ struct CheckupResultView: View {
                             Text(CheckupTexts.block(block))
                                 .accessibilityLabel(Text("\(CheckupTexts.block(block)): checked"))
                             ForEach(CheckupTexts.notes(block, isDone: true), id: \.self) { note in
-                                Text(note).font(.footnote).foregroundStyle(.secondary)
+                                Text(note).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                             }
                         }
                     }
@@ -457,11 +464,14 @@ struct CheckupResultView: View {
             } header: {
                 Text("Network")
             } footer: {
-                if isCurrent, !network.isRecognisable {
-                    Text("The system did not name this network, so Spectra will ask again next time.")
-                } else if own != was {
-                    Text("The new answer applies from the next checkup.")
+                Group {
+                    if isCurrent, !network.isRecognisable {
+                        Text("The system did not name this network, so Spectra will ask again next time.")
+                    } else if own != was {
+                        Text("The new answer applies from the next checkup.")
+                    }
                 }
+                .footerText()
             }
         }
     }
@@ -489,7 +499,7 @@ private struct CheckupActionRow: View {
                 Text("How to fix").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 ForEach(Array(CheckupTexts.steps(action, place: checkup.knownPlace).enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: "\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                        Text(verbatim: "\(index + 1).").monospacedDigit().foregroundStyle(SpectraStyle.secondaryText)
                         Text(step)
                     }
                     .font(.subheadline)
@@ -589,7 +599,7 @@ private struct CheckupDevicesView: View {
                                 row(subject, isMissing: lan.isMissing(subject, on: checkup.network))
                                 Image(systemName: "chevron.right")
                                     .font(.caption2.weight(.bold))
-                                    .foregroundStyle(Color.secondary)
+                                    .foregroundStyle(SpectraStyle.secondaryText)
                                     .accessibilityHidden(true)
                             }
                             .contentShape(.rect)
@@ -610,9 +620,9 @@ private struct CheckupDevicesView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(subject.title).font(.body.weight(.semibold)).foregroundStyle(Color.primary)
                 if isMissing {
-                    Text("Not on the network now").font(.footnote).foregroundStyle(Color.secondary)
+                    Text("Not on the network now").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                 } else if subject.name != nil, let ip = subject.ip {
-                    Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(Color.secondary)
+                    Text(ip).font(.footnote.monospacedDigit()).foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             Spacer(minLength: 0)
@@ -648,7 +658,7 @@ private extension CheckupWeight {
         switch self {
         case .now: SpectraStyle.alertText
         case .soon: SpectraStyle.caution
-        case .tip: .secondary
+        case .tip: SpectraStyle.secondaryText
         }
     }
 }

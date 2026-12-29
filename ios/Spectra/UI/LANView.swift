@@ -23,6 +23,8 @@ struct LANView: View {
     /// Scans asked for here. Not the state of the scanner: a checkup scans too.
     @State private var asked = 0
 
+    static let symbol = HistoryArea.lan.systemImage
+
     private struct OpenedHost: Hashable { var ip: String }
 
     private var isOpenWiFi: Bool {
@@ -32,12 +34,7 @@ struct LANView: View {
     private var visible: [LANDevice] {
         let query = search.trimmingCharacters(in: .whitespaces)
         return scanner.sortedDevices.filter { device in
-            !(hideTrusted && device.trust == .trusted && query.isEmpty) && (query.isEmpty
-                || device.ipAddress.localizedStandardContains(query)
-                || device.displayName.localizedStandardContains(query)
-                || (device.macAddress?.description ?? "").localizedStandardContains(query)
-                || (device.manufacturer ?? "").localizedStandardContains(query)
-                || device.identity.label.localizedStandardContains(query))
+            query.isEmpty ? !(hideTrusted && device.trust == .trusted) : device.matches(query)
         }
     }
 
@@ -65,7 +62,7 @@ struct LANView: View {
                                 .tint(SpectraStyle.accentText)
                             Text(phase)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                 }
@@ -89,7 +86,7 @@ struct LANView: View {
                                 summaryRow(
                                     "Wi-Fi name unavailable",
                                     detail: "Allow location access in Settings so Spectra can read the network name.",
-                                    systemImage: "location.slash", color: .secondary
+                                    systemImage: "location.slash", color: SpectraStyle.secondaryText
                                 )
                             }
                         }
@@ -122,9 +119,12 @@ struct LANView: View {
                                 if fresh > 0 { Text("\(fresh) new") }
                             }
                         } footer: {
-                            if scanner.lastVerdict?.isBaseline == true {
-                                Text("First scan of this network. Devices that show up in later scans will be marked New.")
+                            Group {
+                                if scanner.lastVerdict?.isBaseline == true {
+                                    Text("First scan of this network. Devices that show up in later scans will be marked New.")
+                                }
                             }
+                            .footerText()
                         }
                     }
                 } else if scanner.devices.isEmpty, !scanner.isScanning, search.isEmpty {
@@ -133,13 +133,14 @@ struct LANView: View {
                             ContentUnavailableView(
                                 "No Wi-Fi",
                                 systemImage: "wifi.slash",
-                                description: Text("Connect to a Wi-Fi network to scan devices on it.")
+                                description: Text("Connect to a Wi-Fi network to scan devices on it.").foregroundStyle(SpectraStyle.secondaryText)
                             )
                         } else if case .localNetworkDenied = scanner.state {
                             ContentUnavailableView {
                                 Label("No local network access", systemImage: "lock.shield")
                             } description: {
                                 Text("iOS does not let Spectra reach devices on this Wi-Fi. Turn on Spectra in Settings → Privacy & Security → Local Network, then scan again.")
+                                    .footerText()
                             } actions: {
                                 Button("Open Settings") {
                                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -154,14 +155,16 @@ struct LANView: View {
                                 Label("IPv6-only network", systemImage: "network.badge.shield.half.filled")
                             } description: {
                                 Text("This Wi-Fi gives the iPhone no IPv4 address. The device scan walks an IPv4 subnet, so there is nothing to sweep here. Connection, speed and link checks on the Internet tab work as usual.")
+                                    .footerText()
                             } actions: {
                                 Button("Scan again", action: scanner.scan)
                             }
                         } else {
                             ContentUnavailableView {
-                                Label("Local network", systemImage: "network")
+                                Label("Local network", systemImage: Self.symbol)
                             } description: {
                                 Text("Find devices, their MAC addresses and open ports on the network your iPhone is on.")
+                                    .footerText()
                             } actions: {
                                 Button("Scan", action: scanner.scan)
                                     .buttonStyle(.spectraPill)
@@ -213,12 +216,10 @@ struct LANView: View {
                 if #available(iOS 26, *) {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
-                HistoryButton(area: .lan, isPresented: $showHistory)
-                if #available(iOS 26, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        // Not in the bar: beside the network's name it left no room for the title.
+                        Button("History", systemImage: "clock.arrow.circlepath") { showHistory = true }
                         Button("Web interfaces", systemImage: "bookmark") { showWebLinks = true }
                         Divider()
                         Toggle("Notify about new devices", systemImage: "bell.badge", isOn: $notifyNewDevices)
@@ -270,7 +271,7 @@ struct LANView: View {
                     .foregroundStyle(.primary)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
             Spacer(minLength: 0)
         }
@@ -292,12 +293,12 @@ struct LANView: View {
                         .foregroundStyle(.primary)
                     Text(webLinks.titles.joined(separator: ", "))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Text(webLinks.links.count, format: .number)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -339,7 +340,7 @@ struct LANStatusBar: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 6) {
-                Image(systemName: "network")
+                Image(systemName: LANView.symbol)
                     .symbolEffect(.variableColor.iterative, isActive: scanner.isScanning)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title)
@@ -347,7 +348,7 @@ struct LANStatusBar: View {
                         .lineLimit(1)
                     Text(detail)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .lineLimit(1)
                 }
             }
@@ -355,6 +356,7 @@ struct LANStatusBar: View {
         }
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel("\(title), \(detail)")
+        .accessibilityHint(scanner.isScanning ? Text("Stops the scan") : Text("Scans the network"))
     }
 
     private func toggle() {
@@ -447,7 +449,7 @@ struct DeviceRow: View {
                 if device.trust == .trusted {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .accessibilityLabel(Text("Trusted"))
                 } else if device.trust == .suspicious {
                     mark("Suspicious", SpectraStyle.alertText)
@@ -456,7 +458,7 @@ struct DeviceRow: View {
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .monospacedDigit()
                     .lineLimit(lines)
             }

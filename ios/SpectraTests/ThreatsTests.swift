@@ -16,6 +16,27 @@ struct ThreatsTests {
         return net
     }
 
+    /// The words are as sure as the mark on the row, and a finding is not listed a second time.
+    @Test func aFewDeauthFramesAreNotCalledAnAttack() throws {
+        func finding(count: Int, target: UInt8, auth: AuthMode = .wpa2PSK) throws -> Threats.Finding {
+            let network = ap([0xAA, 0, 0, 0, 0, 0x01], ssid: "Example", auth: auth)
+            let event = DeauthEvent(source: network.id, target: BSSID(bytes: [UInt8](repeating: target, count: 6)), bssid: network.id,
+                                    reason: 7, rssi: -60, channel: 6, count: count)
+            #expect(event.severity >= Threats.leastDeauth)
+            return try #require(Threats.assess(networks: [network], deauths: [event]).first)
+        }
+        let few = try finding(count: 1, target: 0xFF)
+        #expect(few.severity == .warning)
+        #expect(few.title == String(localized: "Deauth frames"))
+        let burst = try finding(count: 30, target: 0xFF)
+        #expect(burst.severity == .critical)
+        #expect(burst.title == String(localized: "Deauth attack"))
+        #expect(try finding(count: 12, target: 0x22).title == burst.title)
+        #expect(few.detail != (try finding(count: 1, target: 0xFF, auth: .wpa3PSK)).detail)
+        // WPA3 devices ignore the frames: not an attack that works.
+        #expect(try finding(count: 30, target: 0xFF, auth: .wpa3PSK).title == few.title)
+    }
+
     @Test func evilTwinWhenSecurityDiffers() {
         let networks = [
             ap([0xAA, 0, 0, 0, 0, 0x01], ssid: "CoffeeWiFi", auth: .wpa2PSK),

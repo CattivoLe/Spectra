@@ -1015,7 +1015,7 @@ Access	Доступ
 Sites asked	Опрошенные сайты
 Hide sites	Скрыть сайты
 allow-list	белый список
-Resources	Ресурсы
+Site availability	Доступность сайтов
 Check all	Проверить все
 Restore standard sites	Вернуть стандартные сайты
 Add a site, like youtube.com	Добавить сайт, например youtube.com
@@ -2427,3 +2427,17 @@ The check of a hotel or a rental is erased too.	Проверка отеля ил
 Delete this check?	Удалить проверку?
 The result and the marks of the room are erased.	Итог и отметки комнаты сотрутся.
 Google tags: this version of Android may hide them from apps	Метки Google: эта версия Android может скрывать их от приложений
+This tag has lost its owner and has stayed within range of you. Move to another place and come back to this screen: if it is still here, look for it with Find.	Эта метка потеряла владельца и остаётся в радиусе слышимости рядом с вами. Перейдите в другое место и вернитесь на этот экран: если она всё ещё здесь, поищите её через «Найти».
+This tag has stayed within range of you and cannot say whether its owner is near. Move to another place and come back to this screen: if it is still here, look for it with Find.	Эта метка остаётся в радиусе слышимости рядом с вами и не сообщает, рядом ли её владелец. Перейдите в другое место и вернитесь на этот экран: если она всё ещё здесь, поищите её через «Найти».
+Away from its owner, but only just nearby. Nothing to do unless it stays with you.	Вдали от владельца, но появилась только что. Делать ничего не нужно, если она не останется с вами.
+Only just nearby, and it cannot say whether its owner is near. Nothing to do unless it stays with you.	Появилась только что и не сообщает, рядом ли её владелец. Делать ничего не нужно, если она не останется с вами.
+Its owner is nearby: someone's keys or luggage, not a tag planted on you.	Владелец рядом: это чьи-то ключи или багаж, а не подброшенная метка.
+Out of range now.	Сейчас вне зоны слышимости.
+A phone cannot tell a tag in your bag from one in the bag next to you. Only its staying with you as you move does.	Телефон не отличит метку в вашей сумке от метки в соседней. Отличает только то, остаётся ли она с вами при перемещении.
+Near you for	Рядом с вами
+under a minute	меньше минуты
+Tracker	Трекер
+Kind	Тип
+Owner	Владелец
+Now %d dBm, from %d to %d	Сейчас %d дБм, от %d до %d
+%d frames on channel %d — someone may be forcing devices off.	%d кадров на канале %d — возможно, устройства выбрасывают из сети.

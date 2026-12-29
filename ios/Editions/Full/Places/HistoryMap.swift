@@ -189,7 +189,7 @@ private struct EntryRow: View {
                 .foregroundStyle(.primary)
             Text(entry.savedLine)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .lineLimit(1)
         }
     }

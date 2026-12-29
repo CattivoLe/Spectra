@@ -24,7 +24,7 @@ struct PasswordField: View {
                 visible.toggle()
             } label: {
                 Image(systemName: visible ? "eye.slash" : "eye")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(visible ? Text("Hide password") : Text("Show password"))
@@ -46,6 +46,7 @@ struct JoinPasswordSheet: View {
                     PasswordField(title: "Password", text: $password)
                 } footer: {
                     Text("Enter the password for “\(ssid)”.")
+                        .footerText()
                 }
             }
             .navigationTitle(String(localized: "Join “\(ssid)”"))
@@ -102,6 +103,7 @@ struct SavedNetworksView: View {
                     Text("On this iPhone: \(saved.count)")
                 } footer: {
                     Text("iOS keeps its own saved passwords out of reach of apps, so this list is Spectra's: what worked through it, and what you add. Passwords go to the sensor too.")
+                        .footerText()
                 }
             }
         }
@@ -110,7 +112,7 @@ struct SavedNetworksView: View {
                 ContentUnavailableView(
                     "No saved networks",
                     systemImage: "wifi.exclamationmark",
-                    description: Text("Networks the phone or the sensor joins through Spectra show up here with their passwords. Add one with +.")
+                    description: Text("Networks the phone or the sensor joins through Spectra show up here with their passwords. Add one with +.").foregroundStyle(SpectraStyle.secondaryText)
                 )
             }
         }
@@ -157,7 +159,7 @@ struct SavedNetworksView: View {
                     Image(systemName: network.password.isEmpty ? "lock.open.fill" : "lock.fill")
                         .font(.title3)
                         .frame(width: 28)
-                        .foregroundStyle(current ? AnyShapeStyle(SpectraStyle.accentText) : inRange ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(current ? AnyShapeStyle(SpectraStyle.accentText) : inRange ? AnyShapeStyle(.tint) : AnyShapeStyle(SpectraStyle.secondaryText))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(network.ssid)
                             .font(.body.weight(.medium))
@@ -172,16 +174,16 @@ struct SavedNetworksView: View {
                             }
                         }
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .textSelection(.enabled)
                         if current {
                             Text("Connected").font(.caption).foregroundStyle(SpectraStyle.accentText)
                         } else if joining {
-                            Text("Connecting…").font(.caption).foregroundStyle(.secondary)
+                            Text("Connecting…").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                         } else if let message = joiner.failure(for: network.ssid) {
                             Text(message).font(.caption).foregroundStyle(SpectraStyle.caution)
                         } else if inRange {
-                            Text("In range").font(.caption).foregroundStyle(.secondary)
+                            Text("In range").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                     Spacer(minLength: 0)
@@ -194,7 +196,7 @@ struct SavedNetworksView: View {
                     if visible { shown.remove(network.ssid) } else { shown.insert(network.ssid) }
                 } label: {
                     Image(systemName: visible ? "eye.slash" : "eye")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(visible ? Text("Hide password") : Text("Show password"))

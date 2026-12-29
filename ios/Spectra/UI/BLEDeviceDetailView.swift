@@ -35,21 +35,26 @@ struct BLEDeviceDetailView: View {
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets())
                 .listSectionSpacing(14)
+            // First: who opens a tag wants to know whether to worry.
+            if let assessment = TrackerDetector.assess(device, now: snapshot == nil ? scanner.now : device.lastSeen) {
+                trackerSection(device, assessment)
+            }
+
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("\(device.rssi)")
                             .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
                             .contentTransition(.numericText())
-                        Text("dBm").font(.title3).foregroundStyle(.secondary)
+                        Text("dBm").font(.title3).foregroundStyle(SpectraStyle.secondaryText)
                         Spacer()
                         Text(nearby ? quality.label : "Out of range")
                             .font(.headline)
-                            .foregroundStyle(nearby ? quality.color : .secondary)
+                            .foregroundStyle(nearby ? quality.color : SpectraStyle.secondaryText)
                     }
                     Text("avg \(device.averageRSSI) · min \(device.weakestRSSI) · max \(device.strongestRSSI)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                     BLESignalChart(samples: device.samples, color: quality.color)
                         .frame(height: 140)
                         // Axis labels at the largest sizes run into each other.
@@ -79,10 +84,7 @@ struct BLEDeviceDetailView: View {
                 Text("Identity")
             } footer: {
                 Text("iOS assigns this identifier. It is not the Bluetooth address, and another app sees a different one.")
-            }
-
-            if let assessment = TrackerDetector.assess(device, now: snapshot == nil ? scanner.now : device.lastSeen) {
-                trackerSection(device, assessment)
+                    .footerText()
             }
 
             if !device.apple.isEmpty {
@@ -93,7 +95,7 @@ struct BLEDeviceDetailView: View {
                             if let detail = message.detail {
                                 Text(detail)
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(SpectraStyle.secondaryText)
                                     .textSelection(.enabled)
                             }
                         }
@@ -126,7 +128,7 @@ struct BLEDeviceDetailView: View {
                             if item.name != nil {
                                 Text(item.uuid)
                                     .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(SpectraStyle.secondaryText)
                             }
                             if let beacon = BeaconDecode.decode(uuid: item.uuid, data: item.data) {
                                 Text(beacon.detail.map { "\(beacon.title) · \($0)" } ?? beacon.title)
@@ -136,7 +138,7 @@ struct BLEDeviceDetailView: View {
                             }
                             Text(bleHex(item.data))
                                 .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .textSelection(.enabled)
                         }
                     }
@@ -184,7 +186,7 @@ struct BLEDeviceDetailView: View {
             if device.art == .unknown {
                 Image(systemName: device.systemImage)
                     .font(.system(size: 40))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .padding(.vertical, 14)
                     .accessibilityHidden(true)
             } else {
@@ -200,7 +202,7 @@ struct BLEDeviceDetailView: View {
             if let company = device.companyName, company != device.displayName {
                 Text(company)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .frame(maxWidth: .infinity)
@@ -211,11 +213,21 @@ struct BLEDeviceDetailView: View {
         let color: Color = switch assessment.level {
         case .alert: SpectraStyle.alertText
         case .watch: SpectraStyle.caution
-        case .info: .secondary
+        case .info: SpectraStyle.secondaryText
         }
         let minutes = Int(assessment.presentFor / 60)
         return Section {
-            InfoRow("Kind", value: assessment.kind.label)
+            if assessment.level == .alert {
+                Label(assessment.advice, systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(color)
+            } else {
+                Text(assessment.advice)
+                    .font(.subheadline)
+            }
+            if assessment.kind.label != device.displayName {
+                InfoRow("Kind", value: assessment.kind.label)
+            }
             if let owner = assessment.ownerLabel {
                 InfoRow("Owner", value: owner)
             }
@@ -224,26 +236,6 @@ struct BLEDeviceDetailView: View {
             }
             InfoRow("Near you for") {
                 Text(minutes >= 1 ? String(localized: "\(minutes) min") : String(localized: "under a minute"))
-            }
-            switch assessment.level {
-            case .alert:
-                Label {
-                    Text("This tag has lost its owner and has stayed within range of you. Move to another place and come back to this screen: if it is still here, look for it with Find.")
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                }
-                .foregroundStyle(color)
-                .font(.subheadline)
-            case .watch:
-                Text("Away from its owner, but only just nearby. Nothing to do unless it stays with you.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            case .info:
-                Text(assessment.separated == false
-                     ? "Its owner is nearby: someone's keys or luggage, not a tag planted on you."
-                     : "Out of range now.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
         } header: {
             HStack {
@@ -256,6 +248,7 @@ struct BLEDeviceDetailView: View {
             }
         } footer: {
             Text("A phone cannot tell a tag in your bag from one in the bag next to you. Only its staying with you as you move does.")
+                .footerText()
         }
     }
 
@@ -270,10 +263,10 @@ struct BLEDeviceDetailView: View {
                 }
             case .connecting:
                 Label("Connecting…", systemImage: "antenna.radiowaves.left.and.right")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             case .discovering:
                 Label("Reading services…", systemImage: "list.bullet.rectangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             case .connected:
                 Button("Disconnect", systemImage: "xmark.circle", role: .destructive) {
                     scanner.disconnectGATT()
@@ -282,7 +275,7 @@ struct BLEDeviceDetailView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("The device closed the connection. What it gave is kept below.", systemImage: "link.badge.plus")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Connect again", systemImage: "arrow.clockwise") {
                         scanner.connectGATT(device.id)
@@ -308,6 +301,7 @@ struct BLEDeviceDetailView: View {
             Text("Services (GATT)")
         } footer: {
             Text("Connects to the device to list its services and read the values it exposes. Many devices allow only a brief connection. Short codes are standard Bluetooth ones; long UUIDs belong to the maker, who rarely publishes what they mean, so only the raw bytes can be shown.")
+                .footerText()
         }
     }
 
@@ -318,7 +312,7 @@ struct BLEDeviceDetailView: View {
                     .font(.headline)
                 Text(service.uuid)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .textSelection(.enabled)
             }
             ForEach(service.characteristics) { characteristic in
@@ -334,19 +328,19 @@ struct BLEDeviceDetailView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(name ?? String(localized: "Vendor characteristic"))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(name == nil ? .secondary : .primary)
+                    .foregroundStyle(name == nil ? SpectraStyle.secondaryText : Color.primary)
                 Spacer(minLength: 8)
                 if !characteristic.properties.isEmpty {
                     Text(characteristic.properties)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .multilineTextAlignment(.trailing)
                         .fixedSize()
                 }
             }
             Text(characteristic.uuid)
                 .font(.caption2.monospaced())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .textSelection(.enabled)
             if let value = characteristic.value, !value.isEmpty {
                 if let decoded = GATTValue.decode(uuid: characteristic.uuid, bytes: value) {
@@ -357,7 +351,7 @@ struct BLEDeviceDetailView: View {
                 }
                 Text(gattValueText(value))
                     .font(.caption2.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -386,7 +380,7 @@ struct BLEDeviceDetailView: View {
             if service.name != nil {
                 Text(service.uuid)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .textSelection(.enabled)
             }
         }
@@ -417,19 +411,24 @@ private struct BLESignalChart: View {
         }
         .chartYScale(domain: -100 ... -15)
         .chartYAxis {
-            AxisMarks(position: .leading, values: [-90, -70, -50, -30])
+            AxisMarks(position: .leading, values: [-90, -70, -50, -30]) { _ in
+                AxisGridLine()
+                AxisValueLabel().foregroundStyle(SpectraStyle.secondaryText)
+            }
         }
+        .spokenSignal(samples.map(\.rssi))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine()
                 AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute().second(), anchor: .topTrailing)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .overlay {
             if samples.count < 2 {
                 Text("The graph fills in as advertisements arrive.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }

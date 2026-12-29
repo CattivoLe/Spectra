@@ -47,6 +47,18 @@ notes name.
 - A check started from further down a screen brings the screen up to its progress: the checkup,
   Hotel or rental, the scan of the network and of every port, the connection, the speed and the
   route.
+- LAN search finds a device by its kind: "camera", "gateway", in the language of the app.
+- A tag without a name of its own is titled by its kind on its page too, and the page first says
+  whether to worry. Tile, SmartTag and Chipolo are no longer said to be away from their owner: they
+  do not tell.
+- A deauth event is shown once, under Threats or below, and is called an attack only when there are
+  enough frames for one.
+- "Resources" on the Internet tab is now "Site availability".
+- Names on the channel chart no longer cover each other, and screen readers read the charts as a
+  phrase.
+- The LAN tab keeps its title: History moved into its menu. LAN and Internet have different icons (iOS)
+- Small grey text is darker in the light theme, and the buttons of the room list no longer look
+  switched off (iOS)
 
 ## 2.3.0 (2026-12-27)
 

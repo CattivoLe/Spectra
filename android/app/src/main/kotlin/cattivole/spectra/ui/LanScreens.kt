@@ -141,12 +141,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
     val needle = query.trim()
     val visible = lan.devices.filter { device ->
         if (hideTrusted && needle.isEmpty() && device.trust == DeviceTrust.TRUSTED) return@filter false
-        needle.isEmpty() ||
-            device.ipAddress.contains(needle, true) ||
-            device.displayName.contains(needle, true) ||
-            device.macAddress?.text?.contains(needle, true) == true ||
-            device.manufacturer?.contains(needle, true) == true ||
-            device.identity.label.contains(needle, true)
+        needle.isEmpty() || device.matches(needle, device.shownKinds())
     }
     val (atRisk, others) = visible.partition { it.needsAttention }
     val top = rememberScreenTop()
@@ -760,6 +755,9 @@ private fun DeviceMarks(device: LanDevice) {
         DeviceTrust.UNKNOWN -> Unit
     }
 }
+
+/** What the screens call this kind of device, in the reader's language. */
+private fun LanDevice.shownKinds(): List<String> = listOfNotNull(tr("Gateway").takeIf { isGateway }, notable?.let { tr(it.title) })
 
 /** What a host is and where it is on the network. */
 private fun LanDevice.whatAndWhere(): String = listOfNotNull(

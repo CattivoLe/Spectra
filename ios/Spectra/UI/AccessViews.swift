@@ -66,7 +66,7 @@ struct AccessSection: View {
                         .font(.headline)
                     Text(report.verdict.detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     if report.verdict == .filtered {
                         Text(String(format: linkText("Not opening: %@"), report.unreachable.joined(separator: ", ")))
@@ -87,6 +87,7 @@ struct AccessSection: View {
             Text("Access")
         } footer: {
             Text("Large foreign sites, services that are often blocked, and sites from the Russian allow-list are asked over HTTPS. Two often-blocked services that do not open mean the connection is filtered.")
+                .footerText()
         }
     }
 }
@@ -106,7 +107,7 @@ private struct ReachRow: View {
                 if let note {
                     Text(note)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         }
@@ -192,10 +193,10 @@ struct ResourcesSection: View {
             let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
             row {
                 HStack {
-                    Text("Resources")
+                    Text("Site availability")
                     if let limit = edition.siteLimit {
                         Text("\(min(watch.hosts.count, limit)) of \(limit)")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 if !textSize.isAccessibilitySize { Spacer() }
@@ -208,6 +209,7 @@ struct ResourcesSection: View {
             }
         } footer: {
             Text("Tap a site to check it, hold to remove. Asked over HTTPS without loading the page.")
+                .footerText()
         }
         .unlockSheet($locked)
     }
@@ -251,7 +253,7 @@ private struct ResourceChip: View {
     var remove: () -> Void
 
     private var color: Color {
-        guard let reach else { return .secondary }
+        guard let reach else { return SpectraStyle.secondaryText }
         return reach.ok ? Color(light: 0x2E9E6B, dark: 0x6CC79B) : SpectraStyle.alert
     }
 
@@ -277,7 +279,7 @@ private struct ResourceChip: View {
                 if let reach, !checking, reach.ok, let time = reach.millis {
                     Text(millis(time))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             .padding(.horizontal, 12)

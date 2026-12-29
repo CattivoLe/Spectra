@@ -32,7 +32,8 @@ enum HistoryArea: String, CaseIterable, Hashable, Identifiable {
     var systemImage: String {
         switch self {
         case .wifi: "wifi"
-        case .lan: "network"
+        // Not the "network" globe: beside the globe of the Internet tab the two looked the same.
+        case .lan: "point.3.connected.trianglepath.dotted"
         case .internet: "globe"
         case .bluetooth: "wave.3.right"
         }

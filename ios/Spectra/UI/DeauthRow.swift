@@ -2,6 +2,8 @@ import SwiftUI
 
 struct DeauthRow: View {
     var event: DeauthEvent
+    /// How serious the finding it stands under is; by itself, as serious as the frames are.
+    var severity: Threats.Severity?
 
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -19,7 +21,7 @@ struct DeauthRow: View {
                 }
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 // At a large text size there is no room for a column of its own.
                 if textSize.isAccessibilitySize {
@@ -65,7 +67,15 @@ struct DeauthRow: View {
             .foregroundStyle(color)
         Text("Ch \(event.channel)")
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(SpectraStyle.secondaryText)
+    }
+
+    private var level: DeauthEvent.Severity {
+        switch severity {
+        case .critical: .critical
+        case .warning: .warning
+        case nil: event.severity
+        }
     }
 
     private var headline: String {
@@ -76,7 +86,7 @@ struct DeauthRow: View {
     }
 
     private var severityBadge: String {
-        switch event.severity {
+        switch level {
         case .critical: String(localized: "ATTACK")
         case .warning: String(localized: "SUSPICIOUS")
         case .info: String(localized: "INFO")
@@ -91,7 +101,7 @@ struct DeauthRow: View {
     }
 
     private var icon: String {
-        switch event.severity {
+        switch level {
         case .critical: "xmark.shield.fill"
         case .warning: "exclamationmark.shield.fill"
         case .info: "shield.fill"
@@ -99,9 +109,9 @@ struct DeauthRow: View {
     }
 
     private var color: Color {
-        switch event.severity {
+        switch level {
         case .critical, .warning: SpectraStyle.alertText
-        case .info: .secondary
+        case .info: SpectraStyle.secondaryText
         }
     }
 }

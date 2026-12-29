@@ -9,6 +9,8 @@ enum SpectraStyle {
     /// Red marks a problem and nothing else.
     static let alertText = Color(light: 0xC9202B, dark: 0xF27C80)
     static let alert = Color(hex: 0xF04A50)
+    /// Small text beside the main one. The system's grey is 3.4 to 1 on a white card, and small text needs 4.5.
+    static let secondaryText = Color(light: 0x62656F, dark: 0x9DA0AA)
     /// Worth a look, but not a problem yet.
     static let caution = Color(light: 0x8A5A00, dark: 0xE0B45C)
 }
@@ -63,6 +65,11 @@ struct SpectraForm<Content: View>: View {
         .scrollContentBackground(.hidden)
         .background { SpectraBackground() }
     }
+}
+
+extension View {
+    /// The words under a card or on an empty screen: the system's grey is too pale for them.
+    func footerText() -> some View { foregroundStyle(SpectraStyle.secondaryText) }
 }
 
 /// The page behind the cards: near black or near white, with two faint pools of light.

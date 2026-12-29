@@ -42,6 +42,7 @@ struct AssistantPrivacyView: View {
                     Text(lock.canAuthenticate
                          ? "The lock covers the whole of Spectra. If your face is not recognized, the phone's passcode opens it."
                          : "No passcode is set on this phone, so the lock cannot be turned on.")
+                        .footerText()
                 }
 
                 Section("How it works") {
@@ -62,6 +63,7 @@ struct AssistantPrivacyView: View {
                         .disabled(chatCount == 0)
                 } footer: {
                     Text("Models and settings stay.")
+                        .footerText()
                 }
             }
             .navigationTitle("Privacy")

@@ -106,6 +106,15 @@ class ProbeLabPortTest {
         val tile = BleDevice("C4:00:00:00:00:02", "Random static", -70, 0)
         tile.absorb(BleAdvertisement.parse(BleFields(serviceData = mapOf("0000feed-0000-1000-8000-00805f9b34fb" to byteArrayOf(1)))), null, -70, 0)
         assertEquals(TrackerAssessment.Kind.TILE, TrackerDetector.kind(tile))
+        // The page of a tag is titled like its row in the list, unless the tag has a name of its own.
+        assertEquals("Tile", tile.displayName)
+        assertEquals("Find My tag", tag(ByteArray(25)).displayName)
+        // Tile never says it is away from its owner, so the app does not say it either.
+        val unsure = TrackerDetector.assess(tile, 1_000)!!
+        assertNull(unsure.separated)
+        assertTrue(unsure.advice != unsure.copy(separated = true).advice)
+        val stayed = unsure.copy(level = TrackerAssessment.Level.ALERT)
+        assertTrue(stayed.advice != stayed.copy(separated = true).advice)
         val phone = BleDevice("C4:00:00:00:00:03", "Resolvable private", -70, 0)
         phone.absorb(BleAdvertisement.parse(BleFields(localName = "Pixel")), null, -70, 0)
         assertNull(TrackerDetector.kind(phone))

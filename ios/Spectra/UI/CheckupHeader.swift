@@ -108,7 +108,7 @@ struct CheckupHeader: View {
                         .tint(SpectraStyle.accentText)
                     Text(CheckupTexts.step(runner.step))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 .padding(.vertical, 4)
             } else if let checkup = store.latest, let line = lastLine(checkup) {
@@ -173,11 +173,11 @@ struct CheckupHeader: View {
                             .multilineTextAlignment(.leading)
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     Text(detail(checkup))
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .multilineTextAlignment(.leading)
                 }
                 .contentShape(.rect)
@@ -188,7 +188,7 @@ struct CheckupHeader: View {
                 Text("No checkup yet").font(.body.weight(.semibold))
                 Text("Your network, connection, Bluetooth and this phone in one go")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -264,7 +264,7 @@ struct CheckupVerdictSign: View {
         switch verdict {
         case .act: Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(SpectraStyle.alertText)
         case .improve: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SpectraStyle.caution)
-        case .incomplete: Image(systemName: "questionmark.circle.fill").foregroundStyle(.secondary)
+        case .incomplete: Image(systemName: "questionmark.circle.fill").foregroundStyle(SpectraStyle.secondaryText)
         case .clear: Image(systemName: "checkmark.circle.fill").foregroundStyle(SpectraStyle.accentText)
         }
     }

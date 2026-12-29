@@ -235,6 +235,10 @@ class LanDevice(
     /** [displayName], unless all there is is the address. */
     val knownName: String? get() = displayName.takeUnless { it == ipAddress }
 
+    /** The search of the LAN tab. Every word a row shows has to be found; [kinds] are those for the kind of device, as shown. */
+    fun matches(query: String, kinds: List<String>): Boolean =
+        (listOfNotNull(ipAddress, displayName, macAddress?.text, manufacturer, identity.label) + kinds).any { it.contains(query, true) }
+
     val notable: NotableDevice?
         get() = NotableDevice.classify(
             manufacturer = manufacturer,

@@ -47,7 +47,7 @@ struct SensorView: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                 Text("Looking for sensors nearby…")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(SpectraStyle.secondaryText)
                             }
                         }
                         ForEach(link.discovered) { sensor in
@@ -97,9 +97,12 @@ struct SensorView: View {
                                 }
                             }
                         } footer: {
-                            if outputs & 0b10 != 0 {
-                                Text("The LED blinks red for a threat, yellow for a warning, orange for a tracker that keeps showing up, green for an open network, blue for a watched Bluetooth device and purple for a watched network.")
+                            Group {
+                                if outputs & 0b10 != 0 {
+                                    Text("The LED blinks red for a threat, yellow for a warning, orange for a tracker that keeps showing up, green for an open network, blue for a watched Bluetooth device and purple for a watched network.")
+                                }
                             }
+                            .footerText()
                         }
                     }
 
@@ -132,7 +135,10 @@ struct SensorView: View {
                         } header: {
                             Text("Device")
                         } footer: {
-                            firmwareNote(info)
+                            Group {
+                                firmwareNote(info)
+                            }
+                            .footerText()
                         }
                     }
 
@@ -151,13 +157,14 @@ struct SensorView: View {
                         Text("First time")
                     } footer: {
                         Text("Connect the board to a computer over USB and open \(Self.flasherAddress) in Chrome or Edge: the page puts the firmware on it. Then come back and press Find sensor.")
+                            .footerText()
                     }
                 }
 
                 Section("About the sensor") {
                     Text("iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
 
                 if link.hasSensor {
@@ -169,9 +176,12 @@ struct SensorView: View {
                             Label("Remove sensor", systemImage: "trash").foregroundStyle(.red)
                         }
                     } footer: {
-                        if !Edition.showsWiFiWithoutSensor {
-                            Text("The Wi‑Fi tab goes away. Saved scans stay in History and come back with a sensor.")
+                        Group {
+                            if !Edition.showsWiFiWithoutSensor {
+                                Text("The Wi‑Fi tab goes away. Saved scans stay in History and come back with a sensor.")
+                            }
                         }
+                        .footerText()
                     }
                 }
             }
@@ -423,7 +433,7 @@ struct SensorView: View {
                 }
                 .labelStyle(.iconOnly)
                 .font(.title2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .buttonStyle(.borderless)
             }
 
@@ -479,14 +489,14 @@ private struct FirmwareInstallSheet: View {
                 versions
                 Text(details)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .monospacedDigit()
             }
             .multilineTextAlignment(.center)
 
             Label("The sensor reboots when the transfer finishes. Keep it powered and nearby.", systemImage: "bolt.horizontal.circle")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
                 .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
@@ -514,7 +524,7 @@ private struct FirmwareInstallSheet: View {
         if let new = pending.version {
             HStack(spacing: 8) {
                 if let current, current != new {
-                    Text(current).foregroundStyle(.secondary)
+                    Text(current).foregroundStyle(SpectraStyle.secondaryText)
                     Image(systemName: "arrow.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.tertiary)

@@ -52,7 +52,7 @@ struct AssistantDeviceNote: View {
         if let note = AssistantSupport.note() {
             Text(note.text)
                 .font(font)
-                .foregroundStyle(note.warning ? AnyShapeStyle(SpectraStyle.caution) : AnyShapeStyle(.secondary))
+                .foregroundStyle(note.warning ? AnyShapeStyle(SpectraStyle.caution) : AnyShapeStyle(SpectraStyle.secondaryText))
         }
     }
 }

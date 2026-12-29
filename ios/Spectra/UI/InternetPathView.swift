@@ -63,7 +63,7 @@ struct InternetPathView: View {
                             .font(.footnote.weight(.semibold))
                         Text(stop.note)
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

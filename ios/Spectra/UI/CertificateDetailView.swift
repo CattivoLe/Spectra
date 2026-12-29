@@ -19,7 +19,7 @@ struct CertificateDetailView: View {
                             .textSelection(.enabled)
                         Text(verdict)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -29,7 +29,7 @@ struct CertificateDetailView: View {
             if let error = observation.error {
                 Section("Error") {
                     Text(error)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .textSelection(.enabled)
                 }
             }
@@ -44,7 +44,7 @@ struct CertificateDetailView: View {
                             Text("Names covered")
                             Text(names.joined(separator: "\n"))
                                 .font(.subheadline.monospaced())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -69,14 +69,14 @@ struct CertificateDetailView: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .padding(.leading, CGFloat(index) * 12)
                             }
                         }
                     }
                     InfoRow("Trusted by iOS") {
                         Text(observation.trusted ? "Yes" : "No")
-                            .foregroundStyle(observation.trusted ? Color.secondary : SpectraStyle.alertText)
+                            .foregroundStyle(observation.trusted ? SpectraStyle.secondaryText : SpectraStyle.alertText)
                     }
                     if let reason = observation.trustError {
                         Text(reason)
@@ -86,7 +86,7 @@ struct CertificateDetailView: View {
                     }
                     InfoRow("Expected authority") {
                         Text(observation.expected ? "Yes" : "No")
-                            .foregroundStyle(observation.expected ? Color.secondary : SpectraStyle.alertText)
+                            .foregroundStyle(observation.expected ? SpectraStyle.secondaryText : SpectraStyle.alertText)
                     }
                 }
 
@@ -95,7 +95,7 @@ struct CertificateDetailView: View {
                         InfoRow("Valid from") { Text(from.formatted(date: .abbreviated, time: .shortened)) }
                         InfoRow("Valid until") {
                             Text(until.formatted(date: .abbreviated, time: .shortened))
-                                .foregroundStyle(until < .now ? SpectraStyle.alertText : Color.secondary)
+                                .foregroundStyle(until < .now ? SpectraStyle.alertText : SpectraStyle.secondaryText)
                         }
                         InfoRow("Remaining") { Text(remaining(until)) }
                     }
@@ -105,13 +105,14 @@ struct CertificateDetailView: View {
                     Section {
                         Text(fingerprint)
                             .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     } header: {
                         Text(verbatim: "SHA-256")
                     } footer: {
                         Text("The certificate's fingerprint. Compare it with the one another network or device sees: a different value for the same site means someone in between re-signs the traffic.")
+                            .footerText()
                     }
                 }
 
@@ -119,7 +120,7 @@ struct CertificateDetailView: View {
                     Section {
                         Text("This check was saved before certificate details were kept. Run the connection check again to see them.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
             }
@@ -134,7 +135,7 @@ struct CertificateDetailView: View {
     }
 
     private var color: Color {
-        if observation.error != nil { return .secondary }
+        if observation.error != nil { return SpectraStyle.secondaryText }
         return fine ? SpectraStyle.accentText : SpectraStyle.alertText
     }
 

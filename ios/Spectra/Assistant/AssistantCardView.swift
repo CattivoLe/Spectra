@@ -74,7 +74,10 @@ struct AssistantCardView: View {
                     } header: {
                         Text(entry.label)
                     } footer: {
-                        if let timing = timing(entry) { Text(timing) }
+                        Group {
+                            if let timing = timing(entry) { Text(timing) }
+                        }
+                        .footerText()
                     }
                 }
             }
@@ -89,6 +92,7 @@ struct AssistantCardView: View {
                     }
                 } footer: {
                     Text("A saved summary shows what was found then. A new one reads the current data.")
+                        .footerText()
                 }
             }
         }
@@ -98,7 +102,7 @@ struct AssistantCardView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text(facts.title).font(.headline).lineLimit(1)
-                    Text(subtitle(card)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle(card)).font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(1)
                 }
             }
             if card.busy {
@@ -140,9 +144,12 @@ struct AssistantCardView: View {
             } header: {
                 Text("Ask the model")
             } footer: {
-                let parts = [offers.contains(.deep) ? String(localized: "Deep analysis reads everything around this subject and writes at length: it takes a few minutes.") : nil,
-                             webHint(card)].compactMap { $0 }
-                if !parts.isEmpty { Text(parts.joined(separator: " ")) }
+                Group {
+                    let parts = [offers.contains(.deep) ? String(localized: "Deep analysis reads everything around this subject and writes at length: it takes a few minutes.") : nil,
+                                 webHint(card)].compactMap { $0 }
+                    if !parts.isEmpty { Text(parts.joined(separator: " ")) }
+                }
+                .footerText()
             }
         }
     }
@@ -226,7 +233,7 @@ private struct CheckRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.label).font(.subheadline)
                 let note = entry.state == .stopped ? String(localized: "Stopped") : entry.text
-                if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if !note.isEmpty { Text(note).font(.caption).foregroundStyle(SpectraStyle.secondaryText) }
             }
         }
     }
@@ -251,11 +258,11 @@ private struct EntryText: View {
             } else if entry.text.isEmpty && entry.active {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text(waiting).font(.caption).foregroundStyle(.secondary)
+                    Text(waiting).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                 }
             } else {
                 AssistantMarkdownView(text: entry.text)
-                if entry.state == .stopped { Text("Stopped").font(.caption).foregroundStyle(.secondary) }
+                if entry.state == .stopped { Text("Stopped").font(.caption).foregroundStyle(SpectraStyle.secondaryText) }
             }
             if let web = entry.web, !web.results.isEmpty, !entry.active { WebSources(web: web) }
         }
@@ -278,7 +285,7 @@ private struct WebLine: View {
         if let text {
             HStack(spacing: 8) {
                 if entry.webBusy { ProgressView().controlSize(.mini) } else { Image(systemName: "globe").foregroundStyle(.tint) }
-                Text(text).font(.caption).foregroundStyle(.secondary)
+                Text(text).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -298,7 +305,7 @@ private struct WebSources: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Sources").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Sources").font(.caption.weight(.semibold)).foregroundStyle(SpectraStyle.secondaryText)
             ForEach(web.usedSourceIndices.filter { web.results.indices.contains($0) }, id: \.self) { index in
                 let result = web.results[index]
                 Link(destination: result.url) {
@@ -306,7 +313,7 @@ private struct WebSources: View {
                         Text("[\(index + 1)]").font(.caption.monospacedDigit())
                         VStack(alignment: .leading, spacing: 1) {
                             Text(result.title).font(.caption).lineLimit(2).foregroundStyle(.primary)
-                            Text(result.url.host() ?? "").font(.caption2).foregroundStyle(.secondary)
+                            Text(result.url.host() ?? "").font(.caption2).foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                 }

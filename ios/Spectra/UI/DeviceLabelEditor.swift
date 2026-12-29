@@ -45,6 +45,7 @@ struct DeviceLabelEditor: View {
                     Text("Name")
                 } footer: {
                     Text("Shown instead of the name the device announces.")
+                        .footerText()
                 }
 
                 Section {
@@ -58,6 +59,7 @@ struct DeviceLabelEditor: View {
                     Text("Trust")
                 } footer: {
                     Text("Trusted devices lose the New mark and can be hidden from the list. Suspicious ones are flagged in red.")
+                        .footerText()
                 }
 
                 Section("Note") {
@@ -72,6 +74,7 @@ struct DeviceLabelEditor: View {
                         Text("MAC address to wake it by")
                     } footer: {
                         Text("With an address here, the device's screen has a Wake button.")
+                            .footerText()
                     }
                 }
 
@@ -81,11 +84,14 @@ struct DeviceLabelEditor: View {
                             .multilineTextAlignment(.trailing)
                     }
                 } footer: {
-                    if addressOnly {
-                        Text("Only the address is known, so the label may move to another device that gets this address later.")
-                    } else {
-                        Text("The label follows the device by these, even when its address changes.")
+                    Group {
+                        if addressOnly {
+                            Text("Only the address is known, so the label may move to another device that gets this address later.")
+                        } else {
+                            Text("The label follows the device by these, even when its address changes.")
+                        }
                     }
+                    .footerText()
                 }
             }
             .onAppear { wakeAddress = labels.wakeAddress(for: device)?.description ?? "" }

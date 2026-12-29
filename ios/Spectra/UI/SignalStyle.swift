@@ -27,7 +27,7 @@ enum SignalQuality {
     var color: Color {
         switch self {
         case .excellent, .good, .fair: SpectraStyle.accentText
-        case .weak, .poor: .secondary
+        case .weak, .poor: SpectraStyle.secondaryText
         }
     }
 
@@ -44,7 +44,7 @@ struct SignalGlyph: View {
 
     var body: some View {
         Image(systemName: "wifi", variableValue: inRange ? SignalQuality.fraction(rssi: rssi) : 0)
-            .foregroundStyle(inRange ? SignalQuality(rssi: rssi).color : .secondary)
+            .foregroundStyle(inRange ? SignalQuality(rssi: rssi).color : SpectraStyle.secondaryText)
             .symbolRenderingMode(.hierarchical)
     }
 }
@@ -99,7 +99,7 @@ extension AccessPointReading {
         switch auth.strength {
         case .none: SpectraStyle.caution
         case .weak: SpectraStyle.alertText
-        case .fair: .secondary
+        case .fair: SpectraStyle.secondaryText
         case .strong: SpectraStyle.accentText
         }
     }
@@ -125,7 +125,7 @@ extension RiskLevel {
         switch self {
         case .high: SpectraStyle.alertText
         case .medium: SpectraStyle.caution
-        case .low: .secondary
+        case .low: SpectraStyle.secondaryText
         case .info: .gray
         }
     }

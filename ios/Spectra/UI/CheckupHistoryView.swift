@@ -58,7 +58,10 @@ struct CheckupHistoryView: View {
                 } header: {
                     Text(CheckupTexts.day(day.id))
                 } footer: {
-                    if history.older == 0, day.id == history.days.last?.id { note }
+                    Group {
+                        if history.older == 0, day.id == history.days.last?.id { note }
+                    }
+                    .footerText()
                 }
             }
             if history.older > 0 {
@@ -71,7 +74,10 @@ struct CheckupHistoryView: View {
                         }
                     }
                 } footer: {
-                    note
+                    Group {
+                        note
+                    }
+                    .footerText()
                 }
             }
         }
@@ -136,7 +142,7 @@ struct CheckupHistoryView: View {
                         .font(.subheadline)
                     Text(CheckupTexts.summary(checkup, store.comparison(of: checkup)))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             .padding(.vertical, 2)

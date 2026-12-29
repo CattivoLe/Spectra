@@ -63,7 +63,7 @@ struct BodyTextScreen: View {
         .safeAreaInset(edge: .top) {
             if text.utf16.count > Self.limit {
                 Text("The first \(String(localized: "\(Self.limit) characters")) are shown.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                     .frame(maxWidth: .infinity)
                     .padding(6)
                     .background(.bar)

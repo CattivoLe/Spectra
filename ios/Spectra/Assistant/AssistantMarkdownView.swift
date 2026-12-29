@@ -24,13 +24,13 @@ struct AssistantMarkdownView: View {
             Text(inline(text)).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
         case .listItem(let marker, let text, let indent):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(marker).foregroundStyle(.secondary)
+                Text(marker).foregroundStyle(SpectraStyle.secondaryText)
                 Text(inline(text))
             }
             .padding(.leading, CGFloat(indent) * 16)
         case .quote(let text):
             Text(inline(text))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.secondary.opacity(0.5)).frame(width: 3) }
         case .code(let language, let code, _):
@@ -89,7 +89,7 @@ struct AssistantMarkdownView: View {
                 let end = attributed.characters.index(attributed.startIndex, offsetBy: hi)
                 attributed[start..<end].foregroundColor = switch dBm {
                 case 0..<70: SpectraStyle.accentText
-                default: Color.secondary
+                default: SpectraStyle.secondaryText
                 }
             }
         }
@@ -104,7 +104,7 @@ private struct AssistantCodeBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(language ?? String(localized: "code")).font(.caption).foregroundStyle(.secondary)
+                Text(language ?? String(localized: "code")).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                 Spacer()
                 Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
                     UIPasteboard.general.string = code

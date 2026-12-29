@@ -69,10 +69,13 @@ final class Edition {
                 ContentUnavailableView {
                     Label("Assistant", systemImage: "sparkles")
                 } description: {
-                    VStack(spacing: 10) {
-                        Text("Tap ✨ on the network list, a device, a Bluetooth device, an internet check or a link: the findings show at once, and a language model on this iPhone explains them in plain words. Nothing you check leaves the phone.")
-                        AssistantDeviceNote(font: .body)
+                    Group {
+                        VStack(spacing: 10) {
+                            Text("Tap ✨ on the network list, a device, a Bluetooth device, an internet check or a link: the findings show at once, and a language model on this iPhone explains them in plain words. Nothing you check leaves the phone.")
+                            AssistantDeviceNote(font: .body)
+                        }
                     }
+                    .footerText()
                 } actions: {
                     Button { locked = .assistant } label: {
                         // The unavailable view lays a label out as a narrow column with the icon alone.

@@ -489,6 +489,22 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
                 symbol = Icons.Rounded.Bluetooth.takeIf { device.art == DeviceArt.UNKNOWN },
             )
         }
+        // First: who opens a tag wants to know whether to worry.
+        TrackerDetector.assess(device, now)?.let { tag ->
+            val minutes = (tag.presentFor / 60_000).toInt()
+            card(
+                header = tr("Tracker"),
+                key = "tracker",
+                footer = tr("A phone cannot tell a tag in your bag from one in the bag next to you. Only its staying with you as you move does."),
+                rows = buildList {
+                    add { NoteRow(tr(tag.advice), warning = tag.level == TrackerAssessment.Level.ALERT) }
+                    if (tr(tag.kind.label) != device.shownName()) add { InfoRow(tr("Kind"), tr(tag.kind.label)) }
+                    tag.ownerLabel?.let { add { InfoRow(tr("Owner"), tr(it)) } }
+                    tag.batteryLabel?.let { add { InfoRow(tr("Battery"), tr(it)) } }
+                    add { InfoRow(tr("Near you for"), if (minutes >= 1) tr("%d min", minutes) else tr("under a minute")) }
+                },
+            )
+        }
         freeCard("signal") {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("${device.rssi}", style = MaterialTheme.typography.displayMedium.merge(Tabular), fontWeight = FontWeight.SemiBold)

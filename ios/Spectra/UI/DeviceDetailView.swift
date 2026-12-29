@@ -157,7 +157,7 @@ struct DeviceDetailView: View {
             if let about = device.identity.label.isEmpty ? device.manufacturer : device.identity.label {
                 Text(about)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
@@ -166,7 +166,7 @@ struct DeviceDetailView: View {
             if let note = device.note {
                 Text(note)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
@@ -246,7 +246,7 @@ struct DeviceDetailView: View {
                 ProgressView(value: fraction) {
                     Text("Scanning ports…")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 .tint(SpectraStyle.accentText)
                 // The row is cut to a card's round corners: keep the bar clear of them.
@@ -256,7 +256,7 @@ struct DeviceDetailView: View {
             if waking, scanner.tvIsAsking {
                 Text("The TV is asking on its screen whether Spectra may control it. Choose Allow there.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
@@ -265,7 +265,7 @@ struct DeviceDetailView: View {
             if canWake, let woken {
                 Text(words(for: woken))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
@@ -368,7 +368,7 @@ struct DeviceDetailView: View {
             Section {
                 if device.portsScanned, device.openPorts.isEmpty {
                     Label("No open ports found", systemImage: "lock.shield")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .font(.subheadline)
                 }
                 if !device.openPorts.isEmpty || snapshot == nil {
@@ -394,14 +394,17 @@ struct DeviceDetailView: View {
                     if !device.openPorts.isEmpty { Text("\(device.openPorts.count) open") }
                 }
             } footer: {
-                if snapshot == nil {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if device.openPorts.contains(where: { device.webAddress($0.number) != nil }) {
-                            Text("Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.")
+                Group {
+                    if snapshot == nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if device.openPorts.contains(where: { device.webAddress($0.number) != nil }) {
+                                Text("Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.")
+                            }
+                            Text("Checks \(DiscoveredPort.commonPorts.count) common TCP ports, or every TCP port from 1 to 65535.")
                         }
-                        Text("Checks \(DiscoveredPort.commonPorts.count) common TCP ports, or every TCP port from 1 to 65535.")
                     }
                 }
+                .footerText()
             }
         }
     }
@@ -530,7 +533,7 @@ struct DeviceDetailView: View {
             Text("MAC address")
             Text(words(for: help))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             switch help {
             case .asking:
@@ -572,16 +575,16 @@ struct DeviceDetailView: View {
                 if !table.supported {
                     Label {
                         Text("The router does not answer UPnP requests, so its forwardings cannot be listed from here.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     } icon: {
                         Image(systemName: "questionmark.circle")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     .font(.subheadline)
                 } else if table.byHost.isEmpty {
                     Label {
                         Text("No ports are forwarded from the internet.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     } icon: {
                         Image(systemName: "checkmark.shield.fill")
                             .foregroundStyle(SpectraStyle.accentText)
@@ -604,7 +607,7 @@ struct DeviceDetailView: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Asking the router…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 } else {
                     Button {
@@ -619,6 +622,7 @@ struct DeviceDetailView: View {
             Text("Port forwarding")
         } footer: {
             Text("Rules the router reports over UPnP. A rule added by hand in the router's own settings page can be missing here.")
+                .footerText()
         }
     }
 
@@ -635,7 +639,7 @@ struct DeviceDetailView: View {
                     .fixedSize()
                 Image(systemName: "arrow.right")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 if large {
                     Spacer(minLength: 0)
                     Image(systemName: "globe")
@@ -648,7 +652,7 @@ struct DeviceDetailView: View {
                 if let description = mapping.description, !description.isEmpty {
                     Text(description)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .lineLimit(large ? nil : 1)
                 }
             }
@@ -668,7 +672,7 @@ struct DeviceDetailView: View {
             if findings.isEmpty {
                 Label {
                     Text(device.openPorts.isEmpty ? "No open ports, nothing to assess." : "No known risks on the open ports.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 } icon: {
                     Image(systemName: "checkmark.shield.fill")
                         .foregroundStyle(SpectraStyle.accentText)
@@ -684,11 +688,12 @@ struct DeviceDetailView: View {
                 Spacer()
                 if let level = device.riskLevel, level >= .low {
                     Text(level.label)
-                        .foregroundStyle(level >= .medium ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(level >= .medium ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(SpectraStyle.secondaryText))
                 }
             }
         } footer: {
             Text("Judged by which ports answer. The scan does not try passwords or exploits, so a service can be safer or worse than it looks here.")
+                .footerText()
         }
     }
 
@@ -697,7 +702,7 @@ struct DeviceDetailView: View {
         let isBad = finding.level >= .medium
         let ports = Text(finding.ports.map(String.init).joined(separator: ", "))
             .font(.footnote.monospacedDigit().weight(.medium))
-            .foregroundStyle(isBad ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+            .foregroundStyle(isBad ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(SpectraStyle.secondaryText))
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
             Circle()
                 .fill(isBad ? AnyShapeStyle(SpectraStyle.alert) : AnyShapeStyle(.tertiary))
@@ -719,7 +724,7 @@ struct DeviceDetailView: View {
                 }
                 Text(finding.detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -744,7 +749,7 @@ struct DeviceDetailView: View {
                             Text(question.label)
                             Text(failure.words)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                 }
@@ -761,6 +766,7 @@ struct DeviceDetailView: View {
                 Text("Known vulnerabilities")
             } footer: {
                 Text("Sent to nvd.nist.gov: \(questions.map { "«\($0.label)»" }.joined(separator: ", ")). Nothing else about the device or your network goes out. A model is found by its name, so an entry may already be fixed in the firmware this device runs; a program is found by its version.")
+                    .footerText()
             }
         }
     }

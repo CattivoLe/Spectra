@@ -18,7 +18,7 @@ struct InfoRow<Value: View>: View {
                 Text(title)
                 Spacer(minLength: 12)
                 value
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.trailing)
             }
             .lineLimit(1)
@@ -26,7 +26,7 @@ struct InfoRow<Value: View>: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                 value
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,13 +68,13 @@ struct ServiceBlock: View {
             ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .textSelection(.enabled)
             }
             ForEach([detail, identifier].compactMap { $0 }.filter { !$0.isEmpty }, id: \.self) { text in
                 Text(text)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .textSelection(.enabled)
             }
         }

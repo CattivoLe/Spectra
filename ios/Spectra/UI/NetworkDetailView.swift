@@ -49,15 +49,15 @@ struct NetworkDetailView: View {
                         Text("\(reading.rssi)")
                             .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
                             .contentTransition(.numericText())
-                        Text("dBm").font(.title3).foregroundStyle(.secondary)
+                        Text("dBm").font(.title3).foregroundStyle(SpectraStyle.secondaryText)
                         Spacer()
                         Text(network.isInRange ? quality.label : "Out of range")
                             .font(.headline)
-                            .foregroundStyle(network.isInRange ? quality.color : .secondary)
+                            .foregroundStyle(network.isInRange ? quality.color : SpectraStyle.secondaryText)
                     }
                     Text("avg \(network.averageRSSI) · min \(network.weakestRSSI) · max \(network.strongestRSSI)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                     SignalHistoryChart(samples: network.samples, color: quality.color)
                         .frame(height: 140)
                 }
@@ -161,6 +161,7 @@ struct NetworkDetailView: View {
                     Text("\(network.clients.count) clients")
                 } footer: {
                     Text("Devices connected to this network, found through promiscuous-mode frame capture on the sensor.")
+                        .footerText()
                 }
             }
 
@@ -173,6 +174,7 @@ struct NetworkDetailView: View {
                     Text("Traffic")
                 } footer: {
                     Text("Data frames seen during the promiscuous-mode capture window. A high bitrate may indicate streaming (cameras, microphones).")
+                        .footerText()
                 }
             }
 
@@ -214,7 +216,7 @@ struct NetworkDetailView: View {
                         Text("Capturing on channel \(channel)…")
                         Text("\(link.rawFrameCount) frames · \(captureBytes(link.rawByteCount))")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 Button(role: .destructive) {
@@ -263,6 +265,7 @@ struct NetworkDetailView: View {
                     Text("Some frames were dropped on the way over Bluetooth, so there are gaps.")
                 }
             }
+            .footerText()
         }
     }
 
@@ -350,23 +353,38 @@ struct SignalHistoryChart: View {
         }
         .chartYScale(domain: -100 ... -20)
         .chartYAxis {
-            AxisMarks(position: .leading, values: [-90, -70, -50, -30])
+            AxisMarks(position: .leading, values: [-90, -70, -50, -30]) { _ in
+                AxisGridLine()
+                AxisValueLabel().foregroundStyle(SpectraStyle.secondaryText)
+            }
         }
+        .spokenSignal(samples.map(\.rssi))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine()
                 // Anchored at the trailing edge so the newest label, right
                 // at the end of the plot, is not clipped.
                 AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute().second(), anchor: .topTrailing)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .overlay {
             if samples.count < 2 {
                 Text("The graph fills in as scans come in")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
+    }
+}
+
+extension View {
+    /// The chart as one phrase: VoiceOver would read each stretch of it as numbers without a meaning.
+    func spokenSignal(_ values: [Int]) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Signal"))
+            .accessibilityValue(Text("Now \(values.last ?? 0) dBm, from \(values.min() ?? 0) to \(values.max() ?? 0)"))
+            .accessibilityHidden(values.count < 2)
     }
 }
 
@@ -386,7 +404,7 @@ private struct CaptureHandshakeRow: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(on ? SpectraStyle.accentText.opacity(0.18) : Color.secondary.opacity(0.12), in: Capsule())
-                    .foregroundStyle(on ? SpectraStyle.accentText : Color.secondary)
+                    .foregroundStyle(on ? SpectraStyle.accentText : SpectraStyle.secondaryText)
             }
         }
     }

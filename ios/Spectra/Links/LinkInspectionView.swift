@@ -49,7 +49,7 @@ struct LinkInspectionView: View {
                         if inspection.host != inspection.site {
                             Text(inspection.host)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .textSelection(.enabled)
                         }
                     }
@@ -89,6 +89,7 @@ struct LinkInspectionView: View {
                 EmptyView()
             } footer: {
                 Text("The check reads the address only, on this iPhone, and does not open the site. No warnings is not a guarantee: a new phishing site can have a plain-looking address.")
+                    .footerText()
             }
         }
         .navigationTitle("Link")
@@ -128,7 +129,7 @@ struct LinkInspectionView: View {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Asking the site and the registry…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             } else {
                 Button("Check certificate and domain age", systemImage: "checkmark.seal") { runSiteCheck() }
@@ -137,6 +138,7 @@ struct LinkInspectionView: View {
             Text("Certificate and domain")
         } footer: {
             Text("Checking connects to the site's HTTPS port without loading a page, and asks the zone's own registry over RDAP; the list of registries comes from IANA. The site and the registry see your IP address. A certificate or a domain only days old is the usual sign of a site made for one campaign.")
+                .footerText()
         }
     }
 
@@ -163,7 +165,7 @@ struct LinkInspectionView: View {
             Text(title)
             Spacer(minLength: 12)
             Text(value)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
@@ -183,13 +185,13 @@ struct LinkInspectionView: View {
                         Spacer(minLength: 8)
                         Text(verbatim: "\(hop.status)")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 if let stop = trace.stop {
                     Text(stopText(stop))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 if let final = LinkInspector.inspect(trace.final.absoluteString) {
                     let finalLabel = Label {
@@ -197,7 +199,7 @@ struct LinkInspectionView: View {
                             Text("Final address")
                             Text(final.site.isEmpty ? final.link : final.site)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     } icon: {
                         Image(systemName: final.verdict.symbol)
@@ -218,7 +220,7 @@ struct LinkInspectionView: View {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Following redirects…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             } else {
                 Button("Expand redirects", systemImage: "arrow.triangle.turn.up.right.diamond") {
@@ -235,6 +237,7 @@ struct LinkInspectionView: View {
             Text("Redirects")
         } footer: {
             Text("Expanding requests the link without loading the page. The sites along the way see your IP address and may learn that the link was opened.")
+                .footerText()
         }
     }
 
@@ -272,7 +275,7 @@ private struct VerdictHeader: View {
                     .font(.headline)
                 Text(verdict.subtitle)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .padding(.vertical, 6)
@@ -304,7 +307,7 @@ private struct FindingRow: View {
         switch finding.severity {
         case .danger: SpectraStyle.alertText
         case .caution: SpectraStyle.caution
-        case .info: finding.kind == .official ? SpectraStyle.accentText : .secondary
+        case .info: finding.kind == .official ? SpectraStyle.accentText : SpectraStyle.secondaryText
         }
     }
 }

@@ -175,7 +175,7 @@ struct HistoryView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: Capsule())
-                .foregroundStyle(selected ? Color.accentColor : .secondary)
+                .foregroundStyle(selected ? Color.accentColor : SpectraStyle.secondaryText)
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -201,7 +201,10 @@ struct HistoryView: View {
                         }
                     }
                 } footer: {
-                    if isExpanded { Text(entry.savedLine) }
+                    Group {
+                        if isExpanded { Text(entry.savedLine) }
+                    }
+                    .footerText()
                 }
             }
             if hiddenCount > 0 {
@@ -215,6 +218,7 @@ struct HistoryView: View {
                     }
                 } footer: {
                     Text("Older sessions stay on this iPhone.")
+                        .footerText()
                 }
             }
         }
@@ -231,6 +235,7 @@ struct HistoryView: View {
                     description: Text(autosave
                                       ? area.emptyHint
                                       : String(localized: "Autosave is off. Use the save button on a scan or a check to keep it here."))
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 )
             }
         }
@@ -315,7 +320,7 @@ private struct SessionHeader: View {
                             .foregroundStyle(.primary)
                         Text(verbatim: placeFirst ? "\(entry.dayName), \(time)" : entry.placeName.isEmpty ? time : "\(time) · \(entry.placeName)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
@@ -326,10 +331,10 @@ private struct SessionHeader: View {
                     }
                     Text("\(entry.itemCount)")
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
                 .contentShape(Rectangle())
@@ -365,6 +370,7 @@ private struct HistorySettingsView: View {
                     Toggle("Save scans automatically", isOn: $autosave)
                 } footer: {
                     Text("When on, Wi‑Fi, LAN and Bluetooth scans are kept in History on their own. Scans of the same kind, on the same day, in the same place are merged into one session instead of piling up.")
+                        .footerText()
                 }
                 Edition.InfoButtons(page: $infoPage)
             }
@@ -400,6 +406,7 @@ struct HistoryDetailView: View {
                     HistoryRows(entry: entry)
                 } footer: {
                     Text(entry.savedLine)
+                        .footerText()
                 }
             }
         }
@@ -442,7 +449,7 @@ private struct HistoryRows: View {
         if !entry.probes.isEmpty {
             Text("\(entry.probes.count) probing")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
         }
         ForEach(entry.probes) { probe in
             NavigationLink {
@@ -462,7 +469,7 @@ private struct HistoryRows: View {
                     Text(statusLabel(saved.snapshot.status))
                     Text(snapshotDetail(saved.snapshot, viaVpn: saved.viaVpn))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         }
@@ -490,14 +497,14 @@ private struct HistoryRows: View {
                     if !line.detail.isEmpty {
                         Text(line.detail)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 Spacer(minLength: 8)
                 if !line.trailing.isEmpty {
                     Text(line.trailing)
                         .font(.body.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         }

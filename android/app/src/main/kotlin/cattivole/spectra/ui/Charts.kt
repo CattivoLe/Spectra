@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cattivole.spectra.core.AccessPointReading
+import cattivole.spectra.core.LabelBoxes
 import cattivole.spectra.core.SignalQuality
 import java.text.DateFormat
 import java.util.Date
@@ -125,7 +128,12 @@ fun SignalHistoryChart(
     val grid = MaterialTheme.colorScheme.outlineVariant
     val labelStyle = TextStyle(fontSize = 10.sp, color = axis).merge(Tabular)
     val clock = remember { DateFormat.getTimeInstance(DateFormat.MEDIUM) }
-    Box(modifier.fillMaxWidth().height(150.dp)) {
+    // A canvas says nothing to TalkBack by itself.
+    val spoken = if (samples.size < 2) null else {
+        val values = samples.map { it.second }
+        tr("Signal") + ". " + tr("Now %d dBm, from %d to %d", values.last(), values.min(), values.max())
+    }
+    Box(modifier.fillMaxWidth().height(150.dp).then(if (spoken == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = spoken })) {
         Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
             val left = 30.dp.toPx()
             val bottom = size.height - 18.dp.toPx()
@@ -207,7 +215,10 @@ fun ChannelSpectrum(
         val high = maxOf(ticks.last().toDouble(), readings.maxOfOrNull { it.occupiedChannels.endInclusive } ?: ticks.last().toDouble())
         (low - 0.5)..(high + 0.5)
     }
-    Canvas(modifier.fillMaxWidth().height(height)) {
+    val spoken = readings.sortedByDescending { it.rssi }.take(6).joinToString("; ") {
+        "${if (it.ssid == null) tr(it.displayName) else it.displayName}, ${tr("Ch %d", it.channel)}, ${tr("%d dBm", it.rssi)}"
+    }
+    Canvas(modifier.fillMaxWidth().height(height).clearAndSetSemantics { contentDescription = tr("Channels") + ": " + spoken }) {
         val left = 30.dp.toPx()
         val bottom = size.height - 18.dp.toPx()
         val top = 4.dp.toPx()
@@ -234,14 +245,8 @@ fun ChannelSpectrum(
         for (reading in ordered) {
             drawHump(reading, airTint(reading.channel, dark), ::x, ::y, floor, bottom)
         }
-        val placed = mutableListOf<Pair<Float, Float>>()
-        for (reading in readings.sortedByDescending { it.rssi }) {
-            if (placed.size >= 6) break
+        val labels = readings.sortedByDescending { it.rssi }.map { reading ->
             val span = reading.occupiedChannels
-            val px = x((span.start + span.endInclusive) / 2)
-            val py = y(reading.rssi.toDouble())
-            if (placed.any { abs(it.first - px) < 70.dp.toPx() && abs(it.second - py) < 18.dp.toPx() }) continue
-            placed += px to py
             val text = measurer.measure(
                 if (reading.ssid == null) tr(reading.displayName) else reading.displayName,
                 nameStyle,
@@ -249,8 +254,13 @@ fun ChannelSpectrum(
                 overflow = TextOverflow.Ellipsis,
                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = 110.dp.roundToPx()),
             )
-            val boxLeft = (px - text.size.width / 2).coerceIn(left, size.width - text.size.width)
-            val boxTop = (py - text.size.height - 6.dp.toPx()).coerceAtLeast(0f)
+            val boxLeft = (x((span.start + span.endInclusive) / 2) - text.size.width / 2).coerceIn(left, size.width - text.size.width)
+            val boxTop = (y(reading.rssi.toDouble()) - text.size.height - 6.dp.toPx()).coerceAtLeast(0f)
+            text to LabelBoxes.Box(boxLeft, boxTop, text.size.width.toFloat(), text.size.height.toFloat())
+        }
+        for (index in LabelBoxes.kept(labels.map { it.second }, limit = 6, gap = 7.dp.toPx())) {
+            val (text, box) = labels[index]
+            val (boxLeft, boxTop) = box
             drawRoundRect(
                 surface.copy(alpha = 0.85f),
                 topLeft = Offset(boxLeft - 3.dp.toPx(), boxTop - 1.dp.toPx()),

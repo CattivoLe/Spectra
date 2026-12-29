@@ -219,7 +219,7 @@ private fun ReachLine(reach: ResourceReach, note: String?) {
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.resources(link: LinkProbe) {
     item(key = "resources-header", contentType = "header") {
-        SectionHeader(tr("Resources"), trailing = {
+        SectionHeader(tr("Site availability"), trailing = {
             if (link.resources.isNotEmpty()) {
                 TextButton(onClick = { link.checkAllResources() }, enabled = link.checkingResources.isEmpty(), contentPadding = PaddingValues(horizontal = 10.dp)) {
                     Text(tr("Check all"))

@@ -34,6 +34,26 @@ data class TrackerAssessment(
         ALERT,
     }
 
+    /** Whether to worry, in words. Tile, SmartTag and Chipolo do not say if they are away from the owner. */
+    val advice: String
+        get() = when (level) {
+            Level.ALERT -> if (separated == true) {
+                "This tag has lost its owner and has stayed within range of you. Move to another place and come back to this screen: if it is still here, look for it with Find."
+            } else {
+                "This tag has stayed within range of you and cannot say whether its owner is near. Move to another place and come back to this screen: if it is still here, look for it with Find."
+            }
+            Level.WATCH -> if (separated == true) {
+                "Away from its owner, but only just nearby. Nothing to do unless it stays with you."
+            } else {
+                "Only just nearby, and it cannot say whether its owner is near. Nothing to do unless it stays with you."
+            }
+            Level.INFO -> if (separated == false) {
+                "Its owner is nearby: someone's keys or luggage, not a tag planted on you."
+            } else {
+                "Out of range now."
+            }
+        }
+
     val ownerLabel: String?
         get() = when (separated) {
             true -> "Away from its owner"

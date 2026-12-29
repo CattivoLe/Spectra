@@ -28,7 +28,7 @@ LINKS AND QR CODES
 
 INTERNET
 • An access traffic light: the internet is fully open, some services are blocked, or only an allow-list works.
-• Resources: your own addresses, checked with one tap.
+• Site availability: your addresses, checked with one tap.
 • Traceroute to any site or address: hops, delays and cities; with Pro, the route on a map.
 • Internet, gateway, DNS, public address and provider, through Wi‑Fi, cellular or VPN.
 • Signs of HTTPS interception by a proxy or antivirus, and who really answers your DNS lookups, compared to an independent server.
@@ -42,7 +42,7 @@ ASSISTANT (PRO)
 • More detail and Deep analysis can search the web if you turn that on: a query holds only a device's maker and model or a link's domain.
 
 SPECTRA PRO
-A one-time purchase, no subscription, shared with your family: the assistant, the traceroute map, unlimited Resources, all of History instead of the last 7 days, JSON and CSV export, a scan of all 65535 ports, Face ID lock. The rest works without it, the Wi-Fi sensor included. Everyone who bought Probe Lab before version 1.2 has Pro for good.
+A one-time purchase, no subscription, shared with your family: the assistant, the traceroute map, unlimited sites, all of History instead of the last 7 days, JSON and CSV export, a scan of all 65535 ports, Face ID lock. The rest works without it, the Wi-Fi sensor included. Everyone who bought Probe Lab before version 1.2 has Pro for good.
 
 PRIVACY
 No accounts, ads or analytics. Results are kept on your iPhone. The services contacted during checks are listed in the privacy policy and on the About screen.

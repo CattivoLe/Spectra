@@ -153,7 +153,7 @@ struct AirSpectrumView: View {
         for tick in layout.ticks {
             let text = Text(verbatim: "\(tick.channel)")
                 .font(.system(size: 12, weight: tick.channel == own ? .bold : .medium).monospacedDigit())
-                .foregroundStyle(tick.channel == quietest ? SpectraStyle.accentText : tick.channel == own ? .primary : .secondary)
+                .foregroundStyle(tick.channel == quietest ? SpectraStyle.accentText : tick.channel == own ? Color.primary : SpectraStyle.secondaryText)
             context.draw(text, at: CGPoint(x: tick.x, y: Self.floor + 14))
         }
     }
@@ -186,7 +186,7 @@ struct AirSpectrumView: View {
         let name = AirSpectrumLayout.shortName(network.name, limit: isLeader ? 20 : 12)
         return isLeader
             ? Text(verbatim: "\(name) \(network.rssi)").font(.system(size: 15, weight: .bold).monospacedDigit())
-            : Text(verbatim: name).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+            : Text(verbatim: name).font(.system(size: 12, weight: .medium)).foregroundStyle(SpectraStyle.secondaryText)
     }
 }
 

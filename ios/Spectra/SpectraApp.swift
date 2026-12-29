@@ -254,7 +254,7 @@ struct RootView: View {
                     .tag(Tab.networks)
             }
             LANView(openSensor: showsWiFi ? nil : { showSensor = true })
-                .tabItem { Label("LAN", systemImage: "network") }
+                .tabItem { Label("LAN", systemImage: LANView.symbol) }
                 .tag(Tab.lan)
             // Checks of the way out: connection, link, speed, route and the phone's own traffic.
             InternetView()
@@ -355,7 +355,7 @@ struct SavedToast: View {
                     .font(.subheadline.weight(.semibold))
                 Text("\(notice.kind.title) · \(notice.count)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .padding(.horizontal, 16)

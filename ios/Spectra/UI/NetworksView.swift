@@ -82,6 +82,11 @@ struct NetworksView: View {
         return store.probingDevices.filter(filter.passes)
     }
 
+    /// Frames too few to be a threat. The rest stand under Threats, and one event is shown once.
+    private var quietDeauths: [DeauthEvent] {
+        store.deauthEvents.filter { $0.severity < Threats.leastDeauth }
+    }
+
     private var visible: [TrackedNetwork] {
         let filter = filter
         let filtered = store.networks.values.filter(filter.passes)
@@ -170,7 +175,7 @@ struct NetworksView: View {
                     .fontWeight(.semibold)
             }
             Text("quietest: channel \(quietest)")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
         }
         .font(.footnote.monospacedDigit())
     }
@@ -184,6 +189,7 @@ struct NetworksView: View {
                 Label("Nothing in this filter", systemImage: "line.3.horizontal.decrease.circle")
             } description: {
                 Text("Nothing in this filter is nearby.")
+                    .footerText()
             } actions: {
                 Button("Show all") {
                     openOnly = false
@@ -222,7 +228,7 @@ struct NetworksView: View {
                                 .buttonStyle(.plain)
                                 if open {
                                     if let event = finding.deauth {
-                                        DeauthRow(event: event)
+                                        DeauthRow(event: event, severity: finding.severity)
                                     }
                                     if let sender = finding.sender {
                                         let client = WiFiClient(mac: sender.mac, apBSSID: sender.bssid, rssi: sender.rssi, isAssociated: true)
@@ -254,15 +260,16 @@ struct NetworksView: View {
                             Text("Watching")
                         }
                     }
-                    if search.isEmpty, !store.deauthEvents.isEmpty {
+                    if search.isEmpty, !quietDeauths.isEmpty {
                         Section {
-                            ForEach(store.deauthEvents) { event in
+                            ForEach(quietDeauths) { event in
                                 DeauthRow(event: event)
                             }
                         } header: {
                             Text("Deauth detected")
                         } footer: {
                             Text("Deauthentication frames force devices off the network. A burst or broadcast targets suggest an active attack.")
+                                .footerText()
                         }
                     }
                     if !store.networks.isEmpty {
@@ -297,6 +304,7 @@ struct NetworksView: View {
                             Text("\(visibleProbes.count) probing")
                         } footer: {
                             Text("Devices sending probe requests nearby, revealing networks they have connected to before.")
+                                .footerText()
                         }
                     }
                 }
@@ -312,6 +320,7 @@ struct NetworksView: View {
                         Label("No sensor", systemImage: "antenna.radiowaves.left.and.right.slash")
                     } description: {
                         Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.")
+                            .footerText()
                     } actions: {
                         Button("Find sensor", action: openSensor)
                             .buttonStyle(.spectraPill)
@@ -320,7 +329,7 @@ struct NetworksView: View {
                     ContentUnavailableView(
                         "Listening",
                         systemImage: "wifi",
-                        description: Text("Networks appear here after the first scan.")
+                        description: Text("Networks appear here after the first scan.").foregroundStyle(SpectraStyle.secondaryText)
                     )
                 }
             }
@@ -428,7 +437,7 @@ struct SensorBar: View {
                         HStack(spacing: 4) {
                             Text(detail(at: context.date))
                                 .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .lineLimit(1)
                             if link.isCharging == true, link.batteryLevel != nil {
                                 Circle()
@@ -563,7 +572,7 @@ struct ThreatRow: View {
                 }
                 Text(finding.detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 if isExpanded {
                     Text(explanation)
                         .font(.footnote)
@@ -614,10 +623,12 @@ struct NetworkRow: View {
                 HStack(spacing: 4) {
                     Text("\(nameText(reading)) \(lockText(reading))")
                         .font(.body.weight(.semibold))
+                        // The line below names the protection; VoiceOver would read it twice, or the lock as a verb.
+                        .accessibilityLabel(network.wasInLastScan ? effectiveName : "\(effectiveName), \(reading.auth.name)")
                     if isRevealed {
                         Image(systemName: "eye.fill")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     if isWatched {
                         Image(systemName: "star.fill")
@@ -642,6 +653,8 @@ struct NetworkRow: View {
                                             .imageScale(.small)
                                         Text("\(network.clients.count)")
                                     }
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel("\(network.clients.count) clients")
                                 }
                                 if let traffic = network.traffic {
                                     HStack(spacing: 2) {
@@ -649,6 +662,9 @@ struct NetworkRow: View {
                                             .imageScale(.small)
                                         Text(traffic.formattedBytes)
                                     }
+                                    .accessibilityElement(children: .ignore)
+                                    // Not as a value: the row would read it last, after the signal.
+                                    .accessibilityLabel(Text(verbatim: "\(String(localized: "Traffic")) \(traffic.formattedBytes)"))
                                 }
                             }
                         }
@@ -659,7 +675,7 @@ struct NetworkRow: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .monospacedDigit()
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -673,7 +689,7 @@ struct NetworkRow: View {
                     .foregroundStyle(network.isInRange ? .primary : .tertiary)
                     .accessibilityLabel("\(reading.rssi) dBm")
                 if network.isInRange {
-                    Sparkline(values: network.samples.suffix(24).map(\.rssi), color: .secondary)
+                    Sparkline(values: network.samples.suffix(24).map(\.rssi), color: SpectraStyle.secondaryText)
                         .frame(width: 40, height: 14)
                         .accessibilityHidden(true)
                 }
@@ -711,16 +727,14 @@ struct NetworkRow: View {
         }
         return Text(reading.displayName)
             .italic(reading.ssid == nil)
-            .foregroundStyle(reading.ssid == nil ? .secondary : .primary)
+            .foregroundStyle(reading.ssid == nil ? SpectraStyle.secondaryText : Color.primary)
     }
 
     private func lockText(_ reading: AccessPointReading) -> Text {
         Text(Image(systemName: reading.securitySymbol))
             .font(.caption)
             // Red only for a network anyone can listen in on.
-            .foregroundStyle(reading.auth.strength <= .weak ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
-            // Without it VoiceOver reads the symbol as the verb "Lock".
-            .accessibilityLabel(Text(verbatim: reading.auth.name))
+            .foregroundStyle(reading.auth.strength <= .weak ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(SpectraStyle.secondaryText))
     }
 }
 
@@ -763,7 +777,7 @@ struct FilterChip: View {
                 if let count {
                     Text(verbatim: "\(count)")
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             .padding(.horizontal, 12)

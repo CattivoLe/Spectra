@@ -17,7 +17,7 @@ struct ProbeDeviceRow: View {
                     if device.mac.isLocallyAdministered {
                         Text("Random")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .overlay { Capsule().strokeBorder(.secondary.opacity(0.5)) }
@@ -26,7 +26,7 @@ struct ProbeDeviceRow: View {
                 }
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .lineLimit(2)
             }
 
@@ -34,7 +34,7 @@ struct ProbeDeviceRow: View {
 
             Text("\(device.rssi)")
                 .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
         }
         .contextMenu {
             Button("Copy MAC", systemImage: "doc.on.doc") {

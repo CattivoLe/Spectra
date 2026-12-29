@@ -108,7 +108,7 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
         }
         val findings = Threats.assess(networks, model.store.deauthEvents, senders, model.lan::nameOf).map { finding ->
             val (title, detail) = when (finding.kind) {
-                Threats.Kind.DEAUTH_ATTACK -> "Deauthentication attack" to
+                Threats.Kind.DEAUTH_ATTACK -> (if (finding.severity == Threats.Severity.CRITICAL) "Deauthentication attack" else "Deauthentication frames") to
                     "${finding.frames} deauth frames on channel ${finding.channel}${if (finding.broadcast) " sent to everyone" else ""}${finding.name?.let { " against \"$it\"" } ?: ""}" +
                     if (finding.shielded) "; the network requires protected management frames (802.11w), so its devices ignore them" else ""
                 Threats.Kind.EVIL_TWIN -> "Possible evil twin" to

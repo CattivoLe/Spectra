@@ -22,6 +22,7 @@ struct AssistantWebView: View {
                 Text(web.isEnabled
                      ? "“More detail” and “Deep analysis” on a summary search the web for the device's maker and model, or a link's site. To stop it, turn this switch off."
                      : "Right now nothing leaves the phone except model downloads you start yourself.")
+                    .footerText()
             }
 
             if web.isEnabled {
@@ -33,7 +34,7 @@ struct AssistantWebView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(kind.title).foregroundStyle(.primary)
-                                    Text(kind.summary).font(.footnote).foregroundStyle(.secondary)
+                                    Text(kind.summary).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                                 }
                                 Spacer()
                                 if web.provider == kind { Image(systemName: "checkmark").foregroundStyle(.tint) }
@@ -64,6 +65,7 @@ struct AssistantWebView: View {
                     Text(web.provider.title)
                 } footer: {
                     Text(web.provider.explanation)
+                        .footerText()
                 }
 
                 Section {
@@ -74,7 +76,7 @@ struct AssistantWebView: View {
                             Toggle("Pick by meaning", isOn: $web.useMeaning)
                         } else {
                             Label("To pick by meaning, download \u{201c}EmbeddingGemma\u{201d} under Models (330 MB)", systemImage: "sparkle.magnifyingglass")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                         }
                         Stepper("Pages to read: \(web.pagesToRead)", value: $web.pagesToRead, in: 1...5)
                     } else {
@@ -86,6 +88,7 @@ struct AssistantWebView: View {
                     Text(web.readPages
                          ? "The phone downloads the top pages, takes their main text and gives the model only the parts that fit the question. That finds exact numbers and dates, but the answer starts a few seconds later, and the sites see the phone's address, as when you open a page."
                          : "The model gets only the short snippets from the results: faster, but they often lack exact numbers.")
+                        .footerText()
                 }
 
                 Section {
@@ -97,11 +100,11 @@ struct AssistantWebView: View {
 
             Section {
                 Label("Only the short query leaves the phone: a device's maker and model or a link's site. Addresses, network names, names you gave your devices and what Spectra found are never sent.", systemImage: "lock.shield")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                 Label("The search service sees your query and IP address, as with any search. If that matters, use your own SearXNG server.", systemImage: "eye")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                 Label("Pages found are data from the internet: they may be inaccurate, and the model may retell them wrongly.", systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
             } header: {
                 Text("Good to know")
             }
@@ -110,6 +113,7 @@ struct AssistantWebView: View {
                 NavigationLink("Searches (\(searchCount))") { AssistantSearchesView() }
             } footer: {
                 Text("Everything that was sent to the internet, and what it found.")
+                    .footerText()
             }
         }
         .navigationTitle("Internet")
@@ -173,6 +177,7 @@ struct AssistantSearchesView: View {
                     .onDelete(perform: delete)
                 } footer: {
                     Text("What a search found is kept for 24 hours: a query worded almost the same is answered from it, and nothing is sent again. The pages are kept on the phone, protected like the summaries.")
+                        .footerText()
                 }
             }
         }
@@ -210,7 +215,7 @@ struct AssistantSearchesView: View {
                     Text("· found: \(search.results.count)")
                 }
             }
-            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            .font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(1)
         }
     }
 
@@ -235,7 +240,7 @@ private struct AssistantSearchView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(result.title).foregroundStyle(.tint)
                             Text(verbatim: result.url.host() ?? result.url.absoluteString)
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                             if !result.snippet.isEmpty {
                                 Text(result.snippet).font(.footnote).foregroundStyle(.primary).lineLimit(4)
                             }
@@ -245,9 +250,12 @@ private struct AssistantSearchView: View {
             } header: {
                 Text(search.query).textCase(nil)
             } footer: {
-                if let until = search.keptUntil {
-                    Text("Reused for similar queries until \(until.formatted(date: .abbreviated, time: .shortened)).")
+                Group {
+                    if let until = search.keptUntil {
+                        Text("Reused for similar queries until \(until.formatted(date: .abbreviated, time: .shortened)).")
+                    }
                 }
+                .footerText()
             }
         }
         .navigationTitle("Found")
@@ -277,6 +285,7 @@ struct AssistantSearchApprovalSheet: View {
                     Text("Will be sent to \u{201c}\(provider)\u{201d}")
                 } footer: {
                     Text("Only this text goes out. Edit it if it contains anything extra, such as names or addresses.")
+                        .footerText()
                 }
                 Section {
                     Button("Search", systemImage: "magnifyingglass") { finish(query) }.disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)

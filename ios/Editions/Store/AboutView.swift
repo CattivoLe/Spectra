@@ -20,13 +20,13 @@ struct AboutView: View {
                                 .font(.title3.weight(.semibold))
                             Text("Version \(AppLinks.version)")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                     .padding(.vertical, 4)
                     Text("Devices on your network and their open ports, Bluetooth tags around you, links checked for phishing, and what really happens to your connection: whether the internet is open, filtered or allow-list only, and the route on a map. With Pro, an assistant on this iPhone explains it all in plain words.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
 
                 Section {
@@ -58,10 +58,10 @@ struct AboutView: View {
                     serviceRow("ipwho.is", "Provider and city of your public address, and where the hops of a traceroute are")
                     serviceRow("check-host.net", "Pings, traceroutes and port checks from other countries")
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Sites in the access check and Resources")
+                        Text("Sites in the access check and Site availability")
                         Text("Large foreign sites, often blocked services, Russian allow-list sites and the sites you add: a secure connection is opened to each, no page is loaded")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     serviceRow("Measurement Lab", "Only when picked as the speed-test server; publishes results with the IP address")
@@ -73,13 +73,14 @@ struct AboutView: View {
                         Text("The search service you pick")
                         Text("Only with web search on in the assistant: a device's maker and model or a link's site, shown to you before it goes. The pages found are opened as a browser would.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } header: {
                     Text("Services that see your IP address")
                 } footer: {
                     Text("Contacted directly from the iPhone, only when you run the check that needs them.")
+                        .footerText()
                 }
             }
             .navigationTitle("About")
@@ -97,7 +98,7 @@ struct AboutView: View {
             Text(verbatim: name)
             Text(detail)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

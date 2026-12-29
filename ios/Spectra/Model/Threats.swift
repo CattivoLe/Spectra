@@ -27,6 +27,9 @@ enum Threats {
         static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
     }
 
+    /// A deauth event this strong or stronger is a finding.
+    static let leastDeauth = DeauthEvent.Severity.warning
+
     enum Kind: String { case deauthAttack, evilTwin, streaming }
 
     struct Finding: Identifiable, Equatable {
@@ -60,17 +63,21 @@ enum Threats {
     /// A network that requires protected management frames (WPA3) is told apart: the frames are still in the air,
     /// but its devices ignore them, so the finding is a warning at most and says so.
     private static func deauthFindings(_ deauths: [DeauthEvent], networks: [TrackedNetwork]) -> [Finding] {
-        deauths.filter { $0.severity >= .warning }.map { event in
+        deauths.filter { $0.severity >= leastDeauth }.map { event in
             let shielded = networks.first { $0.latest.bssid == event.bssid }.map { FrameProtection(auth: $0.latest.auth) == .required } ?? false
+            let severity: Severity = event.severity == .critical && !shielded ? .critical : .warning
+            // As sure as the mark on the row: a few frames may also be a device leaving.
             let detail = String(
-                format: String(localized: "%d frames on channel %d — devices are being forced off %@."),
+                format: severity == .critical
+                    ? String(localized: "%d frames on channel %d — devices are being forced off %@.")
+                    : String(localized: "%d frames on channel %d — someone may be forcing devices off %@."),
                 event.count, event.channel, event.isBroadcast ? String(localized: "the network") : event.bssid.description
             )
             return Finding(
                 id: "deauth-\(event.id)",
                 kind: .deauthAttack,
-                severity: event.severity == .critical && !shielded ? .critical : .warning,
-                title: event.isBroadcast ? String(localized: "Deauth attack") : String(localized: "Deauth frames"),
+                severity: severity,
+                title: severity == .critical ? String(localized: "Deauth attack") : String(localized: "Deauth frames"),
                 detail: shielded ? detail + " " + String(localized: "The network requires protected management frames (802.11w), so its devices ignore them.") : detail,
                 networks: [event.bssid],
                 deauth: event

@@ -25,7 +25,7 @@ extension Edition {
                 if case .joining(let joining) = joiner.status, joining == ssid {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text("Connecting…").foregroundStyle(.secondary)
+                        Text("Connecting…").foregroundStyle(SpectraStyle.secondaryText)
                     }
                 } else if joiner.isOn(ssid) {
                     Label("Connected", systemImage: "checkmark.circle.fill")
@@ -46,14 +46,17 @@ extension Edition {
             } header: {
                 Text("Connection")
             } footer: {
-                switch method {
-                case .open:
-                    Text("This network is open. iOS will ask you to confirm before joining.")
-                case .unsupported:
-                    Text("Enterprise and other 802.1X networks have to be joined from Settings.")
-                case .psk, .wep:
-                    Text("Once the iPhone joins, Spectra keeps the password and hands it to the Cardputer too.")
+                Group {
+                    switch method {
+                    case .open:
+                        Text("This network is open. iOS will ask you to confirm before joining.")
+                    case .unsupported:
+                        Text("Enterprise and other 802.1X networks have to be joined from Settings.")
+                    case .psk, .wep:
+                        Text("Once the iPhone joins, Spectra keeps the password and hands it to the Cardputer too.")
+                    }
                 }
+                .footerText()
             }
         }
 

@@ -20,7 +20,7 @@ extension Feature {
         switch self {
         case .assistant: "✨ on a screen explains what the app found in plain words, with More detail and Deep analysis. The model runs on this iPhone."
         case .traceMap: "Where each hop of the route to a site stands, on a map."
-        case .unlimitedSites: "Resources holds \(ProAccess.freeSiteLimit) sites without Pro."
+        case .unlimitedSites: "Site availability holds \(ProAccess.freeSiteLimit) sites without Pro."
         case .export: "Share the full data with another phone or open the summary in a spreadsheet."
         case .fullHistory: "Without Pro, History and past checkups show the last \(ProAccess.freeHistoryDays) days. Older ones are kept and come back with Pro."
         case .checkupReport: "A PDF for a technician or your provider, without names unless you turn them on"
@@ -93,7 +93,7 @@ struct PaywallView: View {
                             .font(.title2.bold())
                         Text("One purchase, yours for good, shared with your family.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
@@ -113,7 +113,7 @@ struct PaywallView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.body.weight(.medium))
-                                Text(item.detail).font(.footnote).foregroundStyle(.secondary)
+                                Text(item.detail).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                                 if item == .assistant { AssistantDeviceNote() }
                             }
                         } icon: {
@@ -125,6 +125,7 @@ struct PaywallView: View {
                     Text("What Pro adds")
                 } footer: {
                     Text("Everything else stays free: the checkup, device scans and port risks, new-device alerts, Bluetooth and tracker warnings, link and QR checks, the connection check with the access traffic light, and the speed test.")
+                        .footerText()
                 }
 
                 if !pro.isPro {
@@ -133,13 +134,14 @@ struct PaywallView: View {
                         if pro.pending {
                             Label("Waiting for approval. Pro turns on as soon as the purchase is approved.", systemImage: "hourglass")
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                         if let failure = pro.failure {
                             Text(failure).font(.footnote).foregroundStyle(SpectraStyle.alertText)
                         }
                     } footer: {
                         Text("Bought Probe Lab before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.")
+                            .footerText()
                     }
                 }
 
@@ -167,6 +169,7 @@ struct PaywallView: View {
                         Text(verbatim: "Testing")
                     } footer: {
                         Text(verbatim: "Debug builds only: Xcode, the sandbox and TestFlight always report originalAppVersion 1.0.")
+                            .footerText()
                     }
                 }
             }
@@ -207,7 +210,7 @@ struct PaywallView: View {
         } else {
             HStack {
                 Text("The App Store is not reachable right now.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 Spacer()
                 Button("Try again") { Task { await pro.refresh() } }
                     .buttonStyle(.borderless)

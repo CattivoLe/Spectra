@@ -56,7 +56,7 @@ struct PortTile: View {
                 .padding(.trailing, kind == .plain && !isRisky ? 0 : 12)
             Text(service)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)

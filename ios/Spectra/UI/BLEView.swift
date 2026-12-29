@@ -156,7 +156,7 @@ private struct BLEDeviceList: View {
                     if scanner.devices.isEmpty {
                         Text("Devices appear as their advertisements arrive.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .frame(maxWidth: .infinity)
                             .multilineTextAlignment(.center)
                             .listRowBackground(Color.clear)
@@ -189,7 +189,7 @@ private struct BLEDeviceList: View {
                             } icon: {
                                 Image(systemName: "tag.fill")
                             }
-                            .foregroundStyle(alarming ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(alarming ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(SpectraStyle.secondaryText))
                             Spacer()
                             if trackersOpen || shown.count < trackers.count {
                                 HStack(spacing: 4) {
@@ -209,11 +209,14 @@ private struct BLEDeviceList: View {
                     }
                     .buttonStyle(.plain)
                 } footer: {
-                    if alarming {
-                        Text("A tag away from its owner has stayed near you for a while. Move somewhere else and check whether it is still here.")
-                    } else if trackersOpen {
-                        Text("Tile, Samsung SmartTag, Chipolo and Find My Device tags report their position through other people's phones. One near its owner is just someone's keys.")
+                    Group {
+                        if alarming {
+                            Text("A tag away from its owner has stayed near you for a while. Move somewhere else and check whether it is still here.")
+                        } else if trackersOpen {
+                            Text("Tile, Samsung SmartTag, Chipolo and Find My Device tags report their position through other people's phones. One near its owner is just someone's keys.")
+                        }
                     }
+                    .footerText()
                 }
             }
             if !watching.isEmpty {
@@ -253,6 +256,7 @@ private struct BLEDeviceList: View {
                     }
                 } footer: {
                     Text("iOS hears Bluetooth Low Energy advertisements only and hides the hardware address. It also withholds Apple's own advertisement data from apps, so AirTags show up as unknown devices; iOS itself warns when an AirTag that is not yours travels with you.")
+                        .footerText()
                 }
             }
         }
@@ -267,6 +271,7 @@ private struct BLEDeviceList: View {
                     Label("Nothing in this filter", systemImage: "line.3.horizontal.decrease.circle")
                 } description: {
                     Text("Nothing in this filter is nearby.")
+                        .footerText()
                 } actions: {
                     if namedOnly || connectableOnly {
                         Button("Show all") {
@@ -295,6 +300,7 @@ private struct BLEDeviceList: View {
                 Label(unavailableTitle(reason), systemImage: "wave.3.right.circle")
             } description: {
                 Text(unavailableText(reason))
+                    .footerText()
             } actions: {
                 if reason == .unauthorized, let url = URL(string: UIApplication.openSettingsURLString) {
                     Link("Open Settings", destination: url)
@@ -309,6 +315,7 @@ private struct BLEDeviceList: View {
                 Label("Bluetooth", systemImage: "wave.3.right")
             } description: {
                 Text("Phones, headphones, sensors and other devices that are advertising nearby.")
+                    .footerText()
             } actions: {
                 Button("Scan", action: scanner.start)
                     .buttonStyle(.spectraPill)
@@ -391,7 +398,7 @@ struct BLEStatusBar: View {
                         .lineLimit(1)
                     Text(detail)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .lineLimit(1)
                 }
             }
@@ -462,14 +469,14 @@ struct BLEDeviceRow: View {
         if device.isConnectable == true {
             Image(systemName: "link")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .accessibilityLabel("Connectable")
                 .fixedSize()
         }
         if !device.services.isEmpty {
             Image(systemName: "list.bullet.rectangle.portrait")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .accessibilityLabel("Services listed")
                 .fixedSize()
         }
@@ -490,7 +497,7 @@ struct BLEDeviceRow: View {
             .foregroundStyle(nearby ? .primary : .tertiary)
             .accessibilityLabel("\(device.rssi) dBm")
         if nearby {
-            Sparkline(values: device.samples.suffix(24).map(\.rssi), color: .secondary)
+            Sparkline(values: device.samples.suffix(24).map(\.rssi), color: SpectraStyle.secondaryText)
                 .frame(width: 40, height: 14)
                 .accessibilityHidden(true)
         }
@@ -516,7 +523,7 @@ struct BLEDeviceRow: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .monospacedDigit()
                 .lineLimit(large ? nil : 2)
                 if large {
@@ -562,7 +569,7 @@ struct TrackerRow: View {
         switch assessment.level {
         case .alert: SpectraStyle.alertText
         case .watch: SpectraStyle.caution
-        case .info: .secondary
+        case .info: SpectraStyle.secondaryText
         }
     }
 
@@ -577,13 +584,13 @@ struct TrackerRow: View {
                     if device.displayName != assessment.kind.label, device.hasOwnName {
                         Text(device.displayName)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .lineLimit(1)
                     }
                 }
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(assessment.level == .alert ? color : .secondary)
+                    .foregroundStyle(assessment.level == .alert ? color : SpectraStyle.secondaryText)
                     .lineLimit(large ? nil : 2)
                 if large { level }
             }
@@ -621,7 +628,7 @@ private struct BLEDeviceIcon: View {
         if art == .unknown {
             Image(systemName: device.systemImage)
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         } else {

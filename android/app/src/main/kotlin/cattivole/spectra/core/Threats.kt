@@ -27,6 +27,9 @@ object Threats {
 
     enum class Severity { WARNING, CRITICAL }
 
+    /** A deauth event this strong or stronger is a finding. */
+    val LEAST_DEAUTH = DeauthEvent.Severity.WARNING
+
     enum class Kind { DEAUTH_ATTACK, EVIL_TWIN, STREAMING }
 
     data class Finding(
@@ -78,7 +81,7 @@ object Threats {
      * but its devices ignore them, so the finding is a warning at most and says so.
      */
     private fun deauthFindings(deauths: List<DeauthEvent>, networks: List<TrackedNetwork>): List<Finding> =
-        deauths.filter { it.severity >= DeauthEvent.Severity.WARNING }.map { event ->
+        deauths.filter { it.severity >= LEAST_DEAUTH }.map { event ->
             val shielded = networks.firstOrNull { it.latest.bssid == event.bssid }?.let { FrameProtection.of(it.latest) == FrameProtection.REQUIRED } ?: false
             Finding(
                 id = "deauth-${event.id}",

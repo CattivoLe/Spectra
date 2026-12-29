@@ -2802,13 +2802,13 @@
         }
       }
     },
-    "Resources holds %lld sites without Pro.": {
+    "Site availability holds %lld sites without Pro.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Без Pro в «Ресурсах» помещается сайтов: %lld."
+            "value": "Без Pro в «Доступности сайтов» помещается сайтов: %lld."
           }
         }
       }
@@ -3074,13 +3074,13 @@
         }
       }
     },
-    "Sites in the access check and Resources": {
+    "Sites in the access check and Site availability": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сайты из проверки доступа и «Ресурсов»"
+            "value": "Сайты из проверки доступа и «Доступности сайтов»"
           }
         }
       }
@@ -13889,12 +13889,12 @@
         }
       }
     },
-    "Resources": {
+    "Site availability": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ресурсы"
+            "value": "Доступность сайтов"
           }
         }
       }
@@ -26232,6 +26232,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Итог и отметки комнаты сотрутся."
+          }
+        }
+      }
+    },
+    "%d frames on channel %d — someone may be forcing devices off %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кадров на канале %2$d: %1$d — возможно, устройства отключают от %3$@."
+          }
+        }
+      }
+    },
+    "Now %lld dBm, from %lld to %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас %1$lld дБм, от %2$lld до %3$lld"
+          }
+        }
+      }
+    },
+    "Scans the network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканирует сеть"
+          }
+        }
+      }
+    },
+    "Stops the scan": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливает сканирование"
+          }
+        }
+      }
+    },
+    "This tag has stayed within range of you and cannot say whether its owner is near. Move to another place and come back to this screen: if it is still here, look for it with Find.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта метка остаётся в радиусе слышимости рядом с вами и не сообщает, рядом ли её владелец. Перейдите в другое место и вернитесь на этот экран: если она всё ещё здесь, поищите её через «Найти»."
+          }
+        }
+      }
+    },
+    "Only just nearby, and it cannot say whether its owner is near. Nothing to do unless it stays with you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появилась только что и не сообщает, рядом ли её владелец. Делать ничего не нужно, если она не останется с вами."
           }
         }
       }

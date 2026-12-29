@@ -202,9 +202,12 @@ struct AssistantView: View {
             Section {
                 folderStrip
             } footer: {
-                if !folders.isEmpty {
-                    Text("Tap a folder to show its summaries. New summaries go to the highlighted folder; hold another one to save there.")
+                Group {
+                    if !folders.isEmpty {
+                        Text("Tap a folder to show its summaries. New summaries go to the highlighted folder; hold another one to save there.")
+                    }
                 }
+                .footerText()
             }
         }
         if shown.isEmpty {
@@ -217,6 +220,7 @@ struct AssistantView: View {
                 Text(folder?.name ?? String(localized: "Summaries"))
             } footer: {
                 Text("Hold a row to move it to a folder or delete it.")
+                    .footerText()
             }
         }
     }
@@ -232,7 +236,7 @@ struct AssistantView: View {
                 HStack(spacing: 6) {
                     Image(systemName: open ? "folder.fill" : "folder")
                     Text(folder.name).lineLimit(1)
-                    Text("\(counts[folder.id] ?? 0)").foregroundStyle(active ? .white.opacity(0.75) : .secondary)
+                    Text("\(counts[folder.id] ?? 0)").foregroundStyle(active ? .white.opacity(0.75) : SpectraStyle.secondaryText)
                 }
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 12)
@@ -289,7 +293,7 @@ struct AssistantView: View {
                         .foregroundStyle(risk.color)
                         .background(risk.color.opacity(0.15), in: .capsule)
                     Text(chat.updatedAt, format: .relative(presentation: .named))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(1)
                 }
                 // Stopped in the middle of a text: one tap opens it and picks the text up.
                 if stopped {
@@ -340,6 +344,7 @@ struct AssistantView: View {
                 Label(blocker.title, systemImage: "sparkles")
             } description: {
                 Text(blocker.message)
+                    .footerText()
             } actions: {
                 if blocker.offersDownload {
                     Button("Download the model") { showModels = true }.buttonStyle(.spectraPill)
@@ -352,12 +357,14 @@ struct AssistantView: View {
                 Label("The folder is empty", systemImage: "folder")
             } description: {
                 Text(folder.id == recording ? "New ✨ summaries will be saved here." : "Hold a summary in the list and choose Move to folder.")
+                    .footerText()
             }
         } else if chats.isEmpty {
             ContentUnavailableView {
                 Label("No summaries yet", systemImage: "sparkles")
             } description: {
                 Text("Tap ✨ on a Wi‑Fi network, the LAN list, a device, an internet check or recorded traffic: the findings show at once, and the model on this phone puts them into plain words.")
+                    .footerText()
             }
         }
     }
@@ -371,7 +378,7 @@ struct AssistantView: View {
         }
         if let text {
             Text(text)
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                 .padding(8).frame(maxWidth: .infinity).background(.bar)
         }
     }

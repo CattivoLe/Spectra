@@ -336,7 +336,7 @@ fun NetworksScreen(model: SpectraModel, nav: Navigator) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 70.dp, end = 16.dp, bottom = 8.dp),
                     )
-                    finding.deauth?.let { DeauthRow(it) }
+                    finding.deauth?.let { DeauthRow(it, finding.severity) }
                     finding.sender?.let { sender ->
                         ClientRow(
                             WifiClient(sender.mac, sender.bssid, sender.rssi, isAssociated = true),
@@ -358,7 +358,8 @@ fun NetworksScreen(model: SpectraModel, nav: Navigator) {
             }
         }
         if (needle.isEmpty()) cardSection(
-            store.deauthEvents,
+            // Frames too few to be a threat. The rest stand under Threats, and one event is shown once.
+            store.deauthEvents.filter { it.severity < Threats.LEAST_DEAUTH },
             header = tr("Deauth detected"),
             footer = tr("Deauthentication frames force devices off the network. A burst or a broadcast target suggests an active attack."),
             key = { it.id },
@@ -677,13 +678,18 @@ fun ThreatRow(finding: Threats.Finding, expanded: Boolean = false, onClick: (() 
         Threats.Kind.STREAMING -> if (finding.sender == null) DeviceArt.ROUTER else DeviceArt.CAMERA
     }
     val title = when (finding.kind) {
-        Threats.Kind.DEAUTH_ATTACK -> if (finding.broadcast) tr("Deauth attack") else tr("Deauth frames")
+        Threats.Kind.DEAUTH_ATTACK -> if (finding.severity == Threats.Severity.CRITICAL) tr("Deauth attack") else tr("Deauth frames")
         Threats.Kind.EVIL_TWIN -> tr("Possible evil twin")
         Threats.Kind.STREAMING -> if (finding.sender != null) tr("A device keeps sending data") else tr("Steady traffic")
     }
     val detail = when (finding.kind) {
         Threats.Kind.DEAUTH_ATTACK ->
-            tr("%d frames on channel %d — devices are being forced off.", finding.frames, finding.channel) +
+            // As sure as the mark on the row: a few frames may also be a device leaving.
+            if (finding.severity == Threats.Severity.CRITICAL) {
+                tr("%d frames on channel %d — devices are being forced off.", finding.frames, finding.channel)
+            } else {
+                tr("%d frames on channel %d — someone may be forcing devices off.", finding.frames, finding.channel)
+            } +
                 if (finding.shielded) " " + tr("The network requires protected management frames (802.11w), so its devices ignore them.") else ""
         Threats.Kind.EVIL_TWIN ->
             if (finding.differByAuth) {
@@ -720,10 +726,16 @@ fun ThreatRow(finding: Threats.Finding, expanded: Boolean = false, onClick: (() 
     )
 }
 
+/** [severity] is that of the finding the row stands under; by itself, it is as serious as the frames are. */
 @Composable
-fun DeauthRow(event: DeauthEvent) {
+fun DeauthRow(event: DeauthEvent, severity: Threats.Severity? = null) {
     val colors = Spectra.colors
-    val (icon, tint, badge) = when (event.severity) {
+    val level = when (severity) {
+        Threats.Severity.CRITICAL -> DeauthEvent.Severity.CRITICAL
+        Threats.Severity.WARNING -> DeauthEvent.Severity.WARNING
+        null -> event.severity
+    }
+    val (icon, tint, badge) = when (level) {
         DeauthEvent.Severity.CRITICAL -> Triple(Icons.Rounded.GppBad, colors.danger, tr("ATTACK"))
         DeauthEvent.Severity.WARNING -> Triple(Icons.Rounded.GppMaybe, colors.danger, tr("SUSPICIOUS"))
         DeauthEvent.Severity.INFO -> Triple(Icons.Rounded.Shield, MaterialTheme.colorScheme.onSurfaceVariant, tr("INFO"))
