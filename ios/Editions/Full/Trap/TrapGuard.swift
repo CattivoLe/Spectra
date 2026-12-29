@@ -13,6 +13,10 @@ final class TrapGuard: NSObject {
         /// Asked for; iOS completes it whenever the sensor is in range.
         case waiting
         case connected
+        /// The sensor is let go of until the person sees to it.
+        case refused(SensorHandshake.Refusal)
+        /// Left alone, for another phone to pair with it.
+        case addingPhone(until: Date)
     }
 
     let roster: SensorRoster
@@ -22,6 +26,8 @@ final class TrapGuard: NSObject {
     private(set) var refused: Set<String> = []
     /// Its new settings wait for it to come into range.
     private(set) var hasOrder: Set<String> = []
+    /// The phones each connected sensor knows.
+    private(set) var phones: [String: SensorPhones] = [:]
 
     /// Checks of the traps, by sensor: the phone knocks by itself.
     private(set) var checks: [String: TrapCheck] = [:]
@@ -52,6 +58,10 @@ final class TrapGuard: NSObject {
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var peripherals: [String: CBPeripheral] = [:]
     @ObservationIgnored private var controls: [String: CBCharacteristic] = [:]
+    @ObservationIgnored private var handshakes: [String: SensorHandshake] = [:]
+    /// Links in a row that broke before the sensor proved itself.
+    @ObservationIgnored private var broken: [String: Int] = [:]
+    @ObservationIgnored private let keys = SensorKeys()
     /// Settings for a sensor that is not connected yet. In memory only: a password is among them.
     @ObservationIgnored private var waiting: [String: Data] = [:]
     /// When a sensor was told to stand guard: until it has read that, it still names its old role.
@@ -90,6 +100,7 @@ final class TrapGuard: NSObject {
 
     /// Takes a sensor that says it is a trap.
     func take(_ id: UUID) {
+        letGoOfRefusal(id.uuidString)
         roster.setTrap(id.uuidString, true)
         activate()
         connect(id.uuidString)
@@ -100,6 +111,7 @@ final class TrapGuard: NSObject {
     func set(_ id: String, _ setup: TrapSetup) -> Bool {
         guard let command = setup.command else { return false }
         refused.remove(id)
+        letGoOfRefusal(id)
         roster.setTrap(id, true)
         activate()
         order(command, for: id)
@@ -109,7 +121,16 @@ final class TrapGuard: NSObject {
     /// The sensor leaves the network and scans again. Until it is in range the wish waits.
     func backToScanning(_ id: String) {
         refused.remove(id)
+        letGoOfRefusal(id)
         order(SensorProtocol.backToScanning, for: id)
+    }
+
+    /// The person asks for something: worth another try.
+    private func letGoOfRefusal(_ id: String) {
+        switch reach[id] {
+        case .refused, .addingPhone: reach[id] = nil
+        default: break
+        }
     }
 
     /// Takes back a change the sensor has not come for.
@@ -124,9 +145,44 @@ final class TrapGuard: NSObject {
         waiting[id] = nil
         hasOrder.remove(id)
         refused.remove(id)
+        keys.forget(id)
         notices = notices.filter { $0.value.1.sensor != id }
         journal.remove(id)
         TrapNotifier.remove(sensor: id)
+    }
+
+    // MARK: Phones of the sensor
+
+    /// Leaves the sensor alone, for another phone to pair with it: it holds one link at a time.
+    func addPhone(_ id: String) {
+        guard reach[id] == .connected else { return }
+        let until = Date.now.addingTimeInterval(TimeInterval(SensorPhones.window))
+        write(SensorPhones.accept, to: id)
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, self.reach[id] == .connected else { return }
+            self.release(id)
+            self.reach[id] = .addingPhone(until: until)
+            try? await Task.sleep(for: .seconds(SensorPhones.window))
+            if self.reach[id] == .addingPhone(until: until) { self.retry(id) }
+        }
+    }
+
+    func forgetOtherPhones(_ id: String) { write(SensorPhones.forgetOthers, to: id) }
+
+    /// Makes it nobody's: it stops being a trap, and forgets every phone and all it was told and has found.
+    func erase(_ id: String) async {
+        write(SensorPhones.erase, to: id)
+        try? await Task.sleep(for: .milliseconds(500))
+        remove(id)
+    }
+
+    /// After a refusal, or when no more phones are awaited.
+    func retry(_ id: String) {
+        guard roster[id]?.isTrap == true else { return }
+        release(id)
+        activate()
+        connect(id)
     }
 
     func clear(_ id: String) {
@@ -218,7 +274,10 @@ final class TrapGuard: NSObject {
             return
         }
         guard peripherals[id] == nil else { return }
-        reach[id] = .waiting
+        switch reach[id] {
+        case .refused, .addingPhone: return
+        default: reach[id] = .waiting
+        }
         guard let uuid = UUID(uuidString: id), let peripheral = central.retrievePeripherals(withIdentifiers: [uuid]).first else {
             log.error("no such sensor any more: \(id, privacy: .public)")
             return
@@ -239,6 +298,36 @@ final class TrapGuard: NSObject {
         writes[id] = nil
         ordered[id] = nil
         reach[id] = nil
+        handshakes[id] = nil
+        phones[id] = nil
+        broken[id] = nil
+    }
+
+    private func take(_ step: SensorHandshake.Step, of id: String) {
+        switch step {
+        case .wait:
+            break
+        case .write(let data):
+            if let control = controls[id] {
+                writes[id, default: []].append(nil)
+                peripherals[id]?.writeValue(data, for: control, type: .withResponse)
+            }
+        case .trusted(let newKey):
+            if let newKey { keys.keep(newKey, of: id) }
+            if reach[id] != .connected { begin(id) }
+        // Firmware that obeys any phone is given no password and does not stand guard for this app.
+        case .old:
+            refuse(id, .changed)
+        case .refused(let reason):
+            refuse(id, reason)
+        }
+    }
+
+    private func refuse(_ id: String, _ reason: SensorHandshake.Refusal) {
+        log.error("trap refused: \(String(describing: reason), privacy: .public)")
+        repeatOrder(id)
+        release(id)
+        reach[id] = .refused(reason)
     }
 
     private func give(_ command: Data, to id: String) {
@@ -255,6 +344,8 @@ final class TrapGuard: NSObject {
     /// The sensor is listened to: it gets its new settings first, then the time, which it answers with its state.
     private func begin(_ id: String) {
         reach[id] = .connected
+        broken[id] = nil
+        if phones[id]?.secondsLeft ?? 0 > 0 { write(SensorPhones.acceptNoMore, to: id) }
         if let command = waiting.removeValue(forKey: id) {
             hasOrder.remove(id)
             give(command, to: id)
@@ -392,6 +483,8 @@ extension TrapGuard: CBCentralManagerDelegate {
                 for id in Array(writes.keys) { repeatOrder(id) }
                 peripherals = [:]
                 controls = [:]
+                handshakes = [:]
+                phones = [:]
                 for sensor in roster.traps { reach[sensor.id] = .bluetoothOff }
             }
             return
@@ -414,17 +507,29 @@ extension TrapGuard: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        lost(peripheral)
+        lost(peripheral, error)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        lost(peripheral)
+        lost(peripheral, error)
     }
 
     /// Out of range or restarted: the request stays with iOS until the sensor is back.
-    private func lost(_ peripheral: CBPeripheral) {
+    private func lost(_ peripheral: CBPeripheral, _ error: Error?) {
         let id = peripheral.identifier.uuidString
         guard peripherals[id] == peripheral else { return }
+        if (error as? CBError)?.code == .peerRemovedPairingInformation {
+            refuse(id, .forgotten)
+            return
+        }
+        if let handshake = handshakes.removeValue(forKey: id), !handshake.isDone {
+            broken[id, default: 0] += 1
+            if handshake.isPairing || broken[id, default: 0] >= 3 {
+                refuse(id, .notPaired)
+                return
+            }
+        }
+        phones[id] = nil
         controls[id] = nil
         reach[id] = .waiting
         repeatOrder(id)
@@ -442,16 +547,29 @@ extension TrapGuard: CBCentralManagerDelegate {
 extension TrapGuard: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard let service = peripheral.services?.first(where: { $0.uuid == SensorProtocol.service }) else { return }
-        peripheral.discoverCharacteristics([SensorProtocol.control, SensorProtocol.results], for: service)
+        peripheral.discoverCharacteristics([SensorProtocol.info, SensorProtocol.control, SensorProtocol.results], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         let id = peripheral.identifier.uuidString
         guard peripherals[id] == peripheral, let found = service.characteristics,
+              let info = found.first(where: { $0.uuid == SensorProtocol.info }),
               let results = found.first(where: { $0.uuid == SensorProtocol.results }) else { return }
         controls[id] = found.first { $0.uuid == SensorProtocol.control }
-        // Already so when iOS brought the app back with the link still up.
-        if results.isNotifying { begin(id) } else { peripheral.setNotifyValue(true, for: results) }
+        do {
+            // The list of services may be read twice within one link.
+            if handshakes[id] == nil { handshakes[id] = SensorHandshake(key: try keys.key(of: id)) }
+        } catch {
+            // The phone was not unlocked since it started: later.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(30))
+                if self?.peripherals[id] == peripheral, self?.handshakes[id] == nil { peripheral.discoverServices([SensorProtocol.service]) }
+            }
+            return
+        }
+        peripheral.readValue(for: info)
+        // Already so when iOS brought the app back with the link still up: the sensor gives its word after Info is read.
+        if results.isNotifying { _ = handshakes[id]?.subscribed() } else { peripheral.setNotifyValue(true, for: results) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
@@ -461,7 +579,7 @@ extension TrapGuard: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         let id = peripheral.identifier.uuidString
         guard characteristic.uuid == SensorProtocol.results, characteristic.isNotifying, peripherals[id] == peripheral else { return }
-        begin(id)
+        if let step = handshakes[id]?.subscribed() { take(step, of: id) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -472,7 +590,16 @@ extension TrapGuard: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         let id = peripheral.identifier.uuidString
-        guard characteristic.uuid == SensorProtocol.results, let data = characteristic.value, peripherals[id] == peripheral else { return }
-        receive(data, from: id)
+        guard let data = characteristic.value, peripherals[id] == peripheral else { return }
+        if characteristic.uuid == SensorProtocol.info {
+            let info = try? JSONDecoder().decode(SensorInfo.self, from: data)
+            if let step = handshakes[id]?.read(proto: info?.proto ?? 0, own: info?.own) { take(step, of: id) }
+            return
+        }
+        guard characteristic.uuid == SensorProtocol.results else { return }
+        if let known = SensorPhones(data) { phones[id] = known }
+        if let step = handshakes[id]?.receive(data) { take(step, of: id) }
+        // Whatever a sensor says before it proved itself is not taken.
+        if handshakes[id]?.isDone == true { receive(data, from: id) }
     }
 }

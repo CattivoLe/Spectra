@@ -67,6 +67,7 @@ import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.FirmwareUpdateProgress
 import cattivole.spectra.core.RememberedSensor
 import cattivole.spectra.core.SensorBoard
+import cattivole.spectra.core.SensorHandshake
 import cattivole.spectra.core.SensorInfo
 import cattivole.spectra.core.SensorProtocol
 import cattivole.spectra.platform.SensorLink
@@ -204,6 +205,17 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
             dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("Cancel")) } },
         )
     }
+    var phonesAsk by remember { mutableStateOf<PhonesQuestion?>(null) }
+    phonesAsk?.let { question ->
+        PhonesDialog(question, onDismiss = { phonesAsk = null }) {
+            phonesAsk = null
+            when (question) {
+                PhonesQuestion.ADD -> link.addPhone()
+                PhonesQuestion.FORGET -> link.forgetOtherPhones()
+                PhonesQuestion.ERASE -> link.eraseSensor()
+            }
+        }
+    }
     val included = remember(model.usb.bundles) { bundledFirmware(model.usb.bundles) }
     var boardsOpen by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -235,6 +247,11 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
         },
     ) {
         freeCard("status") { SensorStatus(model) }
+        link.refusal?.takeIf { link.state is SensorLink.State.Idle }?.let { refused ->
+            val name = if (link.roster[refused.address] != null) link.roster.name(refused.address) else refused.name
+            refusalCard(name, refused.reason) { link.connect(refused.address, refused.name) }
+        }
+        link.adding?.let { addingCard(it.until, link::stopAdding) }
         if (link.roster.sensors.isNotEmpty() && link.state !is SensorLink.State.Demo && link.state !is SensorLink.State.Searching) {
             sensorList(model, onTrap, onRename = { renaming = it }, onRemove = { removing = it.id })
         }
@@ -278,6 +295,9 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                     onClick = { link.connect(sensor.address, sensor.name) },
                 )
             }
+        }
+        link.phones?.takeIf { link.state is SensorLink.State.Connected && link.firmwareUpdate?.isRunning != true }?.let { known ->
+            phonesCard(known) { phonesAsk = it }
         }
         trapOffer(link, model.traps::isRefused, onTrapSetup)
         if (link.isConnected) {
@@ -347,6 +367,9 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                                     warning = true,
                                 )
                             }
+                        }
+                        if (connected && info.proto < SensorHandshake.VERSION) {
+                            add { NoteRow(tr("Any phone nearby can connect to a sensor with this firmware. Newer firmware obeys only yours."), warning = true) }
                         }
                         if (connected && info.ota && link.firmwareUpdate?.isRunning != true) {
                             // The app carries an image per board; only the one for this very board is offered.
@@ -590,7 +613,15 @@ private fun SensorStatus(model: SpectraModel) {
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(sensorDetail(model), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (link.isPairing) {
+                    tr("Agree when the phone asks to pair. If the sensor has a screen, type in the code it shows.")
+                } else {
+                    sensorDetail(model)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
     // These two have no button, and an empty row would only stretch the card.

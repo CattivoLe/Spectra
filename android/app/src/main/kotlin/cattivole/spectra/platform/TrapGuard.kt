@@ -19,6 +19,9 @@ import android.os.SystemClock
 import android.util.Log
 import cattivole.spectra.core.DeviceLabels
 import cattivole.spectra.core.KnownHosts
+import cattivole.spectra.core.SensorHandshake
+import cattivole.spectra.core.SensorInfo
+import cattivole.spectra.core.SensorPhones
 import cattivole.spectra.core.SensorProtocol
 import cattivole.spectra.core.SerialQueue
 import cattivole.spectra.core.TextStore
@@ -64,12 +67,26 @@ class TrapGuard private constructor(private val app: Context) {
         /** Asked for; Android completes it whenever the sensor is in range. */
         WAITING,
         CONNECTED,
+
+        /** The sensor is let go of until the person sees to it: [refusal]. */
+        REFUSED,
+
+        /** Left alone, for another phone to pair with it: [addingUntil]. */
+        ADDING_PHONE,
     }
 
     val roster = sensorRosterOf(app)
     val journal = TrapJournal(FileTextStore(app.filesDir), FileTextStore.disk)
 
     private val reach = HashMap<String, Reach>()
+
+    private val refusals = HashMap<String, SensorHandshake.Refusal>()
+    private val adding = HashMap<String, Long>()
+    private val phones = HashMap<String, SensorPhones>()
+    private val keys = sensorKeysOf(app)
+
+    /** Links in a row that broke before the sensor proved itself. */
+    private val broken = HashMap<String, Int>()
 
     /** The sensor kept its old role after it was given a new one. */
     private val refused = HashSet<String>()
@@ -127,6 +144,14 @@ class TrapGuard private constructor(private val app: Context) {
 
     fun reach(id: String): Reach = reach[id] ?: Reach.WAITING
 
+    /** Why the sensor was let go of. */
+    fun refusal(id: String): SensorHandshake.Refusal? = refusals[id]
+
+    fun addingUntil(id: String): Long? = adding[id]
+
+    /** The phones a connected sensor knows. */
+    fun phones(id: String): SensorPhones? = phones[id]
+
     fun isRefused(id: String): Boolean = id in refused
 
     /** Its new settings wait for it to come into range. */
@@ -183,13 +208,64 @@ class TrapGuard private constructor(private val app: Context) {
     /** Takes a sensor that says it is a trap. */
     fun take(id: String) {
         roster.setTrap(id, true)
+        letGoOfRefusal(id)
         begin(id)
+    }
+
+    // Phones of the sensor
+
+    /** Leaves the sensor alone, for another phone to pair with it: it holds one link at a time. */
+    fun addPhone(id: String) {
+        val link = links[id] ?: return
+        if (reach[id] != Reach.CONNECTED) return
+        link.queue.add(Step.WRITE) { link.write(SensorPhones.accept) }
+        scope.launch {
+            delay(SETTLE_MS)
+            if (links[id] !== link) return@launch
+            release(id)
+            val until = System.currentTimeMillis() + SensorPhones.WINDOW * 1000L
+            reach[id] = Reach.ADDING_PHONE
+            adding[id] = until
+            publish()
+            delay(SensorPhones.WINDOW * 1000L)
+            if (adding[id] == until) retry(id)
+        }
+    }
+
+    fun forgetOtherPhones(id: String) {
+        val link = links[id] ?: return
+        link.queue.add(Step.WRITE) { link.write(SensorPhones.forgetOthers) }
+    }
+
+    /** Makes it nobody's: it stops being a trap, and forgets every phone and all it was told and has found. */
+    fun erase(id: String) {
+        val link = links[id] ?: return
+        link.queue.add(Step.WRITE) { link.write(SensorPhones.erase) }
+        scope.launch {
+            delay(SETTLE_MS)
+            remove(id)
+        }
+    }
+
+    /** After a refusal, or when no more phones are awaited. */
+    fun retry(id: String) {
+        if (roster[id]?.isTrap != true) return
+        release(id)
+        begin(id)
+    }
+
+    /** The person asks for something: worth another try. */
+    private fun letGoOfRefusal(id: String) {
+        if (reach[id] == Reach.REFUSED || reach[id] == Reach.ADDING_PHONE) reach.remove(id)
+        refusals.remove(id)
+        adding.remove(id)
     }
 
     /** Makes a sensor a trap, or changes the settings of one. False: the network's name or password is too long. */
     fun set(id: String, setup: TrapSetup): Boolean {
         val command = setup.command ?: return false
         refused.remove(id)
+        letGoOfRefusal(id)
         roster.setTrap(id, true)
         // Before the link: it may be up at once, and the settings go out as soon as it is.
         order(id, command)
@@ -208,6 +284,7 @@ class TrapGuard private constructor(private val app: Context) {
     /** The sensor leaves the network and scans again. Until it is in range the wish waits. */
     fun backToScanning(id: String) {
         refused.remove(id)
+        letGoOfRefusal(id)
         order(id, SensorProtocol.backToScanning)
         connect(id)
         publish()
@@ -227,6 +304,7 @@ class TrapGuard private constructor(private val app: Context) {
         journal.remove(id)
         notices.remove(id)
         roster.remove(id)
+        keys.forget(id)
         TrapService.update(app)
         publish()
     }
@@ -236,6 +314,9 @@ class TrapGuard private constructor(private val app: Context) {
         notices.remove(id)
         publish()
     }
+
+    /** The person has the trap's page before them: its notices have nothing more to tell. */
+    fun seen(id: String) = notices.removeShown(id)
 
     fun mute(visitor: String, isMuted: Boolean) {
         journal.mute(visitor, isMuted)
@@ -367,7 +448,7 @@ class TrapGuard private constructor(private val app: Context) {
             reach[id] = Reach.BLUETOOTH_OFF
             return
         }
-        if (links[id] != null) return
+        if (links[id] != null || id in refusals || id in adding) return
         reach[id] = Reach.WAITING
         val device = try {
             adapter.getRemoteDevice(id)
@@ -390,7 +471,16 @@ class TrapGuard private constructor(private val app: Context) {
     private fun lost(link: Link) {
         if (links[link.id] !== link) return
         val id = link.id
+        val hand = link.handshake
         drop(link)
+        if (hand != null && !hand.isDone) {
+            val times = (broken[id] ?: 0) + 1
+            broken[id] = times
+            if (hand.isPairing || times >= 3) {
+                refuse(id, SensorHandshake.Refusal.NOT_PAIRED)
+                return
+            }
+        }
         reach[id] = Reach.WAITING
         val count = (failures[id] ?: 0) + 1
         failures[id] = count
@@ -408,7 +498,41 @@ class TrapGuard private constructor(private val app: Context) {
         if (links[link.id] === link) links.remove(link.id)
         // The sensor may not have them: they go out again with the next link, unless there are newer ones.
         link.unconfirmed?.let { waiting.putIfAbsent(link.id, it) }
+        phones.remove(link.id)
         link.close()
+    }
+
+    private fun refuse(id: String, reason: SensorHandshake.Refusal) {
+        links[id]?.let(::drop)
+        release(id)
+        reach[id] = Reach.REFUSED
+        refusals[id] = reason
+        publish()
+    }
+
+    private fun take(link: Link, step: SensorHandshake.Step) {
+        when (step) {
+            SensorHandshake.Step.Wait -> Unit
+            is SensorHandshake.Step.Write -> link.queue.add(Step.WRITE) { link.write(step.bytes) }
+            is SensorHandshake.Step.Trusted -> {
+                step.newKey?.let { runCatching { keys.keep(link.id, it) } }
+                if (reach[link.id] != Reach.CONNECTED) listened(link)
+            }
+            // Firmware that obeys any phone is given no password and does not stand guard for this app.
+            SensorHandshake.Step.Old -> refuse(link.id, SensorHandshake.Refusal.CHANGED)
+            is SensorHandshake.Step.Refused -> refuse(link.id, step.reason)
+        }
+    }
+
+    /** Messages of the sensor. What it says before it proved itself is not taken. */
+    private fun hear(link: Link, data: ByteArray) {
+        val hand = link.handshake ?: return
+        SensorPhones.decode(data)?.let {
+            phones[link.id] = it
+            publish()
+        }
+        take(link, hand.receive(data))
+        if (links[link.id] === link && hand.isDone) receive(link, data)
     }
 
     private fun release(id: String) {
@@ -418,6 +542,10 @@ class TrapGuard private constructor(private val app: Context) {
         near.remove(id)
         ordered.remove(id)
         reach.remove(id)
+        refusals.remove(id)
+        adding.remove(id)
+        phones.remove(id)
+        broken.remove(id)
     }
 
     private fun give(link: Link, command: ByteArray) {
@@ -437,18 +565,25 @@ class TrapGuard private constructor(private val app: Context) {
     private fun listened(link: Link) {
         reach[link.id] = Reach.CONNECTED
         near.remove(link.id)
+        broken.remove(link.id)
+        if ((phones[link.id]?.secondsLeft ?: 0) > 0) link.queue.add(Step.WRITE) { link.write(SensorPhones.acceptNoMore) }
         waiting.remove(link.id)?.let { give(link, it) }
         val clock = TrapProtocol.clock(System.currentTimeMillis())
         link.queue.add(Step.WRITE) { link.write(clock) }
         publish()
     }
 
-    private enum class Step { DISCOVERY, MTU, SUBSCRIPTION, ORDER, WRITE }
+    private enum class Step { DISCOVERY, MTU, INFO, SUBSCRIPTION, ORDER, WRITE }
 
     /** One connection. Its events arrive on threads of the Bluetooth stack and are dealt with on the main one, while it is the current one. */
     private inner class Link(val id: String) : BluetoothGattCallback() {
         var gatt: BluetoothGatt? = null
         private var control: BluetoothGattCharacteristic? = null
+        var handshake: SensorHandshake? = null
+            private set
+
+        /** The phone held a pairing with it before this link: one made on it ends too soon to be told apart later. */
+        private var wasBonded = false
 
         /** Settings the sensor has not confirmed. */
         var unconfirmed: ByteArray? = null
@@ -502,10 +637,13 @@ class TrapGuard private constructor(private val app: Context) {
                 lost(this)
                 return@on
             }
+            wasBonded = runCatching { gatt.device.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
             queue.add(Step.DISCOVERY) { runCatching { gatt.discoverServices() }.getOrDefault(false) }
             scope.launch {
                 // Some phones never report the end of a step.
                 delay(SETUP_MS)
+                // The person needs time to agree to the pairing, or to type the code in.
+                if (links[id] === this@Link && handshake?.isPairing == true) delay(SETUP_MS)
                 if (reach[id] != Reach.CONNECTED) lost(this@Link)
             }
         }
@@ -517,12 +655,22 @@ class TrapGuard private constructor(private val app: Context) {
             control = service?.getCharacteristic(SensorProtocol.CONTROL)
             val results = service?.getCharacteristic(SensorProtocol.RESULTS)
             val descriptor = results?.getDescriptor(CCCD)
-            if (control == null || results == null || descriptor == null) {
+            val info = service?.getCharacteristic(SensorProtocol.INFO)
+            if (control == null || results == null || descriptor == null || info == null) {
                 lost(this)
                 return@on
             }
+            if (handshake != null) {
+                // Looked at again on the same link: the phone has dropped the subscription, the sensor has not.
+                runCatching { gatt.setCharacteristicNotification(results, true) }
+                return@on
+            }
+            handshake = SensorHandshake(keys.key(id))
             // Without a larger one the sensor cuts the texts of a guest.
             queue.add(Step.MTU) { runCatching { gatt.requestMtu(517) }.getOrDefault(false) || queue.finished(Step.MTU) }
+            // The sensor may still count the last link's subscription, and speak as soon as Info is read.
+            runCatching { gatt.setCharacteristicNotification(results, true) }
+            queue.add(Step.INFO) { runCatching { gatt.readCharacteristic(info) }.getOrDefault(false) }
             queue.add(Step.SUBSCRIPTION) { runCatching { subscribe(gatt, results, descriptor) }.getOrDefault(false) }
         }
 
@@ -541,7 +689,35 @@ class TrapGuard private constructor(private val app: Context) {
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) = on(gatt) {
             if (!queue.finished(Step.SUBSCRIPTION)) return@on
-            if (status == BluetoothGatt.GATT_SUCCESS) listened(this) else lost(this)
+            val hand = handshake
+            if (status == BluetoothGatt.GATT_SUCCESS && hand != null) take(this, hand.subscribed()) else lost(this)
+        }
+
+        override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) =
+            on(gatt) { onInfo(gatt, value) }
+
+        @Deprecated("Deprecated in API 33")
+        override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (Build.VERSION.SDK_INT >= 33) return
+            @Suppress("DEPRECATION")
+            val value = characteristic.value ?: ByteArray(0)
+            on(gatt) { onInfo(gatt, value) }
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun onInfo(gatt: BluetoothGatt, value: ByteArray) {
+            val hand = handshake ?: return
+            if (!queue.finished(Step.INFO)) return
+            val info = SensorInfo.decode(value.toString(Charsets.UTF_8))
+            take(this, hand.read(info?.proto ?: 0, info?.own))
+            if (links[id] !== this || !hand.isPairing) return
+            if (wasBonded) {
+                // Erased since.
+                refuse(id, SensorHandshake.Refusal.FORGOTTEN)
+            } else if (gatt.device.bondState == BluetoothDevice.BOND_NONE) {
+                // The sensor asks too, but the answer to that may come as a quiet notice only.
+                gatt.device.createBond()
+            }
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) = on(gatt) {
@@ -556,18 +732,21 @@ class TrapGuard private constructor(private val app: Context) {
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) =
-            on(gatt) { receive(this, value) }
+            on(gatt) { hear(this, value) }
 
         @Deprecated("Deprecated in API 33")
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
             if (Build.VERSION.SDK_INT >= 33) return
             @Suppress("DEPRECATION")
             val value = characteristic.value ?: return
-            on(gatt) { receive(this, value) }
+            on(gatt) { hear(this, value) }
         }
 
-        /** Other firmware came up under the same address: what was found before does not count. */
-        override fun onServiceChanged(gatt: BluetoothGatt) = on(gatt) { lost(this) }
+        /** The sensor says so on every connection, for a phone that keeps its services since other firmware. */
+        @SuppressLint("MissingPermission")
+        override fun onServiceChanged(gatt: BluetoothGatt) = on(gatt) {
+            queue.add(Step.DISCOVERY) { runCatching { gatt.discoverServices() }.getOrDefault(false) }
+        }
     }
 
     // Messages
@@ -660,6 +839,9 @@ class TrapGuard private constructor(private val app: Context) {
         private const val LONGEST_RETRY_MS = 30_000L
         private const val SETUP_MS = 40_000L
         private const val NEAR_TRIES = 2
+
+        /** For the last command to go out and be obeyed before the link is closed. */
+        private const val SETTLE_MS = 700L
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         // It holds the application's context, never a screen's.

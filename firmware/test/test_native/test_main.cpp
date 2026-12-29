@@ -6,6 +6,7 @@
 #include "Bytes.h"
 #include "Crc32.h"
 #include "LanHelp.h"
+#include "Owner.h"
 #include "Protocol.h"
 #include "Stream.h"
 #include "Trap.h"
@@ -807,8 +808,88 @@ static void test_trap_state_layout() {
   TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof(want));
 }
 
+// --- Owner.h ---
+
+static void test_owner_who_may_pair() {
+  TEST_ASSERT_TRUE(mayPair(0, false));
+  TEST_ASSERT_FALSE(mayPair(1, false));
+  TEST_ASSERT_TRUE(mayPair(1, true));
+  TEST_ASSERT_FALSE(mayPair(kPhonesMax, true));
+  TEST_ASSERT_EQUAL_UINT8(kOwnNobody, ownState(false, 0, false));
+  TEST_ASSERT_EQUAL_UINT8(kOwnOther, ownState(false, 1, false));
+  TEST_ASSERT_EQUAL_UINT8(kOwnOpen, ownState(false, 1, true));
+  TEST_ASSERT_EQUAL_UINT8(kOwnOther, ownState(false, kPhonesMax, true));
+  TEST_ASSERT_EQUAL_UINT8(kOwnYours, ownState(true, 1, false));
+}
+
+static void test_owner_trusted_link() {
+  // The older pairing, and a shortened key.
+  TEST_ASSERT_TRUE(isGoodKey(true, 16));
+  TEST_ASSERT_FALSE(isGoodKey(false, 16));
+  TEST_ASSERT_FALSE(isGoodKey(true, 7));
+  TEST_ASSERT_TRUE(isTrustedLink({true, true, false, false}, false));
+  TEST_ASSERT_FALSE(isTrustedLink({true, true, false, false}, true));  // no code typed in
+  TEST_ASSERT_TRUE(isTrustedLink({true, true, true, false}, true));
+  TEST_ASSERT_FALSE(isTrustedLink({true, false, true, false}, false));  // encrypted by a stranger
+  TEST_ASSERT_FALSE(isTrustedLink({false, true, true, false}, false));
+  TEST_ASSERT_FALSE(isTrustedLink({true, true, true, true}, false));  // paired while closed
+}
+
+static void test_owner_phones_of_other_firmware() {
+  const uint8_t list[] = {1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 7, 1};
+  const uint8_t second[] = {1, 2, 3, 4, 5, 7, 1};
+  const uint8_t otherType[] = {1, 2, 3, 4, 5, 7, 0};
+  const uint8_t across[] = {2, 3, 4, 5, 6, 0, 1};
+  TEST_ASSERT_TRUE(isListedPhone(list, sizeof(list), list));
+  TEST_ASSERT_TRUE(isListedPhone(list, sizeof(list), second));
+  TEST_ASSERT_FALSE(isListedPhone(list, sizeof(list), otherType));
+  TEST_ASSERT_FALSE(isListedPhone(list, sizeof(list), across));
+  TEST_ASSERT_FALSE(isListedPhone(list, 13, second));
+  TEST_ASSERT_FALSE(isListedPhone(list, 0, list));
+}
+
+static void test_owner_commands() {
+  uint32_t seconds = 7;
+  const uint8_t open[] = {kCmdAcceptPhone, 120};
+  TEST_ASSERT_TRUE(parseAcceptPhone(open, sizeof(open), seconds));
+  TEST_ASSERT_EQUAL_UINT32(120, seconds);
+  TEST_ASSERT_FALSE(parseAcceptPhone(open, 1, seconds));
+  uint8_t msg[kOwnerStateLength];
+  encodeOwnerState(msg, 2, 300);
+  const uint8_t expected[] = {0x2B, kOwnYours, 2, kPhonesMax, 255};
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, msg, sizeof(expected));
+}
+
+static bool holdFor(uint32_t ms, uint32_t gapAt = 0) {
+  HoldToErase hold;
+  uint32_t now = 1000;
+  for (uint32_t at = 0; at < ms; at += 10) {
+    if (gapAt != 0 && at == gapAt) {
+      now += 4000;
+    }
+    TEST_ASSERT_FALSE(hold.look(true, now));
+    now += 10;
+  }
+  const bool isErase = hold.look(false, now);
+  TEST_ASSERT_FALSE(hold.look(false, now + 10));
+  return isErase;
+}
+
+static void test_owner_hold_to_erase() {
+  TEST_ASSERT_FALSE(holdFor(200));
+  TEST_ASSERT_FALSE(holdFor(4900));
+  TEST_ASSERT_TRUE(holdFor(6000));
+  TEST_ASSERT_FALSE(holdFor(20000));       // held by a serial program
+  TEST_ASSERT_FALSE(holdFor(3000, 1000));  // a scan in the middle is not five seconds of holding
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_owner_who_may_pair);
+  RUN_TEST(test_owner_trusted_link);
+  RUN_TEST(test_owner_phones_of_other_firmware);
+  RUN_TEST(test_owner_commands);
+  RUN_TEST(test_owner_hold_to_erase);
   RUN_TEST(test_trap_ssh_names_the_client);
   RUN_TEST(test_trap_telnet_login_in_pieces);
   RUN_TEST(test_trap_ftp_login);

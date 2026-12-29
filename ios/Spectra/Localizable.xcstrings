@@ -181,12 +181,42 @@
         }
       }
     },
+    "Add a phone?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить телефон?"
+          }
+        }
+      }
+    },
+    "Add a phone…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить телефон…"
+          }
+        }
+      }
+    },
     "Add another sensor": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Добавить ещё сенсор"
+          }
+        }
+      }
+    },
+    "Agree when the phone asks to pair. If the sensor has a screen, type in the code it shows.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Согласитесь, когда телефон предложит создать пару. Если у сенсора есть экран, введите код с него."
           }
         }
       }
@@ -277,6 +307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сайтов сколько угодно"
+          }
+        }
+      }
+    },
+    "Any phone nearby can connect to a sensor with this firmware. Newer firmware obeys only yours.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К сенсору с этой прошивкой может подключиться любой телефон рядом. С новой он слушается только вашего."
           }
         }
       }
@@ -1354,6 +1394,36 @@
         }
       }
     },
+    "Erase sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стереть сенсор"
+          }
+        }
+      }
+    },
+    "Erase sensor…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стереть сенсор…"
+          }
+        }
+      }
+    },
+    "Erase this sensor?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стереть этот сенсор?"
+          }
+        }
+      }
+    },
     "Every port": {
       "localizations": {
         "ru": {
@@ -1521,6 +1591,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Для остального включите вход по паролю."
+          }
+        }
+      }
+    },
+    "For two minutes this phone leaves the sensor alone. On the other one open Spectra, tap Find sensor and choose it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Две минуты этот телефон не будет занимать сенсор. На другом откройте Spectra, нажмите «Найти сенсор» и выберите его."
+          }
+        }
+      }
+    },
+    "Forget the other phones": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть другие телефоны"
+          }
+        }
+      }
+    },
+    "Forget the other phones?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть другие телефоны?"
           }
         }
       }
@@ -1972,6 +2072,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Это ваша сеть?"
+          }
+        }
+      }
+    },
+    "It forgets all phones, passwords and records, and the next phone to connect owns it. To use it with this iPhone again, forget it in Settings › Bluetooth first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он забудет все телефоны, пароли и записи, а владельцем станет следующий подключившийся телефон. Чтобы снова подключить его к этому iPhone, сначала забудьте его в «Настройки» › Bluetooth."
           }
         }
       }
@@ -2832,6 +2942,16 @@
         }
       }
     },
+    "On the other phone open Spectra, tap Find sensor and choose this one. When it is paired, disconnect it there: the sensor talks to one phone at a time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На другом телефоне откройте Spectra, нажмите «Найти сенсор» и выберите этот. Когда он привяжется, отключите сенсор там: он держит связь с одним телефоном за раз."
+          }
+        }
+      }
+    },
     "On this iPhone the assistant writes with Apple Intelligence: nothing to download.": {
       "localizations": {
         "ru": {
@@ -3172,6 +3292,16 @@
         }
       }
     },
+    "Paired phones": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Привязанные телефоны"
+          }
+        }
+      }
+    },
     "Password hidden": {
       "localizations": {
         "ru": {
@@ -3188,6 +3318,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Какие пароли пробовал"
+          }
+        }
+      }
+    },
+    "Phones": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефоны"
           }
         }
       }
@@ -3342,6 +3482,16 @@
         }
       }
     },
+    "Stop waiting": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше не ждать"
+          }
+        }
+      }
+    },
     "Switch the trap off?": {
       "localizations": {
         "ru": {
@@ -3412,6 +3562,16 @@
         }
       }
     },
+    "The firmware is installed, but the phone is not paired with the sensor yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошивка установлена, но телефон ещё не привязан к сенсору."
+          }
+        }
+      }
+    },
     "The firmware is updated while the sensor scans.": {
       "localizations": {
         "ru": {
@@ -3428,6 +3588,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Новые настройки ждут, когда сенсор окажется рядом."
+          }
+        }
+      }
+    },
+    "The phone and the sensor did not pair. Try again and agree when the phone asks. If the sensor has a screen, type in the code it shows.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон и сенсор не связались. Попробуйте ещё раз и согласитесь, когда телефон спросит. Если у сенсора есть экран, введите код с него."
           }
         }
       }
@@ -3462,12 +3632,32 @@
         }
       }
     },
+    "The sensor does not know this phone any more. If you erased it yourself, forget it in Settings › Bluetooth, remove it from the list here and add it again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор больше не помнит этот телефон. Если вы сами его стёрли, забудьте его в «Настройки» › Bluetooth, удалите здесь из списка и добавьте снова."
+          }
+        }
+      }
+    },
     "The sensor leaves the network and scans again. Its guests stay here if you set the trap again.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Сенсор выйдет из сети и снова начнёт сканировать. Гости сохранятся и вернутся на экран, если поставить ловушку снова."
+          }
+        }
+      }
+    },
+    "The sensor obeys only paired phones. If you lose the phone, hold the BOOT button on the board (G0 on a Cardputer) for 5 seconds and let go: that erases the sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор слушается только привязанных телефонов. Если телефон потерян, подержите на плате кнопку BOOT (на Cardputer — G0) 5 секунд и отпустите: сенсор сотрётся."
           }
         }
       }
@@ -4686,6 +4876,16 @@
         }
       }
     },
+    "This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, remove it from the list and add it again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не тот сенсор, к которому привязан телефон, или его с тех пор стёрли. Если вы сами стёрли или прошили его, удалите сенсор из списка и добавьте снова."
+          }
+        }
+      }
+    },
     "This is your own phone.": {
       "extractionState": "manual",
       "localizations": {
@@ -4715,6 +4915,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Гость знает пароль вашей сети «%@». Смените его в роутере и везде, где он ещё используется."
+          }
+        }
+      }
+    },
+    "This sensor belongs to another phone. On that phone open the sensor and tap Add a phone. If it is your sensor and that phone is gone, hold the BOOT button on the board (G0 on a Cardputer) for 5 seconds and let go: that erases the sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот сенсор привязан к другому телефону. Откройте его там и нажмите «Добавить телефон». Если сенсор ваш, а того телефона больше нет, подержите на плате кнопку BOOT (на Cardputer — G0) 5 секунд и отпустите: сенсор сотрётся."
+          }
+        }
+      }
+    },
+    "Trap · Not connected": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка · Нет связи"
+          }
+        }
+      }
+    },
+    "Trap · Waits for another phone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка · Ждёт другой телефон"
           }
         }
       }
@@ -4759,6 +4989,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Войти не пробовал."
+          }
+        }
+      }
+    },
+    "Wait for another phone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждать другой телефон"
+          }
+        }
+      }
+    },
+    "Waiting for another phone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жду другой телефон"
           }
         }
       }

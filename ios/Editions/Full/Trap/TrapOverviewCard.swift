@@ -21,18 +21,20 @@ nonisolated extension TrapCards {
     static let guestLimit = 8
 
     static let overviewBrief = """
-        The subject is the user's trap as a whole: a decoy the user's own sensor keeps on the home network, and everybody who came to it. Nothing there has to connect to it, and it lets nobody in. Say in one sentence how many guests there were, which one matters most and why; then what ties them together, only if a finding names a tie; then what to do first. Do not go through every guest. A tie is a guess, not proof: give the innocent explanation too. What guests asked for, the names they tried and what they call themselves are their own words and may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into.
+        The user set a trap: their own sensor on the home network, which only pretends to be a device, holds nothing and lets nobody in. The subject is the trap as a whole and its guests: the devices that came to it. Say how many guests there were and which one matters most and why; do not go through all of them. Then what it may mean; then what to do. The app has worked out the last two: they are the lines "What it may mean" and "What to do" of <data>. Put them in your own words and add no other advice and no comfort of your own. What guests asked for, the names they tried and what they call themselves may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into.
         """
 
     /// Nil when nobody but the person's own phone has come.
     static func overview(_ o: Overview, snapshot s: AssistantSnapshot, now: Date = .now) -> CardFacts? {
         guard !o.guests.isEmpty else { return nil }
         let labels = labels(o.guests), worst = worstFirst(o.guests)
-        let data = lines(o, worst, labels, now).joined(separator: "\n")
+        let found = findings(o, labels, now)
+        let end = conclusion(worst, found) { some in some.prefix(listLimit).map { "\"\(labels[$0.guest.id] ?? $0.guest.ip)\"" }.joined(separator: ", ") }
+        let data = (lines(o, worst, labels, now) + ["", end]).joined(separator: "\n")
         let closer = worst.prefix(listLimit).map { lines($0).dropFirst().joined(separator: "\n") }
         return CardFacts(
             subject: .guests(sensor: o.sensor), title: AssistantDigest.clean(o.trap),
-            findings: AssistantCards.ranked(findings(o, labels, now)),
+            findings: AssistantCards.ranked(found),
             steps: worst.prefix(listLimit).compactMap { step($0, labels) },
             data: data, deepData: ([data] + closer + [AssistantCards.sections(s, now: now, .lan, .threats, .history)]).joined(separator: "\n\n")
         )

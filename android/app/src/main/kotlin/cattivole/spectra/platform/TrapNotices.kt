@@ -87,6 +87,12 @@ class TrapNotices(private val context: Context, private val scope: CoroutineScop
     fun remove(sensor: String) {
         val prefix = prefix(sensor)
         waiting.keys.filter { it.startsWith(prefix) }.forEach { waiting.remove(it)?.cancel() }
+        removeShown(sensor)
+    }
+
+    /** Takes away what is shown of this trap; what is still to come stays. */
+    fun removeShown(sensor: String) {
+        val prefix = prefix(sensor)
         manager?.activeNotifications.orEmpty().filter { it.tag?.startsWith(prefix) == true }.forEach { manager?.cancel(it.tag, it.id) }
     }
 

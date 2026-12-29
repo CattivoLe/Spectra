@@ -50,6 +50,18 @@ final class SensorLink: NSObject {
     private var wantsSearch = false
     private(set) var discovered: [DiscoveredSensor] = []
     private(set) var info: SensorInfo?
+    /// Why the sensor asked for last was let go of. Its name comes with it: it may not be on the list.
+    private(set) var refusal: (id: UUID, name: String, reason: SensorHandshake.Refusal)?
+    /// The phones the sensor knows; nil when its firmware lets any phone in.
+    private(set) var phones: SensorPhones?
+    /// The sensor was left alone for another phone to pair with it.
+    private(set) var adding: (id: UUID, until: Date)?
+    /// The system asks the person to agree to the pairing.
+    var isPairing: Bool { handshake?.isPairing == true }
+    private var handshake: SensorHandshake?
+    private let keys = SensorKeys()
+    /// Links in a row that broke before the sensor proved itself.
+    private var brokenHandshakes = 0
     private(set) var batteryLevel: Int?
     private(set) var isCharging: Bool?
     private(set) var loraDevices: [SensorProtocol.LoRaDevice] = []
@@ -283,6 +295,8 @@ final class SensorLink: NSObject {
         peripherals[id] = peripheral
         central.stopScan()
         isLookingForMore = false
+        refusal = nil
+        adding = nil
         previous = sensor?.identifier
         if let old = sensor {
             central.cancelPeripheralConnection(old)
@@ -318,6 +332,8 @@ final class SensorLink: NSObject {
         isLookingForMore = false
         shouldReconnect = false
         wantsSearch = false
+        adding = nil
+        brokenHandshakes = 0
         UserDefaults.standard.removeObject(forKey: Keys.lastSensor)
         if let sensor {
             central?.cancelPeripheralConnection(sensor)
@@ -332,18 +348,56 @@ final class SensorLink: NSObject {
         if state == .demo { setDemo(false) }
         let id = sensor?.identifier.uuidString ?? UserDefaults.standard.string(forKey: Keys.lastSensor) ?? roster.scanners.first?.id
         disconnect()
-        if let id { roster.remove(id) }
+        if let id { drop(id) }
+    }
+
+    private func drop(_ id: String) {
+        roster.remove(id)
+        keys.forget(id)
+        if refusal?.id.uuidString == id { refusal = nil }
         hasSensor = !roster.sensors.isEmpty
+    }
+
+    // MARK: Phones of the sensor
+
+    /// Leaves the sensor alone, for another phone to pair with it: it holds one link at a time.
+    func addPhone() {
+        guard let sensor, phones != nil, case .connected = state else { return }
+        let id = sensor.identifier, until = Date.now.addingTimeInterval(TimeInterval(SensorPhones.window))
+        write(SensorPhones.accept)
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard self.sensor == sensor else { return }
+            userDisconnected = true
+            central?.cancelPeripheralConnection(sensor)
+            resetConnection()
+            state = .idle
+            adding = (id, until)
+            try? await Task.sleep(for: .seconds(SensorPhones.window))
+            if adding?.until == until { stopAdding() }
+        }
+    }
+
+    func stopAdding() {
+        guard let adding else { return }
+        connect(to: adding.id)
+    }
+
+    func forgetOtherPhones() { write(SensorPhones.forgetOthers) }
+
+    /// Makes it nobody's: it forgets every phone, every password and all it has found, and leaves the list.
+    func eraseSensor() {
+        guard phones != nil else { return }
+        write(SensorPhones.erase)
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            removeSensor()
+        }
     }
 
     /// Forgets any sensor of the list.
     func forget(_ id: String) {
-        if sensor?.identifier.uuidString == id {
-            removeSensor()
-        } else {
-            roster.remove(id)
-            hasSensor = !roster.sensors.isEmpty
-        }
+        if sensor?.identifier.uuidString == id { removeSensor() } else { drop(id) }
     }
 
     func scanLoRa() {
@@ -668,6 +722,13 @@ final class SensorLink: NSObject {
 
     private func send(_ command: SensorProtocol.Command) {
         guard let sensor, let control, case .connected = state else { return }
+        // Passwords go only to a sensor that proved to be the person's own.
+        if phones == nil {
+            switch command {
+            case .rememberWifi, .resetKnown: return
+            default: break
+            }
+        }
         sensor.writeValue(command.data, for: control, type: .withResponse)
     }
 
@@ -777,6 +838,8 @@ final class SensorLink: NSObject {
         infoCharacteristic = nil
         firmware = nil
         info = nil
+        handshake = nil
+        phones = nil
         loraDevices = []
         endLoraScan()
         endRawCapture()
@@ -1039,10 +1102,17 @@ final class SensorLink: NSObject {
         shouldReconnect = true
         var sawDrop = false
         let deadline = ContinuousClock.now.advanced(by: .seconds(45))
-        while ContinuousClock.now < deadline {
+        // New firmware may ask to pair: the person needs time to type the code in, and the sensor hangs up by itself.
+        while ContinuousClock.now < deadline || isPairing {
             switch state {
             case .connecting, .searching, .bluetoothUnavailable:
                 sawDrop = true
+            case .idle where refusal != nil:
+                shouldReconnect = false
+                firmwareUpdate = FirmwareUpdateProgress(
+                    stage: .failed(String(localized: "The firmware is installed, but the phone is not paired with the sensor yet."))
+                )
+                return
             case .idle:
                 sawDrop = true
                 beginScan(autoConnect: true)
@@ -1147,12 +1217,24 @@ extension SensorLink: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         log.notice("connected to \(peripheral.identifier, privacy: .public); write limit \(peripheral.maximumWriteValueLength(for: .withResponse))")
-        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: Keys.lastSensor)
+        do {
+            handshake = SensorHandshake(key: try keys.key(of: peripheral.identifier.uuidString))
+        } catch {
+            // The phone was not unlocked since it started.
+            central.cancelPeripheralConnection(peripheral)
+            resetConnection()
+            updateIdleState()
+            return
+        }
         peripheral.discoverServices([SensorProtocol.service])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         log.error("connect failed: \(error?.localizedDescription ?? "no error", privacy: .public)")
+        if peripheral == sensor, Self.isForgotten(error) {
+            refuse(.forgotten)
+            return
+        }
         let retry = shouldReconnect
         resetConnection()
         if retry, central.state == .poweredOn {
@@ -1169,6 +1251,19 @@ extension SensorLink: CBCentralManagerDelegate {
     ) {
         log.error("disconnected: \(error?.localizedDescription ?? "no error", privacy: .public); update \(String(describing: self.firmwareUpdate?.stage), privacy: .public)")
         guard peripheral == sensor, !userDisconnected else { return }
+        if handshake?.isDone != true {
+            brokenHandshakes += 1
+            if Self.isForgotten(error) {
+                refuse(.forgotten)
+                return
+            }
+            if isPairing || brokenHandshakes >= 3 {
+                refuse(.notPaired)
+                return
+            }
+        }
+        handshake = nil
+        phones = nil
         infoCharacteristic = nil
         // Out of range or rebooted: keep a connection request pending, which
         // iOS completes whenever the sensor comes back. If that request
@@ -1227,6 +1322,69 @@ extension SensorLink: CBPeripheralDelegate {
         error: Error?
     ) {
         guard peripheral == sensor, characteristic.uuid == SensorProtocol.results, characteristic.isNotifying else { return }
+        if let step = handshake?.subscribed() { take(step) }
+    }
+
+    /// The next step with a sensor that has not proved itself yet.
+    private func take(_ step: SensorHandshake.Step) {
+        guard let sensor else { return }
+        switch step {
+        case .wait:
+            break
+        case .write(let data):
+            if let control { sensor.writeValue(data, for: control, type: .withResponse) }
+        case .old:
+            if let info, !absorb(info, of: sensor) { return }
+            begin(sensor)
+        case .trusted(let newKey):
+            if let newKey { keys.keep(newKey, of: sensor.identifier.uuidString) }
+            // Until now it told only whose it is.
+            if case .connecting = state, let infoCharacteristic { sensor.readValue(for: infoCharacteristic) }
+        case .refused(let reason):
+            refuse(reason)
+        }
+    }
+
+    private func refuse(_ reason: SensorHandshake.Refusal) {
+        guard let sensor else { return }
+        let refused = (id: sensor.identifier, name: name(of: sensor), reason: reason)
+        log.error("sensor refused: \(String(describing: reason), privacy: .public)")
+        let update = firmwareUpdate?.isRunning == true ? UserDefaults.standard.string(forKey: Keys.lastSensor) : nil
+        disconnect()
+        if let update { UserDefaults.standard.set(update, forKey: Keys.lastSensor) }
+        refusal = refused
+    }
+
+    /// iOS still holds a pairing the sensor has forgotten. Only the person can drop it, in Settings.
+    private static func isForgotten(_ error: Error?) -> Bool {
+        (error as? CBError)?.code == .peerRemovedPairingInformation
+    }
+
+    /// False when it is a trap, and was handed over.
+    private func absorb(_ decoded: SensorInfo, of peripheral: CBPeripheral) -> Bool {
+        info = decoded
+        roster.add(peripheral.identifier.uuidString, board: decoded.name ?? "")
+        if decoded.isTrap, onTrap != nil, firmwareUpdate?.isRunning != true {
+            // The one let go of for it goes on scanning.
+            let scanner = previous
+            disconnect()
+            onTrap?(peripheral.identifier)
+            if let scanner { connect(to: scanner) }
+            return false
+        }
+        if let bat = decoded.batteryLevel {
+            batteryLevel = bat
+            isCharging = decoded.isCharging ?? false
+        }
+        if let latitude = decoded.latitude, let longitude = decoded.longitude {
+            capFix = CapFix(latitude: latitude, longitude: longitude, satellites: decoded.satellites ?? 0)
+        }
+        return true
+    }
+
+    private func begin(_ peripheral: CBPeripheral) {
+        brokenHandshakes = 0
+        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: Keys.lastSensor)
         state = .connected(name: name(of: peripheral))
         hasSensor = true
         roster.add(peripheral.identifier.uuidString, board: peripheral.name ?? "")
@@ -1249,26 +1407,22 @@ extension SensorLink: CBPeripheralDelegate {
         guard peripheral == sensor, let data = characteristic.value else { return }
         switch characteristic.uuid {
         case SensorProtocol.results:
-            receive(data)
+            if let known = SensorPhones(data) { phones = known }
+            if let step = handshake?.receive(data) { take(step) }
+            // Whatever a sensor says before it proved itself is not taken.
+            if handshake?.isDone == true { receive(data) }
         case SensorProtocol.info:
-            if let decoded = try? JSONDecoder().decode(SensorInfo.self, from: data) {
-                info = decoded
-                roster.add(peripheral.identifier.uuidString, board: decoded.name ?? "")
-                if decoded.isTrap, onTrap != nil, firmwareUpdate?.isRunning != true {
-                    // The one let go of for it goes on scanning.
-                    let scanner = previous
-                    disconnect()
-                    onTrap?(peripheral.identifier)
-                    if let scanner { connect(to: scanner) }
-                    return
-                }
-                if let bat = decoded.batteryLevel {
-                    batteryLevel = bat
-                    isCharging = decoded.isCharging ?? false
-                }
-                if let latitude = decoded.latitude, let longitude = decoded.longitude {
-                    capFix = CapFix(latitude: latitude, longitude: longitude, satellites: decoded.satellites ?? 0)
-                }
+            let decoded = try? JSONDecoder().decode(SensorInfo.self, from: data)
+            if let step = handshake?.read(proto: decoded?.proto ?? 0, own: decoded?.own) {
+                if let decoded { info = decoded }
+                take(step)
+            }
+            guard handshake?.isDone == true, self.sensor == peripheral, let decoded, absorb(decoded, of: peripheral) else { return }
+            // The whole Info of a sensor that has just proved itself.
+            if phones != nil, case .connecting = state {
+                begin(peripheral)
+                // The person came back before another phone did.
+                if phones?.secondsLeft ?? 0 > 0 { write(SensorPhones.acceptNoMore) }
             }
         default:
             break

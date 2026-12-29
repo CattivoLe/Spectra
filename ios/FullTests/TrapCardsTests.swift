@@ -276,6 +276,35 @@ struct TrapCardsTests {
         #expect(CardSubjects.decode(CardSubjects.prefix + "guests:") == nil)
     }
 
+    /// The model only puts it into words, so what it is told must fit each kind of guest.
+    @Test func whatToDoIsWorkedOutHere() throws {
+        func advice(_ facts: CardFacts) -> String {
+            String(facts.data.components(separatedBy: "\n").last { $0.hasPrefix("What to do: ") }?.dropFirst("What to do: ".count) ?? "")
+        }
+        let login = visit(80, level: .login, logins: 1, tries: [TrapTry(user: "admin", password: "MARK-GUEST-1")])
+        let whose = "Find out whose device it is. Change the Wi-Fi password only if nobody recognizes the device."
+        #expect(advice(card(context([login]))) == whose)
+        #expect(advice(card(context([visit(80), visit(554, at: 1), visit(8080, at: 1)]))) == whose)
+        #expect(advice(card(context([login], name: "Printer"))).hasPrefix("Find out what did it on the device"))
+        #expect(advice(card(context(burglar)))
+            == "Find out who could open that file. Change the password of \"HomeNet\" on the router now, and everywhere else it is used.")
+        #expect(advice(card(context([visit(80)]))) == "Find out whose device it is, when there is time. Nothing else needs doing.")
+        #expect(advice(card(context([visit(80)], name: "Printer"))) == "Nothing needs doing.")
+        var own = login
+        own.isOwn = true
+        #expect(advice(card(context([own]))) == "Nothing needs doing.")
+        let odd = AssistantSnapshot.Host(ip: "192.0.2.50", name: "Printer", trust: "suspicious")
+        #expect(advice(card(context([visit(80)], host: odd))).hasPrefix("Nothing because of the visit"))
+
+        let scanner = person("192.0.2.64", [visit(80, level: .scan)])
+        let quiet = person("192.0.2.1", [visit(554)], name: "Router")
+        let thief = person("192.0.2.70", [visit(80, level: .login, logins: 1, tries: [TrapTry(user: "a", password: "MARK-HOME-1")])])
+        #expect(advice(try #require(overview([quiet, scanner])))
+            == "Find out whose these are: \"192.0.2.64\". Change the Wi-Fi password only if nobody recognizes one of them.")
+        #expect(try #require(overview([scanner, thief])).data.contains("is known to \"192.0.2.70\"."))
+        #expect(advice(try #require(overview([quiet]))) == "Nothing needs doing.")
+    }
+
     @Test func theBriefIsShort() {
         #expect(!Edition.guestBrief.isEmpty)
         #expect(CardPrompts.system(.details, kind: .guest).contains(Edition.guestBrief))

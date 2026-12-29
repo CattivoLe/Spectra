@@ -42,8 +42,12 @@ class TrapService : Service() {
 
     /** False when Android refuses: started again by the system in the background, or a permission was taken away. */
     private fun stand(): Boolean = try {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, tr("Trap on guard"), NotificationManager.IMPORTANCE_LOW),
+        val manager = getSystemService(NotificationManager::class.java)
+        // The badge of a channel cannot be changed later: the first one, which had it, gave way to another.
+        runCatching { manager.deleteNotificationChannel(OLD_CHANNEL) }
+        manager.createNotificationChannel(
+            // It stands as long as the trap does: counted, it would leave a number on the app's icon for good.
+            NotificationChannel(CHANNEL, tr("Trap on guard"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
         )
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_traffic)
@@ -66,7 +70,8 @@ class TrapService : Service() {
 
     companion object {
         private const val TAG = "SpectraTrap"
-        private const val CHANNEL = "trap"
+        private const val CHANNEL = "trap-guard"
+        private const val OLD_CHANNEL = "trap"
         private const val ID = 44
 
         /** The one that has its notification; before that it must not be stopped, or Android takes the app down. */

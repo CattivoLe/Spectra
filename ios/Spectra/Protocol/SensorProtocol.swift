@@ -4,12 +4,13 @@ import Foundation
 /// The BLE contract with the Cardputer firmware. docs/protocol.md is the
 /// source of truth; keep the two in step.
 nonisolated enum SensorProtocol {
-    static let version = 13
+    static let version = 14
     /// The first version that finds hardware addresses and wakes computers. 11 is not released.
     static let lanHelpVersion = 12
     /// The first version with roles: a sensor scans, or it is a trap on one network. The trap itself is the Full
     /// edition's (Editions/Full/Trap); messages 0x29 and 0x2A are decoded there.
-    static let roleVersion = 13
+    /// 13 had them too and was never released: it obeyed any phone nearby.
+    static let roleVersion = 14
     /// The write that ends the watch and gives the radio back to the scans (v13).
     static let backToScanning = Data([0x12, 0x00])
 
@@ -878,6 +879,9 @@ nonisolated struct SensorInfo: Equatable {
     var outputs: Int?
     /// 1: it stands guard on a network and does not scan (v13).
     var role: Int?
+    /// Whose the sensor is, for the phone that reads it (v14): 0 nobody's, 1 another phone's, 2 another phone's that takes
+    /// one more now, 3 this phone's.
+    var own: Int?
 
     var isTrap: Bool { role == 1 }
 
@@ -911,7 +915,7 @@ nonisolated struct SensorInfo: Equatable {
 
 extension SensorInfo: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case proto, fw, chip, bands, interval, ota, bat, chg, lora, lat, lon, sats, name, known, alerts, watch, outputs, role
+        case proto, fw, chip, bands, interval, ota, bat, chg, lora, lat, lon, sats, name, known, alerts, watch, outputs, role, own
     }
 
     init(from decoder: Decoder) throws {
@@ -940,5 +944,6 @@ extension SensorInfo: Decodable {
         watchCount = try container.decodeIfPresent(Int.self, forKey: .watch)
         outputs = try container.decodeIfPresent(Int.self, forKey: .outputs)
         role = try container.decodeIfPresent(Int.self, forKey: .role)
+        own = try container.decodeIfPresent(Int.self, forKey: .own)
     }
 }
