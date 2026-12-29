@@ -19,7 +19,9 @@ notes name.
   Quick half-open scans (`nmap -sS`) are not noticed. A guest is shown by your own label or by the
   name it had in earlier scans or has at the router, and "Find out its name" asks the device
   itself. Guests that go through the ports are marked as scanners, with the program when it gives
-  itself away: Nmap, masscan and others.
+  itself away: Nmap, masscan and others. ✨ on a guest's page opens a summary: what it did, how
+  fast and with which program, what to do about it, and buttons to check the guest's ports or ask
+  it for its name.
 - iPhone: the Sensor screen opens the flasher page instead of offering to send its address.
 - Several sensors: the Sensor screen lists all of them, each with a name of your own. One scans at
   a time, and any number can be traps.

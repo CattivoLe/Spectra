@@ -346,7 +346,7 @@ private struct TrapVisitorRow: View {
     }
 }
 
-private extension TrapVisitor {
+extension TrapVisitor {
     /// The device of the last scan of the network, when it is that one.
     @MainActor func device(_ lan: LANScanner) -> LANDevice? {
         if let mac, let same = lan.devices.values.first(where: { $0.macAddress?.description == mac }) { return same }
@@ -361,10 +361,19 @@ private extension TrapVisitor {
 
     /// Nil when only its maker or address is known.
     @MainActor func ownName(_ lan: LANScanner, _ names: TrapNames, _ journal: TrapJournal) -> String? {
-        let device = device(lan), kept = journal.name(of: id)
-        if let name = device?.customName ?? names.label(ip: ip, mac: mac, kept: kept) { return name }
-        if let device, ![ip, device.identity.manufacturer, device.manufacturer].contains(device.displayName) { return device.displayName }
-        return kept ?? names.host(ip: ip, mac: mac)
+        knownName(lan, names, journal) ?? journal.name(of: id) ?? names.host(ip: ip, mac: mac)
+    }
+
+    /// The person named it, or a scan of the network has seen it. What it answered when asked for its name does not count.
+    @MainActor func isKnown(_ lan: LANScanner, _ names: TrapNames, _ journal: TrapJournal) -> Bool {
+        knownName(lan, names, journal) != nil || names.host(ip: ip, mac: mac) != nil
+    }
+
+    @MainActor private func knownName(_ lan: LANScanner, _ names: TrapNames, _ journal: TrapJournal) -> String? {
+        let device = device(lan)
+        if let name = device?.customName ?? names.label(ip: ip, mac: mac, kept: journal.name(of: id)) { return name }
+        guard let device, ![ip, device.identity.manufacturer, device.manufacturer].contains(device.displayName) else { return nil }
+        return device.displayName
     }
 }
 
@@ -453,6 +462,7 @@ private struct TrapVisitorView: View {
         }
         .navigationTitle(guest.map { $0.isOwn ? String(localized: "This iPhone") : $0.name(lan, names, traps.journal) } ?? visitor)
         .onDisappear { traps.forgetAsking(visitor) }
+        .summaryButton(isShown: guest?.isOwn == false, subject: { .guest(sensor: sensor, visitor: visitor) })
         .navigationBarTitleDisplayMode(.inline)
     }
 }

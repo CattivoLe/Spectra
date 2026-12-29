@@ -32,6 +32,9 @@ final class Edition {
     nonisolated static let absentLicenseGroups: Set<ThirdPartyLicenses.Group> = [.firmware]
 
     let traffic = RecordedTraffic()
+    /// No sensor stands guard here, so nobody comes to one.
+    let guests = GuestSource()
+    nonisolated static let guestBrief = ""
     @ObservationIgnored let pro = ProAccess()
 
     init(wifi: CurrentWiFi) {}

@@ -20,16 +20,22 @@ nonisolated struct TrapScan: Equatable, Sendable {
         let words = visits.map { "\($0.client)\n\($0.request)".lowercased() }
         tool = Self.traces.first { trace, _ in words.contains { $0.contains(trace) } }?.1
         guard tool == nil else { return }
-        guard visits.contains(where: { $0.level == .scan }) || Self.isSweep(visits) else { return nil }
+        guard visits.contains(where: { $0.level == .scan }) || Self.sweep(visits) != nil else { return nil }
         // This app on another phone. It asks single devices too, so its name alone says nothing.
         if visits.contains(where: { $0.client.hasPrefix("Spectra") }) { tool = "Spectra" }
     }
 
-    /// A guest that goes on to sign in is not told as a scan any more, but the times stay.
-    private static func isSweep(_ visits: [TrapVisit]) -> Bool {
+    /// The most ports it went through at once, and how long that took. A guest that goes on to sign in is not told as a
+    /// scan any more, but the times stay.
+    static func sweep(_ visits: [TrapVisit]) -> (ports: [UInt16], seconds: Int)? {
         let knocks = visits.compactMap { visit in visit.first.map { (time: $0, port: visit.port) } }
-        return knocks.contains { start in
-            Set(knocks.filter { (0...window).contains($0.time.timeIntervalSince(start.time)) }.map(\.port)).count >= ports
+        var best: (ports: [UInt16], seconds: Int)?
+        for start in knocks {
+            let near = knocks.map { (after: $0.time.timeIntervalSince(start.time), port: $0.port) }.filter { (0...window).contains($0.after) }
+            let found = Set(near.map(\.port)).sorted()
+            guard found.count >= max(ports, (best?.ports.count ?? 0) + 1) else { continue }
+            best = (found, max(1, Int((near.map(\.after).max() ?? 0).rounded())))
         }
+        return best
     }
 }

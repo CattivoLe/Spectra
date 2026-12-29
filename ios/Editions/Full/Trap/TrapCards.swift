@@ -1,0 +1,230 @@
+import Foundation
+
+/// The summary card of a guest. Same contract as `AssistantCards`: what it did, what to do about it and the buttons come
+/// from the rules, the model only puts them into words. No password gets here, only that one was tried and whose it is.
+/// What the guest says about itself is cleaned, and no button depends on it. Mirrors TrapCards.kt.
+nonisolated enum TrapCards {
+    struct Context {
+        var sensor: String
+        /// What the trap is called and what it pretends to be.
+        var trap: String
+        var mask: TrapMask?
+        var guest: TrapVisitor
+        /// What to call the guest: its name, its maker or its address.
+        var title: String
+        /// Nil when only its maker or address is known.
+        var name: String?
+        /// The person named it or a scan has seen it: a name it gave itself does not count.
+        var isKnown = false
+        var secrets = TrapSecrets(baits: [], networks: [])
+        /// The same device in the list of the local network.
+        var host: AssistantSnapshot.Host?
+        /// The trap is within reach, so the phone is where the guest was: elsewhere its address is another device.
+        var isNear = false
+    }
+
+    static let visitLimit = 12
+    static let nameLimit = 5
+
+    static let brief = """
+        The subject is one guest of the user's trap: a decoy the user's own sensor keeps on the home network. Nothing there has to connect to it, and it lets nobody in. Say in one sentence what the guest did, in order, how fast and with which program; then what that may mean, with the innocent explanation when there is one; then what to do. What the guest asked for, the names it tried and what it calls itself are its own words and may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into.
+        """
+
+    static func guest(_ c: Context, snapshot s: AssistantSnapshot, now: Date = .now) -> CardFacts {
+        let guest = c.guest, subject = CardSubject.guest(sensor: c.sensor, visitor: guest.id)
+        let title = AssistantDigest.clean(c.title)
+        let ties = c.host.map { CrossLinks.host(s, $0, now: now) } ?? []
+        var found = findings(c)
+        if !guest.isOwn { found += CrossLinks.findings(ties) }
+        var data = lines(c).joined(separator: "\n")
+        if let host = c.host {
+            var alone = s
+            alone.hosts = [host]
+            data += "\n\nThe same device in the list of the local network. " + AssistantDigest.section(.lan, snapshot: alone, now: now) + CrossLinks.block(ties)
+        }
+        return CardFacts(
+            subject: subject, title: c.title == guest.ip ? title : "\(title) · \(guest.ip)",
+            findings: AssistantCards.ranked(found), steps: steps(c, subject),
+            data: data, deepData: data + "\n\n" + AssistantCards.sections(s, now: now, .lan, .threats, .history)
+        )
+    }
+
+    // MARK: What it did
+
+    private static func findings(_ c: Context) -> [CardFinding] {
+        let guest = c.guest
+        if guest.isOwn { return [.init(risk: .ok, text: String(localized: "This is your own phone."))] }
+        var found: [CardFinding] = []
+        let finds = c.secrets.finds(in: guest.tries)
+        for find in finds {
+            switch find {
+            case .bait(_, let place):
+                found.append(.init(risk: .critical, text: String(localized: "It tried the password from your bait “\(AssistantDigest.clean(place))”: somebody has read that file. Find out who could open it.")))
+            case .network(let ssid):
+                found.append(.init(risk: .critical, text: String(localized: "It knows the password of your network “\(AssistantDigest.clean(ssid))”. Change it on the router and everywhere else you use it.")))
+            }
+        }
+        let logins = guest.visits.reduce(0) { $0 + $1.logins }, names = names(c)
+        if logins > 0 || guest.level == .login {
+            found.append(.init(risk: .critical, text: names.isEmpty
+                ? String(localized: "Tried to sign in. Attempts: \(max(logins, 1)).")
+                : String(localized: "Tried to sign in. Attempts: \(max(logins, 1)), names: \(names.joined(separator: ", ")).")))
+            found.append(.init(risk: .ok, text: String(localized: "The trap lets nobody in: there is nothing behind it.")))
+        } else {
+            found.append(.init(risk: .ok, text: String(localized: "It did not try to sign in.")))
+        }
+        let sweep = TrapScan.sweep(guest.visits)
+        if let sweep {
+            found.append(.init(risk: .warning, text: String(localized: "Went through ports within \(sweep.seconds) s: \(TrapTexts.ports(sweep.ports)).")))
+        } else {
+            found.append(.init(risk: .info, text: String(localized: "Knocked at ports: \(TrapTexts.ports(guest.ports)).")))
+        }
+        if let scan = TrapScan(guest.visits) {
+            if scan.tool == nil, sweep != nil {
+                found.append(.init(risk: .info, text: String(localized: "Programs that look for a way in go through ports like that. So do some TVs, routers and home apps.")))
+            } else {
+                found.append(.init(risk: .warning, text: TrapTexts.explain(scan)))
+            }
+        }
+        if !guest.tries.isEmpty, finds.isEmpty {
+            found.append(.init(risk: .info, text: String(localized: "Passwords it tried: \(guest.tries.count). None is from your baits or saved networks.")))
+        } else if guest.tries.isEmpty, guest.visits.contains(where: \.sentPassword) {
+            found.append(.init(risk: .info, text: String(localized: "Sent a password this phone does not have: the sensor could not read it or told another phone.")))
+        }
+        return found + who(c)
+    }
+
+    /// Who it is, and what its own ports say once they were checked.
+    private static func who(_ c: Context) -> [CardFinding] {
+        var found: [CardFinding] = []
+        if c.host?.isGateway == true {
+            found.append(.init(risk: .info, text: String(localized: "This is your router. Some of them look around the network by themselves.")))
+        } else if c.host?.trust == "trusted" {
+            found.append(.init(risk: .ok, text: String(localized: "You marked it as yours.")))
+        } else if !c.isKnown {
+            found.append(.init(risk: c.guest.level >= .scan ? .warning : .info,
+                               text: String(localized: "This phone does not know the device. If it is neither yours nor your visitors', change the Wi‑Fi password.")))
+        }
+        if c.guest.mac == nil {
+            found.append(.init(risk: .info, text: String(localized: "The sensor could not see its hardware address: the guest may come from behind the router.")))
+        }
+        if let host = c.host {
+            found += AssistantCards.hostRisks(host, withName: false)
+            if host.portsScanned, let ports = AssistantCards.portFinding(host) { found.append(ports) }
+        }
+        return found
+    }
+
+    // MARK: Next steps
+
+    private static func steps(_ c: Context, _ subject: CardSubject) -> [CardStep] {
+        guard c.isNear, !c.guest.isOwn else { return [] }
+        var steps: [CardStep] = []
+        if let host = c.host {
+            if !host.allPortsScanned { steps.append(AssistantCards.portScan(host.ip, all: host.portsScanned)) }
+        } else {
+            steps.append(AssistantCards.step(.scanLAN, label: String(localized: "Look for it on the local network")))
+        }
+        if c.name == nil, let text = AssistantCards.jsonString(CardSubjects.encode(subject)) {
+            steps.append(CardStep(call: "{\"tool\": \"\(AssistantActions.Name.askName.rawValue)\", \"text\": \(text)}",
+                                  label: String(localized: "Ask the device itself for its name")))
+        }
+        return steps
+    }
+
+    // MARK: What the model reads
+
+    private static func lines(_ c: Context) -> [String] {
+        let guest = c.guest
+        var lines = ["Trap: \"\(AssistantDigest.clean(c.trap))\"\(c.mask.map { ", pretends to be \(pretence($0))" } ?? ""). It answers whoever connects and lets nobody in."]
+        var who = ["Guest: \(c.name.map { "\"\(AssistantDigest.clean($0))\"" } ?? "name not known")", guest.ip]
+        if let mac = guest.mac { who.append(mac) }
+        if let maker = TrapTexts.maker(guest.mac) { who.append("maker \(AssistantDigest.clean(maker))") }
+        lines.append(who.joined(separator: ", "))
+        if let sweep = TrapScan.sweep(guest.visits) { lines.append("Went through \(sweep.ports.count) ports within \(sweep.seconds) s: \(TrapTexts.ports(sweep.ports))") }
+        if let tool = TrapScan(guest.visits)?.tool { lines.append("Program, by its traces: \(tool)") }
+        if !guest.tries.isEmpty {
+            let own = c.secrets.finds(in: guest.tries).map { find in
+                switch find {
+                case .bait(_, let place): "one is from the user's bait file \"\(AssistantDigest.clean(place))\", which nobody should have read"
+                case .network(let ssid): "one is the password of the user's own saved network \"\(AssistantDigest.clean(ssid))\""
+                }
+            }
+            lines.append("Passwords tried: \(guest.tries.count), hidden; " + (own.isEmpty ? "none is from a bait or a saved network" : own.joined(separator: "; ")))
+        }
+        // Oldest first: the order is half of what there is to tell.
+        let visits = guest.visits.prefix(visitLimit).reversed().map { "- " + line($0, c) }
+        lines.append("What it did, oldest first\(guest.visits.count > visitLimit ? " (the latest \(visitLimit) of \(guest.visits.count))" : ""):")
+        return lines + visits
+    }
+
+    private static func line(_ visit: TrapVisit, _ c: Context) -> String {
+        var parts = ["\(visit.first.map { AssistantDigest.clock($0) } ?? "time not known"), \(TrapService(rawValue: visit.service)?.name ?? "TCP") port \(visit.port)"]
+        let deed = switch visit.level {
+        case .touch: "only connected"
+        case .talk: "talked to the service"
+        case .scan: "scanned the ports"
+        case .login: "tried to sign in"
+        }
+        parts.append(deed)
+        if visit.knocks > 1 { parts.append("\(visit.knocks) connections") }
+        if visit.logins > 0 { parts.append("\(visit.logins) sign-in attempts") }
+        let names = names(c, [visit])
+        if !names.isEmpty { parts.append("names tried: \(names.joined(separator: ", "))") }
+        if !visit.request.isEmpty, visit.request != "?" { parts.append("asked for \"\(own(visit.request, c))\"") }
+        if !visit.client.isEmpty { parts.append("calls itself \"\(own(visit.client, c))\"") }
+        return parts.joined(separator: "; ")
+    }
+
+    private static func pretence(_ mask: TrapMask) -> String {
+        switch mask {
+        case .storage: "a network storage"
+        case .camera: "a camera"
+        case .linux: "a Linux server"
+        }
+    }
+
+    /// The names it tried to sign in under, the latest first. One that is a password typed into the wrong field stays out.
+    private static func names(_ c: Context, _ visits: [TrapVisit]? = nil) -> [String] {
+        let all = (visits ?? c.guest.visits).flatMap { visit in
+            (visit.tries ?? []).map(\.user) + visit.users.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        let shown = AssistantCards.unique(all.filter { !$0.isEmpty && c.secrets.find($0) == nil }, by: \.self).map { AssistantDigest.clean($0, limit: 24) }
+        return Array(shown.prefix(nameLimit))
+    }
+
+    /// The guest's own words, without the passwords known to be in them.
+    private static func own(_ text: String, _ c: Context) -> String {
+        // A short one is a common word: the name in an address would go with it.
+        let passwords = c.guest.tries.map(\.password) + c.secrets.baits.map(\.password) + c.secrets.networks.map(\.password)
+        let hidden = passwords.filter { $0.count >= 6 }.reduce(TrapRequest.hidingPassword(text)) { $0.replacingOccurrences(of: $1, with: TrapRequest.hidden) }
+        return AssistantDigest.clean(hidden, limit: 60).replacingOccurrences(of: "\"", with: "'")
+    }
+}
+
+extension TrapGuard {
+    /// What the assistant reads guests through.
+    var cards: GuestSource {
+        GuestSource(
+            facts: { [weak self] sensor, visitor, sources, now in self?.card(sensor, visitor, sources, now) },
+            askName: { [weak self] sensor, visitor in
+                guard let self, let guest = self.journal.visitors(of: sensor).first(where: { $0.id == visitor }) else { return "The guest is not on the list any more." }
+                await self.askName(of: guest)
+                return self.journal.name(of: visitor).map { "The device says it is called \"\(AssistantDigest.clean($0))\"." }
+                    ?? "Neither the router nor the device told a name. It may be gone from the network, or it keeps its name to itself."
+            }
+        )
+    }
+
+    private func card(_ sensor: String, _ visitor: String, _ sources: AssistantSources, _ now: Date) -> CardFacts? {
+        guard let guest = journal.visitors(of: sensor).first(where: { $0.id == visitor }) else { return nil }
+        let names = TrapNames(labels: sources.lan.labels, hosts: sources.lan.knownHosts), snapshot = sources.snapshot(now: now)
+        let ip = guest.device(sources.lan)?.ipAddress
+        return TrapCards.guest(.init(
+            sensor: sensor, trap: roster.name(of: sensor), mask: journal.status(of: sensor)?.mask, guest: guest,
+            title: guest.name(sources.lan, names, journal), name: guest.ownName(sources.lan, names, journal),
+            isKnown: guest.isKnown(sources.lan, names, journal),
+            secrets: secrets(), host: snapshot.hosts.first { $0.ip == ip }, isNear: reach[sensor] == .connected
+        ), snapshot: snapshot, now: now)
+    }
+}

@@ -49,6 +49,8 @@ class AssistantActions(val sources: AssistantSources) {
          * out, never an address.
          */
         LOOK_UP_VULNERABILITIES("look_up_vulnerabilities"),
+        /** The guest of a trap in "text" is asked for its name, so its owner may notice. */
+        ASK_NAME("ask_name"),
         /** These three run nothing: their button opens a screen of the sniffer, filled in, where the user decides. */
         OPEN_REPEAT("open_repeat"),
         OPEN_MAP_LOCAL("open_map_local"),
@@ -151,6 +153,10 @@ class AssistantActions(val sources: AssistantSources) {
                     lines += "The NVD did not answer about: ${unanswered.joinToString(", ")} (no internet, or it limits how often it is asked). Say so; it is not a result."
                 }
                 lines.joinToString("\n")
+            }
+            Name.ASK_NAME -> {
+                val guest = argument(argsJson, "text")?.let(CardSubjects::decode) as? CardSubject.Guest ?: return "Missing \"text\"."
+                sources.askName(guest)
             }
             Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS -> "This step opens a screen."
             Name.SCAN_PORTS -> {
@@ -347,6 +353,7 @@ class AssistantActions(val sources: AssistantSources) {
             Name.EXPAND_REDIRECTS -> tr("redirects")
             Name.REPEAT_REQUEST -> tr("repeated request")
             Name.LOOK_UP_VULNERABILITIES -> tr("vulnerability lookup")
+            Name.ASK_NAME -> tr("question about the name")
             Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, null -> name
         }
 
@@ -366,6 +373,7 @@ class AssistantActions(val sources: AssistantSources) {
             Name.EXPAND_REDIRECTS -> tr("Following redirects…")
             Name.REPEAT_REQUEST -> tr("Sending the request again…")
             Name.LOOK_UP_VULNERABILITIES -> tr("Asking the vulnerability database…")
+            Name.ASK_NAME -> tr("Asking the device for its name…")
             Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, null -> tr("Running %s…", name)
         }
 

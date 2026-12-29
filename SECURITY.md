@@ -52,8 +52,10 @@ or ones you have written permission to test. It is built to observe:
   saved networks and the baits on the phone, and a notice never shows the password. One sent
   inside an address, as in `rtsp://name:password@host`, is hidden where the request is shown. A guest
   is named from what the phone knows, and the home router is asked about its address; the
-  guest itself is asked only when the owner presses the button for it. Its own
-  network's password lies in the sensor's flash without encryption, and the Bluetooth link
+  guest itself is asked only when the owner presses a button for it. The summary of a guest
+  tells the assistant's model how many passwords were tried and whether one is the owner's,
+  not the passwords themselves; what the guest says about itself is cleaned first, decides no
+  button and is not searched for on the web. The password of the trap's network lies in the sensor's flash without encryption, and the Bluetooth link
   is not paired: somebody next to the sensor can switch the trap off, or be told the guests
   and passwords that no phone has collected yet.
 - LAN discovery and port checks run against the subnet the phone has joined.

@@ -112,7 +112,7 @@ struct SpectraApp: App {
                     edition.start(history: history, link: link)
                     let sources = AssistantSources(
                         store: store, lan: lanScanner, ble: bleScanner, history: history,
-                        link: link, probe: linkProbe, wifi: wifi, speed: speedTester, captures: captures, traffic: edition.traffic,
+                        link: link, probe: linkProbe, wifi: wifi, speed: speedTester, captures: captures, traffic: edition.traffic, guests: edition.guests,
                         resources: resourceWatch, tracer: routeTracer, links: linkShelf, vulnerabilities: vulnerabilities
                     )
                     let actions = AssistantActions(sources: sources)

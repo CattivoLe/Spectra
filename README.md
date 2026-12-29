@@ -102,7 +102,8 @@ database.
   says so in every result.
 - **Trap.** A sensor left on your network can pretend to be a storage, a camera or a Linux
   server and tell the phone over Bluetooth who tries to get in, and whether they know a
-  password of yours. It does not scan meanwhile: a board has one radio, so to have both, use two.
+  password of yours. ✨ on a guest's page sums up what it did and what to do about it.
+  It does not scan meanwhile: a board has one radio, so to have both, use two.
   Not in the App Store edition.
 - **Assistant.** A language model on the phone that explains a scan
   (Android 12+, downloaded once). ✨ on a screen opens a summary card: the

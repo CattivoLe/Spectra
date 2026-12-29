@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
+import cattivole.spectra.assistant.CardSubject
 import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.TrapFind
 import cattivole.spectra.core.TrapJournal
@@ -418,24 +419,28 @@ private fun TrapVisitorRow(visitor: TrapVisitor, name: String, find: TrapFind?, 
 }
 
 /** The device of the last scan of the network, when it is that one. */
-private fun TrapVisitor.device(devices: List<LanDevice>): LanDevice? {
+internal fun TrapVisitor.device(devices: List<LanDevice>): LanDevice? {
     if (mac != null) devices.firstOrNull { it.macAddress?.text == mac }?.let { return it }
     return devices.firstOrNull { it.ipAddress == ip && (mac == null || it.macAddress == null) }
 }
 
 /** The person's own name for it first, then what the device is called, and only then who made it. */
-private fun TrapVisitor.name(devices: List<LanDevice>, names: TrapNames, journal: TrapJournal): String =
+internal fun TrapVisitor.name(devices: List<LanDevice>, names: TrapNames, journal: TrapJournal): String =
     ownName(devices, names, journal) ?: device(devices)?.displayName?.takeIf { it != ip } ?: TrapTexts.maker(mac) ?: ip
 
 /** Null when only its maker or address is known. */
-private fun TrapVisitor.ownName(devices: List<LanDevice>, names: TrapNames, journal: TrapJournal): String? {
+internal fun TrapVisitor.ownName(devices: List<LanDevice>, names: TrapNames, journal: TrapJournal): String? =
+    knownName(devices, names, journal) ?: journal.name(id) ?: names.host(ip, mac)
+
+/** The person named it, or a scan of the network has seen it. What it answered when asked for its name does not count. */
+internal fun TrapVisitor.isKnown(devices: List<LanDevice>, names: TrapNames, journal: TrapJournal): Boolean =
+    knownName(devices, names, journal) != null || names.host(ip, mac) != null
+
+private fun TrapVisitor.knownName(devices: List<LanDevice>, names: TrapNames, journal: TrapJournal): String? {
     val device = device(devices)
-    val kept = journal.name(id)
     return device?.customName
-        ?: names.label(ip, mac, kept)
+        ?: names.label(ip, mac, journal.name(id))
         ?: device?.displayName?.takeIf { it !in setOf(ip, device.identity.manufacturer, device.manufacturer) }
-        ?: kept
-        ?: names.host(ip, mac)
 }
 
 /** One guest: what it is and all it did. */
@@ -454,7 +459,13 @@ fun TrapGuestScreen(model: SpectraModel, nav: Navigator, id: String, visitor: St
         guest.isOwn -> tr("This phone")
         else -> guest.name(model.lan.devices, names, journal)
     }
-    SpectraScreen(title = title, onBack = nav::back) {
+    SpectraScreen(
+        title = title,
+        onBack = nav::back,
+        actions = {
+            if (guest?.isOwn == false) AskAssistantButton(model, nav, subject = { CardSubject.Guest(id, visitor) })
+        },
+    ) {
         if (guest == null) {
             card(key = "gone", rows = listOf { QuietRow(tr("Nobody has knocked yet.")) })
             return@SpectraScreen

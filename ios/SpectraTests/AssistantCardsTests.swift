@@ -337,7 +337,7 @@ struct AssistantCardsTests {
 
     @Test func everyActionAndSubjectGetsItsOwnShortPrompt() {
         let english = Locale(identifier: "en")
-        let kinds: [CardSubject.Kind] = [.lan, .host, .bluetooth, .wifi, .traffic, .capture, .internet, .link, .request, .endpoint, .connection]
+        let kinds: [CardSubject.Kind] = [.lan, .host, .bluetooth, .wifi, .traffic, .capture, .internet, .link, .request, .endpoint, .connection, .guest]
         let prompts = CardAction.allCases.filter { $0 != .check }.flatMap { action in kinds.map { CardPrompts.system(action, kind: $0, locale: english) } }
         #expect(Set(prompts).count == prompts.count)
         // After a check the prompt follows the check, not the subject: each kind of check gets its own.

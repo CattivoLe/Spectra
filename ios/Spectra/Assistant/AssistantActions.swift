@@ -37,6 +37,8 @@ struct AssistantActions {
         /// The NVD is asked about the model of the device at "host" and the programs it names. Only those words
         /// go out, never an address. Card steps only.
         case lookUpVulnerabilities = "look_up_vulnerabilities"
+        /// The device itself is asked for its name, so its owner may notice. Card steps only.
+        case askName = "ask_name"
         /// These three run nothing: their button opens a screen of the sniffer, filled in, where the user decides.
         case openRepeat = "open_repeat"
         case openMapLocal = "open_map_local"
@@ -93,6 +95,7 @@ struct AssistantActions {
         case .expandRedirects: String(localized: "redirects")
         case .repeatRequest: String(localized: "repeated request")
         case .lookUpVulnerabilities: String(localized: "vulnerability lookup")
+        case .askName: String(localized: "question about the name")
         case .openRepeat, .openMapLocal, .openTLSHosts, nil: name
         }
     }
@@ -114,6 +117,7 @@ struct AssistantActions {
         case .expandRedirects: String(localized: "Following redirects…")
         case .repeatRequest: String(localized: "Sending the request again…")
         case .lookUpVulnerabilities: String(localized: "Asking the vulnerability database…")
+        case .askName: String(localized: "Asking the device for its name…")
         case .openRepeat, .openMapLocal, .openTLSHosts, nil: String(localized: "Running \(name)…")
         }
     }
@@ -189,6 +193,10 @@ struct AssistantActions {
 
         case .repeatRequest:
             return await sources.traffic.repeatRequest(decodeArg(argsJSON, keys: ["text"]).flatMap(TrafficRef.init))
+
+        case .askName:
+            guard case .guest(let sensor, let visitor)? = CardSubjects.decode(decodeArg(argsJSON, keys: ["text"])) else { return "Missing \"text\"." }
+            return await sources.guests.askName(sensor, visitor)
 
         case .openRepeat, .openMapLocal, .openTLSHosts:
             return "This step opens a screen."

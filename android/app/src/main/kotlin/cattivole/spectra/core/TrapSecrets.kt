@@ -62,7 +62,7 @@ sealed class TrapFind {
 }
 
 /** What a tried password is compared with, on this phone only. [networks] are names and passwords. */
-class TrapSecrets(private val baits: List<TrapBait>, private val networks: List<Pair<String, String>>) {
+class TrapSecrets(val baits: List<TrapBait>, val networks: List<Pair<String, String>>) {
     fun find(password: String): TrapFind? {
         if (password.isEmpty()) return null
         baits.firstOrNull { it.password == password }?.let { return TrapFind.Bait(it.id, it.place) }

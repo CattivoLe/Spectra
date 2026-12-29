@@ -45,6 +45,10 @@ final class Edition {
         joiner = WiFiJoiner(wifi: wifi)
     }
 
+    /// What the assistant is told about a guest of a trap.
+    nonisolated static let guestBrief = TrapCards.brief
+    var guests: GuestSource { traps.cards }
+
     /// Hands the edition's own services to its screens.
     func provide(to content: some View) -> some View {
         content
