@@ -49,8 +49,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -992,7 +992,7 @@ fun BoxScope.EmptyState(
         )
         if (action != null && onAction != null) {
             Spacer(Modifier.height(4.dp))
-            FilledTonalButton(onClick = onAction) { Text(action) }
+            Button(onClick = onAction) { Text(action) }
         }
     }
 }

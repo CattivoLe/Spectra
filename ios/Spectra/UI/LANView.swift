@@ -147,7 +147,7 @@ struct LANView: View {
                                         UIApplication.shared.open(url)
                                     }
                                 }
-                                .buttonStyle(.spectraPill)
+                                .buttonStyle(.spectraMain)
                                 Button("Scan again", action: scanner.scan)
                             }
                         } else if case .ipv6Only = scanner.state {
@@ -167,7 +167,7 @@ struct LANView: View {
                                     .footerText()
                             } actions: {
                                 Button("Scan", action: scanner.scan)
-                                    .buttonStyle(.spectraPill)
+                                    .buttonStyle(.spectraMain)
                             }
                         }
                     }

@@ -82,7 +82,7 @@ struct CheckupPreparationView: View {
             Button { runner.proceed() } label: {
                 Text("Continue").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.spectraPill)
+            .buttonStyle(.spectraMain)
             .disabled(stayRunner.isRunning)
             .listRowBackground(Color.clear)
         } footer: {
@@ -168,6 +168,7 @@ struct CheckupPreparationView: View {
         }
     }
 
+    /// Both look the same: a filled one would suggest the answer, and only the person knows it.
     private func answer(_ title: LocalizedStringKey, own: Bool) -> some View {
         Button { runner.answer(own: own) } label: {
             Text(title).multilineTextAlignment(.center).padding(.vertical, 6).frame(maxWidth: .infinity)
@@ -320,8 +321,11 @@ struct CheckupResultView: View {
     private func old(_ checkup: Checkup) -> some View {
         Section {
             Text(CheckupTexts.note(checkup))
-            Button("Check up now") { checkAgain(opensResult: true) }
-                .disabled(runner.isRunning || stayRunner.isRunning)
+            Button { checkAgain(opensResult: true) } label: {
+                Text("Check up now").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.spectraMain)
+            .disabled(runner.isRunning || stayRunner.isRunning)
         }
     }
 

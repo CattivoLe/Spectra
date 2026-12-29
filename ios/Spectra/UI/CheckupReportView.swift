@@ -86,7 +86,7 @@ struct CheckupReportSheet: View {
                     Button { maker.start() } label: {
                         Text("Create report").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.spectraPill)
+                    .buttonStyle(.spectraMain)
                     .disabled(maker.isMaking)
                     .listRowBackground(Color.clear)
                 } footer: {

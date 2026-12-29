@@ -176,8 +176,11 @@ private fun Choice(isWifi: Boolean, hasSensor: Boolean, enabled: Boolean, onChoo
         } else {
             Hint(StayAdvice.JOIN)
         }
-        FilledTonalButton(onClick = { onChoose(false) }, wide.padding(top = 8.dp), enabled = enabled) {
-            Text(tr(if (hasSensor) StayAdvice.ONLY_SENSOR else StayAdvice.ONLY))
+        val only = @Composable { Text(tr(if (hasSensor) StayAdvice.ONLY_SENSOR else StayAdvice.ONLY)) }
+        if (isWifi) {
+            FilledTonalButton(onClick = { onChoose(false) }, wide.padding(top = 8.dp), enabled = enabled) { only() }
+        } else {
+            Button(onClick = { onChoose(false) }, wide.padding(top = 8.dp), enabled = enabled) { only() }
         }
         if (hasSensor) Hint(StayAdvice.SENSOR)
     }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -96,15 +97,16 @@ fun TraceScreen(model: SpectraModel, nav: Navigator) {
             if (link.routeRunning) {
                 add { ProgressRow(tr(link.routePhase.ifEmpty { "Tracing the path" }), null) }
                 add { ActionRow(tr("Stop"), Icons.Rounded.Stop, onClick = link::stopRoute) }
-            } else {
+            } else if (link.routeTrace == null) {
                 add {
-                    ActionRow(
-                        if (link.routeTrace == null) tr("Trace") else tr("Trace again"),
-                        Icons.Rounded.Route,
+                    Button(
                         onClick = start,
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         enabled = RouteTrace.target(target) != null,
-                    )
+                    ) { Text(tr("Trace")) }
                 }
+            } else {
+                add { ActionRow(tr("Trace again"), Icons.Rounded.Route, onClick = start, enabled = RouteTrace.target(target) != null) }
             }
             link.routeFailure?.let { failure -> add { NoteRow(tr(failure), warning = true) } }
         })

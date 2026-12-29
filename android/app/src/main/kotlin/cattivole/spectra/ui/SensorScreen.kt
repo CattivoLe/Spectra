@@ -35,7 +35,7 @@ import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -169,7 +169,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                 Text(tr("%s (%s). The Cardputer reboots when the transfer finishes. Keep it powered and nearby.", firmware.name, byteSize(firmware.data.size.toLong())))
             },
             confirmButton = {
-                FilledTonalButton(onClick = {
+                Button(onClick = {
                     link.installFirmware(firmware.data)
                     pending = null
                 }) { Text(tr("Install firmware")) }
@@ -559,12 +559,12 @@ private fun SensorStatus(model: SpectraModel) {
             is SensorLink.State.Connected -> OutlinedButton(onClick = link::disconnect) { Text(tr("Disconnect")) }
             SensorLink.State.Searching -> OutlinedButton(onClick = link::stopSearching) { Text(tr("Stop")) }
             is SensorLink.State.Connecting -> OutlinedButton(onClick = link::disconnect) { Text(tr("Cancel")) }
-            SensorLink.State.Unauthorized -> FilledTonalButton(onClick = LocalRequestPermissions.current) { Text(tr("Allow access")) }
-            SensorLink.State.PoweredOff -> FilledTonalButton(onClick = {
+            SensorLink.State.Unauthorized -> Button(onClick = LocalRequestPermissions.current) { Text(tr("Allow access")) }
+            SensorLink.State.PoweredOff -> Button(onClick = {
                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) { Text(tr("Bluetooth settings")) }
             SensorLink.State.Demo, SensorLink.State.Unsupported -> Unit
-            SensorLink.State.Idle, SensorLink.State.Starting -> FilledTonalButton(onClick = link::startSearching) { Text(tr("Find sensor")) }
+            SensorLink.State.Idle, SensorLink.State.Starting -> Button(onClick = link::startSearching) { Text(tr("Find sensor")) }
         }
     }
 }

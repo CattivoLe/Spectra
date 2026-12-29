@@ -143,7 +143,10 @@ struct PcapView: View {
     }
 
     private func chooseButton(title: LocalizedStringKey) -> some View {
-        Button(title, systemImage: "doc.badge.plus") { picking = true }
+        Button { picking = true } label: {
+            Label(title, systemImage: "doc.badge.plus").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.spectraMain)
     }
 
     // MARK: Results

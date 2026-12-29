@@ -407,14 +407,16 @@ struct SensorView: View {
             Label(unavailableText(reason), systemImage: "exclamationmark.triangle.fill")
                 .symbolRenderingMode(.multicolor)
             if reason == .unauthorized, let url = URL(string: UIApplication.openSettingsURLString) {
-                Link("Open Settings", destination: url)
+                Link(destination: url) { Text("Open Settings").frame(maxWidth: .infinity) }
+                    .buttonStyle(.spectraMain)
             }
 
         case .idle:
             Label("Not connected", systemImage: "antenna.radiowaves.left.and.right.slash")
-            Button("Find sensor", systemImage: "magnifyingglass") {
-                link.startSearching()
+            Button { link.startSearching() } label: {
+                Label("Find sensor", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
             }
+            .buttonStyle(.spectraMain)
 
         case .searching:
             Label("Searching…", systemImage: "dot.radiowaves.left.and.right")
@@ -508,7 +510,7 @@ private struct FirmwareInstallSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.spectraPill)
+                .buttonStyle(.spectraMain)
                 .buttonBorderShape(.capsule)
 
                 Button("Cancel", role: .cancel, action: cancel)

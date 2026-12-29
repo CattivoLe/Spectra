@@ -196,7 +196,7 @@ struct PaywallView: View {
                 HStack {
                     Spacer()
                     if pro.purchasing {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(SpectraStyle.accentText)
                     } else {
                         Text("Unlock Pro for \(product.displayPrice)").font(.headline)
                     }
@@ -204,7 +204,7 @@ struct PaywallView: View {
                 }
                 .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.spectraMain)
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             .disabled(pro.purchasing)
         } else {

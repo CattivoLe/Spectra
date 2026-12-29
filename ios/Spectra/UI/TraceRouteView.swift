@@ -45,7 +45,9 @@ struct TraceRouteView: View {
                 } else {
                     Button(action: start) {
                         Label(tracer.trace == nil ? "Trace" : "Trace again", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(SpectraPillStyle(isMain: tracer.trace == nil))
                     .disabled(RouteTrace.target(from: target) == nil)
                 }
                 if let failure = tracer.failure {

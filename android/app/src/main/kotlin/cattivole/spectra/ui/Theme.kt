@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
  * Red is for a problem, amber for something worth a look, the accent for what is fine. Colours are the
  * app's own rather than the wallpaper's, so they always mean the same.
  */
-private val Dark = darkColorScheme(
+internal val DarkScheme = darkColorScheme(
     primary = Color(0xFF8ED6EA),
     onPrimary = Color(0xFF00313F),
     primaryContainer = Color(0xFF1E3640),
@@ -64,7 +64,7 @@ private val Dark = darkColorScheme(
     scrim = Color.Black,
 )
 
-private val Light = lightColorScheme(
+internal val LightScheme = lightColorScheme(
     primary = Color(0xFF00708F),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFD5EAF1),
@@ -192,7 +192,7 @@ fun SpectraTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     CompositionLocalProvider(LocalSpectraColors provides if (dark) DarkExtras else LightExtras) {
         MaterialTheme(
-            colorScheme = if (dark) Dark else Light,
+            colorScheme = if (dark) DarkScheme else LightScheme,
             typography = spectraTypography(),
             shapes = SpectraShapes,
             content = content,

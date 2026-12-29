@@ -141,7 +141,7 @@ struct LinkView: View {
                             .footerText()
                     } actions: {
                         Button("Check connection", action: probe.check)
-                            .buttonStyle(.spectraPill)
+                            .buttonStyle(.spectraMain)
                     }
                 }
                 .listRowBackground(Color.clear)

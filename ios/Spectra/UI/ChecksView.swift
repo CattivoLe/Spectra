@@ -236,9 +236,8 @@ struct ChecksView: View {
                 }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(SpectraStyle.accentText)
             .frame(minHeight: 44)
-            .background(.fill.tertiary, in: .capsule)
+            .spectraCapsule(isMain: !probe.running && probe.report == nil && !hasLink)
         }
         // Borderless: in a List row any other style fires together with the verdict next to it.
         .buttonStyle(.borderless)
@@ -247,9 +246,11 @@ struct ChecksView: View {
 
     // MARK: Link
 
+    /// Something is typed: its check is the main one then, and the check of the connection steps back.
+    private var hasLink: Bool { !typedLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     private var linkSection: some View {
         Section {
-            let empty = typedLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             HStack(alignment: .top, spacing: 8) {
                 // Multi-line, so Return adds a line instead of closing the
                 // keyboard: Done in the navigation bar and scrolling close it.
@@ -302,13 +303,12 @@ struct ChecksView: View {
             }
             .padding(.vertical, 2)
             .listRowSeparator(.hidden)
-            if !empty {
+            if hasLink {
                 Button(action: checkLink) {
                     Text("Check")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(SpectraStyle.accentText)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(SpectraStyle.accentText.opacity(0.16), in: .capsule)
+                        .spectraCapsule(isMain: true)
                 }
                 .buttonStyle(.borderless)
                 .listRowSeparator(.hidden)

@@ -40,7 +40,7 @@ struct SpeedTestView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Start") { tester.start(viaVpn: viaVpn, server: server) }
-                            .buttonStyle(.spectraPill)
+                            .buttonStyle(.spectraMain)
                             .fixedSize()
                     }
                     .padding(.vertical, 4)

@@ -70,7 +70,7 @@ private struct AssistantCoverView: View {
                     } label: {
                         Label("Unlock with \(lock.methodName)", systemImage: "faceid")
                     }
-                    .buttonStyle(.spectraPill).disabled(lock.isAuthenticating)
+                    .buttonStyle(.spectraMain).disabled(lock.isAuthenticating)
                 }
             }
         }

@@ -6,6 +6,8 @@ enum SpectraStyle {
     static let card = Color(light: 0xFFFFFF, dark: 0x18191C)
     /// The accent, dark enough to read as small text on a white card.
     static let accentText = Color(light: 0x00708F, dark: 0x8ED6EA)
+    /// Words on the accent.
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x00313F)
     /// Red marks a problem and nothing else.
     static let alertText = Color(light: 0xC9202B, dark: 0xF27C80)
     static let alert = Color(hex: 0xF04A50)
@@ -15,23 +17,36 @@ enum SpectraStyle {
     static let caution = Color(light: 0x8A5A00, dark: 0xE0B45C)
 }
 
-/// The one button that matters on an empty screen: the accent on a quiet capsule.
-struct SpectraPillStyle: ButtonStyle {
+/// The capsule of a button. The main one is filled with the accent, and a screen has one at most; the rest are quiet.
+private struct SpectraCapsule: ViewModifier {
+    var isMain: Bool
     @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(!isEnabled ? AnyShapeStyle(.tertiary) : AnyShapeStyle(isMain ? SpectraStyle.onAccent : SpectraStyle.accentText))
+            .background(isEnabled && isMain ? AnyShapeStyle(SpectraStyle.accentText) : AnyShapeStyle(.fill.tertiary), in: .capsule)
+    }
+}
+
+struct SpectraPillStyle: ButtonStyle {
+    var isMain = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
-            .foregroundStyle(isEnabled ? AnyShapeStyle(SpectraStyle.accentText) : AnyShapeStyle(.tertiary))
             .padding(.horizontal, 20)
             .frame(minHeight: 44)
-            .background(.fill.tertiary, in: .capsule)
+            .spectraCapsule(isMain: isMain)
             .opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(.capsule)
     }
 }
 
 extension ButtonStyle where Self == SpectraPillStyle {
+    /// What the screen is for.
+    static var spectraMain: SpectraPillStyle { SpectraPillStyle(isMain: true) }
+    /// Beside the main one, or where there is nothing to push to.
     static var spectraPill: SpectraPillStyle { SpectraPillStyle() }
 }
 
@@ -70,6 +85,9 @@ struct SpectraForm<Content: View>: View {
 extension View {
     /// The words under a card or on an empty screen: the system's grey is too pale for them.
     func footerText() -> some View { foregroundStyle(SpectraStyle.secondaryText) }
+
+    /// The look of `SpectraPillStyle` for a label whose button has to be borderless.
+    func spectraCapsule(isMain: Bool) -> some View { modifier(SpectraCapsule(isMain: isMain)) }
 }
 
 /// The page behind the cards: near black or near white, with two faint pools of light.

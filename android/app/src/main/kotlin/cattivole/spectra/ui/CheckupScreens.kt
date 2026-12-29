@@ -287,6 +287,7 @@ private fun LazyListScope.question(network: CheckupNetwork?, context: Context, m
                 Quiet(nameless(hasLocation, Permissions.isLocationOn(context)))
                 if (!hasLocation) SettingsButton()
             }
+            // Both look the same: a filled one would suggest the answer, and only the person knows it.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilledTonalButton(onClick = { onAnswer(true) }) { Text(tr("Yes, it is mine")) }
                 FilledTonalButton(onClick = { onAnswer(false) }) { Text(tr("No, someone else's")) }
@@ -407,7 +408,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
         if (record == null) return@SpectraScreen
         if (old) freeCard(key = "old") {
             Text(record.oldNote(), style = MaterialTheme.typography.bodyMedium)
-            FilledTonalButton(
+            Button(
                 onClick = {
                     nav.checkupHeader()
                     model.beginCheckup(opensResult = true, prepare = nav::checkupPreparation)

@@ -95,7 +95,7 @@ struct QRScanView: View {
             } actions: {
                 if let settings = URL(string: UIApplication.openSettingsURLString) {
                     Link("Open Settings", destination: settings)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.spectraMain)
                 }
                 photoButton
             }

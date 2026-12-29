@@ -79,14 +79,14 @@ struct StayView: View {
         }
         if runner.hasNetwork {
             Section {
-                button(Text("Check this network and Bluetooth")) { start(withNetwork: true) }
+                button(Text("Check this network and Bluetooth"), isMain: true) { start(withNetwork: true) }
             } footer: {
                 Text("Spectra asks the devices on this network what they are, without passwords or video. If the network's rules forbid this, choose “Bluetooth only”.")
                     .footerText()
             }
         }
         Section {
-            button(runner.hasSensor ? Text("Bluetooth and the sensor") : Text("Bluetooth only")) { start(withNetwork: false) }
+            button(runner.hasSensor ? Text("Bluetooth and the sensor") : Text("Bluetooth only"), isMain: !runner.hasNetwork) { start(withNetwork: false) }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if runner.hasSensor { Text("The sensor listens for devices nearby that keep sending. It does not join this network.") }
@@ -97,11 +97,11 @@ struct StayView: View {
         StayLimitsView()
     }
 
-    private func button(_ title: Text, _ action: @escaping () -> Void) -> some View {
+    private func button(_ title: Text, isMain: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             title.multilineTextAlignment(.center).padding(.vertical, 6).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.spectraPill)
+        .buttonStyle(SpectraPillStyle(isMain: isMain))
         // One of the two at a time.
         .disabled(runner.isAsking || checkup.isRunning)
         .listRowBackground(Color.clear)

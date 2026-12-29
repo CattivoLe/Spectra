@@ -324,7 +324,7 @@ struct NetworksView: View {
                             .footerText()
                     } actions: {
                         Button("Find sensor", action: openSensor)
-                            .buttonStyle(.spectraPill)
+                            .buttonStyle(.spectraMain)
                     }
                 } else if store.networks.isEmpty {
                     ContentUnavailableView(

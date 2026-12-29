@@ -304,7 +304,7 @@ private struct BLEDeviceList: View {
             } actions: {
                 if reason == .unauthorized, let url = URL(string: UIApplication.openSettingsURLString) {
                     Link("Open Settings", destination: url)
-                        .buttonStyle(.spectraPill)
+                        .buttonStyle(.spectraMain)
                 }
             }
         case .scanning:
@@ -318,7 +318,7 @@ private struct BLEDeviceList: View {
                     .footerText()
             } actions: {
                 Button("Scan", action: scanner.start)
-                    .buttonStyle(.spectraPill)
+                    .buttonStyle(.spectraMain)
             }
         }
     }

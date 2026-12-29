@@ -69,6 +69,8 @@ notes name.
   name says why it has none.
 - The answers to "Is this your network?" look like buttons, and a switched off Continue no longer
   flashes by (iOS)
+- The main button of a screen is filled with the accent: Start, Continue, Check, Create report, Scan.
+  The others are quiet, and the two answers to "Is this your network?" look the same.
 
 ## 2.3.0 (2026-12-27)
 

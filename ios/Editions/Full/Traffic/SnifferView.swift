@@ -16,11 +16,18 @@ struct SnifferView: View {
         @Bindable var sniffer = sniffer
         SpectraList {
             Section {
-                Button {
-                    Task { sniffer.running ? sniffer.stop() : await sniffer.start() }
-                } label: {
-                    Label(sniffer.running ? "Stop recording" : "Record traffic",
-                          systemImage: sniffer.running ? "stop.circle.fill" : "record.circle")
+                if !sniffer.running, sniffer.flows.isEmpty {
+                    Button { Task { await sniffer.start() } } label: {
+                        Label("Record traffic", systemImage: "record.circle").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.spectraMain)
+                } else {
+                    Button {
+                        Task { sniffer.running ? sniffer.stop() : await sniffer.start() }
+                    } label: {
+                        Label(sniffer.running ? "Stop recording" : "Record traffic",
+                              systemImage: sniffer.running ? "stop.circle.fill" : "record.circle")
+                    }
                 }
                 if sniffer.running || !sniffer.flows.isEmpty {
                     NavigationLink { LiveTrafficView() } label: {

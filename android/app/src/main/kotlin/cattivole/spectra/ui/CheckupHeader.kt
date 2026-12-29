@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -186,7 +187,7 @@ private fun StateRow(model: SpectraModel, latest: CheckupRecord?, nav: Assistant
                     Text(tr("Stop"), maxLines = 1, softWrap = false)
                 }
             }
-            latest == null -> FilledTonalButton(onClick = start, enabled = !model.stay.running) { Text(tr("Start##checkup"), maxLines = 1, softWrap = false) }
+            latest == null -> Button(onClick = start, enabled = !model.stay.running) { Text(tr("Start##checkup"), maxLines = 1, softWrap = false) }
             else -> FilledTonalIconButton(onClick = start, enabled = !model.stay.running) { Icon(Icons.Rounded.Refresh, contentDescription = tr("Repeat the checkup")) }
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -96,7 +97,7 @@ fun FlashScreen(model: SpectraModel, onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                FilledTonalButton(onClick = {
+                Button(onClick = {
                     flasher.flash(board.id)
                     confirm = null
                 }) { Text(tr("Flash")) }

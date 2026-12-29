@@ -235,9 +235,8 @@ struct CheckupHeader: View {
                 }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(SpectraStyle.accentText)
             .frame(minHeight: 44)
-            .background(.fill.tertiary, in: .capsule)
+            .spectraCapsule(isMain: !runner.isRunning && store.latest == nil)
         }
         // Borderless: in a List row any other style fires together with the words next to it.
         .buttonStyle(.borderless)
