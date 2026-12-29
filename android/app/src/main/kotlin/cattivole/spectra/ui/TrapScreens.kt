@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -267,6 +269,19 @@ private fun SavedNetworkChoice(names: List<String>, onChoose: (String) -> Unit) 
 
 private enum class TrapQuestion { SCAN, CLEAR, REMOVE }
 
+/**
+ * The notices of a trap go once its page is looked at, and so does the number on the app's icon. One that comes while
+ * the page is open stays until the person comes back to the page or leaves it: the phone may lie there with nobody near.
+ */
+@Composable
+private fun SeenNotices(model: SpectraModel, id: String) {
+    val lock by model.lock.state.collectAsState()
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    fun isLocked() = model.lock.state.value.locked && !model.demo
+    LaunchedEffect(id, inFront, lock.locked) { if (inFront && !isLocked()) model.traps.seen(id) }
+    DisposableEffect(id) { onDispose { if (!isLocked()) model.traps.seen(id) } }
+}
+
 /** One trap: how it stands and who has been there. */
 @Composable
 fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
@@ -275,6 +290,7 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
     // It scans again, or is not on the list any more: the page has nothing more to say.
     val isTrap = traps.roster[id]?.isTrap == true
     LaunchedEffect(isTrap) { if (!isTrap) nav.back() }
+    SeenNotices(model, id)
     var asked by remember { mutableStateOf<TrapQuestion?>(null) }
     asked?.let { question ->
         TrapDialog(question, onDismiss = { asked = null }) {

@@ -237,6 +237,9 @@ class TrapGuard private constructor(private val app: Context) {
         publish()
     }
 
+    /** The person has the trap's page before them: its notices have nothing more to tell. */
+    fun seen(id: String) = notices.removeShown(id)
+
     fun mute(visitor: String, isMuted: Boolean) {
         journal.mute(visitor, isMuted)
         publish()
