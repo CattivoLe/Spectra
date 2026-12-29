@@ -9,5 +9,10 @@
 	<!-- The name of the Wi-Fi the phone is on ("Access Wi-Fi Information", free). -->
 	<key>com.apple.developer.networking.wifi-info</key>
 	<true/>
+	<!-- Leaves the last scan for the widget. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.cattivole.probelab</string>
+	</array>
 </dict>
 </plist>

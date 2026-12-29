@@ -99,6 +99,35 @@ targetTemplates:
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
 
+  # "New devices" on the Home and Lock Screens: what the last scan left in the App Group.
+  SpectraWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WidgetExtension
+        excludes: ["*.entitlements"]
+      - Spectra/Widget
+      - Spectra/UI/SpectraStyle.swift
+      - Spectra/UI/FindingSign.swift
+      - Spectra/Localizable.xcstrings
+      - Spectra/PrivacyInfo.xcprivacy
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: WidgetExtension/Widget.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Config/Widget-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Spectra
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        STRING_CATALOG_GENERATE_SYMBOLS: NO
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_EMIT_LOC_STRINGS: YES
+        SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+
   # The shared tests, run by both editions; each adds the tests of its own folder.
   SpectraTests:
     type: bundle.unit-test
@@ -123,6 +152,7 @@ targets:
         product: NIOSSL
       - target: SpectraTunnel
       - target: SpectraShare
+      - target: SpectraWidget
     # The Store edition carries no images: its sensors update from veilixlab.com (SensorFirmware).
     postBuildScripts:
       - name: Embed firmware
@@ -159,6 +189,7 @@ targets:
         excludes: [Info.plist]
     dependencies:
       - target: SpectraStoreShare
+      - target: SpectraStoreWidget
     postBuildScripts:
       - &stripStrings
         name: Leave out strings of the Full edition
@@ -199,6 +230,26 @@ targets:
       base:
         CURRENT_PROJECT_VERSION: "5"
         PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab.share
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+  SpectraWidget:
+    templates: [SpectraWidget]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPECTRA_BUNDLE_ID).Widget
+        SPECTRA_APP_GROUP: group.cattivole.Spectra
+
+  SpectraStoreWidget:
+    templates: [SpectraWidget]
+    postBuildScripts:
+      - *stripStrings
+    settings:
+      base:
+        CURRENT_PROJECT_VERSION: "5"
+        PRODUCT_BUNDLE_IDENTIFIER: cattivole.probelab.widget
+        SPECTRA_APP_GROUP: group.cattivole.probelab
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         ENABLE_USER_SCRIPT_SANDBOXING: NO

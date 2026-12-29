@@ -76,6 +76,10 @@ notes name.
 - The Spectra Pro screen starts with the price and the button; what Pro adds comes below, the checkup
   report and the reminders first. While the price is loading, it no longer says that the App Store is
   not reachable. (App Store edition)
+- New devices widget for the Home and Lock Screens: how many devices have appeared on your network within
+  a day, their names on the medium size, and when the network was scanned. It shows the last scan and does
+  not scan by itself; after a day it says that the scan is old instead of "No new devices". Tap it to open
+  the LAN tab. The Lock Screen has no names, and with the Face ID lock on there are none anywhere. (iOS)
 
 ## 2.4.0 (2026-12-29)
 

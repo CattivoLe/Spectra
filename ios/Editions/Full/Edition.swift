@@ -22,7 +22,8 @@ final class Edition {
         webSecrets: "cattivole.Spectra.assistant.web",
         modelDownloads: "cattivole.Spectra.assistant.models",
         cardPrefix: "spectra-card:",
-        localNetworkProbe: "_spectra._tcp"
+        localNetworkProbe: "_spectra._tcp",
+        appGroup: "group.cattivole.Spectra"
     )
 
     /// "My sites" before the person changes them.

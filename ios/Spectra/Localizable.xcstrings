@@ -25839,6 +25839,16 @@
         }
       }
     },
+    "Names are hidden while Spectra is locked with Face ID.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена скрыты: Spectra закрыта Face ID."
+          }
+        }
+      }
+    },
     "Answers match an independent resolver (%lld sites)": {
       "extractionState": "manual",
       "localizations": {
@@ -27290,6 +27300,16 @@
         }
       }
     },
+    "Checked long ago": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка была давно"
+          }
+        }
+      }
+    },
     "Spectra asks the devices on this network what they are, without passwords or video. If the network's rules forbid this, choose “Bluetooth only”.": {
       "localizations": {
         "ru": {
@@ -27694,6 +27714,16 @@
         }
       }
     },
+    "Home": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дом"
+          }
+        }
+      }
+    },
     "How much data the sensor heard while it listened. A high rate may mean that a camera or a microphone is streaming.": {
       "localizations": {
         "ru": {
@@ -27774,12 +27804,62 @@
         }
       }
     },
+    "New devices": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые устройства"
+          }
+        }
+      }
+    },
+    "New ones will show from the next scan.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые появятся со следующего скана."
+          }
+        }
+      }
+    },
+    "New within a day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых за сутки"
+          }
+        }
+      }
+    },
+    "New within a day: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых за сутки: %lld"
+          }
+        }
+      }
+    },
     "No answer. The device may be off, asleep or no longer on the network.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Нет ответа. Устройство может быть выключено, спать или уже не быть в сети."
+          }
+        }
+      }
+    },
+    "No new devices": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых устройств нет"
           }
         }
       }
@@ -27834,6 +27914,16 @@
         }
       }
     },
+    "Not scanned yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скана ещё не было"
+          }
+        }
+      }
+    },
     "Now %lld dBm, from %lld to %lld": {
       "localizations": {
         "ru": {
@@ -27860,6 +27950,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Появилась только что и не сообщает, рядом ли её владелец. Делать ничего не нужно, если она не останется с вами."
+          }
+        }
+      }
+    },
+    "Open Spectra and scan the network.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте Spectra и просканируйте сеть."
           }
         }
       }
@@ -28263,6 +28363,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "дБм — сила сигнала. Чем ближе к нулю, тем лучше: −50 — сильный, −80 — слабый."
+          }
+        }
+      }
+    },
+    "Devices remembered: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройств запомнено: %lld"
+          }
+        }
+      }
+    },
+    "Devices that have appeared on your network within a day, as of the last scan.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто появился в вашей сети за сутки, по последнему скану."
           }
         }
       }

@@ -213,6 +213,7 @@ struct RootView: View {
     @State private var tab: Tab
     @State private var showSensor = false
     @State private var notice: SaveNotice?
+    @State private var widget = NewDevicesPublisher()
 
     init(showsWiFi: Bool) {
         _tab = State(initialValue: Tab.last(showsWiFi: showsWiFi))
@@ -242,6 +243,8 @@ struct RootView: View {
         let label = lanScanner.networkLabel
         Task { await NewDeviceNotifier.notify(found, networkLabel: label) }
     }
+
+    private func showOnWidget() { widget.scanned(lanScanner, hidesNames: assistant.lock.isEnabled) }
 
     private func followWebLinks() {
         webLinks.follow(lanScanner.sortedDevices, network: lanScanner.webLinkNetwork)
@@ -346,9 +349,19 @@ struct RootView: View {
             autosaveNow()
             announceNewDevices()
             followWebLinks()
+            showOnWidget()
+        }
+        // Told to forget the network's devices, the app forgets them here too.
+        .onChange(of: lanScanner.lastVerdict) { _, _ in showOnWidget() }
+        .onChange(of: assistant.lock.isEnabled, initial: true) { _, isEnabled in widget.show(hidesNames: isEnabled) }
+        .onOpenURL { url in
+            if NewDevices.isLink(url) { tabs.wanted = .lan }
         }
         // A device the user renamed takes its links along.
-        .onChange(of: lanScanner.labels.labels) { _, _ in followWebLinks() }
+        .onChange(of: lanScanner.labels.labels) { _, _ in
+            followWebLinks()
+            showOnWidget()
+        }
         .onChange(of: history.lastSave) { _, saved in
             guard let saved else { return }
             withAnimation(.spring(duration: 0.35)) { notice = saved }

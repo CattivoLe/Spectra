@@ -41,4 +41,6 @@ nonisolated struct StorageNames: Sendable {
     var cardPrefix: String
     /// The throwaway Bonjour service that asks for local network access; also in the edition's Info.plist.
     var localNetworkProbe: String
+    /// The App Group whose folder the app and its widget share; also in the entitlements of both.
+    var appGroup: String
 }
