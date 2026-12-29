@@ -32,7 +32,7 @@ struct ChannelsView: View {
                     } header: {
                         Text(Units.gigahertz(2.4))
                     } footer: {
-                        Text("Each hump is one network: its width is the channels it covers, its height how loud it is here.")
+                        Text("Each hump is one network: its width is the channels it covers, its height how strong the signal is here, in dBm.")
                             .footerText()
                     }
 

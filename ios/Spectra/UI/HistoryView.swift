@@ -447,7 +447,7 @@ private struct HistoryRows: View {
             }
         }
         if !entry.probes.isEmpty {
-            Text("\(entry.probes.count) probing")
+            Text("\(entry.probes.count) looking for a network")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(SpectraStyle.secondaryText)
         }

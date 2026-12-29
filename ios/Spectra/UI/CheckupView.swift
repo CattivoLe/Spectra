@@ -341,12 +341,8 @@ struct CheckupResultView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(CheckupTexts.verdict(verdict)).font(.title3.weight(.semibold))
                     Text(CheckupTexts.time(checkup)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+                    // What was left out is named once, with its reason, in its own section.
                     Text("Checked \(checkup.checkedCount) of \(CheckupBlock.allCases.count)").font(.subheadline)
-                    if !checkup.unchecked.isEmpty {
-                        Text("Not checked: \(CheckupTexts.inline(checkup.unchecked))")
-                            .font(.subheadline)
-                            .foregroundStyle(SpectraStyle.secondaryText)
-                    }
                 }
             }
             .padding(.vertical, 4)
@@ -361,9 +357,9 @@ struct CheckupResultView: View {
     }
 
     @ViewBuilder private func comparison(_ checkup: Checkup) -> some View {
-        if let comparison = store.comparison(of: checkup) {
+        if let comparison = store.comparison(of: checkup), comparison.isWorthShowing {
             Section("Since the last checkup") {
-                if comparison.fixed.isEmpty, comparison.new.isEmpty, comparison.gone.isEmpty {
+                if comparison.hasNoChanges {
                     Text(CheckupTexts.comparison(comparison))
                 } else {
                     // Closed: a long list would push what there is to do off the screen.

@@ -130,3 +130,69 @@ struct DeviceStage: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Words in thin capsules under the name on a stage, in the color of their urgency when they have one.
+struct StageMarks: View {
+    var words: [(Text, CheckupWeight?)]
+
+    var body: some View {
+        if !words.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { marks }
+                VStack(spacing: 6) { marks }
+            }
+            .padding(.top, 10)
+        }
+    }
+
+    private var marks: some View {
+        ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+            let ink = word.1?.color ?? SpectraStyle.accentText
+            word.0
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ink)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .overlay { Capsule().strokeBorder(ink.opacity(word.1 == nil ? 0.35 : 0.5)) }
+                .accessibilityLabel(word.1.map { Text("\($0.label): \(word.0)") } ?? word.0)
+        }
+    }
+}
+
+/// One of the things most often wanted, under a stage: a sign over a word, or beside it when the text is very large.
+struct StageAction: View {
+    var title: LocalizedStringKey
+    var symbol: String
+    var run: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Signs differ in height, and buttons side by side should not.
+    @ScaledMetric(relativeTo: .title3) private var signHeight = 26.0
+
+    var body: some View {
+        let inside = typeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
+        Button(action: run) {
+            inside {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .foregroundStyle(SpectraStyle.accentText)
+                    .frame(height: signHeight)
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    // Not .primary: a borderless button paints that in the accent.
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .background(SpectraStyle.card, in: .rect(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.08)) }
+            .contentShape(.rect(cornerRadius: 20))
+        }
+        .buttonStyle(.borderless)
+    }
+}

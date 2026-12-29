@@ -156,9 +156,7 @@ class CheckupReport(
         }
 
         private fun changes(comparison: CheckupComparison): Section? {
-            val same = comparison.fixed.isEmpty() && comparison.new.isEmpty() && comparison.gone.isEmpty()
-            // The first checkup of a network has nothing to be compared with.
-            if (same && comparison.since == null) return null
+            if (!comparison.isWorthShowing) return null
             val lists = listOf(
                 "Fixed" to shown(comparison.fixed, earlier = true),
                 "New##checkup" to shown(comparison.new, earlier = false),

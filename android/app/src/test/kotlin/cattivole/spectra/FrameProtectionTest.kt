@@ -77,7 +77,7 @@ class FrameProtectionTest {
 
     private fun card(ap: AssistantSnapshot.Wifi, deauth: Boolean = false): CardFacts {
         val findings = if (deauth) {
-            listOf(AssistantSnapshot.Finding("critical", "Deauth attack", "8 frames", listOf(ap.bssid.lowercase()), "deauthAttack"))
+            listOf(AssistantSnapshot.Finding("critical", "Devices are being forced off Wi‑Fi", "8 frames", listOf(ap.bssid.lowercase()), "deauthAttack"))
         } else {
             emptyList()
         }

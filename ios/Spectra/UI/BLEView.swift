@@ -298,7 +298,12 @@ private struct BLEDeviceList: View {
         switch scanner.state {
         case .unavailable(let reason):
             ContentUnavailableView {
-                Label(unavailableTitle(reason), systemImage: "wave.3.right.circle")
+                // Coming up is not a fault: it is only waited for.
+                if reason == .starting {
+                    ProgressView().controlSize(.large)
+                } else {
+                    Label(unavailableTitle(reason), systemImage: "wave.3.right.circle")
+                }
             } description: {
                 Text(unavailableText(reason))
                     .footerText()
@@ -493,10 +498,8 @@ struct BLEDeviceRow: View {
     }
 
     @ViewBuilder private var signal: some View {
-        Text("\(device.rssi)")
-            .font(.callout.monospacedDigit().weight(.semibold))
+        SignalLevel(rssi: device.rssi, font: .callout.monospacedDigit().weight(.semibold))
             .foregroundStyle(nearby ? .primary : .tertiary)
-            .accessibilityLabel("\(device.rssi) dBm")
         if nearby {
             Sparkline(values: device.samples.suffix(24).map(\.rssi), color: SpectraStyle.secondaryText)
                 .frame(width: 40, height: 14)
@@ -596,9 +599,7 @@ struct TrackerRow: View {
     }
 
     private var level: some View {
-        Text("\(device.rssi)")
-            .font(.callout.monospacedDigit().weight(.semibold))
-            .accessibilityLabel("\(device.rssi) dBm")
+        SignalLevel(rssi: device.rssi, font: .callout.monospacedDigit().weight(.semibold))
     }
 
     private var detail: String {

@@ -417,12 +417,12 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
             ) { Text(tr("Check up now")) }
         }
         verdict(record)
-        checkups.comparison(record)?.let { comparison ->
+        checkups.comparison(record)?.takeIf { it.isWorthShowing }?.let { comparison ->
             card(
                 header = tr("Since the last checkup"),
                 key = "comparison",
                 rows = buildList {
-                    if (comparison.fixed.isEmpty() && comparison.new.isEmpty() && comparison.gone.isEmpty()) {
+                    if (comparison.hasNoChanges) {
                         add { Words(comparison.title()) }
                     } else {
                         // Folded, so that a long list does not push the actions off the screen.
@@ -577,10 +577,8 @@ private fun LazyListScope.verdict(record: CheckupRecord) = card(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(tr(verdict.text), style = MaterialTheme.typography.titleLarge)
                     Text(dayTime(record.finishedAt), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // What was left out is named once, with its reason, in its own card.
                     Text(tr("Checked %d of %d", record.doneCount, CheckupBlock.entries.size), style = MaterialTheme.typography.bodyMedium)
-                    if (record.missed.isNotEmpty()) {
-                        Text(record.missedWords(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                 }
             }
         }

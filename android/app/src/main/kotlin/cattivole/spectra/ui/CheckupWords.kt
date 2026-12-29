@@ -96,14 +96,13 @@ internal fun patchDate(patch: String): String =
     runCatching { LocalDate.parse(patch).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault(patch)
 
 internal fun CheckupComparison.title(day: (Long) -> String = { shortDate(it) }): String {
-    val same = fixed.isEmpty() && new.isEmpty() && gone.isEmpty()
-    val since = since ?: return if (same) {
+    val since = since ?: return if (hasNoChanges) {
         tr("First checkup of this network: nothing to compare yet")
     } else {
         // The phone and what else does not depend on the network.
         tr("First checkup of this network. Apart from it: %d fixed, %d new", fixed.size, new.size)
     }
-    if (same) return tr("No changes since %s", day(since))
+    if (hasNoChanges) return tr("No changes since %s", day(since))
     return tr("Since the last checkup (%s): %d fixed, %d new", day(since), fixed.size, new.size)
 }
 

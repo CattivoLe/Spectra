@@ -82,6 +82,16 @@ notes name.
   Soon, an “i” for Good to know, a tick when all is well and a question mark for what was not checked.
   They replace the colored dots, the traffic light of the Internet tab, and the shields, seals and
   bulbs that used to say the same in different ways.
+- The first checkup of a network no longer has an empty "Since the last checkup", and what was not
+  checked is named in one place, with the reasons.
+- The page of a Wi-Fi network is laid out like the page of a device: the picture, the name once, whether
+  its protection is fine and what to do about it, then the buttons to watch it and to copy its name.
+- Without a sensor the Wi-Fi tab says what one adds, which boards fit and what they cost, about. Find
+  sensor starts the search at once instead of leading to a second button.
+- Bluetooth that is still starting is shown as waiting, not as a fault.
+- Plainer words on the Wi-Fi tab: "Devices are being forced off Wi‑Fi" instead of "Deauth attack",
+  "looking for a network" instead of "probing". Signal levels in the lists have their unit, dBm, with a
+  word on how to read it, and the band is no longer written twice above the channel chart.
 
 ## 2.3.0 (2026-12-27)
 

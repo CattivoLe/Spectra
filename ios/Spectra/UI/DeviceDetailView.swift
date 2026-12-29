@@ -186,30 +186,7 @@ struct DeviceDetailView: View {
         if device.isNew { words.append(("New", device.trust == .unknown ? standing : nil)) }
         if device.trust == .trusted { words.append(("Trusted", nil)) }
         if device.trust == .suspicious { words.append(("Suspicious", standing)) }
-        return Group {
-            if !words.isEmpty {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) { marks(words) }
-                    VStack(spacing: 6) { marks(words) }
-                }
-                .padding(.top, 10)
-            }
-        }
-    }
-
-    private func marks(_ words: [(LocalizedStringKey, CheckupWeight?)]) -> some View {
-        ForEach(Array(words.enumerated()), id: \.offset) { _, word in
-            let ink = word.1?.color ?? SpectraStyle.accentText
-            Text(word.0)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ink)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .overlay { Capsule().strokeBorder(ink.opacity(word.1 == nil ? 0.35 : 0.5)) }
-                .accessibilityLabel(word.1.map { Text("\($0.label): \(Text(word.0))") } ?? Text(word.0))
-        }
+        return StageMarks(words: words.map { (Text($0.0), $0.1) })
     }
 
     /// The things most often wanted from a device: its web page, its picture, a fresh look at its ports.
@@ -341,27 +318,7 @@ struct DeviceDetailView: View {
     }
 
     private func action(_ title: LocalizedStringKey, _ symbol: String, run: @escaping () -> Void) -> some View {
-        let inside = typeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
-        return Button(action: run) {
-            inside {
-                Image(systemName: symbol)
-                    .font(.title3)
-                    .foregroundStyle(SpectraStyle.accentText)
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    // Not .primary: a borderless button paints that in the accent.
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 62)
-            .background(SpectraStyle.card, in: .rect(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.08)) }
-            .contentShape(.rect(cornerRadius: 20))
-        }
-        .buttonStyle(.borderless)
+        StageAction(title: title, symbol: symbol, run: run)
     }
 
     // MARK: Sections

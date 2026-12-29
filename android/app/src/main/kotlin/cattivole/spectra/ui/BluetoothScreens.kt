@@ -146,6 +146,7 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
     val trackers = if (needle.isEmpty()) TrackerDetector.trackers(heard.filter { it.isNearby(now) }, now) else emptyList()
     val alarming = trackers.any { it.second.level == TrackerAssessment.Level.ALERT }
     val state = ble.state
+    val starting = (state as? DeviceBleScanner.State.Unavailable)?.why == DeviceBleScanner.Availability.STARTING
     val requestPermissions = LocalRequestPermissions.current
     SpectraScreen(
         title = "Bluetooth",
@@ -207,6 +208,8 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
         searchPlaceholder = tr("Name, company or address"),
         overlay = {
             when {
+                // Coming up is not a fault: nothing is crossed out for the second it takes.
+                heard.isEmpty() && starting -> EmptyState(Icons.Rounded.Bluetooth, tr("Starting Bluetooth…"), tr("This takes a second."), busy = true)
                 heard.isEmpty() && state is DeviceBleScanner.State.Unavailable -> EmptyState(
                     Icons.Rounded.BluetoothDisabled,
                     unavailableTitle(state.why),
@@ -254,8 +257,8 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
                         is DeviceBleScanner.State.Unavailable -> unavailableTitle(state.why)
                     },
                     detail = if (nearby == heard.size) tr("Nearby: %d", nearby) else tr("Nearby: %d · seen: %d", nearby, heard.size),
-                    tint = if (state is DeviceBleScanner.State.Unavailable) Spectra.colors.warning else MaterialTheme.colorScheme.primary,
-                    busy = ble.isScanning,
+                    tint = if (state is DeviceBleScanner.State.Unavailable && !starting) Spectra.colors.warning else MaterialTheme.colorScheme.primary,
+                    busy = ble.isScanning || starting,
                     onClick = {
                         if (ble.isScanning) ble.stop() else if (state !is DeviceBleScanner.State.Unavailable) ble.start()
                     },
@@ -529,7 +532,7 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
                 )
             }
             Text(
-                tr("avg %d · min %d · max %d", device.averageRssi, device.weakestRssi, device.strongestRssi),
+                tr("avg %d · min %d · max %d dBm", device.averageRssi, device.weakestRssi, device.strongestRssi),
                 style = MaterialTheme.typography.bodySmall.merge(Tabular),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

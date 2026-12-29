@@ -108,3 +108,19 @@ nonisolated enum Units {
             .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...1))))
     }
 }
+
+/// A level in a row of a list: a bare number would not say what it measures.
+struct SignalLevel: View {
+    var rssi: Int
+    var font = Font.callout.monospacedDigit()
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text("\(rssi)").font(font)
+            Text("dBm").font(.caption2).foregroundStyle(SpectraStyle.secondaryText)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(rssi) dBm")
+    }
+}

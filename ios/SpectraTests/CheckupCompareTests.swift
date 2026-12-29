@@ -119,6 +119,18 @@ struct CheckupCompareTests {
         #expect(CheckupRules.compare(current, with: [old]) { _ in true }.new == [])
     }
 
+    @Test func firstCheckupOfANetworkHasNothingToShow() {
+        let change = CheckupChange(rule: .ftp)
+        #expect(!CheckupComparison().isWorthShowing)
+        #expect(CheckupComparison(since: 9_100).isWorthShowing)
+        // The phone is compared on any network.
+        #expect(CheckupComparison(fixed: [change]).isWorthShowing)
+        #expect(CheckupComparison(new: [change]).isWorthShowing)
+        #expect(CheckupComparison(gone: [change]).isWorthShowing)
+        #expect(CheckupComparison(since: 9_100).hasNoChanges)
+        #expect(!CheckupComparison(since: 9_100, gone: [change]).hasNoChanges)
+    }
+
     // MARK: Recognising
 
     @Test func networkByNameByRouterAndNeverBySubnet() {

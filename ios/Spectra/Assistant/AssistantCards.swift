@@ -557,7 +557,7 @@ nonisolated enum AssistantCards {
         }
         if ap.clients > 0 { found.append(.init(risk: .info, text: String(localized: "\(ap.clients) devices connected to it."))) }
         if !s.sensorConnected {
-            found.append(.init(risk: .info, text: String(localized: "Without the sensor: no clients or deauth frames are seen.")))
+            found.append(.init(risk: .info, text: String(localized: "Without the sensor: connected devices and disconnect commands are not seen.")))
         }
         var steps: [CardStep] = []
         if s.sensorConnected, let quoted = jsonString(ap.bssid) {

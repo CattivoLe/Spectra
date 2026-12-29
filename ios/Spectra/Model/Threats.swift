@@ -66,19 +66,21 @@ enum Threats {
         deauths.filter { $0.severity >= leastDeauth }.map { event in
             let shielded = networks.first { $0.latest.bssid == event.bssid }.map { FrameProtection(auth: $0.latest.auth) == .required } ?? false
             let severity: Severity = event.severity == .critical && !shielded ? .critical : .warning
-            // As sure as the mark on the row: a few frames may also be a device leaving.
+            let network = networks.first { $0.id == event.bssid }
             let detail = String(
-                format: severity == .critical
-                    ? String(localized: "%d frames on channel %d — devices are being forced off %@.")
-                    : String(localized: "%d frames on channel %d — someone may be forcing devices off %@."),
-                event.count, event.channel, event.isBroadcast ? String(localized: "the network") : event.bssid.description
+                format: String(localized: "%d disconnect commands (deauth) on channel %d, network “%@”."),
+                event.count, event.channel, network.flatMap { $0.revealedSSID ?? $0.latest.ssid } ?? event.bssid.description
             )
+            // As sure as the mark on the row: a few frames may also be a device leaving.
+            let doubt = shielded
+                ? String(localized: "The network is protected from such commands (802.11w), so its devices ignore them.")
+                : severity == .critical ? nil : String(localized: "A device that leaves by itself sends a few of them too.")
             return Finding(
                 id: "deauth-\(event.id)",
                 kind: .deauthAttack,
                 severity: severity,
-                title: severity == .critical ? String(localized: "Deauth attack") : String(localized: "Deauth frames"),
-                detail: shielded ? detail + " " + String(localized: "The network requires protected management frames (802.11w), so its devices ignore them.") : detail,
+                title: severity == .critical ? String(localized: "Devices are being forced off Wi‑Fi") : String(localized: "Someone may be forcing devices off Wi‑Fi"),
+                detail: [detail, doubt].compactMap(\.self).joined(separator: " "),
                 networks: [event.bssid],
                 deauth: event
             )

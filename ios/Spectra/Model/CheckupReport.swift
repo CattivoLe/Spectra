@@ -88,13 +88,13 @@ extension CheckupReport {
 
     /// Empty when there is nothing to compare with.
     private static func lines(_ comparison: CheckupComparison, _ names: inout CheckupReportNames, day: (Date) -> String) -> [Line] {
+        guard comparison.isWorthShowing else { return [] }
         let lists = [
             (String(localized: "Fixed"), comparison.fixed, true),
             (String(localized: "checkup.compare.new", defaultValue: "New"), comparison.new, false),
             // The report is of its day, even of the last checkup.
             (CheckupTexts.gone(isCurrent: false), comparison.gone, true),
         ].filter { !$0.1.isEmpty }
-        guard comparison.since != nil || !lists.isEmpty else { return [] }
         var lines: [Line] = [.text(CheckupTexts.comparison(comparison, day: day))]
         for (label, changes, ofThen) in lists {
             lines.append(.label(label))

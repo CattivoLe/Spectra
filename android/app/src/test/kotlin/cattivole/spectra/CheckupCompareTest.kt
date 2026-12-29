@@ -3,6 +3,8 @@ package cattivole.spectra
 import cattivole.spectra.core.CheckupAction
 import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupBlockState
+import cattivole.spectra.core.CheckupChange
+import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.CheckupReason
 import cattivole.spectra.core.CheckupRecord
@@ -125,6 +127,19 @@ class CheckupCompareTest {
         val change = compare(checkup(2), checkup(1, action(CheckupRule.SCREEN_LOCK_OFF), network = null))
         assertEquals(listOf(CheckupRule.SCREEN_LOCK_OFF), change.fixed.map { it.rule })
         assertNull(change.since)
+    }
+
+    @Test
+    fun firstCheckupOfANetworkHasNothingToShow() {
+        val change = listOf(CheckupChange(CheckupRule.FTP))
+        assertFalse(CheckupComparison().isWorthShowing)
+        assertTrue(CheckupComparison(since = 9_100).isWorthShowing)
+        // The phone is compared on any network.
+        assertTrue(CheckupComparison(fixed = change).isWorthShowing)
+        assertTrue(CheckupComparison(new = change).isWorthShowing)
+        assertTrue(CheckupComparison(gone = change).isWorthShowing)
+        assertTrue(CheckupComparison(since = 9_100).hasNoChanges)
+        assertFalse(CheckupComparison(since = 9_100, gone = change).hasNoChanges)
     }
 
     // Recognising

@@ -559,4 +559,8 @@ nonisolated struct CheckupComparison: Equatable, Sendable {
     var new: [CheckupChange] = []
     /// Devices with a problem that are not on the network any more: not fixed, just away.
     var gone: [CheckupChange] = []
+
+    var hasNoChanges: Bool { fixed.isEmpty && new.isEmpty && gone.isEmpty }
+    /// The first checkup of a network has nothing to be compared with, and says nothing about it.
+    var isWorthShowing: Bool { since != nil || !hasNoChanges }
 }

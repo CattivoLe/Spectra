@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapVert
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
@@ -49,7 +51,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -64,6 +65,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import cattivole.spectra.core.CheckupWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.weight
 import cattivole.spectra.platform.WifiJoiner
@@ -73,11 +77,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.AccessPointReading
 import cattivole.spectra.core.AirSpectrumLayout
+import cattivole.spectra.core.NetworkVerdict
 import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.art
 import cattivole.spectra.core.stationArt
@@ -92,7 +95,6 @@ import cattivole.spectra.core.AuthMode
 import cattivole.spectra.core.Band
 import cattivole.spectra.core.Capabilities
 import cattivole.spectra.core.ChannelAdvisor
-import cattivole.spectra.core.Cipher
 import cattivole.spectra.core.DeauthEvent
 import cattivole.spectra.core.Threats
 import cattivole.spectra.core.WatchList
@@ -277,9 +279,13 @@ fun NetworksScreen(model: SpectraModel, nav: Navigator) {
                     icon = Icons.Rounded.WifiFind,
                     title = tr("No networks yet"),
                     body = phoneRadioNote(model)
-                        ?: tr("The phone lists what its own radio hears, including 5 GHz. A Cardputer adds clients, probe requests, deauth frames and hidden names."),
+                        ?: tr("The phone lists the networks its own radio hears, 5 GHz included. A sensor board also shows the devices connected to them, hidden names, and attempts to force devices off Wi‑Fi."),
                     action = tr("Find sensor"),
-                    onAction = nav::sensorTab,
+                    // One press both searches and opens the screen that shows what was found.
+                    onAction = {
+                        if (model.link.state == SensorLink.State.Idle) model.link.startSearching()
+                        nav.sensorTab()
+                    },
                 )
                 all.isEmpty() -> EmptyState(
                     icon = Icons.Rounded.Wifi,
@@ -362,8 +368,8 @@ fun NetworksScreen(model: SpectraModel, nav: Navigator) {
         if (needle.isEmpty()) cardSection(
             // Frames too few to be a threat. The rest stand under Threats, and one event is shown once.
             store.deauthEvents.filter { it.severity < Threats.LEAST_DEAUTH },
-            header = tr("Deauth detected"),
-            footer = tr("Deauthentication frames force devices off the network. A burst or a broadcast target suggests an active attack."),
+            header = tr("Disconnect commands heard"),
+            footer = tr("Such a command (deauth) makes a device leave Wi‑Fi. A few are normal as devices come and go. Many at once, or one sent to everyone, look like an attack."),
             key = { it.id },
             sectionKey = "deauth",
             dividerInset = 70.dp,
@@ -413,8 +419,8 @@ fun NetworksScreen(model: SpectraModel, nav: Navigator) {
         }
         cardSection(
             probes,
-            header = tr("Probing: %d", probes.size),
-            footer = tr("Devices sending probe requests nearby, revealing networks they have connected to before."),
+            header = tr("Looking for a network: %d", probes.size),
+            footer = tr("Devices nearby that call out for networks they were on before, and so give away the names."),
             key = { "probe-" + it.mac.text },
             sectionKey = "probes",
             dividerInset = 70.dp,
@@ -503,20 +509,23 @@ private fun Air(
             main = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (bands.size > 1) {
-                        for (band in bands.sorted()) ToggleChip(bandLabel(band), chosen == band, { onBand(if (chosen == band) null else band) })
+                        for (band in bands.sorted()) {
+                            // With no band chosen the list has them all, and the picture the first: its chip says which.
+                            val pictured = chosen == null && band == shown
+                            ToggleChip(
+                                bandLabel(band), chosen == band, { onBand(if (chosen == band) null else band) },
+                                icon = if (pictured) Icons.Rounded.Sensors else null,
+                                iconLabel = tr("In the picture"),
+                            )
+                        }
                     } else {
                         Text(bandLabel(shown), style = MaterialTheme.typography.titleSmall)
                     }
                 }
             },
             aside = {
-                // At a large font the caption is under the chips, so it starts where they do.
-                Column(horizontalAlignment = if (LocalDensity.current.fontScale > 1.3f) Alignment.Start else Alignment.End) {
-                    // With no band chosen the list has them all, and the picture the first.
-                    if (bands.size > 1 && chosen == null) Text(bandLabel(shown), style = MaterialTheme.typography.labelMedium)
-                    if (quietest != null) {
-                        Text(tr("quietest: channel %d", quietest), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                if (quietest != null) {
+                    Text(tr("quietest: channel %d", quietest), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
         )
@@ -668,7 +677,7 @@ fun NetworkRow(
 
 internal fun threatExplanation(finding: Threats.Finding): String = when (finding.kind) {
     Threats.Kind.DEAUTH_ATTACK ->
-        tr("Someone is sending frames that throw devices off the network. It is how handshakes are captured for password cracking and how devices are pushed toward a fake access point. The frames are listed below.")
+        tr("Someone is sending commands that make devices leave Wi‑Fi. This is done to record how a device logs in and then guess the password, or to push devices toward a fake access point. The commands are listed below.")
     Threats.Kind.EVIL_TWIN ->
         tr("Copies of one network that differ in security or maker can be an impostor waiting for devices that join by name. Compare the access points below and avoid the one you do not recognise.")
     Threats.Kind.STREAMING -> if (finding.sender != null) {
@@ -687,19 +696,21 @@ fun ThreatRow(finding: Threats.Finding, expanded: Boolean = false, onClick: (() 
         Threats.Kind.STREAMING -> if (finding.sender == null) DeviceArt.ROUTER else DeviceArt.CAMERA
     }
     val title = when (finding.kind) {
-        Threats.Kind.DEAUTH_ATTACK -> if (finding.severity == Threats.Severity.CRITICAL) tr("Deauth attack") else tr("Deauth frames")
+        Threats.Kind.DEAUTH_ATTACK -> if (finding.severity == Threats.Severity.CRITICAL) tr("Devices are being forced off Wi‑Fi") else tr("Someone may be forcing devices off Wi‑Fi")
         Threats.Kind.EVIL_TWIN -> tr("Possible evil twin")
         Threats.Kind.STREAMING -> if (finding.sender != null) tr("A device keeps sending data") else tr("Steady traffic")
     }
     val detail = when (finding.kind) {
         Threats.Kind.DEAUTH_ATTACK ->
-            // As sure as the mark on the row: a few frames may also be a device leaving.
-            if (finding.severity == Threats.Severity.CRITICAL) {
-                tr("%d frames on channel %d — devices are being forced off.", finding.frames, finding.channel)
-            } else {
-                tr("%d frames on channel %d — someone may be forcing devices off.", finding.frames, finding.channel)
-            } +
-                if (finding.shielded) " " + tr("The network requires protected management frames (802.11w), so its devices ignore them.") else ""
+            listOfNotNull(
+                tr("%d disconnect commands (deauth) on channel %d, network “%s”.", finding.frames, finding.channel, finding.name.orEmpty()),
+                // As sure as the mark on the row: a few frames may also be a device leaving.
+                when {
+                    finding.shielded -> tr("The network is protected from such commands (802.11w), so its devices ignore them.")
+                    finding.severity == Threats.Severity.CRITICAL -> null
+                    else -> tr("A device that leaves by itself sends a few of them too.")
+                },
+            ).joinToString(" ")
         Threats.Kind.EVIL_TWIN ->
             if (finding.differByAuth) {
                 tr("“%s” is on %d access points with different security.", finding.ssid ?: "", finding.apCount)
@@ -765,7 +776,7 @@ fun DeauthRow(event: DeauthEvent, severity: Threats.Severity? = null) {
         ),
     ) { open ->
         ListRow(
-            title = if (event.isBroadcast) tr("Broadcast deauth") else tr("Targeted deauth"),
+            title = if (event.isBroadcast) tr("Disconnecting everyone") else tr("Disconnecting one device"),
             subtitle = "${tr(event.reasonDescription)} → ${if (event.isBroadcast) tr("all devices") else event.target.text}",
             leading = { IconTile(sign.icon, tint) },
             // Under the words: beside the title it would leave no room for it.
@@ -879,46 +890,47 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
             dismissButton = { TextButton(onClick = { pendingJoin = null }) { Text(tr("Cancel")) } },
         )
     }
-    val protection = DangerScale.wifi(reading.auth, model.isOwn(network))
+    val verdict = NetworkVerdict.of(reading, model.isOwn(network))
     SpectraScreen(
-        title = networkName(network),
-        subtitle = if (snapshot) entry?.let { tr("Saved %s", dateTime(it.savedAt)) } else reading.bssid.text,
+        // The name is under the stage.
+        title = reading.bssid.text,
+        subtitle = if (snapshot) entry?.let { tr("Saved %s", dateTime(it.savedAt)) } else null,
         onBack = nav::back,
         actions = {
             if (!snapshot) {
                 AskAssistantButton(model, nav, subject = { cattivole.spectra.assistant.CardSubject.Wifi(reading.bssid.text) })
-                val watched = model.isWatched(reading.bssid.text)
-                IconButton(onClick = { model.toggleWatch(reading.bssid.text) }) {
-                    Icon(
-                        if (watched) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = if (watched) tr("Stop watching") else tr("Watch network"),
-                        tint = if (watched) Spectra.colors.warning else LocalContentColor.current,
-                    )
-                }
             }
         },
     ) {
-        freeCard("hero") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    networkName(network),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontStyle = if (reading.ssid == null && network.revealedSsid == null) FontStyle.Italic else FontStyle.Normal,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (network.revealedSsid != null) {
-                    Icon(Icons.Rounded.Visibility, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                }
-            }
-            Capsules(
-                listOf(
-                    bandLabel(reading.band) to null,
-                    reading.auth.shownName() to protection,
-                    (if (network.source == RadioSource.SENSOR) tr("Sensor") else tr("Phone")) to null,
-                ),
-                Modifier.padding(top = 8.dp),
+        item(key = "hero") {
+            NetworkHero(
+                network, verdict,
+                watched = model.isWatched(reading.bssid.text),
+                // A saved network is not on the air to be noticed.
+                onWatch = if (snapshot) null else ({ model.toggleWatch(reading.bssid.text) }),
             )
-            Spacer(Modifier.height(8.dp))
+        }
+        joinSsid?.let { ssid ->
+            val savedPassword = model.link.knownPassword(ssid)
+            connectionCard(
+                ssid = ssid,
+                method = reading.auth.joinMethod,
+                joiner = model.wifiJoiner,
+                savedPassword = savedPassword,
+                onConnectOpen = { join(ssid, null, reading.auth.raw) },
+                onConnectSaved = { join(ssid, savedPassword, reading.auth.raw) },
+                onNeedPassword = {
+                    passphrase = savedPassword.orEmpty()
+                    pendingJoin = ssid
+                },
+                onOpenPanel = { openWifiPanel(context) },
+            )
+        }
+        val notes = networkNotes(network)
+        if (notes.isNotEmpty()) {
+            card(header = tr("Notes"), key = "notes", rows = notes.map { (text, weight) -> { NoteRow(text, weight) } })
+        }
+        freeCard("signal", header = tr("Signal"), footer = tr(SIGNAL_FOOTNOTE)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     "${reading.rssi}",
@@ -940,22 +952,17 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
                 )
             }
             Text(
-                tr("avg %d · min %d · max %d", network.averageRssi, network.weakestRssi, network.strongestRssi),
+                tr("avg %d · min %d · max %d dBm", network.averageRssi, network.weakestRssi, network.strongestRssi),
                 style = MaterialTheme.typography.bodySmall.merge(Tabular),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(10.dp))
             SignalHistoryChart(network.samples.map { it.date to it.rssi }, qualityColor)
         }
-        val notes = networkNotes(network, protection)
-        if (notes.isNotEmpty()) {
-            card(header = tr("Notes"), key = "notes", rows = notes.map { (text, weight) -> { NoteRow(text, weight) } })
-        }
         card(
             header = tr("Identity"),
             key = "identity",
             rows = buildList {
-                add { InfoRow(tr("Name"), networkName(network), copyable = true) }
                 if (network.revealedSsid != null) add { InfoRow(tr("Broadcast name"), tr("Hidden")) }
                 (network.revealedSsid ?: reading.ssid)?.let { model.link.knownPassword(it) }?.let { password ->
                     add { InfoRow(tr("Password"), password, mono = true, copyable = true) }
@@ -1004,26 +1011,10 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
                 { InfoRow("WPS", if (reading.capabilities and Capabilities.WPS != 0) tr("On") else tr("Off")) },
             ),
         )
-        joinSsid?.let { ssid ->
-            val savedPassword = model.link.knownPassword(ssid)
-            connectionCard(
-                ssid = ssid,
-                method = reading.auth.joinMethod,
-                joiner = model.wifiJoiner,
-                savedPassword = savedPassword,
-                onConnectOpen = { join(ssid, null, reading.auth.raw) },
-                onConnectSaved = { join(ssid, savedPassword, reading.auth.raw) },
-                onNeedPassword = {
-                    passphrase = savedPassword.orEmpty()
-                    pendingJoin = ssid
-                },
-                onOpenPanel = { openWifiPanel(context) },
-            )
-        }
         cardSection(
             network.clients,
             header = tr("Clients: %d", network.clients.size),
-            footer = tr("Devices connected to this network, found through promiscuous-mode frame capture on the sensor."),
+            footer = tr("Devices connected to this network. The sensor finds them by listening to the air."),
             key = { "client-" + it.mac.text },
             sectionKey = "clients",
             dividerInset = 70.dp,
@@ -1032,7 +1023,7 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
             card(
                 header = tr("Traffic"),
                 key = "traffic",
-                footer = tr("Data frames seen during the promiscuous-mode capture window. A high bitrate may indicate streaming (cameras, microphones)."),
+                footer = tr("How much data the sensor heard while it listened. A high rate may mean that a camera or a microphone is streaming."),
                 rows = buildList {
                     add { InfoRow(tr("Volume"), byteSize(traffic.bytes)) }
                     add { InfoRow(tr("Packets"), "${traffic.packets}") }
@@ -1053,26 +1044,74 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
     }
 }
 
-/** Notes with their urgency; [protection] is that of the encryption itself. */
-private fun networkNotes(network: TrackedNetwork, protection: CheckupWeight?): List<Pair<String, CheckupWeight>> {
+/** Shown under a signal: what its numbers mean, for those who never met them. An English key. */
+internal const val SIGNAL_FOOTNOTE = "dBm is how strong the signal is. The closer to zero, the better: −50 is strong, −80 is weak."
+
+/** The picture, what the network is, what to think of it and what to do: enough without scrolling. */
+@Composable
+private fun NetworkHero(network: TrackedNetwork, verdict: NetworkVerdict, watched: Boolean, onWatch: (() -> Unit)?) {
+    val reading = network.latest
+    val copy = rememberCopier()
+    val ssid = network.revealedSsid ?: reading.ssid
+    val maker = listOfNotNull(network.vendorInfo?.deviceName, network.vendorInfo?.manufacturer, reading.bssid.vendor()).firstOrNull { it.isNotEmpty() }
+    val generation = Capabilities.generation(reading.capabilities, reading.phyNote)
+    StageHeader(
+        art = DeviceArt.ROUTER,
+        weight = verdict.weight,
+        scanning = false,
+        title = networkName(network),
+        about = listOfNotNull(maker, generation).filter { it != "—" }.joinToString(" · "),
+        marks = listOfNotNull(
+            bandLabel(reading.band) to null,
+            reading.auth.shownName() to verdict.weight.takeIf { verdict.kind != NetworkVerdict.Kind.SETTINGS },
+            (tr("Hidden name") to null).takeIf { network.revealedSsid != null },
+            (if (network.source == RadioSource.SENSOR) tr("Sensor") else tr("Phone")) to null,
+        ),
+    ) {
+        val title = tr(verdict.title, verdict.protection)
+        val advice = verdict.advice?.let { tr(it) }
+        val spoken = listOfNotNull(verdict.weight?.title(), title, advice).joinToString(". ")
+        Column(
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 16.dp).clearAndSetSemantics { contentDescription = spoken },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FindingMark(verdict.sign)
+                Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            }
+            if (advice != null) {
+                Text(advice, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+        }
+        BigButtons(
+            listOfNotNull(
+                onWatch?.let { BigButton(if (watched) tr("Stop watching") else tr("Watch network"), if (watched) Icons.Rounded.Star else Icons.Rounded.StarBorder, onClick = it) },
+                if (ssid != null) {
+                    BigButton(tr("Copy name"), Icons.Rounded.ContentCopy) { copy(tr("Name"), ssid) }
+                } else {
+                    BigButton(tr("Copy BSSID"), Icons.Rounded.ContentCopy) { copy("BSSID", reading.bssid.text) }
+                },
+            ),
+        )
+    }
+}
+
+/** What the verdict does not say: which settings weaken the protection, and what is good to know. */
+private fun networkNotes(network: TrackedNetwork): List<Pair<String, CheckupWeight>> {
     val reading = network.latest
     val notes = mutableListOf<Pair<String, CheckupWeight>>()
-    when (reading.auth.strength) {
-        AuthMode.Strength.NONE -> notes += tr("Open network: traffic is not encrypted, anyone nearby can read it.") to (protection ?: CheckupWeight.SOON)
-        AuthMode.Strength.WEAK -> notes += tr("%s is obsolete and can be broken in minutes.", reading.auth.name) to (protection ?: CheckupWeight.SOON)
-        else -> Unit
-    }
-    if (reading.capabilities and Capabilities.WPS != 0) {
+    if (NetworkVerdict.hasWps(reading)) {
         notes += tr("WPS is on. Its PIN method is a known weak point; turn it off if this is your router.") to CheckupWeight.SOON
     }
-    if (reading.groupCipher == Cipher.TKIP || reading.pairwiseCipher == Cipher.TKIP) {
+    if (NetworkVerdict.hasTkip(reading)) {
         notes += tr("TKIP is enabled for old devices and weakens the whole network.") to CheckupWeight.SOON
     }
     if (reading.bssid.isLocallyAdministered) {
         notes += tr("Randomised address: usually a phone hotspot, a guest network or a mesh node.") to CheckupWeight.TIP
     }
     if (network.revealedSsid != null) {
-        notes += tr("Hidden SSID revealed from a probe response or association frame — the AP hides its name from beacons.") to CheckupWeight.TIP
+        notes += tr("This network hides its name. The sensor heard it when a device was connecting.") to CheckupWeight.TIP
     }
     return notes
 }
@@ -1317,7 +1356,7 @@ fun ClientDetail(model: SpectraModel, nav: Navigator, mac: MacAddress?, entryId:
                 title = client.displayName,
                 about = client.mac.text,
                 marks = listOfNotNull(
-                    (if (client.isAssociated) tr("Connected") else tr("Probing")) to null,
+                    (if (client.isAssociated) tr("Connected") else tr("Looking for a network")) to null,
                     (tr("Random") to null).takeIf { client.mac.isLocallyAdministered },
                 ),
             )
@@ -1338,7 +1377,7 @@ fun ClientDetail(model: SpectraModel, nav: Navigator, mac: MacAddress?, entryId:
                         add { InfoRow(tr("Receives"), bitrate(sent.downBytes, sent.listenMs) ?: "") }
                     }
                 }
-                add { InfoRow(tr("Associated"), if (client.isAssociated) tr("Yes") else tr("Probe only")) }
+                add { InfoRow(tr("Associated"), if (client.isAssociated) tr("Yes") else tr("No, only looking for networks")) }
                 if (ap != null) {
                     add { InfoRow(tr("Network"), networkName(ap), valueColor = MaterialTheme.colorScheme.primary, onClick = { nav.network(ap.id, entryId) }) }
                 }
@@ -1346,7 +1385,7 @@ fun ClientDetail(model: SpectraModel, nav: Navigator, mac: MacAddress?, entryId:
         )
         if (probe != null) {
             card(
-                header = tr("Probes"),
+                header = tr("Networks it looks for"),
                 key = "probes",
                 rows = listOf(
                     { InfoRow(tr("Channel"), "${probe.channel}") },
@@ -1416,7 +1455,7 @@ fun ChannelsScreen(model: SpectraModel, nav: Navigator) {
             freeCard(
                 "spectrum-24",
                 header = tr("2.4 GHz"),
-                footer = tr("Each hump is one network: its width is the channels it covers, its height how loud it is here."),
+                footer = tr("Each hump is one network: its width is the channels it covers, its height how strong the signal is here, in dBm."),
                 padding = androidx.compose.foundation.layout.PaddingValues(start = 8.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
             ) { ChannelSpectrum(twoFour) }
             val best = ChannelAdvisor.recommendation(twoFour)

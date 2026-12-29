@@ -82,7 +82,8 @@ object Threats {
      */
     private fun deauthFindings(deauths: List<DeauthEvent>, networks: List<TrackedNetwork>): List<Finding> =
         deauths.filter { it.severity >= LEAST_DEAUTH }.map { event ->
-            val shielded = networks.firstOrNull { it.latest.bssid == event.bssid }?.let { FrameProtection.of(it.latest) == FrameProtection.REQUIRED } ?: false
+            val network = networks.firstOrNull { it.latest.bssid == event.bssid }
+            val shielded = network?.let { FrameProtection.of(it.latest) == FrameProtection.REQUIRED } ?: false
             Finding(
                 id = "deauth-${event.id}",
                 kind = Kind.DEAUTH_ATTACK,
@@ -92,6 +93,7 @@ object Threats {
                 channel = event.channel,
                 broadcast = event.isBroadcast,
                 targetBssid = event.bssid.text,
+                name = network?.let { it.revealedSsid ?: it.latest.ssid } ?: event.bssid.text,
                 networks = listOf(event.bssid),
                 deauth = event,
             )

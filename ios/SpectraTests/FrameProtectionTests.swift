@@ -29,7 +29,7 @@ struct FrameProtectionTests {
         s.wifi = [ap]
         s.sensorConnected = true
         if deauth {
-            s.findings = [.init(severity: "critical", title: "Deauth attack", detail: "8 frames", bssids: [ap.bssid.lowercased()], kind: "deauthAttack")]
+            s.findings = [.init(severity: "critical", title: "Devices are being forced off Wi‑Fi", detail: "8 frames", bssids: [ap.bssid.lowercased()], kind: "deauthAttack")]
         }
         return AssistantCards.wifi(s, bssid: ap.bssid, now: now)
     }
@@ -75,7 +75,7 @@ struct FrameProtectionTests {
         }
         let event = DeauthEvent(source: BSSID(bytes: [1, 2, 3, 4, 5, 6]), target: BSSID(bytes: [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
                                 bssid: BSSID(bytes: [1, 2, 3, 4, 5, 6]), reason: 7, rssi: -40, channel: 6, count: 8)
-        let note = String(localized: "The network requires protected management frames (802.11w), so its devices ignore them.")
+        let note = String(localized: "The network is protected from such commands (802.11w), so its devices ignore them.")
         let plain = Threats.assess(networks: [tracked(.wpa2PSK)], deauths: [event])
         #expect(plain.first?.severity == .critical)
         #expect(plain.first?.detail.contains(note) == false)

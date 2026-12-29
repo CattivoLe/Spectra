@@ -81,6 +81,50 @@
         }
       }
     },
+    "%d disconnect commands (deauth) on channel %d, network “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команд отключения (deauth): %d, канал %d, сеть «%@»."
+          }
+        }
+      }
+    },
+    "%lld looking for a network": {
+      "localizations": {
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ищут сеть"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ищут сеть"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ищет сеть"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ищут сеть"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld more": {
       "localizations": {
         "ru": {
@@ -91,12 +135,32 @@
         }
       }
     },
+    "A device that leaves by itself sends a few of them too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько таких команд бывает и тогда, когда устройство уходит само."
+          }
+        }
+      }
+    },
     "A few things are worth fixing": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Кое-что стоит исправить"
+          }
+        }
+      }
+    },
+    "A router setting weakens the protection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защиту ослабляет настройка роутера"
           }
         }
       }
@@ -127,6 +191,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "О приложении"
+          }
+        }
+      }
+    },
+    "about $%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "около $%lld"
           }
         }
       }
@@ -227,6 +301,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сайтов сколько угодно"
+          }
+        }
+      }
+    },
+    "Anyone can join, but people nearby cannot read what you send.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключиться может любой, но прочитать ваш трафик люди рядом не смогут."
+          }
+        }
+      }
+    },
+    "Anyone nearby can join it and see your devices. Set a password in the router.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любой рядом может подключиться и увидеть ваши устройства. Задайте пароль в роутере."
           }
         }
       }
@@ -437,6 +531,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Автосохранение выключено. Чтобы запись попала сюда, нажмите кнопку сохранения на экране скана или проверки."
+          }
+        }
+      }
+    },
+    "avg %lld · min %lld · max %lld dBm": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сред. %1$lld · мин. %2$lld · макс. %3$lld дБм"
           }
         }
       }
@@ -925,6 +1029,16 @@
         }
       }
     },
+    "dBm is how strong the signal is. The closer to zero, the better: −50 is strong, −80 is weak.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дБм — сила сигнала. Чем ближе к нулю, тем лучше: −50 — сильный, −80 — слабый."
+          }
+        }
+      }
+    },
     "Delete all checkups": {
       "localizations": {
         "ru": {
@@ -992,6 +1106,36 @@
         }
       }
     },
+    "Devices are being forced off Wi‑Fi": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства отключают от Wi‑Fi"
+          }
+        }
+      }
+    },
+    "Devices connected to this network. The sensor finds them by listening to the air.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства, подключённые к этой сети. Сенсор находит их, слушая эфир."
+          }
+        }
+      }
+    },
+    "Devices nearby that call out for networks they were on before, and so give away the names.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства рядом, которые зовут сети, где бывали раньше, и этим выдают их имена."
+          }
+        }
+      }
+    },
     "Devices on the network": {
       "localizations": {
         "ru": {
@@ -1022,12 +1166,42 @@
         }
       }
     },
+    "Disconnect commands heard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замечены команды отключения"
+          }
+        }
+      }
+    },
     "Disconnect “%@” from the network": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Отключите «%@» от сети"
+          }
+        }
+      }
+    },
+    "Disconnecting everyone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключают всех"
+          }
+        }
+      }
+    },
+    "Disconnecting one device": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключают одно устройство"
           }
         }
       }
@@ -1138,6 +1312,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Каждый проброс — дверь из интернета в вашу сеть. Эти ведут на устройство, которое сейчас не нашлось."
+          }
+        }
+      }
+    },
+    "Each hump is one network: its width is the channels it covers, its height how strong the signal is here, in dBm.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый холм — одна сеть: ширина показывает, какие каналы она занимает, высота — насколько сильный здесь сигнал, в дБм."
           }
         }
       }
@@ -1333,12 +1517,42 @@
         }
       }
     },
+    "Has a screen, a keyboard and a battery, and also works without the phone. Hears 2.4 GHz only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть экран, клавиатура и батарея, работает и без телефона. Слышит только 2,4 ГГц."
+          }
+        }
+      }
+    },
+    "Hears both 2.4 and 5 GHz, so it finds the most networks. No screen: you see everything on the phone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слышит и 2,4, и 5 ГГц, поэтому находит больше всего сетей. Экрана нет: всё видно на телефоне."
+          }
+        }
+      }
+    },
     "Hidden by you: %lld": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Скрыто вами: %lld"
+          }
+        }
+      }
+    },
+    "Hidden name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытое имя"
           }
         }
       }
@@ -1369,6 +1583,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Домашняя сеть"
+          }
+        }
+      }
+    },
+    "How much data the sensor heard while it listened. A high rate may mean that a camera or a microphone is streaming.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сколько данных сенсор услышал, пока слушал. Высокая скорость может означать, что идёт поток с камеры или микрофона."
           }
         }
       }
@@ -1513,6 +1737,16 @@
         }
       }
     },
+    "If this is your router, turn off what is named below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если это ваш роутер, отключите в нём то, что названо ниже."
+          }
+        }
+      }
+    },
     "If you did not install Redis, find out which program on this device brought it along.": {
       "localizations": {
         "ru": {
@@ -1653,6 +1887,16 @@
         }
       }
     },
+    "In the picture": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На картинке"
+          }
+        }
+      }
+    },
     "In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check.": {
       "localizations": {
         "ru": {
@@ -1693,23 +1937,22 @@
         }
       }
     },
-    "iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.": {
-      "extractionState": "manual",
+    "iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. It also hears what no phone does: the devices connected to a network, the networks that devices look for, hidden names, and attempts to force devices off Wi‑Fi.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Приложения на iPhone не могут получить список сетей Wi-Fi вокруг, поэтому Spectra использует плату-сенсор как радиомодуль. Cardputer, ESP32-S3 и WROOM-32 слышат 2,4 ГГц. ESP32-C5 слышит ещё и 5 ГГц. Платой без экрана управляет телефон."
+            "value": "Приложения на iPhone не могут получить список сетей Wi‑Fi вокруг, поэтому Spectra использует плату-сенсор как радиомодуль. Она слышит и то, чего не слышит ни один телефон: подключённые к сети устройства, сети, которые устройства ищут, скрытые имена и попытки отключить устройства от Wi‑Fi."
           }
         }
       }
     },
-    "iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.": {
+    "iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor: a small board that you buy once.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "iPhone сам не показывает список сетей Wi‑Fi вокруг. Spectra слышит их через плату-сенсор."
+            "value": "iPhone сам не показывает список сетей Wi‑Fi вокруг. Spectra слышит их через сенсор — небольшую плату, которую покупают один раз."
           }
         }
       }
@@ -1720,6 +1963,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Это ваша сеть?"
+          }
+        }
+      }
+    },
+    "It is easy to break. Choose WPA2 or WPA3 in the router.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её легко взломать. Выберите в роутере WPA2 или WPA3."
+          }
+        }
+      }
+    },
+    "It is easy to break. Use mobile data for passwords, payments and work.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её легко взломать. Для паролей, платежей и работы включайте мобильную сеть."
           }
         }
       }
@@ -1740,6 +2003,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оно не будет влиять на итог в этой сети. Вернётся само, если станет важнее или та же проблема появится у другого устройства."
+          }
+        }
+      }
+    },
+    "Its protection is out of date: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защита устарела: %@"
           }
         }
       }
@@ -1989,6 +2262,26 @@
         }
       }
     },
+    "Networks around you and how well they are protected, the devices connected to them, hidden names, quiet channels, and attempts to force devices off Wi‑Fi.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сети вокруг и насколько хорошо они защищены, подключённые к ним устройства, скрытые имена, свободные каналы и попытки отключить устройства от Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Networks it looks for": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какие сети ищет"
+          }
+        }
+      }
+    },
     "new %lld": {
       "localizations": {
         "ru": {
@@ -2059,6 +2352,26 @@
         }
       }
     },
+    "No password on this network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть без пароля"
+          }
+        }
+      }
+    },
+    "No password, but traffic is encrypted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароля нет, но трафик шифруется"
+          }
+        }
+      }
+    },
     "No permission": {
       "localizations": {
         "ru": {
@@ -2079,6 +2392,26 @@
         }
       }
     },
+    "No problems with the protection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С защитой всё в порядке"
+          }
+        }
+      }
+    },
+    "No screen or battery. Hears 2.4 GHz only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без экрана и батареи. Слышит только 2,4 ГГц."
+          }
+        }
+      }
+    },
     "No Spectra Pro purchase was found for this Apple Account.": {
       "localizations": {
         "ru": {
@@ -2095,6 +2428,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось получить ответ"
+          }
+        }
+      }
+    },
+    "No, only looking for networks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет, только ищет сети"
           }
         }
       }
@@ -2370,6 +2713,16 @@
         }
       }
     },
+    "One is enough. The prices are approximate, as of December 2026, without delivery.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Достаточно одной. Цены примерные, на декабрь 2026 года, без доставки."
+          }
+        }
+      }
+    },
     "One purchase, yours for good, shared with your family.": {
       "localizations": {
         "ru": {
@@ -2606,6 +2959,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Или смените DNS только на этом телефоне: «Настройки» → Wi‑Fi → значок «i» рядом с сетью → «Настройка DNS»."
+          }
+        }
+      }
+    },
+    "People nearby can overhear what is sent without encryption. Use mobile data for passwords, payments and work.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Люди рядом могут подслушать всё, что передаётся без шифрования. Для паролей, платежей и работы включайте мобильную сеть."
+          }
+        }
+      }
+    },
+    "Someone is sending commands that make devices leave Wi‑Fi. This is done to record how a device logs in and then guess the password, or to push devices toward a fake access point. The commands are listed below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто-то рассылает команды, по которым устройства отключаются от Wi‑Fi. Так записывают вход устройства в сеть, чтобы потом подобрать пароль, или подталкивают устройства к поддельной точке доступа. Сами команды показаны ниже."
+          }
+        }
+      }
+    },
+    "Someone may be forcing devices off Wi‑Fi": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возможно, устройства отключают от Wi‑Fi"
+          }
+        }
+      }
+    },
+    "Spectra cannot judge it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectra не может её оценить."
+          }
+        }
+      }
+    },
+    "Such a command (deauth) makes a device leave Wi‑Fi. A few are normal as devices come and go. Many at once, or one sent to everyone, look like an attack.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По такой команде (deauth) устройство отключается от Wi‑Fi. Несколько штук — обычное дело: устройства приходят и уходят. Много сразу или команда для всех похожи на атаку."
+          }
+        }
+      }
+    },
+    "The cheapest one. No screen or battery. Hears 2.4 GHz only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая дешёвая. Без экрана и батареи. Слышит только 2,4 ГГц."
+          }
+        }
+      }
+    },
+    "The network is protected from such commands (802.11w), so its devices ignore them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть защищена от таких команд (802.11w), поэтому её устройства на них не реагируют."
           }
         }
       }
@@ -3784,6 +4207,16 @@
         }
       }
     },
+    "This network hides its name. The sensor heard it when a device was connecting.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть скрывает своё имя. Сенсор услышал его, когда подключалось устройство."
+          }
+        }
+      }
+    },
     "This tag is away from its owner and has stayed near you. It may be here by accident, or someone may have left it.": {
       "localizations": {
         "ru": {
@@ -3914,6 +4347,16 @@
         }
       }
     },
+    "Turn off what is named below in the router.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключите в роутере то, что названо ниже."
+          }
+        }
+      }
+    },
     "Turn off what you do not use.": {
       "localizations": {
         "ru": {
@@ -3950,6 +4393,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Наберите в браузере https:// перед адресом роутера."
+          }
+        }
+      }
+    },
+    "Unknown kind of protection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неизвестный вид защиты"
           }
         }
       }
@@ -4015,6 +4468,26 @@
         }
       }
     },
+    "What it will show": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что он покажет"
+          }
+        }
+      }
+    },
+    "Which board to buy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какую плату купить"
+          }
+        }
+      }
+    },
     "Without names you can send the report to a technician or your provider": {
       "localizations": {
         "ru": {
@@ -4031,6 +4504,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Без Pro история и прошлые осмотры показывают последние %lld дней. Старые записи сохраняются и вернутся с Pro."
+          }
+        }
+      }
+    },
+    "Without the sensor: connected devices and disconnect commands are not seen.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без сенсора: подключённые устройства и команды отключения не видны."
+          }
+        }
+      }
+    },
+    "Wi‑Fi needs a sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для Wi‑Fi нужен сенсор"
           }
         }
       }
@@ -4659,16 +5152,6 @@
         }
       }
     },
-    "%@ is obsolete and can be broken in minutes.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ устарел, его можно взломать за минуты."
-          }
-        }
-      }
-    },
     "%@ of %@": {
       "localizations": {
         "ru": {
@@ -4762,24 +5245,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@: открытая сеть с таким именем сейчас рядом — устройство подключится к ней само, а имя легко подделать."
-          }
-        }
-      }
-    },
-    "%d frames on channel %d — devices are being forced off %@.": {
-      "comment": "A warning about a deauth attack, or a warning about a number of deauth frames on a network. The first argument is the number of deauth frames. The second argument is the channel on which the attack occurred. The third argument is the network being attacked.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$d frames on channel %2$d — devices are being forced off %3$@."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Кадров на канале %2$d: %1$d — устройства принудительно отключают от %3$@."
           }
         }
       }
@@ -5064,40 +5529,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Портов отвечает из интернета: %lld. До того, что за ними, может добраться любой в сети."
-          }
-        }
-      }
-    },
-    "%lld probing": {
-      "localizations": {
-        "ru": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld ищут сеть"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld ищут сеть"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld ищет сеть"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld ищут сеть"
-                }
-              }
-            }
           }
         }
       }
@@ -6396,16 +6827,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Широковещание"
-          }
-        }
-      }
-    },
-    "Broadcast deauth": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Широковещательный deauth"
           }
         }
       }
@@ -7918,16 +8339,6 @@
         }
       }
     },
-    "Data frames seen during the promiscuous-mode capture window. A high bitrate may indicate streaming (cameras, microphones).": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Кадры данных, услышанные сенсором в эфире. Высокая скорость может означать поток с камеры или микрофона."
-          }
-        }
-      }
-    },
     "Database": {
       "extractionState": "manual",
       "localizations": {
@@ -7935,50 +8346,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "База данных"
-          }
-        }
-      }
-    },
-    "Deauth attack": {
-      "comment": "Title of a warning notification when a deauth attack is detected.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deauth-атака"
-          }
-        }
-      }
-    },
-    "Deauth detected": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Обнаружен deauth"
-          }
-        }
-      }
-    },
-    "Deauth frames": {
-      "comment": "Text describing deauth frames.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deauth-кадры"
-          }
-        }
-      }
-    },
-    "Deauthentication frames force devices off the network. A burst or broadcast targets suggest an active attack.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Кадры деаутентификации выбрасывают устройства из сети. Серия таких кадров или рассылка всем сразу — признак атаки."
           }
         }
       }
@@ -8185,27 +8552,6 @@
         }
       }
     },
-    "Devices connected to this network, found through promiscuous-mode frame capture on the sensor.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Устройства, подключённые к этой сети. Сенсор находит их, слушая кадры в эфире."
-          }
-        }
-      }
-    },
-    "Devices sending probe requests nearby, revealing networks they have connected to before.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Устройства поблизости, рассылающие probe-запросы. Видны сети, к которым они подключались ранее."
-          }
-        }
-      }
-    },
     "Direction": {
       "comment": "Series name for the throughput data",
       "isCommentAutoGenerated": true,
@@ -8382,16 +8728,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "адрес почты"
-          }
-        }
-      }
-    },
-    "Each hump is one network: its width is the channels it covers, its height how loud it is here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Каждый холм — одна сеть: ширина показывает, какие каналы она занимает, высота — насколько громко она слышна здесь."
           }
         }
       }
@@ -9457,16 +9793,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скрыто"
-          }
-        }
-      }
-    },
-    "Hidden SSID revealed from a probe response or association frame — the AP hides its name from beacons.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скрытое имя раскрыто из ответа на probe-запрос или кадра ассоциации: в маяках точка доступа его не передаёт."
           }
         }
       }
@@ -12692,16 +13018,6 @@
         }
       }
     },
-    "Open network: traffic is not encrypted, anyone nearby can read it.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Открытая сеть: трафик не шифруется, его может прочитать любой поблизости."
-          }
-        }
-      }
-    },
     "Open ports were checked against known weak services.": {
       "extractionState": "manual",
       "localizations": {
@@ -13238,30 +13554,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Частная сеть"
-          }
-        }
-      }
-    },
-    "Probe only": {
-      "comment": "Value for a row in a client detail view that indicates whether a client is only being probed.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Только поиск"
-          }
-        }
-      }
-    },
-    "Probes": {
-      "comment": "A section of a client detail view that shows the probe information of a client.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запросы"
           }
         }
       }
@@ -14782,16 +15074,6 @@
         }
       }
     },
-    "Someone is sending frames that throw devices off the network. It is how handshakes are captured for password cracking and how devices are pushed toward a fake access point. The frames are listed below.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Кто-то рассылает кадры, которые выбрасывают устройства из сети. Так перехватывают рукопожатия для подбора пароля и подталкивают устройства к поддельной точке доступа. Кадры перечислены ниже."
-          }
-        }
-      }
-    },
     "Sort by": {
       "localizations": {
         "ru": {
@@ -15354,16 +15636,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Цель"
-          }
-        }
-      }
-    },
-    "Targeted deauth": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Направленный deauth"
           }
         }
       }
@@ -17965,22 +18237,6 @@
         }
       }
     },
-    "avg %lld · min %lld · max %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "avg %1$lld · min %2$lld · max %3$lld"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "сред. %1$lld · мин. %2$lld · макс. %3$lld"
-          }
-        }
-      }
-    },
     "broadcast": {
       "comment": "Text describing a device that is broadcasting on the local area network.",
       "isCommentAutoGenerated": true,
@@ -18308,18 +18564,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ФНС"
-          }
-        }
-      }
-    },
-    "the network": {
-      "comment": "A warning about a deauth attack. The first argument is the number of deauth frames. The second argument is the Wi-Fi channel. The third argument is the network being attacked.",
-      "isCommentAutoGenerated": true,
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "сети"
           }
         }
       }
@@ -20821,17 +21065,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Если включить интернет («Осмотр» → ⋯ → «Интернет»), обе кнопки ещё ищут в сети модель устройства и известные проблемы."
-          }
-        }
-      }
-    },
-    "Without the sensor: no clients or deauth frames are seen.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Без сенсора: клиенты и кадры деаутентификации не видны."
           }
         }
       }
@@ -24560,17 +24793,6 @@
         }
       }
     },
-    "The network requires protected management frames (802.11w), so its devices ignore them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сеть требует защиты управляющих кадров (802.11w), поэтому её устройства на них не реагируют."
-          }
-        }
-      }
-    },
     "Management frames are protected (802.11w): forged “disconnect” frames do not work on this network.": {
       "extractionState": "manual",
       "localizations": {
@@ -26206,16 +26428,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Итог и отметки комнаты сотрутся."
-          }
-        }
-      }
-    },
-    "%d frames on channel %d — someone may be forcing devices off %@.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Кадров на канале %2$d: %1$d — возможно, устройства отключают от %3$@."
           }
         }
       }

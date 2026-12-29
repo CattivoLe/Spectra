@@ -55,6 +55,12 @@ struct NetworksView: View {
         WatchList.present(watchList.ids, in: Array(store.networks.values))
     }
 
+    /// One press both searches and opens the screen that shows what was found.
+    private func findSensor() {
+        if link.state == .idle { link.startSearching() }
+        openSensor()
+    }
+
     /// Networks a password is stored for, among the ones heard.
     private var hasKnown: Bool {
         let known = link.knownSSIDs
@@ -131,11 +137,11 @@ struct NetworksView: View {
                 HStack(spacing: 8) {
                     bandChips
                     Spacer(minLength: 8)
-                    airCaption(quietest, trailing: true)
+                    airCaption(quietest)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) { bandChips }
-                    airCaption(quietest, trailing: false)
+                    airCaption(quietest)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -157,9 +163,12 @@ struct NetworksView: View {
     @ViewBuilder private var bandChips: some View {
         if bands.count > 1 {
             ForEach(bands, id: \.self) { shown in
-                FilterChip(title: LocalizedStringKey(shown.rawValue), systemImage: nil, isOn: band == shown) {
+                // With no band chosen the list has both, and the picture the first: its chip says which.
+                let isPictured = band == nil && shown == shownBand
+                FilterChip(title: LocalizedStringKey(shown.rawValue), systemImage: isPictured ? "dot.radiowaves.left.and.right" : nil, isOn: band == shown) {
                     band = band == shown ? nil : shown
                 }
+                .accessibilityValue(isPictured ? Text("In the picture") : Text(verbatim: ""))
                 .fixedSize()
             }
         } else {
@@ -168,17 +177,10 @@ struct NetworksView: View {
         }
     }
 
-    private func airCaption(_ quietest: Int, trailing: Bool) -> some View {
-        VStack(alignment: trailing ? .trailing : .leading, spacing: 1) {
-            // With no band chosen the list has both, and the picture the first.
-            if bands.count > 1, band == nil {
-                Text(Units.gigahertz(shownBand.gigahertz))
-                    .fontWeight(.semibold)
-            }
-            Text("quietest: channel \(quietest)")
-                .foregroundStyle(SpectraStyle.secondaryText)
-        }
-        .font(.footnote.monospacedDigit())
+    private func airCaption(_ quietest: Int) -> some View {
+        Text("quietest: channel \(quietest)")
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(SpectraStyle.secondaryText)
     }
 
     /// Stands in the list where the results would be, so that it never covers the picture.
@@ -214,6 +216,9 @@ struct NetworksView: View {
                     .listSectionSpacing(6)
                 }
                 Group {
+                    if store.networks.isEmpty, !link.isConnected {
+                        NoSensorGuide(findSensor: findSensor)
+                    }
                     // A search is for its results only.
                     if search.isEmpty, !threats.isEmpty {
                         Section {
@@ -267,9 +272,9 @@ struct NetworksView: View {
                                 DeauthRow(event: event)
                             }
                         } header: {
-                            Text("Deauth detected")
+                            Text("Disconnect commands heard")
                         } footer: {
-                            Text("Deauthentication frames force devices off the network. A burst or broadcast targets suggest an active attack.")
+                            Text("Such a command (deauth) makes a device leave Wi‑Fi. A few are normal as devices come and go. Many at once, or one sent to everyone, look like an attack.")
                                 .footerText()
                         }
                     }
@@ -302,9 +307,9 @@ struct NetworksView: View {
                                 ProbeDeviceRow(device: device)
                             }
                         } header: {
-                            Text("\(visibleProbes.count) probing")
+                            Text("\(visibleProbes.count) looking for a network")
                         } footer: {
-                            Text("Devices sending probe requests nearby, revealing networks they have connected to before.")
+                            Text("Devices nearby that call out for networks they were on before, and so give away the names.")
                                 .footerText()
                         }
                     }
@@ -316,17 +321,7 @@ struct NetworksView: View {
             .scrollContentBackground(.hidden)
             .background { SpectraBackground() }
             .overlay {
-                if store.networks.isEmpty, !link.isConnected {
-                    ContentUnavailableView {
-                        Label("No sensor", systemImage: "antenna.radiowaves.left.and.right.slash")
-                    } description: {
-                        Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.")
-                            .footerText()
-                    } actions: {
-                        Button("Find sensor", action: openSensor)
-                            .buttonStyle(.spectraMain)
-                    }
-                } else if store.networks.isEmpty {
+                if store.networks.isEmpty, link.isConnected {
                     ContentUnavailableView(
                         "Listening",
                         systemImage: "wifi",
@@ -593,7 +588,7 @@ struct ThreatRow: View {
     private var explanation: LocalizedStringKey {
         switch finding.kind {
         case .deauthAttack:
-            "Someone is sending frames that throw devices off the network. It is how handshakes are captured for password cracking and how devices are pushed toward a fake access point. The frames are listed below."
+            "Someone is sending commands that make devices leave Wi‑Fi. This is done to record how a device logs in and then guess the password, or to push devices toward a fake access point. The commands are listed below."
         case .evilTwin:
             "Copies of one network that differ in security or maker can be an impostor waiting for devices that join by name. Compare the access points below and avoid the one you do not recognise."
         case .streaming where finding.sender != nil:
@@ -687,10 +682,8 @@ struct NetworkRow: View {
             // Level over its recent trend, in one narrow column, so the name
             // keeps most of the row.
             VStack(alignment: .trailing, spacing: 4) {
-                Text("\(reading.rssi)")
-                    .font(.body.monospacedDigit().weight(.semibold))
+                SignalLevel(rssi: reading.rssi, font: .body.monospacedDigit().weight(.semibold))
                     .foregroundStyle(network.isInRange ? .primary : .tertiary)
-                    .accessibilityLabel("\(reading.rssi) dBm")
                 if network.isInRange {
                     Sparkline(values: network.samples.suffix(24).map(\.rssi), color: SpectraStyle.secondaryText)
                         .frame(width: 40, height: 14)

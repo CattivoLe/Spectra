@@ -52,7 +52,7 @@ struct BLEDeviceDetailView: View {
                             .font(.headline)
                             .foregroundStyle(nearby ? quality.color : SpectraStyle.secondaryText)
                     }
-                    Text("avg \(device.averageRSSI) · min \(device.weakestRSSI) · max \(device.strongestRSSI)")
+                    Text("avg \(device.averageRSSI) · min \(device.weakestRSSI) · max \(device.strongestRSSI) dBm")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(SpectraStyle.secondaryText)
                     BLESignalChart(samples: device.samples, color: quality.color)

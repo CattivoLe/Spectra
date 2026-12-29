@@ -530,7 +530,7 @@ object AssistantCards {
         val sameChannel = s.wifi.count { it.inRange && it.channel == ap.channel }
         if (sameChannel >= 4) found += CardFinding(CardRisk.INFO, tr("Channel %d is crowded: %d networks share it.", ap.channel, sameChannel))
         if (ap.clients > 0) found += CardFinding(CardRisk.INFO, tr("%d devices connected to it.", ap.clients))
-        if (!s.sensorConnected) found += CardFinding(CardRisk.INFO, tr("Without the sensor: no clients or deauth frames are seen."))
+        if (!s.sensorConnected) found += CardFinding(CardRisk.INFO, tr("Without the sensor: connected devices and disconnect commands are not seen."))
         val steps = mutableListOf<CardStep>()
         if (s.sensorConnected) {
             steps += CardStep(

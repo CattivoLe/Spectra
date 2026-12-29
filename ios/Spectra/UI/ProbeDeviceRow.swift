@@ -14,6 +14,8 @@ struct ProbeDeviceRow: View {
                     Text(device.displayName)
                         .font(.body.weight(.semibold))
                         .lineLimit(1)
+                        // An address cut short tells nothing.
+                        .minimumScaleFactor(0.8)
                     if device.mac.isLocallyAdministered {
                         Text("Random")
                             .font(.caption2.weight(.medium))
@@ -32,8 +34,7 @@ struct ProbeDeviceRow: View {
 
             Spacer(minLength: 0)
 
-            Text("\(device.rssi)")
-                .font(.callout.monospacedDigit())
+            SignalLevel(rssi: device.rssi)
                 .foregroundStyle(SpectraStyle.secondaryText)
         }
         .contextMenu {

@@ -27,10 +27,10 @@ struct ThreatsTests {
         }
         let few = try finding(count: 1, target: 0xFF)
         #expect(few.severity == .warning)
-        #expect(few.title == String(localized: "Deauth frames"))
+        #expect(few.title == String(localized: "Someone may be forcing devices off Wi‑Fi"))
         let burst = try finding(count: 30, target: 0xFF)
         #expect(burst.severity == .critical)
-        #expect(burst.title == String(localized: "Deauth attack"))
+        #expect(burst.title == String(localized: "Devices are being forced off Wi‑Fi"))
         #expect(try finding(count: 12, target: 0x22).title == burst.title)
         #expect(few.detail != (try finding(count: 1, target: 0xFF, auth: .wpa3PSK)).detail)
         // WPA3 devices ignore the frames: not an attack that works.

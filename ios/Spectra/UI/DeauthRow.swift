@@ -80,9 +80,9 @@ struct DeauthRow: View {
 
     private var headline: String {
         if event.isBroadcast {
-            return String(localized: "Broadcast deauth")
+            return String(localized: "Disconnecting everyone")
         }
-        return String(localized: "Targeted deauth")
+        return String(localized: "Disconnecting one device")
     }
 
     private var severityBadge: String {

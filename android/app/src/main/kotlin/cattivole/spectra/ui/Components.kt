@@ -663,15 +663,17 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Bool
 @Composable
 fun SignalTrailing(rssi: Int, inRange: Boolean, samples: List<Int>) {
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(
-            "$rssi",
-            style = MaterialTheme.typography.titleMedium.merge(Tabular),
-            color = if (inRange) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                "$rssi",
+                Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.titleMedium.merge(Tabular),
+                color = if (inRange) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+            )
+            Text(tr("dBm"), Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (inRange && samples.size > 1) {
             Sparkline(samples.takeLast(24), MaterialTheme.colorScheme.onSurfaceVariant, Modifier.width(44.dp).height(14.dp))
-        } else {
-            Text(tr("dBm"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
         }
     }
 }

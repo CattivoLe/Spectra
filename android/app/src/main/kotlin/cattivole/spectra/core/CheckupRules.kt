@@ -212,7 +212,12 @@ data class CheckupComparison(
     val new: List<CheckupChange> = emptyList(),
     /** Devices with a problem that are not on the network any more: not fixed, just away. */
     val gone: List<CheckupChange> = emptyList(),
-)
+) {
+    val hasNoChanges: Boolean get() = fixed.isEmpty() && new.isEmpty() && gone.isEmpty()
+
+    /** The first checkup of a network has nothing to be compared with, and says nothing about it. */
+    val isWorthShowing: Boolean get() = since != null || !hasNoChanges
+}
 
 /**
  * What the checkup says, from what the checks found: actions, their order, the verdict, what changed. Pure, and in

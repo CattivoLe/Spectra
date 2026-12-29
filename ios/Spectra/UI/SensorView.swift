@@ -149,6 +149,7 @@ struct SensorView: View {
                 }
 
                 if !link.isConnected {
+                    SensorBoardsSection()
                     Section {
                         ShareLink(item: SensorFirmware.flasher) {
                             Label("Send the flasher page to a computer", systemImage: "square.and.arrow.up")
@@ -162,7 +163,7 @@ struct SensorView: View {
                 }
 
                 Section("About the sensor") {
-                    Text("iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz. An ESP32-C5 also hears 5 GHz. A board with no screen is controlled from the phone.")
+                    Text("iPhone apps cannot list nearby Wi-Fi networks, so Spectra uses a sensor board as its radio. It also hears what no phone does: the devices connected to a network, the networks that devices look for, hidden names, and attempts to force devices off Wi‑Fi.")
                         .font(.subheadline)
                         .foregroundStyle(SpectraStyle.secondaryText)
                 }
@@ -403,6 +404,14 @@ struct SensorView: View {
 
     @ViewBuilder private var status: some View {
         switch link.state {
+        // Coming up is not a fault: no warning sign for the second it takes.
+        case .bluetoothUnavailable(.starting):
+            HStack(spacing: 12) {
+                Label("Starting Bluetooth…", systemImage: "antenna.radiowaves.left.and.right")
+                Spacer()
+                ProgressView()
+            }
+
         case .bluetoothUnavailable(let reason):
             Label(unavailableText(reason), systemImage: "exclamationmark.triangle.fill")
                 .symbolRenderingMode(.multicolor)

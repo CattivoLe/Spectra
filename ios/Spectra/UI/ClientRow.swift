@@ -38,8 +38,7 @@ struct ClientRow: View {
 
             Spacer(minLength: 0)
 
-            Text("\(client.rssi)")
-                .font(.callout.monospacedDigit())
+            SignalLevel(rssi: client.rssi)
                 .foregroundStyle(SpectraStyle.secondaryText)
         }
         .contextMenu {
@@ -99,7 +98,7 @@ struct ClientDetailView: View {
                     InfoRow("Sends", value: Bitrate.text(bytesPerSecond: traffic.upBytesPerSecond))
                     InfoRow("Receives", value: Bitrate.text(bytesPerSecond: traffic.downBytesPerSecond))
                 }
-                InfoRow("Associated", value: client.isAssociated ? String(localized: "Yes") : String(localized: "Probe only"))
+                InfoRow("Associated", value: client.isAssociated ? String(localized: "Yes") : String(localized: "No, only looking for networks"))
                 if let ap = client.apBSSID, let network = store.networks[ap] {
                     InfoRow("Network", value: network.revealedSSID ?? network.latest.displayName)
                 }
@@ -109,7 +108,7 @@ struct ClientDetailView: View {
                     ssids: probe.ssids,
                     networksInRange: store.networks.values.filter(\.isInRange).map(\.latest)
                 )
-                Section("Probes") {
+                Section("Networks it looks for") {
                     InfoRow("Channel", value: "\(probe.channel)")
                     if probe.ssids.isEmpty {
                         InfoRow("Looking for", value: String(localized: "Broadcast"))

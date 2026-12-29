@@ -185,7 +185,7 @@ struct AssistantCardsTests {
         #expect(facts.findings.first?.risk == .warning)
         s.wifi[0].isOwn = true
         #expect(AssistantCards.wifi(s, bssid: open.bssid, now: now).findings.first?.risk == .critical)
-        #expect(facts.findings.contains { $0.text == String(localized: "Without the sensor: no clients or deauth frames are seen.") })
+        #expect(facts.findings.contains { $0.text == String(localized: "Without the sensor: connected devices and disconnect commands are not seen.") })
         #expect(calls(facts.steps) == ["scan_wifi"])
     }
 
