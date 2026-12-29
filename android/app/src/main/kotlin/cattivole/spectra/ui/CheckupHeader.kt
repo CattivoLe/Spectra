@@ -41,6 +41,7 @@ import androidx.lifecycle.withResumed
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.assistant.ui.AssistantNav
 import cattivole.spectra.core.CheckupBlock
+import cattivole.spectra.core.CheckupProgress
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupSceneLayout
@@ -167,8 +168,14 @@ private fun StateRow(model: SpectraModel, latest: CheckupRecord?, nav: Assistant
                 if (opens) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!running) {
+                val progress = latest?.let(model.checkups::progress)
                 Text(
-                    latest?.let(::detail) ?: tr("Your network, connection, Bluetooth and this phone in one go"),
+                    latest?.let { detail(it, progress) } ?: tr("Your network, connection, Bluetooth and this phone in one go"),
+                    style = MaterialTheme.typography.bodySmall.merge(Tabular),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (progress != null) Text(
+                    progress.title(),
                     style = MaterialTheme.typography.bodySmall.merge(Tabular),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -216,8 +223,9 @@ private fun LastLine(text: String, onOpen: () -> Unit) {
     }
 }
 
-private fun detail(record: CheckupRecord): String = when (CheckupRules.verdict(record)) {
-    CheckupVerdict.ACT, CheckupVerdict.IMPROVE -> tr("%s · to fix: %d", dayTime(record.finishedAt), CheckupRules.fixes(record).size)
+private fun detail(record: CheckupRecord, progress: CheckupProgress?): String = when (CheckupRules.verdict(record)) {
+    // The progress says how many are left.
+    CheckupVerdict.ACT, CheckupVerdict.IMPROVE -> if (progress != null) dayTime(record.finishedAt) else tr("%s · to fix: %d", dayTime(record.finishedAt), CheckupRules.fixes(record).size)
     CheckupVerdict.INCOMPLETE, CheckupVerdict.CLEAR ->
         tr("%s · checked %d of %d", dayTime(record.finishedAt), record.doneCount, CheckupBlock.entries.size)
 }

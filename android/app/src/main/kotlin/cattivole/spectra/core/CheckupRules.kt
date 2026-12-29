@@ -720,23 +720,33 @@ object CheckupRules {
         val fixed = mutableListOf<CheckupChange>()
         val new = mutableListOf<CheckupChange>()
         val gone = mutableListOf<CheckupChange>()
-        fun List<Finding>.hasDanger(pair: Finding) = pair.change.rule == CheckupRule.INTERNET_OPEN &&
-            any { it.change.rule == CheckupRule.INTERNET_DANGER && it.isSameDevice(pair) }
+        fun List<Finding>.hasWorse(pair: Finding) =
+            worse(pair.change.rule, pair.change.subject)?.let { rule -> any { it.change.rule == rule && it.isSameDevice(pair) } } == true
         for (pair in then) {
             if (pair.hidden || now.any(pair::isSame)) continue
             when {
                 pair.change.subject != null && !isSeen(pair.change.subject.prints) -> gone.add(pair.change)
                 // It got worse: that is only new.
-                now.hasDanger(pair) -> Unit
+                now.hasWorse(pair) -> Unit
                 else -> fixed.add(pair.change)
             }
         }
         for (pair in now) {
             if (pair.hidden || pair.change.rule.since > base.rules || then.any(pair::isSame)) continue
             // A dangerous port gave way to an ordinary one: that is only fixed.
-            if (!then.hasDanger(pair)) new.add(pair.change)
+            if (!then.hasWorse(pair)) new.add(pair.change)
         }
         return result.copy(fixed = result.fixed + fixed, new = result.new + new, gone = result.gone + gone)
+    }
+
+    /**
+     * What a finding becomes when it gets worse: the milder one is then not named beside it. A folder open to guests
+     * hides the question about the password of the same port, and of no other.
+     */
+    fun worse(rule: CheckupRule, subject: CheckupSubject?): CheckupRule? = when {
+        rule == CheckupRule.INTERNET_OPEN -> CheckupRule.INTERNET_DANGER
+        rule == CheckupRule.DATA_SERVICES && subject?.ports.orEmpty().all { it == 139 || it == 445 } -> CheckupRule.GUEST_SHARES
+        else -> null
     }
 
     private fun devices(record: CheckupRecord): List<List<String>> =

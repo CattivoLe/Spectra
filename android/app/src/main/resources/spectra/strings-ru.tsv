@@ -2468,3 +2468,6 @@ The phone is on another network now	Телефон сейчас в другой 
 Could not check: %s	Не удалось проверить: %s
 Checked: %s	Проверено: %s
 Fixed after the checkup	Исправлено после осмотра
+Problems: %d before, %d left	Было проблем: %d, осталось: %d
+Problems: %d before, %d left, %d not checked	Было проблем: %d, осталось: %d, не проверено: %d
+By the checkups of this network since %s	По осмотрам этой сети с %s

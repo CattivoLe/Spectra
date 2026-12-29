@@ -5,6 +5,7 @@ import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupChange
 import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupProgress
 import cattivole.spectra.core.CheckupRecheck
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupReminder
@@ -106,6 +107,14 @@ internal fun CheckupComparison.title(day: (Long) -> String = { shortDate(it) }):
     if (hasNoChanges) return tr("No changes since %s", day(since))
     return tr("Since the last checkup (%s): %d fixed, %d new", day(since), fixed.size, new.size)
 }
+
+/** "Problems: 5 before, 2 left". What cannot be told now is named, so that it is not taken for fixed. */
+internal fun CheckupProgress.title(): String =
+    if (unknown == 0) tr("Problems: %d before, %d left", found, left) else tr("Problems: %d before, %d left, %d not checked", found, left, unknown)
+
+/** Since when it is counted; null when all of it is of one checkup. */
+internal fun CheckupProgress.sinceWords(day: (Long) -> String = { shortDate(it) }): String? =
+    since?.let { tr("By the checkups of this network since %s", day(it)) }
 
 /** Above the devices with a problem that were away; an [old] checkup speaks of its own day. */
 internal fun goneTitle(old: Boolean): String = if (old) tr("Not on the network then") else tr("Not on the network now")

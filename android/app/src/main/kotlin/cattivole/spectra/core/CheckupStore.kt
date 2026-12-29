@@ -371,6 +371,14 @@ class CheckupStore(
         return CheckupRules.compare(record, document.checkups, seenDuring(record))
     }
 
+    /** How far the person has come with their network. Null when there is nothing to praise, and on an old checkup. */
+    fun progress(record: CheckupRecord): CheckupProgress? {
+        if (record.place != CheckupPlace.OWN.code || !record.isWorthSaving || !isCurrent(record.id)) return null
+        return CheckupProgress.of(record, document.checkups) { checkup, prints ->
+            checkup.unseen?.let { prints !in it } ?: seenDuring(checkup)(prints)
+        }.takeIf { it.isWorthShowing }
+    }
+
     /** Whether a device was on the network during [record], as far as is known now: later checkups move its last time on. */
     private fun seenDuring(record: CheckupRecord): (List<String>) -> Boolean {
         val devices = known(record.network)?.devices.orEmpty()

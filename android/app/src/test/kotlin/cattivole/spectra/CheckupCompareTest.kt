@@ -102,6 +102,22 @@ class CheckupCompareTest {
         assertTrue(worse.fixed.isEmpty())
     }
 
+    /** Folders open to guests hide the question about their password: it was not answered, only not asked. */
+    @Test
+    fun foldersOpenedToGuests() {
+        fun service(port: Int) = action(CheckupRule.DATA_SERVICES, nas).let { it.copy(subjects = it.subjects.map { one -> one.copy(ports = listOf(port)) }) }
+        val open = action(CheckupRule.GUEST_SHARES, nas)
+        val worse = compare(checkup(2, open), checkup(1, service(445)))
+        assertTrue(worse.fixed.isEmpty())
+        assertEquals(listOf(CheckupRule.GUEST_SHARES), worse.new.map { it.rule })
+        val better = compare(checkup(2, service(445)), checkup(1, open))
+        assertEquals(listOf(CheckupRule.GUEST_SHARES), better.fixed.map { it.rule })
+        assertTrue(better.new.isEmpty())
+        // Another service of the same device is its own matter.
+        assertEquals(listOf(CheckupRule.DATA_SERVICES), compare(checkup(2, open), checkup(1, service(1883))).fixed.map { it.rule })
+        assertEquals(listOf(CheckupRule.DATA_SERVICES), compare(checkup(2, service(1883)), checkup(1, open)).new.map { it.rule })
+    }
+
     @Test
     fun hiddenTagsAndReviewDoNotTakePart() {
         val hidden = action(CheckupRule.FTP, nas, hidden = true)

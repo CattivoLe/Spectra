@@ -192,6 +192,17 @@ class CheckupRecheckTest {
         assertTrue(after.fixed.isEmpty())
     }
 
+    /** Folders open to guests hide the milder finding about the same port. */
+    @Test
+    fun guestsAreWorseThanAQuestionAboutAPassword() {
+        val was = host(30, "smb" to 445)
+        val before = record(facts(was), known(was))
+        assertTrue(CheckupRule.DATA_SERVICES in rules(before))
+        val after = CheckupRecheck.settle(look(host(30, "guestShares" to 445)), before, known(was), 1)
+        assertTrue(CheckupRule.GUEST_SHARES in rules(after))
+        assertTrue(after.fixed.isEmpty())
+    }
+
     /** Without the list of devices nothing but the forwards is known: a danger stays one while anything leads there. */
     @Test
     fun forwardingsWithoutTheList() {

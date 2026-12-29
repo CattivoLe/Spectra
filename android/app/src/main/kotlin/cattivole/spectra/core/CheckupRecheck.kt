@@ -125,7 +125,7 @@ object CheckupRecheck {
             val gone = looked.filter { subject ->
                 // It got worse: that is no fix.
                 still.none { it.prints == subject.prints } &&
-                    !(rule == CheckupRule.INTERNET_OPEN && isAbout(subject, CheckupRule.INTERNET_DANGER, found))
+                    CheckupRules.worse(rule, subject)?.let { isAbout(subject, it, found) } != true
             }
             if (gone.isNotEmpty()) fix(gone)
             val left = CheckupRules.ordered(old.subjects.filter { it !in looked } + still)

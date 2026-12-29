@@ -148,6 +148,15 @@ final class CheckupStore {
         return CheckupRules.compare(checkup, with: checkups) { !unseen.contains($0) }
     }
 
+    /// How far the person has come with their network. Nil when there is nothing to praise, and on an old checkup.
+    func progress(of checkup: Checkup) -> CheckupProgress? {
+        guard checkup.knownPlace == .own, checkup.isWorthSaving, isCurrent(checkup) else { return nil }
+        let progress = CheckupProgress(checkup, among: checkups) { checkup, prints in
+            checkup.unseen.map { !$0.contains(prints) } ?? isSeen(during: checkup)(prints)
+        }
+        return progress.isWorthShowing ? progress : nil
+    }
+
     /// By when the network last saw each device, which is true only until the next checkup.
     private func isSeen(during checkup: Checkup) -> ([String]) -> Bool {
         let devices = known(checkup.network)?.devices ?? []

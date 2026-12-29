@@ -126,6 +126,16 @@ struct CheckupRecheckTests {
         #expect(after.fixed == nil)
     }
 
+    /// Folders open to guests hide the milder finding about the same port.
+    @Test func guestsAreWorseThanAQuestionAboutAPassword() {
+        let was = host(30, [.smb: [445]])
+        let before = Sample.checkup(Sample.facts([was]), known: known([was]))
+        #expect(rules(before).contains(.dataServices))
+        let after = CheckupRecheck.settle(look(at: [host(30, [.guestShares: [445]])]), in: before, known: known([was]), at: 1)
+        #expect(rules(after).contains(.guestShares))
+        #expect(after.fixed == nil)
+    }
+
     /// Without the list of devices nothing but the forwardings is known: a danger stays one while anything leads there.
     @Test func forwardingsWithoutTheList() {
         var camera = host(20, [:])

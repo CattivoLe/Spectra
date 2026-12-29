@@ -351,6 +351,19 @@ struct CheckupResultView: View {
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
+            if let progress = store.progress(of: checkup) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CheckupTexts.progress(progress)).font(.subheadline)
+                    ProgressView(value: Double(progress.fixed), total: Double(progress.found))
+                        .tint(SpectraStyle.accentText)
+                        .accessibilityHidden(true)
+                    if let since = CheckupTexts.since(progress) {
+                        Text(since).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
+                    }
+                }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+            }
             if checkup.knownPlace == .foreign {
                 Text("On someone else's network the usual checkup looks only at your connection, Bluetooth and the phone itself. To look for cameras, choose “Hotel or rental”.").font(.footnote)
             }

@@ -44,6 +44,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,6 +82,7 @@ import cattivole.spectra.core.CheckupChecklist
 import cattivole.spectra.core.CheckupMark
 import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupProgress
 import cattivole.spectra.core.CheckupReason
 import cattivole.spectra.core.CheckupRecheck
 import cattivole.spectra.core.CheckupRecord
@@ -436,7 +438,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                 enabled = !model.checkup.running && !model.stay.running,
             ) { Text(tr("Check up now")) }
         }
-        verdict(record)
+        verdict(record, checkups.progress(record))
         checkups.comparison(record)?.takeIf { it.isWorthShowing }?.let { comparison ->
             card(
                 header = tr("Since the last checkup"),
@@ -600,7 +602,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) {
     Text(tr(text), modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private fun LazyListScope.verdict(record: CheckupRecord) = card(
+private fun LazyListScope.verdict(record: CheckupRecord, progress: CheckupProgress?) = card(
     key = "verdict",
     rows = buildList {
         add {
@@ -615,6 +617,21 @@ private fun LazyListScope.verdict(record: CheckupRecord) = card(
                     Text(dayTime(record.finishedAt), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // What was left out is named once, with its reason, in its own card.
                     Text(tr("Checked %d of %d", record.doneCount, CheckupBlock.entries.size), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (progress != null) add {
+            Column(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(progress.title(), style = MaterialTheme.typography.bodyMedium)
+                LinearProgressIndicator(
+                    progress = { progress.fixed.toFloat() / progress.found },
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                )
+                progress.sinceWords()?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

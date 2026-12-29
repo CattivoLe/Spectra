@@ -115,7 +115,7 @@ nonisolated enum CheckupRecheck {
             let looked = old.subjects.filter { look.devices?.contains($0.prints) ?? true }
             let gone = looked.filter { subject in
                 // It got worse: that is no fix.
-                !still.contains { $0.prints == subject.prints } && !(rule == .internetOpen && isAbout(subject, .internetDanger, in: found))
+                !still.contains { $0.prints == subject.prints } && CheckupRules.worse(rule, subject).map { isAbout(subject, $0, in: found) } != true
             }
             if !gone.isEmpty { fix(gone) }
             let left = CheckupRules.ordered(old.subjects.filter { !looked.contains($0) } + still)

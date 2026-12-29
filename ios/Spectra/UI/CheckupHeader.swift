@@ -179,6 +179,12 @@ struct CheckupHeader: View {
                         .font(.footnote)
                         .foregroundStyle(SpectraStyle.secondaryText)
                         .multilineTextAlignment(.leading)
+                    if let progress = store.progress(of: checkup) {
+                        Text(CheckupTexts.progress(progress))
+                            .font(.footnote)
+                            .foregroundStyle(SpectraStyle.secondaryText)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
                 .contentShape(.rect)
             }
@@ -197,6 +203,8 @@ struct CheckupHeader: View {
         let time = CheckupTexts.time(checkup)
         switch CheckupRules.verdict(checkup) {
         case .act, .improve:
+            // The progress says how many are left.
+            if store.progress(of: checkup) != nil { return time }
             return String(localized: "\(time) · to fix: \(CheckupRules.fixes(checkup).count)")
         case .incomplete, .clear:
             return String(localized: "\(time) · checked \(checkup.checkedCount) of \(CheckupBlock.allCases.count)")

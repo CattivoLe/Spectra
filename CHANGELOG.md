@@ -104,6 +104,11 @@ notes name.
   have no such button: half a minute of silence does not prove that a tag is gone.
 - Folders open to guests, a video stream or a page of a device are no longer warned about after they
   were closed: the app remembered them until it was started again.
+- The checkup of your own network shows how far you have come: "Problems: 5 before, 2 left", counted
+  over the kept checkups of this network. It appears once something is put right. A device that is
+  away or a block that was not checked is counted apart as "not checked", never as fixed.
+- "Since the last checkup" no longer says that the question about a folder's password was put right
+  when the folder had in fact become open to guests.
 
 ## 2.3.0 (2026-12-27)
 

@@ -440,6 +440,18 @@ enum CheckupTexts {
         return String(localized: "Since the last checkup (\(date)): \(comparison.fixed.count) fixed, \(comparison.new.count) new")
     }
 
+    /// "Problems: 5 before, 2 left". What cannot be told now is named, so that it is not taken for fixed.
+    static func progress(_ progress: CheckupProgress) -> String {
+        progress.unknown == 0
+            ? String(localized: "Problems: \(progress.found) before, \(progress.left) left")
+            : String(localized: "Problems: \(progress.found) before, \(progress.left) left, \(progress.unknown) not checked")
+    }
+
+    /// Since when it is counted; nil when all of it is of one checkup.
+    static func since(_ progress: CheckupProgress) -> String? {
+        progress.since.map { String(localized: "By the checkups of this network since \(shortDay(Date(milliseconds: $0)))") }
+    }
+
     private static func shortDay(_ day: Date) -> String {
         isThisYear(day) ? day.formatted(.dateTime.day().month(.abbreviated)) : day.formatted(date: .abbreviated, time: .omitted)
     }

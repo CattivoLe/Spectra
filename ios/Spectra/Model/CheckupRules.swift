@@ -514,7 +514,7 @@ nonisolated enum CheckupRules {
         for pair in then where !pair.isHidden && !now.contains(where: pair.isSame) {
             if let subject = pair.subject, !isSeen(subject.prints) {
                 result.gone.append(pair.change)
-            } else if pair.rule == .internetOpen, now.contains(where: { $0.rule == .internetDanger && pair.isSameDevice(as: $0) }) {
+            } else if now.contains(where: pair.isMilder) {
                 continue // It got worse: only new.
             } else {
                 result.fixed.append(pair.change)
@@ -522,8 +522,18 @@ nonisolated enum CheckupRules {
         }
         for pair in now where !pair.isHidden && pair.rule.since <= base.rules && !then.contains(where: pair.isSame) {
             // A dangerous port gave way to an ordinary one: only fixed.
-            if pair.rule == .internetOpen, then.contains(where: { $0.rule == .internetDanger && pair.isSameDevice(as: $0) }) { continue }
+            if then.contains(where: pair.isMilder) { continue }
             result.new.append(pair.change)
+        }
+    }
+
+    /// What a finding becomes when it gets worse: the milder one is then not named beside it. A folder open to guests
+    /// hides the question about the password of the same port, and of no other.
+    static func worse(_ rule: CheckupRule, _ subject: CheckupSubject?) -> CheckupRule? {
+        switch rule {
+        case .internetOpen: .internetDanger
+        case .dataServices where (subject?.ports ?? []).allSatisfy([139, 445].contains): .guestShares
+        default: nil
         }
     }
 
@@ -543,6 +553,9 @@ nonisolated enum CheckupRules {
         func isSameDevice(as other: Pair) -> Bool { device == other.device }
 
         func isSame(_ other: Pair) -> Bool { rule == other.rule && isSameDevice(as: other) }
+
+        /// Than the other one, which hides it.
+        func isMilder(than other: Pair) -> Bool { CheckupRules.worse(rule, subject) == other.rule && isSameDevice(as: other) }
     }
 
     private static func pairs(_ block: CheckupBlock, _ checkup: Checkup, then: ([String]) -> [String]) -> [Pair] {
