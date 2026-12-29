@@ -130,7 +130,10 @@ data class CheckupHost(
     val inbound: List<PortMapping> = emptyList(),
 ) {
     companion object {
-        fun of(device: LanDevice) = CheckupHost(
+        fun of(device: LanDevice) = of(device, device.riskFindings.associate { it.code to it.ports })
+
+        /** [PortRisk] judges the router's rules by the host itself, before it has any findings. */
+        fun of(device: LanDevice, risks: Map<String, List<Int>>) = CheckupHost(
             ip = device.ipAddress,
             name = device.knownName,
             kind = device.art,
@@ -138,7 +141,7 @@ data class CheckupHost(
             trust = device.trust,
             isRouter = device.isGateway,
             isPhone = device.isLocalDevice,
-            risks = device.riskFindings.associate { it.code to it.ports },
+            risks = risks,
             openPorts = device.openPorts.map { it.number }.toSet(),
             portsScanned = device.portsScanned,
             hasRtsp = device.profile.rtsp.isNotEmpty(),

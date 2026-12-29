@@ -365,6 +365,16 @@ class CheckupStoreTest {
     }
 
     @Test
+    fun aNetworkIsOwnOnlyAfterThePersonSaidSo() {
+        val store = CheckupStore()
+        assertFalse(store.isOwn("Example Home"))
+        store.answer(CheckupNetwork("Example Home", "AA:BB:CC:00:00:01"), own = true)
+        store.answer(CheckupNetwork("Example Cafe", "AA:BB:CC:00:00:02"), own = false)
+        assertTrue(store.isOwn("Example Home"))
+        assertFalse(store.isOwn("Example Cafe") || store.isOwn("Example") || store.isOwn(null))
+    }
+
+    @Test
     fun answerIsKeptOnlyForANetworkThatCanBeRecognised() {
         val store = CheckupStore()
         store.answer(CheckupNetwork(subnet = "192.0.2.0/24"), own = true)

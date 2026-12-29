@@ -100,7 +100,7 @@ private struct BLEDeviceList: View {
         return scanner.devices.values.filter { $0.isNearby(at: now) }.map { device in
             BLESceneLayout.Device(
                 id: device.id, art: device.art, rssi: device.orderRSSI, hasName: device.hasOwnName,
-                tracker: TrackerDetector.assess(device, now: now)?.level
+                tracker: TrackerDetector.assess(device, now: now)?.weight
             )
         }
     }
@@ -167,6 +167,7 @@ private struct BLEDeviceList: View {
             }
             if !trackers.isEmpty, search.isEmpty {
                 let alarming = trackers.contains { $0.assessment.level == .alert }
+                let worst = trackers.map(\.assessment.weight).max() ?? .tip
                 // Tags near their owners are everyday keys and bags: folded away unless asked for, the alarming ones stay.
                 let shown = trackersOpen ? trackers : trackers.filter { $0.assessment.level != .info }
                 Section {
@@ -189,7 +190,7 @@ private struct BLEDeviceList: View {
                             } icon: {
                                 Image(systemName: "tag.fill")
                             }
-                            .foregroundStyle(alarming ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(SpectraStyle.secondaryText))
+                            .foregroundStyle(worst.color)
                             Spacer()
                             if trackersOpen || shown.count < trackers.count {
                                 HStack(spacing: 4) {
@@ -565,14 +566,6 @@ struct TrackerRow: View {
 
     private var large: Bool { textSize.isAccessibilitySize }
 
-    private var color: Color {
-        switch assessment.level {
-        case .alert: SpectraStyle.alertText
-        case .watch: SpectraStyle.caution
-        case .info: SpectraStyle.secondaryText
-        }
-    }
-
     var body: some View {
         HStack(spacing: 14) {
             DeviceArtView(art: .tag)
@@ -590,7 +583,8 @@ struct TrackerRow: View {
                 }
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(assessment.level == .alert ? color : SpectraStyle.secondaryText)
+                    .foregroundStyle(assessment.weight.color)
+                    .accessibilityLabel(assessment.weight >= .soon ? Text(verbatim: "\(assessment.weight.label): \(detail)") : Text(detail))
                     .lineLimit(large ? nil : 2)
                 if large { level }
             }

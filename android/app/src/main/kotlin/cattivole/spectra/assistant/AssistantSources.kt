@@ -1,13 +1,16 @@
 package cattivole.spectra.assistant
 
+import cattivole.spectra.core.CheckupHost
+import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.TrafficFlow
+import cattivole.spectra.core.asksForAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.PcapAnalyzer
 import cattivole.spectra.core.PortRisk
-import cattivole.spectra.core.RiskLevel
 import cattivole.spectra.core.serviceName
 import cattivole.spectra.core.Threats
 import cattivole.spectra.core.TrackerAssessment
@@ -97,6 +100,7 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
                 security = reading.auth.name,
                 maker = if (reading.bssid.isLocallyAdministered) null else reading.bssid.vendor(),
                 isCurrent = model.wifiJoiner.isCurrent(network),
+                isOwn = model.checkups.isOwn(name),
                 isHidden = name.isNullOrEmpty(),
                 inRange = network.isInRange,
                 clients = network.clients.size,
@@ -131,7 +135,7 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
             )
         }
         val hosts = model.lan.devices.map { device ->
-            val risks = PortRisk.findings(device).filter { it.level >= RiskLevel.MEDIUM }
+            val risks = PortRisk.findings(device).filter { it.weight.asksForAction }
             val questions = CardWeb.vulnerabilityQueries(device)
             val known = model.vulnerabilities.answers
             AssistantSnapshot.Host(
@@ -143,18 +147,24 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
                 ports = device.openPorts.map { "${it.number} ${device.serviceName(it)}" },
                 portsScanned = device.portsScanned,
                 allPortsScanned = device.allPortsScanned,
-                risks = risks.map { "${it.title} (${it.level.label})" },
+                risks = risks.map { "${it.title} (${if (it.weight == CheckupWeight.NOW) "Now" else "Soon"})" },
                 isGateway = device.isGateway,
                 isThisPhone = device.isLocalDevice,
                 isNew = device.isNew,
                 trust = device.trust.name.lowercase(),
                 note = device.note,
-                portRisks = risks.map { AssistantSnapshot.PortRiskItem(it.title, it.level >= RiskLevel.HIGH) },
+                portRisks = risks.map { AssistantSnapshot.PortRiskItem(it.title, it.weight == CheckupWeight.NOW) },
                 forwarding = device.profile?.portForwarding?.takeIf { device.isGateway }?.let { table ->
                     AssistantSnapshot.Forwarding(
                         table.supported,
                         table.mappings.filter { it.enabled }.map { "${it.proto} ${it.externalPort} → ${it.internalClient}:${it.internalPort}" },
-                        table.mappings.filter { it.enabled }.map { AssistantSnapshot.ForwardTarget(it.proto, it.externalPort, it.internalClient, it.internalPort) },
+                        table.mappings.filter { it.enabled }.map { rule ->
+                            val target = model.lan.devices.firstOrNull { it.ipAddress == rule.internalClient }
+                            AssistantSnapshot.ForwardTarget(
+                                rule.proto, rule.externalPort, rule.internalClient, rule.internalPort,
+                                DangerScale.forward(rule, target?.let { CheckupHost.of(it, emptyMap()) }),
+                            )
+                        },
                     )
                 },
                 firstSeen = device.firstSeen,

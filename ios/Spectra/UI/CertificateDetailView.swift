@@ -136,7 +136,7 @@ struct CertificateDetailView: View {
 
     private var color: Color {
         if observation.error != nil { return SpectraStyle.secondaryText }
-        return fine ? SpectraStyle.accentText : SpectraStyle.alertText
+        return fine ? SpectraStyle.accentText : DangerScale.intercepted.color
     }
 
     private var verdict: String {

@@ -814,19 +814,16 @@ Forget	Забыть
 Forget known devices	Забыть известные устройства
 Forget known devices?	Забыть известные устройства?
 Hide trusted devices	Скрыть доверенные устройства
-High risk	Высокий риск
 Judged from the open ports alone. Nothing was logged in to or tested.	Оценка только по открытым портам. Входа и проверок не выполнялось.
 Kept on this phone. The device is found again by its hardware address or name.	Хранится на этом телефоне. Устройство узнаётся по аппаратному адресу или имени.
 Legacy remote-procedure ports. Rarely needed on a home network and often a hint that other old services are on.	Устаревшие порты удалённого вызова процедур. В домашней сети почти не нужны и часто выдают другие старые службы.
 Logins cross the network in clear text. Telnet is the first door botnets try, usually with factory passwords.	Логин и пароль идут по сети открытым текстом. Telnet — первая дверь, в которую стучатся ботнеты, обычно с заводскими паролями.
-Low risk	Низкий риск
 MQTT broker	Брокер MQTT
 Mail protocols without TLS. Passwords may cross the network in the clear.	Почтовые протоколы без TLS. Пароли могут идти по сети открытым текстом.
 NFS shares	Папки NFS
 NFS trusts the client's word about who is asking. Anyone on the network can usually mount an unrestricted export.	NFS верит клиенту на слово, кто он такой. Экспорт без ограничений обычно может смонтировать любой в сети.
 Name and trust	Имя и доверие
 Near its owner	Рядом с владельцем
-Needs attention	Требует внимания
 Network debugging gives a shell on the device without a password. Turn it off when not in use.	Отладка по сети даёт командную оболочку на устройстве без пароля. Выключайте её, когда не нужна.
 New	Новое
 No risky services found	Рискованных сервисов не найдено
@@ -1259,6 +1256,7 @@ Ports reachable from the internet: %s.	Порты, доступные из ин�
 The device is not heard right now.	Устройство сейчас не слышно.
 %s nearby for %d min, away from its owner: it may be following you.	%s рядом уже %d мин, без владельца: возможно, за вами следят.
 %s away from its owner, nearby for %d min.	%s без владельца, рядом %d мин.
+%s nearby for %d min; it cannot say whether its owner is near.	%s: рядом %d мин, близко ли владелец, не сообщает.
 %s near its owner: an ordinary tag.	%s рядом с владельцем: обычная метка.
 Nearby for %d min.	Рядом уже %d мин.
 Out of range now; this is what it said last.	Сейчас вне зоны; это последнее, что оно сообщало.
@@ -1316,8 +1314,6 @@ Waiting for the model…	Жду модель…
 Reading the findings…	Читаю находки…
 First words in %s s, done in %s s	Первые слова через %s с, готово через %s с
 Done in %s s	Готово через %s с
-Critical	Критично
-Attention	Внимание
 Fine	В порядке
 Delete all summaries	Удалить все сводки
 Hold a summary in the list and choose Move to folder.	Удержите сводку в списке и выберите «Переместить в папку».
@@ -1544,7 +1540,6 @@ Not checked	Не проверено
 What was checked	Что проверено
 Now	Сейчас
 Soon	Скоро
-Tip	Совет
 %d more	Ещё %d
 Show fewer	Свернуть
 Why it matters	Почему это важно

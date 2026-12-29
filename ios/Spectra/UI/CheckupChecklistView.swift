@@ -14,7 +14,7 @@ struct CheckupChecklistView: View {
                     if hasScreenLock { Text("Screen lock is on") } else { Text("Screen lock is off") }
                 } icon: {
                     Image(systemName: hasScreenLock ? "checkmark" : "exclamationmark.octagon.fill")
-                        .foregroundStyle(hasScreenLock ? SpectraStyle.accentText : SpectraStyle.alertText)
+                        .foregroundStyle(hasScreenLock ? SpectraStyle.accentText : CheckupRule.screenLockOff.weight.color)
                 }
             }
         }

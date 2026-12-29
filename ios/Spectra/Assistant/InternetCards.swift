@@ -86,27 +86,28 @@ nonisolated enum InternetCards {
 
     /// What the connection check says: whether it works, DNS, the router, HTTPS, open ports, the provider, access.
     private static func connectionFindings(_ link: AssistantSnapshot.Link, into found: inout [CardFinding]) {
+        // What does not work is a breakdown, not a danger: red is kept for that.
         switch link.status {
         case "online":
             found.append(.init(risk: .ok, text: link.webMs.map { String(localized: "The internet works: a page answers in \($0) ms.") }
                                ?? String(localized: "The internet works.")))
         case "captive": found.append(.init(risk: .warning, text: String(localized: "The network asks for a sign-in page before it lets traffic out.")))
-        case "lan": found.append(.init(risk: .critical, text: String(localized: "The router answers, but the internet does not.")))
-        case "no_network": found.append(.init(risk: .critical, text: String(localized: "The phone is not connected to any network.")))
-        default: found.append(.init(risk: .critical, text: String(localized: "No internet on this connection.")))
+        case "lan": found.append(.init(risk: .warning, text: String(localized: "The router answers, but the internet does not.")))
+        case "no_network": found.append(.init(risk: .warning, text: String(localized: "The phone is not connected to any network.")))
+        default: found.append(.init(risk: .warning, text: String(localized: "No internet on this connection.")))
         }
         if link.intercepted == true {
-            found.append(.init(risk: .critical, text: String(localized: "HTTPS certificates look re-signed on this connection: possible interception.")))
+            found.append(.init(risk: .init(DangerScale.intercepted), text: String(localized: "HTTPS certificates look re-signed on this connection: possible interception.")))
         }
-        if !link.exposedPorts.isEmpty {
+        if let weight = DangerScale.openPorts(link.exposedPorts) {
             let ports = link.exposedPorts.prefix(6).map(String.init).joined(separator: ", ")
-            found.append(.init(risk: .critical, text: String(localized: "Ports reachable from the internet: \(ports).")))
+            found.append(.init(risk: .init(weight), text: String(localized: "Ports reachable from the internet: \(ports).")))
         }
         switch link.access {
         case "whitelist_only":
-            found.append(.init(risk: .critical, text: String(localized: "Only allow-listed sites open: the rest of the internet is cut off.")))
+            found.append(.init(risk: .warning, text: String(localized: "Only allow-listed sites open: the rest of the internet is cut off.")))
         case "none":
-            if link.status == "online" { found.append(.init(risk: .critical, text: String(localized: "None of the reference sites answered."))) }
+            if link.status == "online" { found.append(.init(risk: .warning, text: String(localized: "None of the reference sites answered."))) }
         case "filtered":
             if link.blocked.isEmpty {
                 found.append(.init(risk: .warning, text: String(localized: "Some often-blocked services do not open.")))
@@ -118,12 +119,12 @@ nonisolated enum InternetCards {
         default: break
         }
         if link.dnsOk == false && link.status == "online" {
-            found.append(.init(risk: .critical, text: String(localized: "Name lookups (DNS) fail: sites open only by their address.")))
+            found.append(.init(risk: .warning, text: String(localized: "Name lookups (DNS) fail: sites open only by their address.")))
         } else if let dns = link.dnsMs, dns >= slowDNSMs {
             found.append(.init(risk: .warning, text: String(localized: "Name lookups are slow: \(dns) ms.")))
         }
         if link.resolverLies == true {
-            found.append(.init(risk: .warning, text: String(localized: "The DNS resolver answers for names that do not exist.")))
+            found.append(.init(risk: .init(DangerScale.inventedNames), text: String(localized: "The DNS resolver answers for names that do not exist.")))
         }
         found += dnsFindings(link)
         if let gateway = link.gatewayMs, gateway >= slowGatewayMs {
@@ -234,8 +235,8 @@ nonisolated enum InternetCards {
         }
         return link.dnsSubstituted.map { item in
             item.local
-                ? .init(risk: .warning, text: String(localized: "The DNS resolver answers \(item.name) with a local address (\(item.got)): a filter or a redirect on the router or the phone."))
-                : .init(risk: .critical, text: String(localized: "Name lookups are being redirected: \(item.name) gets the address \(item.got), which an independent resolver does not give and which does not prove to be that site."))
+                ? .init(risk: .init(DangerScale.substituted(local: true)), text: String(localized: "The DNS resolver answers \(item.name) with a local address (\(item.got)): a filter or a redirect on the router or the phone."))
+                : .init(risk: .init(DangerScale.substituted(local: false)), text: String(localized: "Name lookups are being redirected: \(item.name) gets the address \(item.got), which an independent resolver does not give and which does not prove to be that site."))
         }
     }
 
@@ -327,11 +328,7 @@ nonisolated enum InternetCards {
     }
 
     private static func risk(_ severity: LinkInspection.Severity) -> CardRisk {
-        switch severity {
-        case .danger: .critical
-        case .caution: .warning
-        case .info: .info
-        }
+        CardRisk(DangerScale.link(severity))
     }
 
     private static func card(_ finding: LinkInspection.Finding) -> CardFinding {

@@ -147,7 +147,7 @@ class AssistantCardsTest {
 
         val open = router.copy(forwarding = AssistantSnapshot.Forwarding(true, listOf("TCP 8080 → 192.168.1.64:80")))
         val after = AssistantCards.host(AssistantSnapshot(hosts = listOf(open)), router.ip, now)
-        assertTrue(after.findings.any { it.risk == CardRisk.CRITICAL && it.text.contains("TCP 8080 → 192.168.1.64:80") })
+        assertTrue(after.findings.any { it.risk == CardRisk.WARNING && it.text.contains("TCP 8080 → 192.168.1.64:80") })
         assertFalse("check_port_forwarding" in calls(after.steps))
         val lan = AssistantCards.lan(AssistantSnapshot(hosts = listOf(open, camera)), now)
         assertFalse("check_port_forwarding" in calls(lan.steps))
@@ -165,13 +165,13 @@ class AssistantCardsTest {
 
     @Test
     fun encryptionIsRanked() {
-        assertEquals(CardRisk.CRITICAL, AssistantCards.securityLevel("Open"))
-        assertEquals(CardRisk.CRITICAL, AssistantCards.securityLevel("WEP"))
-        assertEquals(CardRisk.WARNING, AssistantCards.securityLevel("WPA"))
-        assertEquals(CardRisk.WARNING, AssistantCards.securityLevel("WPA/WPA2"))
-        assertEquals(CardRisk.OK, AssistantCards.securityLevel("WPA2"))
-        assertEquals(CardRisk.OK, AssistantCards.securityLevel("WPA3"))
-        assertEquals(CardRisk.INFO, AssistantCards.securityLevel("Other"))
+        assertEquals(CardRisk.CRITICAL, AssistantCards.securityLevel("Open", isOwn = true))
+        assertEquals(CardRisk.CRITICAL, AssistantCards.securityLevel("WEP", isOwn = true))
+        assertEquals(CardRisk.WARNING, AssistantCards.securityLevel("WPA", isOwn = true))
+        assertEquals(CardRisk.INFO, AssistantCards.securityLevel("WPA/WPA2", isOwn = true))
+        assertEquals(CardRisk.OK, AssistantCards.securityLevel("WPA2", isOwn = true))
+        assertEquals(CardRisk.OK, AssistantCards.securityLevel("WPA3", isOwn = true))
+        assertEquals(CardRisk.INFO, AssistantCards.securityLevel("Other", isOwn = true))
     }
 
     @Test
@@ -195,7 +195,10 @@ class AssistantCardsTest {
     fun anOpenNetworkWithoutTheSensorCannotBeCaptured() {
         val open = home.copy(security = "Open")
         val facts = AssistantCards.wifi(AssistantSnapshot(wifi = listOf(open)), open.bssid, now)
-        assertEquals(CardRisk.CRITICAL, facts.findings.first().risk)
+        // A neighbour's network cannot be fixed; one's own can.
+        assertEquals(CardRisk.WARNING, facts.findings.first().risk)
+        val mine = AssistantCards.wifi(AssistantSnapshot(wifi = listOf(open.copy(isOwn = true))), open.bssid, now)
+        assertEquals(CardRisk.CRITICAL, mine.findings.first().risk)
         assertTrue(facts.findings.any { it.text.contains("Without the sensor") })
         assertEquals(listOf("scan_wifi"), calls(facts.steps))
     }
@@ -225,6 +228,10 @@ class AssistantCardsTest {
         assertTrue(facts.findings.joinToString { it.text }, facts.findings.first().text.startsWith("Метка Find My"))
         assertTrue(facts.findings.any { it.text.endsWith("Apple, Inc.") })
         assertTrue(facts.findings.none { it.text.contains("..") })
+        // A tag that cannot say whether its owner is near is not called lost.
+        val unsure = AssistantCards.bluetooth(AssistantSnapshot(bluetooth = listOf(apple.copy(away = null))), apple.address, now).findings
+        assertTrue(unsure.none { it.risk == CardRisk.CRITICAL || it.risk == CardRisk.WARNING })
+        assertTrue(unsure.any { it.text.contains("близко ли владелец, не сообщает") })
     }
 
     @Test

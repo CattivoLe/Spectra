@@ -94,15 +94,6 @@ extension AccessPointReading {
         case .fair, .strong: "lock.fill"
         }
     }
-
-    var securityColor: Color {
-        switch auth.strength {
-        case .none: SpectraStyle.caution
-        case .weak: SpectraStyle.alertText
-        case .fair: SpectraStyle.secondaryText
-        case .strong: SpectraStyle.accentText
-        }
-    }
 }
 
 /// Frequencies in the reader's own notation ("2,4 ГГц" in Russian).
@@ -118,24 +109,29 @@ nonisolated enum Units {
     }
 }
 
-// MARK: - Risk
+// MARK: - Urgency
 
-extension RiskLevel {
+/// One look for one scale: every finding takes its color, sign and word from here, whatever the screen.
+extension CheckupWeight {
+    var symbol: String {
+        switch self {
+        case .now: "exclamationmark.octagon.fill"
+        case .soon: "exclamationmark.triangle.fill"
+        case .tip: "lightbulb"
+        }
+    }
+
+    /// For words and signs.
     var color: Color {
         switch self {
-        case .high: SpectraStyle.alertText
-        case .medium: SpectraStyle.caution
-        case .low: SpectraStyle.secondaryText
-        case .info: .gray
+        case .now: SpectraStyle.alertText
+        case .soon: SpectraStyle.caution
+        case .tip: SpectraStyle.secondaryText
         }
     }
 
-    var systemImage: String {
-        switch self {
-        case .high: "exclamationmark.shield.fill"
-        case .medium: "exclamationmark.triangle.fill"
-        case .low: "info.circle.fill"
-        case .info: "info.circle"
-        }
-    }
+    /// For dots and outlines, which bear a brighter red than words do.
+    var markColor: Color { self == .now ? SpectraStyle.alert : color }
+
+    var label: String { CheckupTexts.weight(self) }
 }

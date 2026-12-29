@@ -190,18 +190,18 @@ struct AssistantCardView: View {
 extension CardRisk {
     var color: Color {
         switch self {
-        case .critical: SpectraStyle.alertText
-        case .warning: SpectraStyle.caution
-        case .info: SpectraStyle.accentText
+        case .critical: CheckupWeight.now.color
+        case .warning: CheckupWeight.soon.color
+        case .info: CheckupWeight.tip.color
         case .ok: SpectraStyle.accentText
         }
     }
 
     var label: String {
         switch self {
-        case .critical: String(localized: "Critical")
-        case .warning: String(localized: "Attention")
-        case .info: String(localized: "Note")
+        case .critical: CheckupWeight.now.label
+        case .warning: CheckupWeight.soon.label
+        case .info: CheckupWeight.tip.label
         case .ok: String(localized: "Fine")
         }
     }

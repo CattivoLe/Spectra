@@ -17,6 +17,7 @@ struct NetworkDetailView: View {
     @Environment(NetworkStore.self) private var store
     @Environment(SensorLink.self) private var link
     @Environment(CurrentWiFi.self) private var wifi
+    @Environment(CheckupStore.self) private var checkups
     @State private var decoding: PcapView.Capture?
 
     var body: some View {
@@ -70,9 +71,10 @@ struct NetworkDetailView: View {
                     ForEach(notes(for: network), id: \.text) { note in
                         Label {
                             Text(note.text)
+                                .accessibilityLabel(Text(verbatim: "\(note.weight.label): \(note.text)"))
                         } icon: {
-                            Image(systemName: note.isWarning ? "exclamationmark.triangle.fill" : "info.circle.fill")
-                                .foregroundStyle(note.isWarning ? SpectraStyle.caution : SpectraStyle.accentText)
+                            Image(systemName: note.weight == .tip ? "info.circle.fill" : note.weight.symbol)
+                                .foregroundStyle(note.weight.color)
                         }
                         .font(.subheadline)
                     }
@@ -294,17 +296,18 @@ struct NetworkDetailView: View {
 
     private struct Note {
         var text: String
-        var isWarning = true
+        var weight = CheckupWeight.soon
     }
 
     private func notes(for network: TrackedNetwork) -> [Note] {
         let reading = network.latest
         var notes: [Note] = []
+        let protection = DangerScale.wifi(reading.auth, isOwn: checkups.isOwn(ssid: network.revealedSSID ?? reading.ssid)) ?? .soon
         switch reading.auth.strength {
         case .none:
-            notes.append(Note(text: String(localized: "Open network: traffic is not encrypted, anyone nearby can read it.")))
+            notes.append(Note(text: String(localized: "Open network: traffic is not encrypted, anyone nearby can read it."), weight: protection))
         case .weak:
-            notes.append(Note(text: String(localized: "\(reading.auth.name) is obsolete and can be broken in minutes.")))
+            notes.append(Note(text: String(localized: "\(reading.auth.name) is obsolete and can be broken in minutes."), weight: protection))
         default:
             break
         }
@@ -317,13 +320,13 @@ struct NetworkDetailView: View {
         if reading.bssid.isLocallyAdministered {
             notes.append(Note(
                 text: String(localized: "Randomised address: usually a phone hotspot, a guest network or a mesh node."),
-                isWarning: false
+                weight: .tip
             ))
         }
         if network.revealedSSID != nil {
             notes.append(Note(
                 text: String(localized: "Hidden SSID revealed from a probe response or association frame — the AP hides its name from beacons."),
-                isWarning: false
+                weight: .tip
             ))
         }
         return notes

@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import cattivole.spectra.core.BleDevice
+import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.DeauthEvent
 import cattivole.spectra.core.HistoryLine
 import cattivole.spectra.core.LanDevice
@@ -77,6 +78,7 @@ import cattivole.spectra.core.forArea
 import cattivole.spectra.core.only
 import cattivole.spectra.core.hasStoredPassword
 import cattivole.spectra.core.passesWifiFilter
+import cattivole.spectra.core.worst
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -378,6 +380,7 @@ private fun HistoryRecordRow(model: SpectraModel, nav: Navigator, entry: History
         is HistoryRecord.Deauth -> DeauthRow(record.event)
         is HistoryRecord.Network -> NetworkRow(
             record.network,
+            own = model.isOwn(record.network),
             onClick = { nav.network(record.network.id, entry.id) },
             now = entry.savedAt,
             known = record.network.hasStoredPassword(model.link.knownSsids()),
@@ -455,7 +458,7 @@ private fun SessionHeader(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (entry.captureId != null) Icon(Icons.Rounded.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                if (entry.deauths.isNotEmpty()) Icon(Icons.Rounded.GppBad, contentDescription = tr("Deauth detected"), tint = Spectra.colors.danger, modifier = Modifier.size(16.dp))
+                if (entry.deauths.isNotEmpty()) Icon(Icons.Rounded.GppBad, contentDescription = tr("Deauth detected"), tint = entry.deauths.map { DangerScale.deauth(it.severity) }.worst().color(), modifier = Modifier.size(16.dp))
             }
             Text(
                 listOfNotNull(if (placeFirst) "$day, $time" else time, place.takeIf { !placeFirst }, entry.importedFrom).joinToString(" · "),
@@ -723,6 +726,7 @@ fun HistoryDetail(model: SpectraModel, nav: Navigator, id: String, area: History
         ) { network ->
             NetworkRow(
                 network,
+                own = model.isOwn(network),
                 onClick = { nav.network(network.id, entry.id) },
                 now = entry.savedAt,
                 known = network.hasStoredPassword(knownSsids),

@@ -27,15 +27,12 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
-import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -631,11 +628,8 @@ private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecor
     val context = LocalContext.current
     var open by rememberSaveable(record.id, action.rule) { mutableStateOf(false) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val (icon, tint) = when (weight) {
-        CheckupWeight.NOW -> Icons.Rounded.Report to Spectra.colors.danger
-        CheckupWeight.SOON -> Icons.Rounded.Warning to Spectra.colors.warning
-        CheckupWeight.TIP -> Icons.Rounded.Lightbulb to quiet
-    }
+    val icon = weight.icon
+    val tint = weight.color()
     val title = action.title()
     val spoken = tr("%s. %s", weight.title(), title)
     Row(
@@ -841,12 +835,8 @@ private fun LazyListScope.checklist(model: SpectraModel, record: CheckupRecord) 
 /** [trouble] is the urgency of the action it became; null when there is none. */
 @Composable
 private fun KnownRow(text: String, trouble: CheckupWeight?) {
-    val (icon, tint) = when (trouble) {
-        CheckupWeight.NOW -> Icons.Rounded.Report to Spectra.colors.danger
-        CheckupWeight.SOON -> Icons.Rounded.Warning to Spectra.colors.warning
-        CheckupWeight.TIP -> Icons.Rounded.Lightbulb to MaterialTheme.colorScheme.onSurfaceVariant
-        null -> Icons.Rounded.Check to MaterialTheme.colorScheme.primary
-    }
+    val icon = trouble?.icon ?: Icons.Rounded.Check
+    val tint = if (trouble == null) MaterialTheme.colorScheme.primary else trouble.color()
     ListRow(title = text, titleLines = 3, leading = { Icon(icon, null, Modifier.size(22.dp), tint = tint) })
 }
 

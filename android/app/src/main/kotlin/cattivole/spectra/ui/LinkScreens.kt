@@ -466,8 +466,8 @@ internal fun statusLabel(status: LinkStatus?): String = when (status) {
 @Composable
 internal fun statusColor(status: LinkStatus?): Color = when (status) {
     LinkStatus.ONLINE -> Spectra.colors.success
-    LinkStatus.CAPTIVE, LinkStatus.LAN, LinkStatus.VPN_ONLY -> Spectra.colors.warning
-    LinkStatus.OFFLINE, LinkStatus.NO_NETWORK -> Spectra.colors.danger
+    // Something does not work; nobody is in danger. Red is for that.
+    LinkStatus.CAPTIVE, LinkStatus.LAN, LinkStatus.VPN_ONLY, LinkStatus.OFFLINE, LinkStatus.NO_NETWORK -> Spectra.colors.warning
     null -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 

@@ -98,7 +98,7 @@ class InternetCardsTest {
         assertEquals(CardRisk.CRITICAL, facts.findings[0].risk)
         assertTrue(facts.findings[0].text.contains("re-signed"))
         assertTrue(facts.findings[1].text.contains("22, 3389"))
-        assertTrue(facts.findings.any { it.risk == CardRisk.WARNING && it.text.contains("names that do not exist") })
+        assertTrue(facts.findings.any { it.risk == CardRisk.INFO && it.text.contains("names that do not exist") })
         assertTrue(facts.findings.none { it.text.contains("genuine") })
         // The model reads the same in its data.
         assertTrue(facts.data.contains("re-signed on the way"))
@@ -126,7 +126,7 @@ class InternetCardsTest {
     fun noInternetOffersACheckAgainAndATraceOut() {
         val link = AssistantSnapshot.Link(checkedAt = now - 60_000L, status = "lan", gatewayMs = 3, gatewayOk = true, dnsOk = false, webOk = false)
         val facts = InternetCards.internet(AssistantSnapshot(link = link), now)
-        assertEquals(CardRisk.CRITICAL, facts.findings.first().risk)
+        assertEquals(CardRisk.WARNING, facts.findings.first().risk) // A breakdown, not a danger.
         assertTrue(facts.findings.first().text.contains("router answers"))
         assertEquals(listOf("check_connection", trace("1.1.1.1"), "speed_test"), calls(facts.steps))
         assertTrue(facts.data.contains("Did not answer: DNS, web"))

@@ -195,7 +195,7 @@ class CheckupReportTest {
         val report = report(record(*rules.reversed().map { action(it) }.toTypedArray()))
         // Most urgent first, as on the screen, and each says how urgent in a word.
         assertEquals(rules.map { it.title }, report.titles().map { it.substringAfter(": ") })
-        assertEquals(List(4) { "Now" } + List(2) { "Soon" } + List(2) { "Tip" }, report.titles().map { it.drop(3).substringBefore(":") })
+        assertEquals(List(4) { "Now" } + List(2) { "Soon" } + List(2) { "Good to know" }, report.titles().map { it.drop(3).substringBefore(":") })
         // An action is one block: a page has to know what not to tear.
         assertEquals(rules.size, report.sections.first { it.heading?.text == "What to fix" }.blocks.size)
     }
@@ -550,11 +550,11 @@ class CheckupReportTest {
             record(action(CheckupRule.TRACKER_NEARBY, *tags.map { (print, name) -> CheckupSubject(name, "192.0.2.9", "tag", prints = listOf(print), weight = "tip") }.toTypedArray())),
             names = names,
         ).titles().single()
-        assertEquals("## Tip: Nearby: Tile and Samsung SmartTag. If it is not yours, listen for 10 minutes", title("kind:tile" to "Anna's keys", "kind:smartTag" to "x"))
-        assertEquals("## Tip: Nearby: Tag. If it is not yours, listen for 10 minutes", title("kind:fromTheFuture" to "Anna's keys", names = true))
+        assertEquals("## Good to know: Nearby: Tile and Samsung SmartTag. If it is not yours, listen for 10 minutes", title("kind:tile" to "Anna's keys", "kind:smartTag" to "x"))
+        assertEquals("## Good to know: Nearby: Tag. If it is not yours, listen for 10 minutes", title("kind:fromTheFuture" to "Anna's keys", names = true))
         russian()
-        assertEquals("## Совет: Рядом: Метка. Если она не ваша, послушайте 10 минут", title("kind:fromTheFuture" to "Anna's keys"))
-        assertEquals("## Совет: Рядом: Метка Find My. Если она не ваша, послушайте 10 минут", title("kind:findMy" to "Anna's keys"))
+        assertEquals("## К сведению: Рядом: Метка. Если она не ваша, послушайте 10 минут", title("kind:fromTheFuture" to "Anna's keys"))
+        assertEquals("## К сведению: Рядом: Метка Find My. Если она не ваша, послушайте 10 минут", title("kind:findMy" to "Anna's keys"))
     }
 
     @Test

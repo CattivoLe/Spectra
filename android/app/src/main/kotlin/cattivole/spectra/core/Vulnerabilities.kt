@@ -72,6 +72,15 @@ data class VulnAnswer(
     val askedAt: Long,
 ) {
     val worst: KnownVulnerability? get() = items.firstOrNull()
+
+    /** The most urgent of the entries; null when there is none. */
+    val weight: CheckupWeight?
+        get() = if (total <= 0) {
+            null
+        } else {
+            val severity = if (serious > 0) KnownVulnerability.Severity.HIGH else KnownVulnerability.Severity.LOW
+            DangerScale.vulnerability(severity, exploited > 0, query.kind == VulnQuery.Kind.MODEL)
+        }
 }
 
 enum class VulnFailure {

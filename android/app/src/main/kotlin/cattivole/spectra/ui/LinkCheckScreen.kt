@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.LinkInspection
 import cattivole.spectra.core.LinkInspector
 import cattivole.spectra.core.QrPayload
@@ -139,17 +140,12 @@ private fun LinkInspection.Verdict.icon(): ImageVector = when (this) {
 @Composable
 private fun LinkInspection.Verdict.color(): Color = when (this) {
     LinkInspection.Verdict.NO_FLAGS -> Spectra.colors.success
-    LinkInspection.Verdict.CAUTION -> Spectra.colors.warning
-    LinkInspection.Verdict.SUSPICIOUS -> Spectra.colors.warning
-    LinkInspection.Verdict.DANGEROUS -> Spectra.colors.danger
+    LinkInspection.Verdict.CAUTION, LinkInspection.Verdict.SUSPICIOUS -> DangerScale.link(LinkInspection.Severity.CAUTION).color()
+    LinkInspection.Verdict.DANGEROUS -> DangerScale.link(LinkInspection.Severity.DANGER).color()
 }
 
 @Composable
-private fun LinkInspection.Severity.color(): Color = when (this) {
-    LinkInspection.Severity.INFO -> MaterialTheme.colorScheme.outline
-    LinkInspection.Severity.CAUTION -> Spectra.colors.warning
-    LinkInspection.Severity.DANGER -> Spectra.colors.danger
-}
+private fun LinkInspection.Severity.color(): Color = DangerScale.link(this).color()
 
 /** The finding in the reader's words. Brand names are translated on their own. */
 private fun LinkInspection.Finding.shown(): String = tr(text, *args.map { tr(it) }.toTypedArray())

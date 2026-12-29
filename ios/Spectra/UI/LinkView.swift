@@ -251,7 +251,7 @@ struct LinkView: View {
             }
             Text(tlsVerdict(check))
                 .font(.footnote)
-                .foregroundStyle(check.intercepted ? SpectraStyle.alertText : SpectraStyle.secondaryText)
+                .foregroundStyle(check.intercepted ? DangerScale.intercepted.color : SpectraStyle.secondaryText)
         } header: {
             Text("HTTPS certificates")
         } footer: {
@@ -267,7 +267,7 @@ struct LinkView: View {
 
     private func observationColor(_ observation: TLSObservation) -> Color {
         if observation.error != nil { return SpectraStyle.secondaryText }
-        return observation.trusted && observation.expected ? SpectraStyle.accentText : SpectraStyle.alertText
+        return observation.trusted && observation.expected ? SpectraStyle.accentText : DangerScale.intercepted.color
     }
 
     private func tlsVerdict(_ check: TLSCheck) -> String {
@@ -306,13 +306,14 @@ struct LinkView: View {
                 Label {
                     Text(lies ? "Invents addresses for names that do not exist" : "Does not invent addresses for missing names")
                 } icon: {
-                    Image(systemName: lies ? "exclamationmark.triangle.fill" : "checkmark.circle")
-                        .foregroundStyle(lies ? SpectraStyle.caution : SpectraStyle.secondaryText)
+                    Image(systemName: lies ? "info.circle" : "checkmark.circle")
+                        .foregroundStyle(DangerScale.inventedNames.color)
                 }
                 .font(.subheadline)
             }
             if let compared = resolver.compared {
                 let substituted = resolver.substituted ?? []
+                let weight = substituted.map { DangerScale.substituted(local: $0.local) }.max()
                 Label {
                     if substituted.isEmpty {
                         Text("Answers match an independent resolver (\(compared) sites)")
@@ -325,19 +326,20 @@ struct LinkView: View {
                         }
                     }
                 } icon: {
-                    Image(systemName: substituted.isEmpty ? "checkmark.circle" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(substituted.isEmpty ? SpectraStyle.secondaryText : substituted.contains { !$0.local } ? SpectraStyle.alertText : SpectraStyle.caution)
+                    Image(systemName: weight?.symbol ?? "checkmark.circle")
+                        .foregroundStyle((weight ?? .tip).color)
+                        .accessibilityLabel(Text(weight?.label ?? ""))
                 }
                 .font(.subheadline)
             }
             if let doh = resolver.dohReachable {
                 LabeledContent("DNS over HTTPS") {
-                    Text(doh ? "Reachable" : "Blocked").foregroundStyle(doh ? SpectraStyle.secondaryText : SpectraStyle.caution)
+                    Text(doh ? "Reachable" : "Blocked").foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             if let dot = resolver.dotReachable {
                 LabeledContent("DNS over TLS") {
-                    Text(dot ? "Reachable" : "Blocked").foregroundStyle(dot ? SpectraStyle.secondaryText : SpectraStyle.caution)
+                    Text(dot ? "Reachable" : "Blocked").foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         } header: {
@@ -374,13 +376,14 @@ struct LinkView: View {
                         Spacer(minLength: 8)
                         Text(port.open ? LocalizedStringKey("port.open") : "Closed")
                             .font(.subheadline.weight(port.open ? .semibold : .regular))
-                            .foregroundStyle(port.open ? SpectraStyle.alertText : SpectraStyle.secondaryText)
+                            .foregroundStyle((port.open ? DangerScale.openPort(port.port) : .tip).color)
+                            .accessibilityValue(Text(port.open ? DangerScale.openPort(port.port).label : ""))
                     }
                 }
                 if !exposure.ports.isEmpty {
                     Text(exposureSummary(exposure))
                         .font(.footnote)
-                        .foregroundStyle(exposure.openPorts.isEmpty ? SpectraStyle.secondaryText : SpectraStyle.alertText)
+                        .foregroundStyle((DangerScale.openPorts(exposure.openPorts.map(\.port)) ?? .tip).color)
                 }
                 if exposure.note != .none {
                     Text(exposure.note == .busy
@@ -840,8 +843,8 @@ func statusLabel(_ status: LinkStatus?) -> String {
 private func statusColor(_ status: LinkStatus?) -> Color {
     switch status {
     case .online: return SpectraStyle.accentText
-    case .captive, .lan: return SpectraStyle.caution
-    case .offline, .noNetwork: return SpectraStyle.alertText
+    // Something does not work; nobody is in danger. Red is for that.
+    case .captive, .lan, .offline, .noNetwork: return SpectraStyle.caution
     case nil: return SpectraStyle.secondaryText
     }
 }

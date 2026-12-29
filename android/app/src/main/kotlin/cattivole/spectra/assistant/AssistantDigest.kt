@@ -57,7 +57,14 @@ data class AssistantSnapshot(
     data class Sender(val mac: String, val bssid: String, val bytesPerSecond: Long)
 
     /** One enabled rule of the router's forwarding table: a port of the public address and where it leads. */
-    data class ForwardTarget(val proto: String, val externalPort: Int, val client: String, val internalPort: Int)
+    data class ForwardTarget(
+        val proto: String,
+        val externalPort: Int,
+        val client: String,
+        val internalPort: Int,
+        /** How urgent this rule is, judged by the device it leads to; null when the device was not at hand. */
+        val weight: cattivole.spectra.core.CheckupWeight? = null,
+    )
 
     /** A device of the local network the phone's recorded traffic went to. [cleartext]: some of it went as plain HTTP. */
     data class LocalPeer(val address: String, val connections: Int, val cleartext: Boolean = false)
@@ -83,6 +90,8 @@ data class AssistantSnapshot(
         val security: String,
         val maker: String? = null,
         val isCurrent: Boolean = false,
+        /** The person said it is theirs. */
+        val isOwn: Boolean = false,
         val isHidden: Boolean = false,
         val inRange: Boolean = true,
         val clients: Int = 0,

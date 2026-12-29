@@ -21,7 +21,7 @@ import java.util.Locale
 internal fun CheckupWeight.title(): String = when (this) {
     CheckupWeight.NOW -> tr("Now")
     CheckupWeight.SOON -> tr("Soon")
-    CheckupWeight.TIP -> tr("Tip")
+    CheckupWeight.TIP -> tr("Good to know")
 }
 
 internal fun CheckupBlock.title(): String = when (this) {

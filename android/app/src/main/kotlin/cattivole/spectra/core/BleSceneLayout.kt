@@ -15,12 +15,14 @@ class BleSceneLayout(devices: List<Device>) {
         val art: DeviceArt,
         val rssi: Int,
         val hasName: Boolean = false,
-        val tracker: TrackerAssessment.Level? = null,
+        /** How urgent it is, for a tag. */
+        val tracker: CheckupWeight? = null,
     ) {
         /** Which devices get a drawing first, or null for one that stays a dot. */
         val rank: Int?
             get() = when {
-                tracker != null && tracker > TrackerAssessment.Level.INFO -> 10 + tracker.ordinal
+                tracker == CheckupWeight.NOW -> 12
+                tracker == CheckupWeight.SOON -> 11
                 art != DeviceArt.UNKNOWN -> if (hasName) 3 else 2
                 else -> if (hasName) 1 else null
             }

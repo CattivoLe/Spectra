@@ -67,6 +67,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.DangerScale
+import cattivole.spectra.core.weight
 import cattivole.spectra.platform.WifiJoiner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -348,6 +351,7 @@ fun NetworksScreen(model: SpectraModel, nav: Navigator) {
                         val network = store.network(id) ?: continue
                         NetworkRow(
                             network,
+                            own = model.isOwn(network),
                             onClick = { nav.network(network.id) },
                             watched = model.isWatched(network.id.text),
                             known = network.hasStoredPassword(knownSsids),
@@ -375,6 +379,7 @@ fun NetworksScreen(model: SpectraModel, nav: Navigator) {
         ) { network ->
             NetworkRow(
                 network,
+                own = model.isOwn(network),
                 onClick = { nav.network(network.id) },
                 watched = true,
                 known = network.hasStoredPassword(knownSsids),
@@ -401,6 +406,7 @@ fun NetworksScreen(model: SpectraModel, nav: Navigator) {
         ) { network ->
             NetworkRow(
                 network,
+                own = model.isOwn(network),
                 onClick = { nav.network(network.id) },
                 watched = model.isWatched(network.id.text),
                 known = network.hasStoredPassword(knownSsids),
@@ -550,8 +556,8 @@ internal fun lanHost(model: SpectraModel, mac: MacAddress): LanDevice? =
 
 // Rows
 
-/** Anyone can listen in on it. */
-private val AuthMode.isExposed: Boolean get() = strength == AuthMode.Strength.NONE || strength == AuthMode.Strength.WEAK
+/** Whether the person told the checkup that this network is theirs. */
+internal fun SpectraModel.isOwn(network: TrackedNetwork): Boolean = checkups.isOwn(network.revealedSsid ?: network.latest.ssid)
 
 /** Third line of a network cell: a person for clients and an up-down mark for traffic. */
 @Composable
@@ -594,6 +600,8 @@ internal fun networkName(network: TrackedNetwork): String = network.revealedSsid
 @Composable
 fun NetworkRow(
     network: TrackedNetwork,
+    /** The person said it is theirs: then its protection is theirs to fix. */
+    own: Boolean,
     onClick: () -> Unit,
     now: Long = System.currentTimeMillis(),
     watched: Boolean = false,
@@ -604,6 +612,7 @@ fun NetworkRow(
     val hidden = reading.ssid == null && network.revealedSsid == null
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
+    val weight = DangerScale.wifi(reading.auth, own)
     val facts = when {
         network.wasInLastScan -> buildList {
             // Channel numbers of 6 GHz repeat those of the other bands.
@@ -639,8 +648,8 @@ fun NetworkRow(
             badges = {
                 Icon(
                     if (reading.auth.strength == AuthMode.Strength.NONE) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                    contentDescription = reading.auth.shownName(),
-                    tint = if (reading.auth.isExposed) Spectra.colors.danger else quiet,
+                    contentDescription = listOfNotNull(weight?.title(), reading.auth.shownName()).joinToString(", "),
+                    tint = weight.color(),
                     modifier = Modifier.size(15.dp),
                 )
                 if (known) Icon(Icons.Rounded.Key, contentDescription = tr("Password saved"), tint = quiet, modifier = Modifier.size(15.dp))
@@ -709,8 +718,8 @@ fun ThreatRow(finding: Threats.Finding, expanded: Boolean = false, onClick: (() 
         subtitle = detail,
         titleLines = 2,
         subtitleLines = if (expanded) Int.MAX_VALUE else 3,
-        alert = true,
-        leading = { if (art == null) IconTile(Icons.Rounded.GppBad, Spectra.colors.alert) else DeviceArtView(art, size = 40.dp) },
+        weight = finding.weight,
+        leading = { if (art == null) IconTile(Icons.Rounded.GppBad, finding.weight.markColor()) else DeviceArtView(art, size = 40.dp) },
         trailing = if (onClick != null) {
             {
                 Icon(
@@ -729,16 +738,16 @@ fun ThreatRow(finding: Threats.Finding, expanded: Boolean = false, onClick: (() 
 /** [severity] is that of the finding the row stands under; by itself, it is as serious as the frames are. */
 @Composable
 fun DeauthRow(event: DeauthEvent, severity: Threats.Severity? = null) {
-    val colors = Spectra.colors
     val level = when (severity) {
         Threats.Severity.CRITICAL -> DeauthEvent.Severity.CRITICAL
         Threats.Severity.WARNING -> DeauthEvent.Severity.WARNING
         null -> event.severity
     }
-    val (icon, tint, badge) = when (level) {
-        DeauthEvent.Severity.CRITICAL -> Triple(Icons.Rounded.GppBad, colors.danger, tr("ATTACK"))
-        DeauthEvent.Severity.WARNING -> Triple(Icons.Rounded.GppMaybe, colors.danger, tr("SUSPICIOUS"))
-        DeauthEvent.Severity.INFO -> Triple(Icons.Rounded.Shield, MaterialTheme.colorScheme.onSurfaceVariant, tr("INFO"))
+    val tint = DangerScale.deauth(level).color()
+    val (icon, badge) = when (level) {
+        DeauthEvent.Severity.CRITICAL -> Icons.Rounded.GppBad to tr("ATTACK")
+        DeauthEvent.Severity.WARNING -> Icons.Rounded.GppMaybe to tr("SUSPICIOUS")
+        DeauthEvent.Severity.INFO -> Icons.Rounded.Shield to tr("INFO")
     }
     WithCopyMenu(
         listOf(
@@ -862,6 +871,7 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
             dismissButton = { TextButton(onClick = { pendingJoin = null }) { Text(tr("Cancel")) } },
         )
     }
+    val protection = DangerScale.wifi(reading.auth, model.isOwn(network))
     SpectraScreen(
         title = networkName(network),
         subtitle = if (snapshot) entry?.let { tr("Saved %s", dateTime(it.savedAt)) } else reading.bssid.text,
@@ -894,9 +904,9 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
             }
             Capsules(
                 listOf(
-                    bandLabel(reading.band) to false,
-                    reading.auth.shownName() to reading.auth.isExposed,
-                    (if (network.source == RadioSource.SENSOR) tr("Sensor") else tr("Phone")) to false,
+                    bandLabel(reading.band) to null,
+                    reading.auth.shownName() to protection,
+                    (if (network.source == RadioSource.SENSOR) tr("Sensor") else tr("Phone")) to null,
                 ),
                 Modifier.padding(top = 8.dp),
             )
@@ -929,9 +939,9 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
             Spacer(Modifier.height(10.dp))
             SignalHistoryChart(network.samples.map { it.date to it.rssi }, qualityColor)
         }
-        val notes = networkNotes(network)
+        val notes = networkNotes(network, protection)
         if (notes.isNotEmpty()) {
-            card(header = tr("Notes"), key = "notes", rows = notes.map { (text, warning) -> { NoteRow(text, warning) } })
+            card(header = tr("Notes"), key = "notes", rows = notes.map { (text, weight) -> { NoteRow(text, weight) } })
         }
         card(
             header = tr("Identity"),
@@ -1035,25 +1045,26 @@ fun NetworkDetail(model: SpectraModel, nav: Navigator, id: MacAddress?, entryId:
     }
 }
 
-private fun networkNotes(network: TrackedNetwork): List<Pair<String, Boolean>> {
+/** Notes with their urgency; [protection] is that of the encryption itself. */
+private fun networkNotes(network: TrackedNetwork, protection: CheckupWeight?): List<Pair<String, CheckupWeight>> {
     val reading = network.latest
-    val notes = mutableListOf<Pair<String, Boolean>>()
+    val notes = mutableListOf<Pair<String, CheckupWeight>>()
     when (reading.auth.strength) {
-        AuthMode.Strength.NONE -> notes += tr("Open network: traffic is not encrypted, anyone nearby can read it.") to true
-        AuthMode.Strength.WEAK -> notes += tr("%s is obsolete and can be broken in minutes.", reading.auth.name) to true
+        AuthMode.Strength.NONE -> notes += tr("Open network: traffic is not encrypted, anyone nearby can read it.") to (protection ?: CheckupWeight.SOON)
+        AuthMode.Strength.WEAK -> notes += tr("%s is obsolete and can be broken in minutes.", reading.auth.name) to (protection ?: CheckupWeight.SOON)
         else -> Unit
     }
     if (reading.capabilities and Capabilities.WPS != 0) {
-        notes += tr("WPS is on. Its PIN method is a known weak point; turn it off if this is your router.") to true
+        notes += tr("WPS is on. Its PIN method is a known weak point; turn it off if this is your router.") to CheckupWeight.SOON
     }
     if (reading.groupCipher == Cipher.TKIP || reading.pairwiseCipher == Cipher.TKIP) {
-        notes += tr("TKIP is enabled for old devices and weakens the whole network.") to true
+        notes += tr("TKIP is enabled for old devices and weakens the whole network.") to CheckupWeight.SOON
     }
     if (reading.bssid.isLocallyAdministered) {
-        notes += tr("Randomised address: usually a phone hotspot, a guest network or a mesh node.") to false
+        notes += tr("Randomised address: usually a phone hotspot, a guest network or a mesh node.") to CheckupWeight.TIP
     }
     if (network.revealedSsid != null) {
-        notes += tr("Hidden SSID revealed from a probe response or association frame — the AP hides its name from beacons.") to false
+        notes += tr("Hidden SSID revealed from a probe response or association frame — the AP hides its name from beacons.") to CheckupWeight.TIP
     }
     return notes
 }
@@ -1293,13 +1304,13 @@ fun ClientDetail(model: SpectraModel, nav: Navigator, mac: MacAddress?, entryId:
         item(key = "hero", contentType = "scene") {
             StageHeader(
                 art = host?.art ?: stationArt(client.displayName),
-                needsAttention = false,
+                weight = null,
                 scanning = false,
                 title = client.displayName,
                 about = client.mac.text,
                 marks = listOfNotNull(
-                    (if (client.isAssociated) tr("Connected") else tr("Probing")) to false,
-                    (tr("Random") to false).takeIf { client.mac.isLocallyAdministered },
+                    (if (client.isAssociated) tr("Connected") else tr("Probing")) to null,
+                    (tr("Random") to null).takeIf { client.mac.isLocallyAdministered },
                 ),
             )
         }

@@ -786,6 +786,24 @@
       },
       "extractionState": "manual"
     },
+    "checkup.weight.tip": {
+      "comment": "How urgent a finding is: nothing has to be done",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good to know"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К сведению"
+          }
+        }
+      }
+    },
     "Checkups stay on this phone, the last 100": {
       "localizations": {
         "ru": {
@@ -3772,16 +3790,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Эта метка далеко от хозяина и всё это время рядом с вами. Она могла попасть к вам случайно, а могла быть оставлена намеренно."
-          }
-        }
-      }
-    },
-    "Tip": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Совет"
           }
         }
       }
@@ -9514,17 +9522,6 @@
         }
       }
     },
-    "High risk": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Высокий риск"
-          }
-        }
-      }
-    },
     "History": {
       "comment": "A tab that displays a list of past events.",
       "localizations": {
@@ -10532,17 +10529,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Похоже на фишинг"
-          }
-        }
-      }
-    },
-    "Low risk": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Низкий риск"
           }
         }
       }
@@ -11698,17 +11684,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ближайший узел, выбирает сеть"
-          }
-        }
-      }
-    },
-    "Needs attention": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Требует внимания"
           }
         }
       }
@@ -18772,6 +18747,16 @@
         }
       }
     },
+    "%@ nearby for %lld min; it cannot say whether its owner is near.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: рядом %lld мин, близко ли владелец, не сообщает."
+          }
+        }
+      }
+    },
     "%@ encryption is broken: it is cracked in minutes.": {
       "extractionState": "manual",
       "localizations": {
@@ -19014,17 +18999,6 @@
         }
       }
     },
-    "Attention": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Внимание"
-          }
-        }
-      }
-    },
     "Both also search the web through %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -19175,17 +19149,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Подключаюсь к устройству…"
-          }
-        }
-      }
-    },
-    "Critical": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Критично"
           }
         }
       }

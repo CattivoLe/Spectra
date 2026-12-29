@@ -7,7 +7,7 @@ import cattivole.spectra.core.LanDevice
 import cattivole.spectra.core.LanSceneLayout
 import cattivole.spectra.core.LanSceneLayout.Host
 import cattivole.spectra.core.MacAddress
-import cattivole.spectra.core.RiskLevel
+import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.art
 import cattivole.spectra.core.kind
 import org.junit.Assert.assertEquals
@@ -37,20 +37,20 @@ class LanSceneTest {
 
     @Test fun riskyHostsComeBeforeNewAndUnknownOnes() {
         val hosts = plain(20) +
-            Host("medium", DeviceArt.STORAGE, RiskLevel.MEDIUM) +
+            Host("medium", DeviceArt.STORAGE, CheckupWeight.SOON) +
             Host("new", DeviceArt.UNKNOWN, isNew = true) +
-            Host("high", DeviceArt.CAMERA, RiskLevel.HIGH)
+            Host("high", DeviceArt.CAMERA, CheckupWeight.NOW)
         assertEquals(listOf("high", "medium", "new", "192.168.1.100"), LanSceneLayout(hosts).places.take(4).map { it.host.ip })
     }
 
-    @Test fun lowRiskIsNotAProblem() {
-        val layout = LanSceneLayout(listOf(Host("a", DeviceArt.PRINTER, RiskLevel.LOW), Host("b", DeviceArt.CAMERA, RiskLevel.MEDIUM)))
+    @Test fun whatIsGoodToKnowIsNotAProblem() {
+        val layout = LanSceneLayout(listOf(Host("a", DeviceArt.PRINTER, CheckupWeight.TIP), Host("b", DeviceArt.CAMERA, CheckupWeight.SOON)))
         assertEquals(listOf("b"), layout.places.filter { it.needsAttention }.map { it.host.ip })
     }
 
     @Test fun thisPhoneStaysOnItsSpotWhateverTheNetwork() {
         val phone = Host("me", DeviceArt.PHONE, isLocal = true)
-        val crowded = LanSceneLayout(List(12) { Host("r$it", DeviceArt.CAMERA, RiskLevel.HIGH) } + phone)
+        val crowded = LanSceneLayout(List(12) { Host("r$it", DeviceArt.CAMERA, CheckupWeight.NOW) } + phone)
         assertEquals(LanSceneLayout.CAPACITY, crowded.places.size)
         assertEquals(LanSceneLayout(listOf(phone)).places.single().slot, crowded.places.single { it.host.isLocal }.slot)
     }

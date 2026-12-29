@@ -7,9 +7,11 @@ package cattivole.spectra.core
 data class CheckupSceneLayout(
     /** One for each of [THINGS]. */
     val lines: List<Line>,
-    /** Something about the phone itself asks for a fix. */
-    val phoneNeedsAttention: Boolean,
+    /** How urgent the worst about the phone itself is. */
+    val phone: CheckupWeight?,
 ) {
+    val phoneNeedsAttention: Boolean get() = phone.asksForAction
+
     enum class Line {
         /** Fix it now. */
         NOW,
@@ -62,8 +64,7 @@ data class CheckupSceneLayout(
                     }
                 }
             }
-            val phone = worst(listOf(CheckupBlock.PHONE))
-            return CheckupSceneLayout(lines, phone == CheckupWeight.NOW || phone == CheckupWeight.SOON)
+            return CheckupSceneLayout(lines, worst(listOf(CheckupBlock.PHONE)))
         }
     }
 }

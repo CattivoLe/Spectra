@@ -86,6 +86,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -98,7 +100,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.SignalQuality
+import cattivole.spectra.core.asksForAction
 import kotlinx.coroutines.delay
 
 // Ambient services
@@ -474,8 +478,10 @@ fun ListRow(
     titleLines: Int = 1,
     subtitleLines: Int = 2,
     monoSubtitle: Boolean = false,
-    /** A red dot before the title: this row is a problem. */
+    /** A red dot before the title: something is being recorded. */
     alert: Boolean = false,
+    /** How urgent the finding in this row is: a dot of its color before the title. */
+    weight: CheckupWeight? = null,
 ) {
     val wrap = rowLines()
     val clickable = if (onClick != null || onLongClick != null) {
@@ -496,7 +502,9 @@ fun ListRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (alert) Box(Modifier.align(Alignment.Top).padding(top = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() / 2 } - 3.5.dp).size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
+                val dot = if (weight.asksForAction) weight.markColor() else if (alert) Spectra.colors.alert else null
+                val urgency = weight?.takeIf { it.asksForAction }?.title()
+                if (dot != null) Box(Modifier.semantics { if (urgency != null) contentDescription = urgency }.align(Alignment.Top).padding(top = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() / 2 } - 3.5.dp).size(7.dp).clip(CircleShape).background(dot))
                 Text(
                     title,
                     style = MaterialTheme.typography.bodyLarge,
@@ -537,22 +545,24 @@ fun ListRow(
     }
 }
 
-/** A word beside a name: "New", "This device". Plain coloured text, quieter than a [Pill]. */
+/** A word beside a name: "New", "This device". Plain coloured text, quieter than a [Pill]; [weight] is its urgency when it has one. */
 @Composable
-fun Mark(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+fun Mark(text: String, weight: CheckupWeight? = null, modifier: Modifier = Modifier) {
+    val spoken = weight?.let { "${it.title()}: $text" } ?: text
+    Text(text, modifier.semantics { contentDescription = spoken }, color = if (weight == null) MaterialTheme.colorScheme.primary else weight.color(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
 }
 
-/** Why a row is worth a look: a red dot and a few red words. */
+/** Why a row is worth a look: a dot and a few words in the color of the urgency, which is also spoken. */
 @Composable
-fun RiskReason(text: String, modifier: Modifier = Modifier) {
+fun RiskReason(text: String, weight: CheckupWeight, modifier: Modifier = Modifier) {
+    val spoken = weight.title()
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
+        Box(Modifier.semantics { contentDescription = spoken }.size(7.dp).clip(CircleShape).background(weight.markColor()))
         Text(
             text,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
-            color = Spectra.colors.danger,
+            color = weight.color(),
             maxLines = rowLines(),
             overflow = TextOverflow.Ellipsis,
         )
@@ -673,9 +683,12 @@ fun InfoRow(
     mono: Boolean = false,
     valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     copyable: Boolean = false,
+    /** How urgent the value is: its color, and a word for those who do not see it. */
+    weight: CheckupWeight? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val copy = rememberCopier()
+    val urgency = weight?.title()
     val interaction = when {
         onClick != null -> Modifier.combinedClickable(onClick = onClick, onLongClick = { copy(label, value) })
         copyable -> Modifier.combinedClickable(onClick = {}, onLongClick = { copy(label, value) })
@@ -686,9 +699,10 @@ fun InfoRow(
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(
                 value,
+                Modifier.semantics { if (urgency != null) contentDescription = "$value, $urgency" },
                 style = MaterialTheme.typography.bodyLarge.merge(Tabular),
                 letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                color = valueColor,
+                color = if (weight == null) valueColor else weight.color(),
                 textAlign = TextAlign.End,
             )
         },
@@ -732,6 +746,23 @@ fun NoteRow(text: String, warning: Boolean, modifier: Modifier = Modifier) {
             if (warning) Icons.Rounded.Warning else Icons.Rounded.Info,
             contentDescription = null,
             tint = if (warning) colors.warning else colors.info,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    }
+}
+
+/** A finding inside a card: its sign and color are its urgency; without one it is a plain word that all is well. */
+@Composable
+fun NoteRow(text: String, weight: CheckupWeight?, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            weight?.takeIf { it.asksForAction }?.icon ?: Icons.Rounded.Info,
+            contentDescription = weight?.title(),
+            tint = weight.color(),
             modifier = Modifier.size(20.dp),
         )
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

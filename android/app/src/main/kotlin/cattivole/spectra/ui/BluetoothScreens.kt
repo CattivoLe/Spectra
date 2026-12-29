@@ -62,7 +62,10 @@ import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.WatchList
 import cattivole.spectra.core.art
+import cattivole.spectra.core.asksForAction
 import cattivole.spectra.core.hex
+import cattivole.spectra.core.weight
+import cattivole.spectra.core.worst
 import cattivole.spectra.platform.BleGattClient
 import cattivole.spectra.platform.DeviceBleScanner
 
@@ -273,7 +276,7 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
         val rankedTrackers = trackers.sortedByDescending { it.second.level }
         val shownTrackers = if (trackersOpen) rankedTrackers else rankedTrackers.filter { it.second.level != TrackerAssessment.Level.INFO }
         val toggleTrackers = { trackersOpen = !trackersOpen }
-        val trackersTint: @Composable () -> Color = { if (alarming) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant }
+        val trackersTint: @Composable () -> Color = { trackers.map { it.second.weight }.worst().color() }
         val trackersTrailing: @Composable RowScope.() -> Unit = {
             Text(
                 if (trackersOpen) tr("Fold") else tr("All %d", trackers.size),
@@ -373,7 +376,7 @@ private fun TrackerRow(device: BleDevice, assessment: TrackerAssessment, onClick
         title = tr(assessment.kind.label),
         subtitle = detail,
         detail = device.address,
-        alert = assessment.level == TrackerAssessment.Level.ALERT,
+        weight = assessment.weight,
         leading = { DeviceArtView(DeviceArt.TAG, size = 40.dp) },
         trailing = { SignalTrailing(device.rssi, true, device.samples.map { it.rssi }) },
         onClick = onClick,
@@ -480,14 +483,14 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
             val tag = TrackerDetector.assess(device, now)
             StageHeader(
                 art = device.art,
-                needsAttention = tag?.level == TrackerAssessment.Level.ALERT,
+                weight = tag?.weight,
                 scanning = false,
                 title = device.shownName(),
                 about = device.companyName?.takeIf { it != device.displayName }.orEmpty(),
                 marks = listOfNotNull(
-                    tag?.let { tr(it.kind.label) to (it.level == TrackerAssessment.Level.ALERT) },
-                    (tr("Sensor") to false).takeIf { device.isSpectraSensor },
-                    (tr("Classic") to false).takeIf { device.transport == BleDevice.Transport.CLASSIC },
+                    tag?.let { tr(it.kind.label) to it.weight.takeIf { weight -> weight.asksForAction } },
+                    (tr("Sensor") to null).takeIf { device.isSpectraSensor },
+                    (tr("Classic") to null).takeIf { device.transport == BleDevice.Transport.CLASSIC },
                 ).filter { it.first != device.shownName() },
                 symbol = Icons.Rounded.Bluetooth.takeIf { device.art == DeviceArt.UNKNOWN },
             )
@@ -500,7 +503,7 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
                 key = "tracker",
                 footer = tr("A phone cannot tell a tag in your bag from one in the bag next to you. Only its staying with you as you move does."),
                 rows = buildList {
-                    add { NoteRow(tr(tag.advice), warning = tag.level == TrackerAssessment.Level.ALERT) }
+                    add { NoteRow(tr(tag.advice), tag.weight) }
                     if (tr(tag.kind.label) != device.shownName()) add { InfoRow(tr("Kind"), tr(tag.kind.label)) }
                     tag.ownerLabel?.let { add { InfoRow(tr("Owner"), tr(it)) } }
                     tag.batteryLabel?.let { add { InfoRow(tr("Battery"), tr(it)) } }

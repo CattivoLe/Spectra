@@ -48,11 +48,14 @@ import cattivole.spectra.assistant.CardEntry
 import cattivole.spectra.assistant.CardFinding
 import cattivole.spectra.assistant.CardRisk
 import cattivole.spectra.assistant.AssistantModel
+import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.ui.Spectra
 import cattivole.spectra.ui.SpectraScreen
 import cattivole.spectra.ui.card
+import cattivole.spectra.ui.color
 import cattivole.spectra.ui.dateTime
 import cattivole.spectra.ui.freeCard
+import cattivole.spectra.ui.title
 import cattivole.spectra.ui.tr
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -353,15 +356,15 @@ private fun timing(entry: CardEntry): String? {
 
 @Composable
 fun CardRisk.color(): Color = when (this) {
-    CardRisk.CRITICAL -> Spectra.colors.danger
-    CardRisk.WARNING -> Spectra.colors.warning
-    CardRisk.INFO -> Spectra.colors.info
+    CardRisk.CRITICAL -> CheckupWeight.NOW.color()
+    CardRisk.WARNING -> CheckupWeight.SOON.color()
+    CardRisk.INFO -> CheckupWeight.TIP.color()
     CardRisk.OK -> Spectra.colors.success
 }
 
 fun CardRisk.label(): String = when (this) {
-    CardRisk.CRITICAL -> tr("Critical")
-    CardRisk.WARNING -> tr("Attention")
-    CardRisk.INFO -> tr("Note")
+    CardRisk.CRITICAL -> CheckupWeight.NOW.title()
+    CardRisk.WARNING -> CheckupWeight.SOON.title()
+    CardRisk.INFO -> CheckupWeight.TIP.title()
     CardRisk.OK -> tr("Fine")
 }

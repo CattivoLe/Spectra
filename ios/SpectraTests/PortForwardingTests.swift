@@ -82,14 +82,13 @@ struct PortForwardingTests {
     @Test func exposedHostsAndTheRouterGetFindings() {
         let camera = LANDevice(ipAddress: "192.168.1.60", openPorts: [DiscoveredPort(number: 80, service: "HTTP")], portsScanned: true,
                                profile: LANProfile(inbound: [PortMapping(externalPort: 8080, internalPort: 80, internalClient: "192.168.1.60", proto: "TCP", description: nil, enabled: true, leaseSeconds: 0, remoteHost: nil)]))
-        #expect(camera.riskLevel == .high)
+        #expect(camera.riskWeight == .now)
         #expect(camera.riskFindings.first?.ports == [80])
 
         let table = PortForwarding(checkedAt: .now, supported: true, externalIP: nil, mappings: camera.profile.inbound)
         let router = LANDevice(ipAddress: "192.168.1.1", openPorts: [DiscoveredPort(number: 1900, service: "UPnP")], portsScanned: true, isGateway: true,
                                profile: LANProfile(portForwarding: table))
-        let titles = router.riskFindings.map(\.level)
-        #expect(titles == [.medium, .low])
+        #expect(router.riskFindings.map(\.weight) == [.soon, .tip])
 
         let quiet = LANDevice(ipAddress: "192.168.1.1", portsScanned: true, isGateway: true,
                               profile: LANProfile(portForwarding: PortForwarding(checkedAt: .now, supported: false, externalIP: nil, mappings: [])))

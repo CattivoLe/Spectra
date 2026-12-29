@@ -5,10 +5,29 @@ struct StageFloor {
     /// How flat the floor is seen.
     nonisolated static let tilt: CGFloat = 0.36
     static let warm = Color(hex: 0xFF4A52).opacity(0.34)
+    static let amber = Color(hex: 0xF0A83A).opacity(0.3)
     static let cool = Color(hex: 0x7FCDE4).opacity(0.2)
     static let white = Color(hex: 0xA9B8D8).opacity(0.13)
 
     var dark: Bool
+
+    /// A line to what needs attention; nil where nothing does.
+    func ink(_ weight: CheckupWeight?) -> Color? {
+        switch weight {
+        case .now: Color(hex: dark ? 0xFF6A70 : 0xE0303A)
+        case .soon: Color(hex: dark ? 0xE0B45C : 0xB87A00)
+        case .tip, nil: nil
+        }
+    }
+
+    /// The light under it.
+    static func light(_ weight: CheckupWeight?) -> Color? {
+        switch weight {
+        case .now: warm
+        case .soon: amber
+        case .tip, nil: nil
+        }
+    }
 
     func ellipse(_ center: CGPoint, _ rx: CGFloat, _ ry: CGFloat) -> Path {
         Path(ellipseIn: CGRect(x: center.x - rx, y: center.y - ry, width: rx * 2, height: ry * 2))
@@ -70,7 +89,8 @@ struct StageFloor {
 /// One device in the light, at the top of its own screen.
 struct DeviceStage: View {
     var art: DeviceArt
-    var needsAttention: Bool
+    /// How urgent the worst about it is.
+    var weight: CheckupWeight?
     var scanning: Bool
 
     @Environment(\.colorScheme) private var scheme
@@ -100,7 +120,7 @@ struct DeviceStage: View {
                     }
                     // Flat devices are shown nearer, so that none looks lost on the stage.
                     let scale: CGFloat = art.lift > 0 ? 2.5 : 2
-                    floor.stand(art, at: Self.foot, scale: scale, glow: needsAttention ? StageFloor.warm : StageFloor.cool, in: context)
+                    floor.stand(art, at: Self.foot, scale: scale, glow: StageFloor.light(weight) ?? StageFloor.cool, in: context)
                 }
             }
         }

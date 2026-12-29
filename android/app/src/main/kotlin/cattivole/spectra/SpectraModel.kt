@@ -386,6 +386,11 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     /** Whether to warn that the Wi-Fi the phone is on has no password. */
     val onOpenWifi: Boolean get() = wifiProtection == WifiProtection.OPEN
 
+    /** The person told the checkup that the Wi-Fi the phone is on is theirs. */
+    val isOwnCurrentWifi: Boolean
+        get() = (store.networks().values + store.phoneSightings()).firstOrNull { wifiJoiner.isCurrent(it) }
+            ?.let { checkups.isOwn(it.revealedSsid ?: it.latest.ssid) } == true
+
     /** How the Wi-Fi the phone is on is protected; null when it was not heard, or heard in two ways. */
     private val wifiProtection: WifiProtection?
         get() {

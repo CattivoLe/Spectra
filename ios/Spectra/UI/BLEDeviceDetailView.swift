@@ -181,7 +181,7 @@ struct BLEDeviceDetailView: View {
 
     /// The device in the light, like a host of the LAN tab; one of an unknown kind keeps its symbol.
     private func header(_ device: BLEDevice) -> some View {
-        let alarming = TrackerDetector.assess(device, now: snapshot == nil ? scanner.now : device.lastSeen)?.level == .alert
+        let weight = TrackerDetector.assess(device, now: snapshot == nil ? scanner.now : device.lastSeen)?.weight
         return VStack(spacing: 2) {
             if device.art == .unknown {
                 Image(systemName: device.systemImage)
@@ -190,7 +190,7 @@ struct BLEDeviceDetailView: View {
                     .padding(.vertical, 14)
                     .accessibilityHidden(true)
             } else {
-                DeviceStage(art: device.art, needsAttention: alarming, scanning: false)
+                DeviceStage(art: device.art, weight: weight, scanning: false)
                     // The name goes over the last of the reflection, which has all but faded by then.
                     .padding(.bottom, -12)
             }
@@ -210,17 +210,14 @@ struct BLEDeviceDetailView: View {
 
     /// What kind of tag this is and whether it looks like it is travelling with the user.
     private func trackerSection(_ device: BLEDevice, _ assessment: TrackerAssessment) -> some View {
-        let color: Color = switch assessment.level {
-        case .alert: SpectraStyle.alertText
-        case .watch: SpectraStyle.caution
-        case .info: SpectraStyle.secondaryText
-        }
+        let weight = assessment.weight
         let minutes = Int(assessment.presentFor / 60)
         return Section {
-            if assessment.level == .alert {
-                Label(assessment.advice, systemImage: "exclamationmark.triangle.fill")
+            if weight >= .soon {
+                Label(assessment.advice, systemImage: weight.symbol)
                     .font(.subheadline)
-                    .foregroundStyle(color)
+                    .foregroundStyle(weight.color)
+                    .accessibilityLabel(Text(verbatim: "\(weight.label): \(assessment.advice)"))
             } else {
                 Text(assessment.advice)
                     .font(.subheadline)
@@ -243,7 +240,7 @@ struct BLEDeviceDetailView: View {
                 Spacer()
                 if assessment.level == .alert {
                     Text("May be travelling with you")
-                        .foregroundStyle(color)
+                        .foregroundStyle(weight.color)
                 }
             }
         } footer: {

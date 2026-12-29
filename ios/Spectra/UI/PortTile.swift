@@ -7,6 +7,8 @@ struct PortTile: View {
     var port: DiscoveredPort
     var service: String
     var kind: Kind = .plain
+    /// How urgent what the port says of its device is.
+    var weight: CheckupWeight?
     /// The page is kept in the web interfaces.
     var kept = false
     var open: () -> Void = {}
@@ -14,15 +16,14 @@ struct PortTile: View {
     var toggleKept: (() -> Void)?
     var copy: () -> Void = {}
 
-    private var risk: RiskLevel? { PortRisk.level(forPort: port.number) }
-    private var isRisky: Bool { (risk ?? .info) >= .medium }
+    private var mark: CheckupWeight? { weight.flatMap { $0 >= .soon ? $0 : nil } }
 
     var body: some View {
         if kind == .plain {
             face
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: "\(port.number), \(service)"))
-                .accessibilityValue(Text(isRisky ? risk?.label ?? "" : ""))
+                .accessibilityValue(Text(mark?.label ?? ""))
         } else {
             // A menu of its own per tile, not .contextMenu: inside one List row a long press went to the wrong item.
             Menu {
@@ -42,7 +43,7 @@ struct PortTile: View {
             // Borderless: in a List row any other style makes every tile fire at once.
             .buttonStyle(.borderless)
             .accessibilityLabel(Text(verbatim: "\(port.number), \(service)"))
-            .accessibilityValue(Text(isRisky ? risk?.label ?? "" : ""))
+            .accessibilityValue(Text(mark?.label ?? ""))
             .sensoryFeedback(.selection, trigger: kept)
         }
     }
@@ -53,7 +54,7 @@ struct PortTile: View {
                 .font(.body.monospacedDigit().weight(.semibold))
                 .foregroundStyle(.primary)
                 // Room for the marks, so that a five-digit port shrinks and does not run under them.
-                .padding(.trailing, kind == .plain && !isRisky ? 0 : 12)
+                .padding(.trailing, kind == .plain && mark == nil ? 0 : 12)
             Text(service)
                 .font(.caption)
                 .foregroundStyle(SpectraStyle.secondaryText)
@@ -67,13 +68,13 @@ struct PortTile: View {
         .background(kind == .plain ? AnyShapeStyle(.clear) : AnyShapeStyle(.fill.tertiary), in: .rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(isRisky ? AnyShapeStyle(SpectraStyle.alert.opacity(0.55)) : AnyShapeStyle(.separator), lineWidth: 1)
+                .strokeBorder(mark.map { AnyShapeStyle($0.markColor.opacity(0.55)) } ?? AnyShapeStyle(.separator), lineWidth: 1)
         }
         .overlay(alignment: .topTrailing) {
             VStack(spacing: 5) {
                 if kind == .web { Image(systemName: "arrow.up.right") }
                 if kind == .stream { Image(systemName: "play.fill") }
-                if isRisky { Circle().fill(SpectraStyle.alert).frame(width: 6, height: 6) }
+                if let mark { Circle().fill(mark.markColor).frame(width: 6, height: 6) }
                 if kept { Image(systemName: "bookmark.fill") }
             }
             .font(.system(size: 9, weight: .bold))

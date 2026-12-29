@@ -109,9 +109,6 @@ struct DeauthRow: View {
     }
 
     private var color: Color {
-        switch level {
-        case .critical, .warning: SpectraStyle.alertText
-        case .info: SpectraStyle.secondaryText
-        }
+        DangerScale.deauth(level).color
     }
 }

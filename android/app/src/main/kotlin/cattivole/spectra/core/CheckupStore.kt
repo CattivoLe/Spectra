@@ -303,6 +303,9 @@ class CheckupStore(
             ?: document.networks.firstOrNull { it.network.isSame(network) }
     }
 
+    /** Whether the person said the network of this name is theirs. Until asked, it is taken for someone else's. */
+    fun isOwn(ssid: String?): Boolean = ssid != null && known(CheckupNetwork(ssid = ssid))?.own == true
+
     private fun setKnown(old: CheckupKnownNetwork?, new: CheckupKnownNetwork) {
         val rest = document.networks
         document = document.copy(networks = if (old == null) rest + new else rest.map { if (it === old) new else it })

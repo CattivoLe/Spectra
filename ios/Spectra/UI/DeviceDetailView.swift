@@ -146,7 +146,7 @@ struct DeviceDetailView: View {
 
     private func header(_ device: LANDevice) -> some View {
         VStack(spacing: 0) {
-            DeviceStage(art: device.art, needsAttention: device.needsAttention, scanning: device.portScanFraction != nil)
+            DeviceStage(art: device.art, weight: device.weight, scanning: device.portScanFraction != nil)
             Text(device.displayName)
                 .font(.title.weight(.bold))
                 .multilineTextAlignment(.center)
@@ -178,13 +178,14 @@ struct DeviceDetailView: View {
     }
 
     private func marks(_ device: LANDevice) -> some View {
-        var words: [(LocalizedStringKey, Bool)] = []
-        if device.isLocalDevice { words.append(("This device", false)) }
-        if device.isGateway { words.append(("Gateway", false)) }
-        if let notable = device.notable { words.append((notable == .camera ? "Camera" : "IoT", false)) }
-        if device.isNew { words.append(("New", false)) }
-        if device.trust == .trusted { words.append(("Trusted", false)) }
-        if device.trust == .suspicious { words.append(("Suspicious", true)) }
+        let standing = device.standing
+        var words: [(LocalizedStringKey, CheckupWeight?)] = []
+        if device.isLocalDevice { words.append(("This device", nil)) }
+        if device.isGateway { words.append(("Gateway", nil)) }
+        if let notable = device.notable { words.append((notable == .camera ? "Camera" : "IoT", nil)) }
+        if device.isNew { words.append(("New", device.trust == .unknown ? standing : nil)) }
+        if device.trust == .trusted { words.append(("Trusted", nil)) }
+        if device.trust == .suspicious { words.append(("Suspicious", standing)) }
         return Group {
             if !words.isEmpty {
                 ViewThatFits(in: .horizontal) {
@@ -196,16 +197,18 @@ struct DeviceDetailView: View {
         }
     }
 
-    private func marks(_ words: [(LocalizedStringKey, Bool)]) -> some View {
+    private func marks(_ words: [(LocalizedStringKey, CheckupWeight?)]) -> some View {
         ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+            let ink = word.1?.color ?? SpectraStyle.accentText
             Text(word.0)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(word.1 ? SpectraStyle.alertText : SpectraStyle.accentText)
+                .foregroundStyle(ink)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
-                .overlay { Capsule().strokeBorder(word.1 ? SpectraStyle.alertText.opacity(0.5) : SpectraStyle.accentText.opacity(0.35)) }
+                .overlay { Capsule().strokeBorder(ink.opacity(word.1 == nil ? 0.35 : 0.5)) }
+                .accessibilityLabel(word.1.map { Text("\($0.label): \(Text(word.0))") } ?? Text(word.0))
         }
     }
 
@@ -413,16 +416,17 @@ struct DeviceDetailView: View {
         if let url = device.webAddress(port.number) {
             let network = scanner.webLinkNetwork
             PortTile(
-                port: port, service: device.serviceName(of: port), kind: .web,
+                port: port, service: device.serviceName(of: port), kind: .web, weight: device.weight(ofPort: port.number),
                 kept: snapshot == nil && webLinks.link(for: device, port: port.number, network: network) != nil,
                 open: { openURL(url) },
                 toggleKept: snapshot == nil ? { webLinks.toggle(device, port: port.number, network: network) } : nil,
                 copy: { UIPasteboard.general.string = url.absoluteString }
             )
         } else if let stream = device.streamAddress(port.number) {
-            PortTile(port: port, service: device.serviceName(of: port), kind: .stream, open: { editableStreamURL = stream }, copy: { UIPasteboard.general.string = stream })
+            PortTile(port: port, service: device.serviceName(of: port), kind: .stream, weight: device.weight(ofPort: port.number),
+                     open: { editableStreamURL = stream }, copy: { UIPasteboard.general.string = stream })
         } else {
-            PortTile(port: port, service: device.serviceName(of: port))
+            PortTile(port: port, service: device.serviceName(of: port), weight: device.weight(ofPort: port.number))
         }
     }
 
@@ -628,6 +632,7 @@ struct DeviceDetailView: View {
 
     private func forwardingRow(_ mapping: PortMapping) -> some View {
         let target = scanner.devices[mapping.internalClient]
+        let weight = DangerScale.forward(mapping, to: target.map { CheckupHost($0, risks: [:]) })
         // At the accessibility sizes the target gets a line of its own.
         let large = typeSize.isAccessibilitySize
         let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
@@ -643,7 +648,8 @@ struct DeviceDetailView: View {
                 if large {
                     Spacer(minLength: 0)
                     Image(systemName: "globe")
-                        .foregroundStyle(SpectraStyle.alertText)
+                        .foregroundStyle(weight.color)
+                        .accessibilityLabel(Text(weight.label))
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -659,7 +665,8 @@ struct DeviceDetailView: View {
             if !large {
                 Spacer(minLength: 0)
                 Image(systemName: "globe")
-                    .foregroundStyle(SpectraStyle.alertText)
+                    .foregroundStyle(weight.color)
+                    .accessibilityLabel(Text(weight.label))
             }
         }
     }
@@ -686,9 +693,8 @@ struct DeviceDetailView: View {
             HStack {
                 Text("Security")
                 Spacer()
-                if let level = device.riskLevel, level >= .low {
-                    Text(level.label)
-                        .foregroundStyle(level >= .medium ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(SpectraStyle.secondaryText))
+                if let weight = device.riskWeight {
+                    Text(weight.label).foregroundStyle(weight.color)
                 }
             }
         } footer: {
@@ -697,18 +703,17 @@ struct DeviceDetailView: View {
         }
     }
 
-    /// Red for what needs attention, grey for what is only worth knowing.
+    /// Red for now, amber for soon, grey for what is only worth knowing.
     private func findingRow(_ finding: RiskFinding) -> some View {
-        let isBad = finding.level >= .medium
         let ports = Text(finding.ports.map(String.init).joined(separator: ", "))
             .font(.footnote.monospacedDigit().weight(.medium))
-            .foregroundStyle(isBad ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(SpectraStyle.secondaryText))
+            .foregroundStyle(finding.weight.color)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
             Circle()
-                .fill(isBad ? AnyShapeStyle(SpectraStyle.alert) : AnyShapeStyle(.tertiary))
+                .fill(finding.weight == .tip ? AnyShapeStyle(.tertiary) : AnyShapeStyle(finding.weight.markColor))
                 .frame(width: 7, height: 7)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
-                .accessibilityLabel(Text(finding.level.label))
+                .accessibilityLabel(Text(finding.weight.label))
             VStack(alignment: .leading, spacing: 3) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

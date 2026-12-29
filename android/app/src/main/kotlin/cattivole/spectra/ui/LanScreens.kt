@@ -1,6 +1,5 @@
 package cattivole.spectra.ui
 
-import cattivole.spectra.core.PortRisk
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +22,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.PlayCircle
+import cattivole.spectra.core.AuthMode
+import cattivole.spectra.core.CheckupHost
+import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.DangerScale
+import cattivole.spectra.core.asksForAction
+import cattivole.spectra.core.riskWeight
+import cattivole.spectra.core.standing
 import cattivole.spectra.core.streamAddress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,11 +58,9 @@ import cattivole.spectra.core.VulnAnswer
 import cattivole.spectra.core.VulnFailure
 import cattivole.spectra.core.DeviceTrust
 import cattivole.spectra.core.RiskFinding
-import cattivole.spectra.core.RiskLevel
 import cattivole.spectra.core.art
 import cattivole.spectra.core.needsAttention
 import cattivole.spectra.core.riskFindings
-import cattivole.spectra.core.riskLevel
 import cattivole.spectra.core.serviceName
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.automirrored.rounded.ManageSearch
@@ -102,12 +106,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.runtime.rememberCoroutineScope
+import cattivole.spectra.core.weight
+import cattivole.spectra.core.weightOfPort
 import kotlinx.coroutines.launch
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.WakeOnLan
 import cattivole.spectra.core.WakeResult
 import cattivole.spectra.core.mayBeSamsungTv
 import cattivole.spectra.core.LanHelp
+import cattivole.spectra.core.VulnQuery
 import cattivole.spectra.core.canWake
 import cattivole.spectra.core.webAddress
 
@@ -341,13 +348,16 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
         }
         if (model.onOpenWifi) {
             card(key = "open-wifi", header = tr("Open Wi-Fi"), rows = listOf {
-                NoteRow(tr("This network has no password. Anyone nearby can join it and read traffic that is not encrypted."), warning = true)
+                NoteRow(
+                    tr("This network has no password. Anyone nearby can join it and read traffic that is not encrypted."),
+                    DangerScale.wifi(AuthMode(0), model.isOwnCurrentWifi),
+                )
             })
         }
         if (lan.widePrefix) {
             card(key = "wide", rows = listOf { NoteRow(tr("The prefix is wider than /20, so only the local /24 is walked."), warning = false) })
         }
-        if (!lan.scanning && lan.devices.isNotEmpty() && needle.isEmpty() && lan.devices.none { it.needsAttention }) {
+        if (!lan.scanning && lan.devices.isNotEmpty() && needle.isEmpty() && lan.devices.none { it.riskWeight.asksForAction }) {
             card(key = "risk", rows = listOf {
                 ListRow(
                     title = tr("No risky services found"),
@@ -356,22 +366,22 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
                 )
             })
         }
+        val fresh = atRisk.count { it.isNew }
         cardSection(
             atRisk,
             header = tr("Need attention"),
-            key = { it.ipAddress },
-            sectionKey = "attention",
-            dividerInset = 74.dp,
-        ) { device -> DeviceRow(device, onClick = { nav.host(device.ipAddress) }) }
-        val fresh = others.count { it.isNew }
-        cardSection(
-            others,
-            header = if (atRisk.isEmpty()) tr("Devices: %d", others.size) else tr("Other devices"),
             headerTrailing = if (fresh == 0) {
                 null
             } else {
                 { Text(tr("new: %d", fresh), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             },
+            key = { it.ipAddress },
+            sectionKey = "attention",
+            dividerInset = 74.dp,
+        ) { device -> DeviceRow(device, onClick = { nav.host(device.ipAddress) }) }
+        cardSection(
+            others,
+            header = if (atRisk.isEmpty()) tr("Devices: %d", others.size) else tr("Other devices"),
             key = { it.ipAddress },
             sectionKey = "devices",
             dividerInset = 74.dp,
@@ -595,34 +605,30 @@ internal fun vulnerabilityCount(answer: VulnAnswer): String {
 /** What was asked and how much there is. */
 @Composable
 private fun VulnerabilityAnswerRow(answer: VulnAnswer) {
-    val colors = Spectra.colors
     ListRow(
         title = answer.query.label,
         subtitleContent = {
             Text(
                 vulnerabilityCount(answer),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (answer.exploited > 0) colors.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = answer.weight.color(),
             )
         },
     )
 }
 
-/** One entry; a tap opens its page at the NVD. */
+/** One entry; a tap opens its page at the NVD. [ofModel]: found by the model's name, not by a program's version. */
 @Composable
-private fun VulnerabilityRow(item: KnownVulnerability, onOpen: () -> Unit) {
-    val colors = Spectra.colors
-    val tint = when {
-        item.exploited || item.severity == KnownVulnerability.Severity.CRITICAL -> colors.danger
-        item.severity == KnownVulnerability.Severity.HIGH -> colors.warning
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+private fun VulnerabilityRow(item: KnownVulnerability, ofModel: Boolean, onOpen: () -> Unit) {
+    val weight = DangerScale.vulnerability(item.severity, item.exploited, ofModel)
     val marks = listOfNotNull(item.rated ?: tr("not rated"), item.year, if (item.exploited) tr("used in real attacks") else null)
     ListRow(
         title = item.id,
         subtitleContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(marks.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = tint)
+                val words = marks.joinToString(" · ")
+                val spoken = "${weight.title()}, $words"
+                Text(words, Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium, color = weight.color())
                 Text(
                     item.summary,
                     style = MaterialTheme.typography.bodyMedium,
@@ -636,17 +642,17 @@ private fun VulnerabilityRow(item: KnownVulnerability, onOpen: () -> Unit) {
     )
 }
 
-/** Red for what needs attention, grey for what is only worth knowing. */
+/** Red for now, amber for soon, grey for what is only worth knowing. */
 @Composable
 private fun FindingRow(finding: RiskFinding) {
-    val bad = finding.level >= RiskLevel.MEDIUM
+    val spoken = finding.weight.title()
     Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = tr(finding.level.label) }.padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = spoken }.padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             Modifier.padding(top = 8.dp).size(7.dp).clip(CircleShape)
-                .background(if (bad) Spectra.colors.alert else MaterialTheme.colorScheme.outline),
+                .background(if (finding.weight == CheckupWeight.TIP) MaterialTheme.colorScheme.outline else finding.weight.markColor()),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             SideOrUnder(
@@ -657,7 +663,7 @@ private fun FindingRow(finding: RiskFinding) {
                             ports,
                             style = MaterialTheme.typography.bodyMedium.merge(Tabular),
                             fontWeight = FontWeight.Medium,
-                            color = if (bad) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = finding.weight.color(),
                         )
                     }
                 },
@@ -690,11 +696,11 @@ fun DeviceRow(device: LanDevice, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             DeviceArtView(device.art)
-            val finding = device.riskFindings.firstOrNull()?.takeIf { it.level >= RiskLevel.MEDIUM }
+            val finding = device.riskFindings.firstOrNull()?.takeIf { it.weight.asksForAction }
             SideOrUnder(
                 Modifier.weight(1f),
                 main = { DeviceTitle(device) },
-                aside = finding?.let { { RiskReason(tr(it.title)) } },
+                aside = finding?.let { { RiskReason(tr(it.title), it.weight) } },
             )
         }
     }
@@ -742,8 +748,8 @@ private fun DeviceTitle(device: LanDevice) {
 
 @Composable
 private fun DeviceMarks(device: LanDevice) {
-    if (device.isLocalDevice) Mark(tr("This device"), MaterialTheme.colorScheme.primary)
-    if (device.isNew) Mark(tr("New"), MaterialTheme.colorScheme.primary)
+    if (device.isLocalDevice) Mark(tr("This device"))
+    if (device.isNew) Mark(tr("New"), device.standing.takeIf { device.trust == DeviceTrust.UNKNOWN })
     when (device.trust) {
         DeviceTrust.TRUSTED -> Icon(
             Icons.Rounded.Verified,
@@ -751,7 +757,7 @@ private fun DeviceMarks(device: LanDevice) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(14.dp),
         )
-        DeviceTrust.SUSPICIOUS -> Mark(tr("Suspicious"), Spectra.colors.danger)
+        DeviceTrust.SUSPICIOUS -> Mark(tr("Suspicious"), device.standing)
         DeviceTrust.UNKNOWN -> Unit
     }
 }
@@ -888,17 +894,16 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
         // Only once the ports were scanned: "nothing found" means little before that.
         if (device.portsScanned) {
             val findings = device.riskFindings
-            val level = device.riskLevel?.takeIf { it >= RiskLevel.LOW }
             cardSection(
                 findings.ifEmpty { listOf(null) },
                 header = tr("Security"),
                 sectionKey = "risk",
-                headerTrailing = level?.let {
+                headerTrailing = device.riskWeight?.let {
                     {
                         Text(
-                            tr(it.label),
+                            it.title(),
                             style = MaterialTheme.typography.titleSmall,
-                            color = if (it >= RiskLevel.MEDIUM) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = it.color(),
                         )
                     }
                 },
@@ -933,7 +938,9 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                         }
                         else -> table.mappings.forEach { rule ->
                             add {
-                                val target = lan.devices.firstOrNull { it.ipAddress == rule.internalClient }?.displayName ?: rule.internalClient
+                                val host = lan.devices.firstOrNull { it.ipAddress == rule.internalClient }
+                                val target = host?.displayName ?: rule.internalClient
+                                val weight = DangerScale.forward(rule, host?.let { CheckupHost.of(it, emptyMap()) }).takeIf { rule.enabled }
                                 InfoRow(
                                     "${rule.proto} ${rule.externalPort}",
                                     listOfNotNull(
@@ -942,6 +949,7 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                                         if (rule.enabled) null else tr("off"),
                                     ).joinToString(" · "),
                                     mono = false,
+                                    weight = weight,
                                 )
                             }
                         }
@@ -1086,7 +1094,7 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                             val all = allEntries == question.key
                             add { VulnerabilityAnswerRow(answer) }
                             answer.items.take(if (all) answer.items.size else VULNERABILITIES_SHOWN).forEach { item ->
-                                add { VulnerabilityRow(item) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.page))) } } }
+                                add { VulnerabilityRow(item, question.kind == VulnQuery.Kind.MODEL) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.page))) } } }
                             }
                             if (!all && answer.items.size > VULNERABILITIES_SHOWN) {
                                 add {
@@ -1140,17 +1148,18 @@ private fun DeviceHero(
 ) {
     StageHeader(
         art = device.art,
-        needsAttention = device.needsAttention,
+        weight = device.weight,
         scanning = device.portScanFraction != null,
         title = device.displayName,
         about = device.identity.label.ifEmpty { device.manufacturer.orEmpty() },
         marks = listOfNotNull(
-            tr("This device").takeIf { device.isLocalDevice },
-            tr("Gateway").takeIf { device.isGateway },
-            device.notable?.let { tr(it.title) },
-            tr("New").takeIf { device.isNew },
-            tr("Trusted").takeIf { device.trust == DeviceTrust.TRUSTED },
-        ).map { it to false } + listOfNotNull((tr("Suspicious") to true).takeIf { device.trust == DeviceTrust.SUSPICIOUS }),
+            (tr("This device") to null).takeIf { device.isLocalDevice },
+            (tr("Gateway") to null).takeIf { device.isGateway },
+            device.notable?.let { tr(it.title) to null },
+            (tr("New") to device.standing.takeIf { device.trust == DeviceTrust.UNKNOWN }).takeIf { device.isNew },
+            (tr("Trusted") to null).takeIf { device.trust == DeviceTrust.TRUSTED },
+            (tr("Suspicious") to device.standing).takeIf { device.trust == DeviceTrust.SUSPICIOUS },
+        ),
         note = device.note,
     ) {
         BigButtons(
@@ -1197,8 +1206,9 @@ private fun PortTile(
     val address = page ?: stream
     val open = { if (page != null) onPage(page) else if (stream != null) onStream(stream) }
     val kept = page != null && !snapshot && model.webLinks.link(device, port.number, model.webLinkNetwork) != null
-    val risk = PortRisk.level(port.number)
-    val risky = (risk ?: RiskLevel.INFO) >= RiskLevel.MEDIUM
+    // Only what asks for something is marked: a mark on every port would say nothing.
+    val mark = device.weightOfPort(port.number)?.takeIf { it.asksForAction }
+    val spokenMark = mark?.title()
     val service = tr(device.serviceName(port))
     val shape = RoundedCornerShape(12.dp)
     Box {
@@ -1207,7 +1217,7 @@ private fun PortTile(
                 .fillMaxWidth()
                 .clip(shape)
                 .background(if (address == null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest)
-                .border(1.dp, if (risky) Spectra.colors.alert.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant, shape)
+                .border(1.dp, if (mark != null) mark.markColor().copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant, shape)
                 .then(
                     if (address == null) {
                         Modifier
@@ -1219,7 +1229,7 @@ private fun PortTile(
                         )
                     },
                 )
-                .semantics(mergeDescendants = true) { if (risky && risk != null) stateDescription = tr(risk.label) }
+                .semantics(mergeDescendants = true) { if (spokenMark != null) stateDescription = spokenMark }
                 .heightIn(min = 56.dp)
                 .padding(start = 11.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
         ) {
@@ -1235,7 +1245,7 @@ private fun PortTile(
                 val accent = MaterialTheme.colorScheme.primary
                 if (page != null) Icon(Icons.Rounded.ArrowOutward, null, tint = accent, modifier = Modifier.size(12.dp))
                 if (stream != null) Icon(Icons.Rounded.PlayArrow, null, tint = accent, modifier = Modifier.size(12.dp))
-                if (risky) Box(Modifier.size(6.dp).clip(CircleShape).background(Spectra.colors.alert))
+                if (mark != null) Box(Modifier.size(6.dp).clip(CircleShape).background(mark.markColor()))
                 if (kept) Icon(Icons.Rounded.Bookmark, tr("Web interfaces"), tint = accent, modifier = Modifier.size(12.dp))
             }
         }

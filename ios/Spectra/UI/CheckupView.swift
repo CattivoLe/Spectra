@@ -696,24 +696,6 @@ struct MarkedText: View {
     }
 }
 
-private extension CheckupWeight {
-    var symbol: String {
-        switch self {
-        case .now: "exclamationmark.octagon.fill"
-        case .soon: "exclamationmark.triangle.fill"
-        case .tip: "lightbulb"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .now: SpectraStyle.alertText
-        case .soon: SpectraStyle.caution
-        case .tip: SpectraStyle.secondaryText
-        }
-    }
-}
-
 private extension CheckupReason {
     /// Another run may get further. Without access, on someone else's network or on a cable it would not.
     var isWorthRetrying: Bool {

@@ -71,6 +71,13 @@ notes name.
   flashes by (iOS)
 - The main button of a screen is filled with the accent: Start, Continue, Check, Create report, Scan.
   The others are quiet, and the two answers to "Is this your network?" look the same.
+- One scale of urgency on every screen: red is Now, amber is Soon, grey is Good to know. The same finding
+  has the same color and word in the checkup, on the LAN, Wi-Fi, Bluetooth and Internet tabs and in the
+  ✨ summaries. Before, everything but trifles was red on the LAN tab. Red is kept for what someone can
+  use right now, such as Telnet, folders open without a password or a tag that follows you. An open
+  network is red only when you said it is yours, a device marked Trusted is judged a step milder, and
+  no internet is amber: it is a breakdown, not a danger. Screen readers say the level where only the
+  color showed it.
 
 ## 2.3.0 (2026-12-27)
 

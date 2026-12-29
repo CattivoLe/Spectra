@@ -70,6 +70,9 @@ final class CheckupStore {
         index(of: network).map { networks[$0] }
     }
 
+    /// Whether the person said the network of this name is theirs. Until asked, it is taken for someone else's.
+    func isOwn(ssid: String?) -> Bool { ssid.map { known(CheckupNetwork(ssid: $0))?.own == true } ?? false }
+
     private func index(of network: CheckupNetwork?) -> Int? {
         guard let network, network.isRecognisable else { return nil }
         // One that was met without its name may have the same router; the one of this name is the closer match.

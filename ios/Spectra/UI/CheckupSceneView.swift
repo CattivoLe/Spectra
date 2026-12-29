@@ -39,7 +39,9 @@ nonisolated struct CheckupSceneLayout: Equatable, Sendable {
     /// One for each of `things`.
     var lines: [Line]
     /// Something about the phone itself asks for a fix.
-    var phoneNeedsAttention: Bool
+    /// How urgent the worst about the phone itself is.
+    var phone: CheckupWeight?
+    var phoneNeedsAttention: Bool { phone.map { $0 > .tip } ?? false }
 
     /// Hidden actions leave no trace here. `running` is the run so far, which has no state for what is still ahead.
     init(_ checkup: Checkup?, running: Bool) {
@@ -57,7 +59,7 @@ nonisolated struct CheckupSceneLayout: Equatable, Sendable {
             if running, thing.blocks.contains(where: { checkup.state($0) == nil }) { return .running }
             return thing.blocks.allSatisfy(checkup.isDone) ? .clean : .unchecked
         }
-        phoneNeedsAttention = (worst([.phone]) ?? .tip) > .tip
+        phone = worst([.phone])
     }
 }
 
@@ -97,7 +99,6 @@ struct CheckupSceneView: View {
 
     private var dark: Bool { scheme == .dark }
     private var floor: StageFloor { StageFloor(dark: dark) }
-    private var red: Color { Color(hex: dark ? 0xFF6A70 : 0xE0303A) }
     private var blue: Color { Color(hex: dark ? 0x9ADDF0 : 0x1E8FBA) }
 
     private func draw(in context: GraphicsContext) {
@@ -115,7 +116,7 @@ struct CheckupSceneView: View {
 
         let phone = UIDevice.current.userInterfaceIdiom == .pad ? DeviceArt.tablet : .phone
         var figures = things.map { thing, line in (art: thing.art, point: thing.point, scale: thing.scale, glow: light(line)) }
-        figures.append((phone, CheckupSceneLayout.phone, CheckupSceneLayout.phoneScale, layout.phoneNeedsAttention ? StageFloor.warm : StageFloor.cool))
+        figures.append((phone, CheckupSceneLayout.phone, CheckupSceneLayout.phoneScale, StageFloor.light(layout.phone) ?? StageFloor.cool))
         // Far ones first, so a nearer thing covers them.
         for figure in figures.sorted(by: { $0.point.y < $1.point.y }) {
             floor.stand(figure.art, at: figure.point, scale: figure.scale, glow: figure.glow, in: context)
@@ -124,7 +125,8 @@ struct CheckupSceneView: View {
 
     private func light(_ line: CheckupSceneLayout.Line) -> Color? {
         switch line {
-        case .now, .soon: StageFloor.warm
+        case .now: StageFloor.light(.now)
+        case .soon: StageFloor.light(.soon)
         case .running, .clean: StageFloor.cool
         case .unchecked: nil
         }
@@ -138,10 +140,11 @@ struct CheckupSceneView: View {
         }
         switch line {
         case .now:
+            let red = floor.ink(.now) ?? .clear
             halo(red.opacity(0.28))
             context.stroke(path, with: .color(red.opacity(0.9)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
         case .soon:
-            context.stroke(path, with: .color(red.opacity(0.5)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+            context.stroke(path, with: .color((floor.ink(.soon) ?? .clear).opacity(0.75)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
         case .running, .unchecked:
             context.stroke(path, with: .color(.secondary.opacity(0.45)), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2, 5]))
         case .clean:

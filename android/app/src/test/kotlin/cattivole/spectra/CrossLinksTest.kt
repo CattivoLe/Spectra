@@ -158,10 +158,10 @@ class CrossLinksTest {
         assertEquals(listOf(tr("Probably the same device as %s on your local network.", "Momentum-3 (192.168.1.30)")), texts(CrossLinks.bluetooth(s, heard, now)))
         assertTrue(AssistantCards.bluetooth(s, "B1", now).data.contains("probably the same device as Momentum-3 (192.168.1.30)"))
 
-        // A risky port on the LAN side is worth a warning on the Bluetooth card.
+        // A risky port on the LAN side is as urgent on the Bluetooth card.
         val risky = speaker.copy(portRisks = listOf(AssistantSnapshot.PortRiskItem("Telnet: clear-text login", high = true)))
         val warned = CrossLinks.bluetooth(snapshot(hosts = listOf(risky), bluetooth = listOf(heard)), heard, now)
-        assertEquals(CardRisk.WARNING, warned.first().finding?.risk)
+        assertEquals(CardRisk.CRITICAL, warned.first().finding?.risk)
         assertTrue(warned.first().finding!!.text.contains("Telnet"))
     }
 
@@ -223,7 +223,7 @@ class CrossLinksTest {
             texts(CrossLinks.wifi(s, ap, now)),
         )
         val facts = AssistantCards.wifi(s, ap.bssid, now)
-        assertTrue(facts.findings.any { it.risk == CardRisk.WARNING && it.text.contains("IPC-Yard") })
+        assertTrue(facts.findings.any { it.risk == CardRisk.CRITICAL && it.text.contains("IPC-Yard") })
         assertTrue(facts.data.contains("Telnet: clear-text login"))
         // The deep analysis reads the connection check made through this network.
         assertTrue(facts.deepData.contains("Latest connection check"))

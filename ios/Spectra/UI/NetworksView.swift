@@ -559,16 +559,16 @@ struct ThreatRow: View {
             } else {
                 Image(systemName: "exclamationmark.shield.fill")
                     .font(.title2)
-                    .foregroundStyle(SpectraStyle.alert)
+                    .foregroundStyle(finding.weight.markColor)
                     .frame(width: 40, height: 40)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Circle()
-                        .fill(SpectraStyle.alert)
+                        .fill(finding.weight.markColor)
                         .frame(width: 7, height: 7)
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
-                        .accessibilityHidden(true)
+                        .accessibilityLabel(Text(finding.weight.label))
                     Text(finding.title)
                         .font(.body.weight(.semibold))
                 }
@@ -613,8 +613,13 @@ struct NetworkRow: View {
     /// The phone is on this access point.
     var isCurrent = false
     @Environment(WatchList.self) private var watchList
+    @Environment(CheckupStore.self) private var checkups
 
     private var isWatched: Bool { watchList.isWatched(network.latest.bssid.description) }
+    /// How urgent the protection of the network is; nil when there is nothing against it.
+    private var weight: CheckupWeight? {
+        DangerScale.wifi(network.latest.auth, isOwn: checkups.isOwn(ssid: network.revealedSSID ?? network.latest.ssid))
+    }
 
     var body: some View {
         let reading = network.latest
@@ -626,7 +631,7 @@ struct NetworkRow: View {
                     Text("\(nameText(reading)) \(lockText(reading))")
                         .font(.body.weight(.semibold))
                         // The line below names the protection; VoiceOver would read it twice, or the lock as a verb.
-                        .accessibilityLabel(network.wasInLastScan ? effectiveName : "\(effectiveName), \(reading.auth.name)")
+                        .accessibilityLabel(([effectiveName, weight?.label] + (network.wasInLastScan ? [] : [reading.auth.name])).compactMap { $0 }.joined(separator: ", "))
                     if isRevealed {
                         Image(systemName: "eye.fill")
                             .font(.caption2)
@@ -735,8 +740,8 @@ struct NetworkRow: View {
     private func lockText(_ reading: AccessPointReading) -> Text {
         Text(Image(systemName: reading.securitySymbol))
             .font(.caption)
-            // Red only for a network anyone can listen in on.
-            .foregroundStyle(reading.auth.strength <= .weak ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(SpectraStyle.secondaryText))
+            // Red only for the person's own network: a neighbour's cannot be fixed.
+            .foregroundStyle((weight ?? .tip).color)
     }
 }
 

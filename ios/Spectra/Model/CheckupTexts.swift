@@ -18,7 +18,7 @@ enum CheckupTexts {
         switch weight {
         case .now: String(localized: "Now")
         case .soon: String(localized: "Soon")
-        case .tip: String(localized: "Tip")
+        case .tip: String(localized: "checkup.weight.tip", defaultValue: "Good to know", comment: "How urgent a finding is: nothing has to be done")
         }
     }
 

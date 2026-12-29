@@ -266,12 +266,17 @@ private extension CheckupLink {
 }
 
 extension CheckupHost {
-    init(_ device: LANDevice) {
+    nonisolated init(_ device: LANDevice) {
+        self.init(device, risks: Dictionary(device.riskFindings.map { ($0.code, $0.ports) }, uniquingKeysWith: +))
+    }
+
+    /// `PortRisk` judges the router's rules by the host itself, before it has any findings.
+    nonisolated init(_ device: LANDevice, risks: [RiskCode: [Int]]) {
         let name = device.displayName
         self.init(
             ip: device.ipAddress, name: name == device.ipAddress ? nil : name, kind: device.art, prints: device.fingerprints,
             trust: device.trust, isRouter: device.isGateway, isPhone: device.isLocalDevice,
-            risks: Dictionary(device.riskFindings.map { ($0.code, $0.ports) }, uniquingKeysWith: +),
+            risks: risks,
             openPorts: Set(device.openPorts.map(\.number)), portsScanned: device.portsScanned,
             hasRTSP: !device.profile.rtsp.isEmpty, webPorts: Set(device.profile.banners.map(\.port)), port5000: device.port5000,
             inbound: device.profile.inbound.filter(\.enabled))

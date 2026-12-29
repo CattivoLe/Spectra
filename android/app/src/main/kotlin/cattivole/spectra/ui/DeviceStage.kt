@@ -61,20 +61,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.STAGE_TILT
 
 /** The light the drawn devices stand in. */
 object StageLight {
     val warm = rgb(0xFF4A52).copy(alpha = 0.34f)
+    val amber = rgb(0xF0A83A).copy(alpha = 0.3f)
     val cool = rgb(0x7FCDE4).copy(alpha = 0.2f)
     val white = rgb(0xA9B8D8).copy(alpha = 0.13f)
 
     /** Lines and dots on the floor. */
     fun ink(dark: Boolean): Color = rgb(if (dark) 0xB4C6DA else 0x5C7C96)
 
-    /** The line that leads to a problem. */
+    /** The line that leads to a problem, and to one that can wait. */
     fun red(dark: Boolean): Color = rgb(if (dark) 0xFF6A70 else 0xE0303A)
+    fun amber(dark: Boolean): Color = rgb(if (dark) 0xE0B45C else 0xB87A00)
 }
 
 /** A pool of light, or of shadow, lying on the floor. */
@@ -167,12 +170,13 @@ private fun Sweep(center: Offset, width: Float, from: Float, dark: Boolean) {
 @Composable
 fun StageHeader(
     art: DeviceArt,
-    needsAttention: Boolean,
+    /** How urgent the worst about it is. */
+    weight: CheckupWeight?,
     scanning: Boolean,
     title: String,
     about: String,
-    /** Words in capsules under the name; true marks a red one. */
-    marks: List<Pair<String, Boolean>>,
+    /** Words in capsules under the name, each with its urgency when it has one. */
+    marks: List<Pair<String, CheckupWeight?>>,
     note: String? = null,
     modifier: Modifier = Modifier,
     /** Stands in for the stage when there is nothing to draw on it. */
@@ -188,7 +192,7 @@ fun StageHeader(
             floorGlow(foot, 180f, 62f, StageLight.white)
             for ((radius, alpha) in listOf(84f to 0.3f, 132f to 0.18f, 182f to 0.1f)) floorRing(foot, radius, alpha, dark)
             // Flat devices are shown nearer, so that none looks lost on the stage.
-            standing(art, foot, if (art.lift > 0) 2.5f else 2f, if (needsAttention) StageLight.warm else StageLight.cool, dark)
+            standing(art, foot, if (art.lift > 0) 2.5f else 2f, weight.light ?: StageLight.cool, dark)
         })
         Column(
             // Over the last of the reflection, which has all but faded by then.
@@ -205,20 +209,22 @@ fun StageHeader(
     }
 }
 
-/** Words in thin capsules; red for the ones marked true. */
+/** Words in thin capsules, in the color of their urgency when they have one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Capsules(words: List<Pair<String, Boolean>>, modifier: Modifier = Modifier) {
+fun Capsules(words: List<Pair<String, CheckupWeight?>>, modifier: Modifier = Modifier) {
     FlowRow(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for ((word, bad) in words) {
-            val ink = if (bad) Spectra.colors.danger else MaterialTheme.colorScheme.primary
+        for ((word, weight) in words) {
+            val ink = if (weight == null) MaterialTheme.colorScheme.primary else weight.color()
+            val spoken = weight?.let { "${it.title()}: $word" } ?: word
             Text(
                 word,
-                Modifier.border(1.dp, ink.copy(alpha = if (bad) 0.5f else 0.35f), CircleShape).padding(horizontal = 9.dp, vertical = 4.dp),
+                Modifier.semantics { contentDescription = spoken }
+                    .border(1.dp, ink.copy(alpha = if (weight == null) 0.35f else 0.5f), CircleShape).padding(horizontal = 9.dp, vertical = 4.dp),
                 color = ink,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,

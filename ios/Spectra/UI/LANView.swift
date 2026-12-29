@@ -8,6 +8,7 @@ struct LANView: View {
     @Environment(SensorLink.self) private var link
     @Environment(NetworkStore.self) private var store
     @Environment(WebLinks.self) private var webLinks
+    @Environment(CheckupStore.self) private var checkups
     @AppStorage("notifyNewDevices") private var notifyNewDevices = true
     @AppStorage("hideTrusted") private var hideTrusted = false
     @AppStorage("autosaveHistory") private var autosave = true
@@ -78,7 +79,8 @@ struct LANView: View {
                             summaryRow(
                                 "Open Wi-Fi",
                                 detail: "This network has no password. Anyone nearby can join it and read traffic that is not encrypted.",
-                                systemImage: "wifi.exclamationmark", color: SpectraStyle.alertText
+                                systemImage: "wifi.exclamationmark",
+                                color: (DangerScale.wifi(.open, isOwn: checkups.isOwn(ssid: wifi.current?.ssid)) ?? .soon).color
                             )
                         }
                         if wifi.needsLocationAccess, let settings = URL(string: UIApplication.openSettingsURLString) {
@@ -90,7 +92,7 @@ struct LANView: View {
                                 )
                             }
                         }
-                        if !scanner.devices.values.contains(where: \.needsAttention) {
+                        if !scanner.devices.values.contains(where: { $0.riskWeight.map { $0 >= .soon } ?? false }) {
                             summaryRow(
                                 "No risky services found",
                                 detail: "Open ports were checked against known weak services.",
@@ -105,19 +107,19 @@ struct LANView: View {
                         Section {
                             rows(atRisk)
                         } header: {
-                            Text("Need attention")
+                            let fresh = atRisk.count(where: \.isNew)
+                            HStack {
+                                Text("Need attention")
+                                Spacer()
+                                if fresh > 0 { Text("\(fresh) new") }
+                            }
                         }
                     }
                     if !others.isEmpty {
                         Section {
                             rows(others)
                         } header: {
-                            let fresh = others.count(where: \.isNew)
-                            HStack {
-                                if atRisk.isEmpty { Text("\(others.count) devices") } else { Text("Other devices") }
-                                Spacer()
-                                if fresh > 0 { Text("\(fresh) new") }
-                            }
+                            if atRisk.isEmpty { Text("\(others.count) devices") } else { Text("Other devices") }
                         } footer: {
                             Group {
                                 if scanner.lastVerdict?.isBaseline == true {
@@ -444,15 +446,15 @@ struct DeviceRow: View {
                     .font(.body.weight(.semibold))
                     .lineLimit(lines)
                     .layoutPriority(1)
-                if device.isLocalDevice { mark("This device", SpectraStyle.accentText) }
-                if device.isNew { mark("New", SpectraStyle.accentText) }
+                if device.isLocalDevice { mark("This device") }
+                if device.isNew { mark("New", device.trust == .unknown ? device.standing : nil) }
                 if device.trust == .trusted {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.caption)
                         .foregroundStyle(SpectraStyle.secondaryText)
                         .accessibilityLabel(Text("Trusted"))
                 } else if device.trust == .suspicious {
-                    mark("Suspicious", SpectraStyle.alertText)
+                    mark("Suspicious", device.standing)
                 }
             }
             if !subtitle.isEmpty {
@@ -467,27 +469,29 @@ struct DeviceRow: View {
 
     /// The worst thing the open ports say about the host.
     @ViewBuilder private var reason: some View {
-        if let finding = device.riskFindings.first, finding.level >= .medium {
+        if let finding = device.riskFindings.first, finding.weight >= .soon {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Circle()
-                    .fill(SpectraStyle.alert)
+                    .fill(finding.weight.markColor)
                     .frame(width: 7, height: 7)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.5 }
+                    .accessibilityLabel(Text(finding.weight.label))
                 Text(finding.title)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(SpectraStyle.alertText)
+                    .foregroundStyle(finding.weight.color)
                     .lineLimit(lines)
             }
             .accessibilityElement(children: .combine)
         }
     }
 
-    private func mark(_ text: LocalizedStringKey, _ color: Color) -> some View {
+    private func mark(_ text: LocalizedStringKey, _ weight: CheckupWeight? = nil) -> some View {
         Text(text)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(color)
+            .foregroundStyle(weight?.color ?? SpectraStyle.accentText)
             .lineLimit(1)
             .fixedSize()
+            .accessibilityLabel(weight.map { Text("\($0.label): \(Text(text))") } ?? Text(text))
     }
 
     /// What it is and where. The hardware address and the ports are on the device's own screen.

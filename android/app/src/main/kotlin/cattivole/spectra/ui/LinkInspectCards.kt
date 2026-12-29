@@ -30,12 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.DiscoveredPort
 import cattivole.spectra.core.DnsReport
 import cattivole.spectra.core.LinkReport
 import cattivole.spectra.core.RemoteNote
 import cattivole.spectra.core.TlsCheck
 import cattivole.spectra.core.TlsObservation
+import cattivole.spectra.core.worst
 import cattivole.spectra.platform.LinkProbe
 import java.util.Locale
 
@@ -66,7 +68,7 @@ internal fun LazyListScope.tlsCard(check: TlsCheck) {
                             when {
                                 seen.error != null -> MaterialTheme.colorScheme.outline
                                 good -> Spectra.colors.success
-                                else -> Spectra.colors.danger
+                                else -> DangerScale.intercepted.color()
                             },
                         )
                     },
@@ -79,7 +81,7 @@ internal fun LazyListScope.tlsCard(check: TlsCheck) {
                     check.intercepted -> tr("Certificates do not come from the expected authorities: something between you and the internet re-signs HTTPS, such as a corporate proxy, an antivirus or an attacker on the Wi-Fi.")
                     else -> tr("Certificates come from the expected authorities: no sign of HTTPS interception.")
                 },
-                warning = check.reachable > 0 && check.intercepted,
+                DangerScale.intercepted.takeIf { check.reachable > 0 && check.intercepted },
             )
         },
     )
@@ -109,7 +111,7 @@ private fun CertificateDialog(seen: TlsObservation, onDismiss: () -> Unit) {
                 tint = when {
                     seen.error != null -> MaterialTheme.colorScheme.outline
                     fine -> Spectra.colors.success
-                    else -> Spectra.colors.danger
+                    else -> DangerScale.intercepted.color()
                 },
             )
         },
@@ -232,7 +234,7 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                 add {
                     NoteRow(
                         if (lies) tr("Invents addresses for names that do not exist") else tr("Does not invent addresses for missing names"),
-                        warning = lies,
+                        DangerScale.inventedNames.takeIf { lies },
                     )
                 }
             }
@@ -245,7 +247,7 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                         } else {
                             tr("Answers are substituted") + "\n" + substituted.joinToString("\n") { "${it.name} → ${it.got}" }
                         },
-                        warning = substituted.isNotEmpty(),
+                        substituted.map { DangerScale.substituted(it.local) }.worst(),
                     )
                 }
             }
@@ -254,7 +256,7 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                     InfoRow(
                         tr("DNS over HTTPS"),
                         if (ok) tr("Reachable") else tr("Blocked"),
-                        valueColor = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else Spectra.colors.warning,
+                        valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -263,7 +265,7 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                     InfoRow(
                         tr("DNS over TLS"),
                         if (ok) tr("Reachable") else tr("Blocked"),
-                        valueColor = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else Spectra.colors.warning,
+                        valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -286,7 +288,8 @@ internal fun LazyListScope.exposureCard(report: LinkReport, link: LinkProbe?) {
                         InfoRow(
                             "${port.port}  ${tr(DiscoveredPort.serviceName(port.port))}",
                             if (port.open) tr("Open##port") else tr("Closed##port"),
-                            valueColor = if (port.open) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                            valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            weight = if (port.open) DangerScale.openPort(port.port) else null,
                         )
                     }
                 }
@@ -299,7 +302,7 @@ internal fun LazyListScope.exposureCard(report: LinkReport, link: LinkProbe?) {
                             } else {
                                 tr("%d ports answer from the internet. Anyone online can reach what is behind them.", open)
                             },
-                            warning = open > 0,
+                            DangerScale.openPorts(exposure.openPorts.map { it.port }),
                         )
                     }
                 }

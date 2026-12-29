@@ -5,7 +5,7 @@ import cattivole.spectra.core.BleKind
 import cattivole.spectra.core.BleSceneLayout
 import cattivole.spectra.core.DeviceArt
 import cattivole.spectra.core.STAGE_TILT
-import cattivole.spectra.core.TrackerAssessment
+import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.art
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -16,7 +16,7 @@ import kotlin.math.hypot
 class BleSceneTest {
     private fun address(number: Int) = "AA:BB:CC:00:00:%02X".format(number)
 
-    private fun device(number: Int, art: DeviceArt, rssi: Int, hasName: Boolean = false, tracker: TrackerAssessment.Level? = null) =
+    private fun device(number: Int, art: DeviceArt, rssi: Int, hasName: Boolean = false, tracker: CheckupWeight? = null) =
         BleSceneLayout.Device(address(number), art, rssi, hasName, tracker)
 
     private fun distance(place: BleSceneLayout.Place) =
@@ -36,7 +36,7 @@ class BleSceneTest {
 
     @Test fun aTagThatFollowsIsShownEvenInACrowd() {
         val crowd = (1..30).map { device(it, DeviceArt.PHONE, -50, hasName = true) }
-        val layout = BleSceneLayout(crowd + device(99, DeviceArt.TAG, -50, tracker = TrackerAssessment.Level.ALERT))
+        val layout = BleSceneLayout(crowd + device(99, DeviceArt.TAG, -50, tracker = CheckupWeight.NOW))
         assertTrue(layout.places.any { it.device.address == address(99) })
         // No two on one spot, and nobody is lost without a trace.
         assertEquals(layout.places.size, layout.places.map { it.x to it.y }.toSet().size)
