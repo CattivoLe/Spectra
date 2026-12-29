@@ -23,7 +23,7 @@
 	     Memory Limit" (free, enable it on the target in Xcode). -->
 	<key>com.apple.developer.kernel.increased-memory-limit</key>
 	<true/>
-	<!-- Shares captured flows / the local CA between app and extension. -->
+	<!-- Shares captured flows / the local CA between app and extension, and the last scan with the widget. -->
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.cattivole.Spectra</string>

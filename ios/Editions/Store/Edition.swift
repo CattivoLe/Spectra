@@ -18,7 +18,8 @@ final class Edition {
         webSecrets: "cattivole.probelab.assistant.web",
         modelDownloads: "cattivole.probelab.assistant.models",
         cardPrefix: "probelab-card:",
-        localNetworkProbe: "_probelab._tcp"
+        localNetworkProbe: "_probelab._tcp",
+        appGroup: "group.cattivole.probelab"
     )
 
     /// No more than the list holds without Pro.

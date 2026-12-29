@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STORE_SOURCES = ["Spectra", "Editions/Store", "ShareExtension", "Packages/LocalChatKit/Sources", "Packages/LocalChatEngine/Sources"]
+STORE_SOURCES = ["Spectra", "Editions/Store", "ShareExtension", "WidgetExtension", "Packages/LocalChatKit/Sources", "Packages/LocalChatEngine/Sources"]
 FORBIDDEN = {
     "traffic recorder": r"NIOSSL|NIOPosix|SpectraTunnel|TrafficProxy|TrafficFlow|LocalCertificateAuthority|TLSBridge|traffic-ca",
     "VPN": r"NETunnelProvider|NEPacketTunnel|NEVPNManager|packet-tunnel-provider",
@@ -104,10 +104,12 @@ def check_bundle(app: Path) -> list[str]:
 def check_sources() -> list[str]:
     literal = re.compile(r'"(?:[^"\\\n]|\\.)*"')
     # An unsigned build has no entitlements inside: read the ones it would be signed with.
-    entitlements = ROOT / "Editions/Store/Spectra.entitlements"
-    if not entitlements.is_file():
-        stop(f"no {entitlements}")
-    found = search(str(entitlements.relative_to(ROOT)), entitlements.read_text(encoding="utf-8"))
+    found = []
+    for name in ("Editions/Store/Spectra.entitlements", "WidgetExtension/Widget.entitlements"):
+        entitlements = ROOT / name
+        if not entitlements.is_file():
+            stop(f"no {entitlements}")
+        found += search(name, entitlements.read_text(encoding="utf-8"))
     for folder in STORE_SOURCES:
         sources = sorted((ROOT / folder).rglob("*.swift"))
         if not sources:

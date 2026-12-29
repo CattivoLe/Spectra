@@ -31,7 +31,7 @@ struct StoreEditionTests {
         #expect(Set(bonjourServiceTypes).isSubset(of: types))
     }
 
-    /// 1.2 went out as build 3, and the App Store takes only a higher one. The extension has to carry the same number.
+    /// 1.2 went out as build 3, and the App Store takes only a higher one. The extensions have to carry the same number.
     @Test func theBuildIsNewerThan12() throws {
         let build = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
         #expect(try #require(Int(build)) >= 4)
@@ -39,6 +39,9 @@ struct StoreEditionTests {
         let share = try #require(Bundle(url: plugIns.appendingPathComponent("SpectraStoreShare.appex")))
         #expect(share.bundleIdentifier == "cattivole.probelab.share")
         #expect(share.object(forInfoDictionaryKey: "CFBundleVersion") as? String == build)
+        let widget = try #require(Bundle(url: plugIns.appendingPathComponent("SpectraStoreWidget.appex")))
+        #expect(widget.bundleIdentifier == "cattivole.probelab.widget")
+        #expect(widget.object(forInfoDictionaryKey: "CFBundleVersion") as? String == build)
     }
 
     /// A list saved by 1.2 opens as it was: sites the person removed do not come back.

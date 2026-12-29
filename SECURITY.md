@@ -115,6 +115,10 @@ for how you use this software.
   Hardware (MAC) addresses are never in it.
 - A checkup reminder is a notification the phone makes itself, without any network request.
   Its text, which can be read on a locked phone, has only the date of the last checkup.
+- The New devices widget (iOS) reads one file the app leaves in their shared folder on the phone,
+  `new-devices.json`: the name or range of the network scanned last, the time of the scan, and the
+  names of the devices new within a day. It makes no network request. On the Lock Screen it shows only
+  a number. While Spectra is locked with Face ID, the file has no names of devices or of the network.
 - Wi-Fi passwords entered on the sensor's **Join** screen are stored in the
   ESP32's NVS flash in plain text, so anyone with physical access to the
   board can read them. Erase the flash before giving a sensor away.

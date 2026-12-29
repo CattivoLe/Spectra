@@ -175,8 +175,9 @@ in Xcode, and `pio test -e native` in `firmware/`.
 
 To build the app for your own phone, use your own identifiers: `SPECTRA_BUNDLE_ID` in
 `Signing.local.xcconfig`, plus the app group (`group.cattivole.Spectra` in
-both `.entitlements` files and in `TrafficSniffer.swift` /
-`PacketTunnelProvider.swift`) and the tunnel's bundle id in the Xcode project.
+the `.entitlements` files of the app and the tunnel, in `TrafficSniffer.swift`,
+`PacketTunnelProvider.swift` and `Editions/Full/Edition.swift`, and as
+`SPECTRA_APP_GROUP` in `ios/project.yml`) and the tunnel's bundle id in the Xcode project.
 The packet tunnel needs the paid Network Extensions capability; everything
 else runs with a free developer account.
 
@@ -277,7 +278,8 @@ instead it has Spectra Pro (one purchase: the assistant, the map, export, all of
 history and more; copies bought while the app was paid have it already) and an About
 screen. The `SpectraStore` scheme runs it, with a local StoreKit configuration. Both
 editions have a Share extension that checks a link from Safari, Mail or Messages on
-the phone.
+the phone, and a widget with the devices that are new on the network within a day. The
+widget shows the last scan and when it was made; it does not scan by itself.
 
 The shared code must build with both, so run both schemes' tests after changing it:
 

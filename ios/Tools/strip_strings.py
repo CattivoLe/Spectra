@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-STORE_SOURCES = ["Spectra", "Editions/Store", "ShareExtension", "Packages/LocalChatKit/Sources", "Packages/LocalChatEngine/Sources"]
+STORE_SOURCES = ["Spectra", "Editions/Store", "ShareExtension", "WidgetExtension", "Packages/LocalChatKit/Sources", "Packages/LocalChatEngine/Sources"]
 SPECIFIER = re.compile(r"%(?:\d+\$)?(?:#@\w+@|[-+0-9.]*(?:lld|llu|ld|lu|lf|d|u|f|@|s))")
 INTERPOLATION = r"(?:\\\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)|%(?:\d+\$)?(?:lld|ld|d|@|lf|[.0-9]*f))"
 
