@@ -39,6 +39,13 @@ final class SensorLink: NSObject {
     private(set) var hasSensor: Bool {
         didSet { UserDefaults.standard.set(hasSensor, forKey: Keys.hasSensor) }
     }
+    /// Every sensor this phone knows; this link is to one of those that scan.
+    let roster: SensorRoster
+    /// The connected sensor turned out to stand guard: whoever looks after traps takes it over. Set by the edition; without
+    /// it the sensor stays here, and the screen offers to put it back to scanning.
+    @ObservationIgnored var onTrap: ((UUID) -> Void)?
+    /// Looking for one more sensor while this one stays connected.
+    private(set) var isLookingForMore = false
     /// "Find sensor" was pressed before Bluetooth was up.
     private var wantsSearch = false
     private(set) var discovered: [DiscoveredSensor] = []
@@ -156,8 +163,11 @@ final class SensorLink: NSObject {
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var sensor: CBPeripheral?
     private var control: CBCharacteristic?
+    private var infoCharacteristic: CBCharacteristic?
     private var firmware: CBCharacteristic?
     private var userDisconnected = false
+    /// The sensor let go of for the one being connected.
+    private var previous: UUID?
     private var firmwareWriteWait: CheckedContinuation<Void, Error>?
     private var firmwareWriteGeneration = 0
     private var pendingStatuses: [FirmwareUpdate.Status] = []
@@ -195,9 +205,10 @@ final class SensorLink: NSObject {
         return String(localized: "Every \(seconds) s")
     }
 
-    init(store: NetworkStore, history: HistoryStore) {
+    init(store: NetworkStore, history: HistoryStore, roster: SensorRoster = .shared) {
         self.store = store
         self.history = history
+        self.roster = roster
         let saved = UserDefaults.standard.object(forKey: Keys.liveInterval) as? Int
         liveInterval = saved.flatMap { Self.liveIntervals.contains($0) ? $0 : nil } ?? 30
         let savedAlerts = UserDefaults.standard.object(forKey: Keys.alertMode) as? Int
@@ -206,6 +217,10 @@ final class SensorLink: NSObject {
         hasSensor = UserDefaults.standard.object(forKey: Keys.hasSensor) as? Bool
             ?? (UserDefaults.standard.string(forKey: Keys.lastSensor) != nil)
         super.init()
+        // Versions before the list knew one sensor.
+        if roster.sensors.isEmpty, hasSensor, let last = UserDefaults.standard.string(forKey: Keys.lastSensor) {
+            roster.add(last, board: "")
+        }
         self.saved.send = { [weak self] in self?.send($0) }
         if hasSensor { activate() }
     }
@@ -228,15 +243,51 @@ final class SensorLink: NSObject {
         beginScan(autoConnect: false)
     }
 
+    /// Looks for sensors the phone does not know yet, without letting go of the connected one.
+    func lookForMore() {
+        guard let central, central.state == .poweredOn, state != .demo else {
+            startSearching()
+            return
+        }
+        guard sensor != nil else {
+            beginScan(autoConnect: false)
+            return
+        }
+        discovered = []
+        isLookingForMore = true
+        central.scanForPeripherals(withServices: [SensorProtocol.service], options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+    }
+
     func stopSearching() {
+        if isLookingForMore {
+            isLookingForMore = false
+            central?.stopScan()
+        }
         guard state == .searching else { return }
         central?.stopScan()
         state = .idle
     }
 
+    /// The sensor that is connected, or that a connection is asked for.
+    var sensorID: UUID? { sensor?.identifier }
+
+    /// The one connected before is let go of, and stays on the list.
     func connect(to id: UUID) {
-        guard let central, let peripheral = peripherals[id] else { return }
+        guard let central, central.state == .poweredOn else {
+            // Bluetooth is not up yet: `restoreLastSensor` takes it from here.
+            UserDefaults.standard.set(id.uuidString, forKey: Keys.lastSensor)
+            activate()
+            return
+        }
+        guard sensor?.identifier != id, let peripheral = peripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first else { return }
+        peripherals[id] = peripheral
         central.stopScan()
+        isLookingForMore = false
+        previous = sensor?.identifier
+        if let old = sensor {
+            central.cancelPeripheralConnection(old)
+            resetConnection()
+        }
         userDisconnected = false
         sensor = peripheral
         peripheral.delegate = self
@@ -244,8 +295,27 @@ final class SensorLink: NSObject {
         central.connect(peripheral)
     }
 
+    /// Lets go of the sensor for another link of this app to take it. It stays on the list.
+    func letGo(of id: String) {
+        if sensor?.identifier.uuidString == id { disconnect() }
+    }
+
+    /// Writes a command of the edition's own, such as the settings of the trap.
+    func write(_ data: Data) {
+        guard let sensor, let control, case .connected = state else { return }
+        sensor.writeValue(data, for: control, type: .withResponse)
+    }
+
+    /// Asks for the Info again: the sensor changes its role a moment after the command.
+    func readInfo() {
+        guard let sensor, let infoCharacteristic, case .connected = state else { return }
+        sensor.readValue(for: infoCharacteristic)
+    }
+
     func disconnect() {
         userDisconnected = true
+        previous = nil
+        isLookingForMore = false
         shouldReconnect = false
         wantsSearch = false
         UserDefaults.standard.removeObject(forKey: Keys.lastSensor)
@@ -256,11 +326,24 @@ final class SensorLink: NSObject {
         state = .idle
     }
 
-    /// Forgets that there is a sensor: the next launch leaves Bluetooth alone. What it saved in History stays.
+    /// Forgets the sensor of this link. After the last one the next launch leaves Bluetooth alone. What it saved in
+    /// History stays.
     func removeSensor() {
         if state == .demo { setDemo(false) }
+        let id = sensor?.identifier.uuidString ?? UserDefaults.standard.string(forKey: Keys.lastSensor) ?? roster.scanners.first?.id
         disconnect()
-        hasSensor = false
+        if let id { roster.remove(id) }
+        hasSensor = !roster.sensors.isEmpty
+    }
+
+    /// Forgets any sensor of the list.
+    func forget(_ id: String) {
+        if sensor?.identifier.uuidString == id {
+            removeSensor()
+        } else {
+            roster.remove(id)
+            hasSensor = !roster.sensors.isEmpty
+        }
     }
 
     func scanLoRa() {
@@ -671,12 +754,27 @@ final class SensorLink: NSObject {
     }
 
     private func name(of peripheral: CBPeripheral) -> String {
-        peripheral.name ?? String(localized: "Spectra sensor")
+        let id = peripheral.identifier.uuidString
+        guard let known = roster[id], known.title != nil || peripheral.name == nil else {
+            return peripheral.name ?? String(localized: "Spectra sensor")
+        }
+        return roster.name(of: id)
+    }
+
+    /// The list of sensors has a new name for the connected one.
+    func nameChanged() {
+        guard let sensor else { return }
+        switch state {
+        case .connected: state = .connected(name: name(of: sensor))
+        case .connecting: state = .connecting(name: name(of: sensor))
+        default: break
+        }
     }
 
     private func resetConnection() {
         sensor = nil
         control = nil
+        infoCharacteristic = nil
         firmware = nil
         info = nil
         loraDevices = []
@@ -698,6 +796,12 @@ final class SensorLink: NSObject {
         case .unsupported: state = .bluetoothUnavailable(.unsupported)
         default: state = .bluetoothUnavailable(.starting)
         }
+    }
+
+    /// The sensor that was connected last. Another one nearby may be a trap, or somebody else's.
+    private func isLost(_ id: String) -> Bool {
+        let last = UserDefaults.standard.string(forKey: Keys.lastSensor)
+        return last == nil ? roster[id]?.isTrap != true : last == id
     }
 
     /// Reconnects to the sensor used last time, if iOS still knows it.
@@ -1027,7 +1131,7 @@ extension SensorLink: CBCentralManagerDelegate {
         rssi RSSI: NSNumber
     ) {
         peripherals[peripheral.identifier] = peripheral
-        if shouldReconnect, case .searching = state {
+        if shouldReconnect, case .searching = state, isLost(peripheral.identifier.uuidString) {
             connect(to: peripheral.identifier)
         }
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? name(of: peripheral)
@@ -1065,6 +1169,7 @@ extension SensorLink: CBCentralManagerDelegate {
     ) {
         log.error("disconnected: \(error?.localizedDescription ?? "no error", privacy: .public); update \(String(describing: self.firmwareUpdate?.stage), privacy: .public)")
         guard peripheral == sensor, !userDisconnected else { return }
+        infoCharacteristic = nil
         // Out of range or rebooted: keep a connection request pending, which
         // iOS completes whenever the sensor comes back. If that request
         // fails, didFailToConnect scans again.
@@ -1102,6 +1207,7 @@ extension SensorLink: CBPeripheralDelegate {
         for characteristic in service.characteristics ?? [] {
             switch characteristic.uuid {
             case SensorProtocol.info:
+                infoCharacteristic = characteristic
                 peripheral.readValue(for: characteristic)
             case SensorProtocol.control:
                 control = characteristic
@@ -1120,9 +1226,10 @@ extension SensorLink: CBPeripheralDelegate {
         didUpdateNotificationStateFor characteristic: CBCharacteristic,
         error: Error?
     ) {
-        guard characteristic.uuid == SensorProtocol.results, characteristic.isNotifying else { return }
+        guard peripheral == sensor, characteristic.uuid == SensorProtocol.results, characteristic.isNotifying else { return }
         state = .connected(name: name(of: peripheral))
         hasSensor = true
+        roster.add(peripheral.identifier.uuidString, board: peripheral.name ?? "")
         // The sensor keeps the last interval, and the phone sets it again on
         // every connect. An update in progress keeps the sensor quiet instead.
         if updateHoldsScans {
@@ -1139,13 +1246,22 @@ extension SensorLink: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard let data = characteristic.value else { return }
+        guard peripheral == sensor, let data = characteristic.value else { return }
         switch characteristic.uuid {
         case SensorProtocol.results:
             receive(data)
         case SensorProtocol.info:
             if let decoded = try? JSONDecoder().decode(SensorInfo.self, from: data) {
                 info = decoded
+                roster.add(peripheral.identifier.uuidString, board: decoded.name ?? "")
+                if decoded.isTrap, onTrap != nil, firmwareUpdate?.isRunning != true {
+                    // The one let go of for it goes on scanning.
+                    let scanner = previous
+                    disconnect()
+                    onTrap?(peripheral.identifier)
+                    if let scanner { connect(to: scanner) }
+                    return
+                }
                 if let bat = decoded.batteryLevel {
                     batteryLevel = bat
                     isCharging = decoded.isCharging ?? false

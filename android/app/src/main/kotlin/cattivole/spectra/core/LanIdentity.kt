@@ -514,6 +514,75 @@ object LanIdentity {
         return RtspFields(clip(message.headers["server"]), clip(message.headers["public"]))
     }
 
+    // Reverse DNS
+
+    /**
+     * A PTR question for [ip]: "d.c.b.a.in-addr.arpa". The same packet asks a router's DNS or, sent to port 5353, the
+     * host's own mDNS responder.
+     */
+    fun ptrQuery(ip: String, id: Int): ByteArray? {
+        val octets = ip.split(".")
+        if (octets.size != 4 || octets.any { it.toIntOrNull() !in 0..255 }) return null
+        val out = ByteWriter()
+        out.bytes(byteArrayOf((id shr 8).toByte(), id.toByte(), 1, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+        for (label in octets.reversed() + listOf("in-addr", "arpa")) {
+            out.u8(label.length)
+            out.bytes(label.encodeToByteArray())
+        }
+        out.bytes(byteArrayOf(0, 0, 0x0C, 0, 1))
+        return out.toByteArray()
+    }
+
+    /** The name in the first PTR answer, without the trailing dot. */
+    fun parsePtr(data: ByteArray, id: Int? = null): String? {
+        fun u16(at: Int) = (data.u8(at) shl 8) or data.u8(at + 1)
+        if (data.size < 12 || data.u8(2) and 0x80 == 0 || data.u8(3) and 0x0F != 0) return null
+        if (id != null && u16(0) != id) return null
+        var index = 12
+        repeat(u16(4)) { index = (skipDnsName(data, index) ?: return null) + 4 }
+        repeat(u16(6)) {
+            val next = skipDnsName(data, index) ?: return null
+            if (next + 10 > data.size) return null
+            val start = next + 10
+            val end = start + u16(next + 8)
+            if (end > data.size) return null
+            if (u16(next) == 12) readDnsName(data, start)?.let { return it }
+            index = end
+        }
+        return null
+    }
+
+    private fun skipDnsName(data: ByteArray, start: Int): Int? {
+        var index = start
+        while (index < data.size) {
+            val length = data.u8(index)
+            if (length == 0) return index + 1
+            if (length and 0xC0 == 0xC0) return (index + 2).takeIf { it <= data.size }
+            index += 1 + length
+        }
+        return null
+    }
+
+    private fun readDnsName(data: ByteArray, start: Int): String? {
+        val labels = mutableListOf<String>()
+        var index = start
+        var jumps = 0
+        while (index < data.size) {
+            val length = data.u8(index)
+            if (length == 0) break
+            if (length and 0xC0 == 0xC0) {
+                if (index + 1 >= data.size || jumps >= 16) return null
+                index = ((length and 0x3F) shl 8) or data.u8(index + 1)
+                jumps += 1
+                continue
+            }
+            if (index + 1 + length > data.size) return null
+            labels.add(String(data, index + 1, length, Charsets.UTF_8))
+            index += 1 + length
+        }
+        return labels.joinToString(".").ifEmpty { null }
+    }
+
     fun netbiosNodeStatusRequest(): ByteArray {
         val out = ByteWriter()
         out.bytes(byteArrayOf(0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0x20, 0x43, 0x4B))

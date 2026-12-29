@@ -4,9 +4,14 @@ import Foundation
 /// The BLE contract with the Cardputer firmware. docs/protocol.md is the
 /// source of truth; keep the two in step.
 nonisolated enum SensorProtocol {
-    static let version = 12
+    static let version = 13
     /// The first version that finds hardware addresses and wakes computers. 11 is not released.
     static let lanHelpVersion = 12
+    /// The first version with roles: a sensor scans, or it is a trap on one network. The trap itself is the Full
+    /// edition's (Editions/Full/Trap); messages 0x29 and 0x2A are decoded there.
+    static let roleVersion = 13
+    /// The write that ends the watch and gives the radio back to the scans (v13).
+    static let backToScanning = Data([0x12, 0x00])
 
     static let service = CBUUID(string: "53500001-8F2D-4B6A-9C1E-737065637472")
     static let info = CBUUID(string: "53500002-8F2D-4B6A-9C1E-737065637472")
@@ -871,6 +876,10 @@ nonisolated struct SensorInfo: Equatable {
     var watchCount: Int?
     /// What the board can alert with, in the bits of `alerts` (bit0 sound, bit1 LED). Absent before firmware 0.10.1.
     var outputs: Int?
+    /// 1: it stands guard on a network and does not scan (v13).
+    var role: Int?
+
+    var isTrap: Bool { role == 1 }
 
     /// Which image fits it. Nil when the sensor does not say enough to tell.
     var board: SensorFirmware.Board? { SensorFirmware.Board(chip: chip, name: name) }
@@ -878,7 +887,7 @@ nonisolated struct SensorInfo: Equatable {
     init(proto: Int, fw: String, chip: String, bands: [String], interval: Int, ota: Bool = false,
          batteryLevel: Int? = nil, isCharging: Bool? = nil, lora: Bool = false,
          latitude: Double? = nil, longitude: Double? = nil, satellites: Int? = nil,
-         name: String? = nil, known: [String] = [], alerts: Int? = nil, watchCount: Int? = nil, outputs: Int? = nil) {
+         name: String? = nil, known: [String] = [], alerts: Int? = nil, watchCount: Int? = nil, outputs: Int? = nil, role: Int? = nil) {
         self.proto = proto
         self.fw = fw
         self.chip = chip
@@ -896,12 +905,13 @@ nonisolated struct SensorInfo: Equatable {
         self.alerts = alerts
         self.watchCount = watchCount
         self.outputs = outputs
+        self.role = role
     }
 }
 
 extension SensorInfo: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case proto, fw, chip, bands, interval, ota, bat, chg, lora, lat, lon, sats, name, known, alerts, watch, outputs
+        case proto, fw, chip, bands, interval, ota, bat, chg, lora, lat, lon, sats, name, known, alerts, watch, outputs, role
     }
 
     init(from decoder: Decoder) throws {
@@ -929,5 +939,6 @@ extension SensorInfo: Decodable {
         alerts = try container.decodeIfPresent(Int.self, forKey: .alerts)
         watchCount = try container.decodeIfPresent(Int.self, forKey: .watch)
         outputs = try container.decodeIfPresent(Int.self, forKey: .outputs)
+        role = try container.decodeIfPresent(Int.self, forKey: .role)
     }
 }

@@ -8,7 +8,7 @@
 
 // 11 is taken by the movement watch on its own branch (feature/csi-motion),
 // together with controls 0x0E and 0x0F and message 0x26.
-inline constexpr uint8_t kProtocolVersion = 12;
+inline constexpr uint8_t kProtocolVersion = 13;
 
 // All UUIDs share one base; only the first group differs.
 inline constexpr char kServiceUuid[] = "53500001-8F2D-4B6A-9C1E-737065637472";
@@ -58,6 +58,35 @@ inline constexpr uint8_t kCmdFindMacs = 0x10;
 inline constexpr uint8_t kCmdWake = 0x11;
 inline constexpr uint8_t kFindMacsMax = 32;
 
+// What the sensor does (v13): it scans the air, or it is a trap on one network. One
+// radio cannot do both. Layout in Trap.h.
+inline constexpr uint8_t kCmdSetRole = 0x12;
+// The phone stored a guest of the trap (v13): u32 number, u8 revision.
+inline constexpr uint8_t kCmdAckGuest = 0x13;
+// The phone's clock (v13): u32 seconds since 1970. It also asks for the state of
+// the trap and its guests: only a phone that knows them sends it.
+inline constexpr uint8_t kCmdSetClock = 0x14;
+
+inline constexpr uint8_t kRoleScanner = 0;
+inline constexpr uint8_t kRoleTrap = 1;
+
+// What the trap looks like.
+inline constexpr uint8_t kMaskNas = 0;
+inline constexpr uint8_t kMaskCamera = 1;
+inline constexpr uint8_t kMaskLinux = 2;
+
+// How far a guest went.
+inline constexpr uint8_t kGuestTouch = 0;
+inline constexpr uint8_t kGuestTalk = 1;
+inline constexpr uint8_t kGuestScan = 2;
+inline constexpr uint8_t kGuestLogin = 3;
+
+inline constexpr uint8_t kTrapOff = 0;
+inline constexpr uint8_t kTrapJoining = 1;
+inline constexpr uint8_t kTrapOnGuard = 2;
+inline constexpr uint8_t kTrapNoNetwork = 3;    // the network is not in the air
+inline constexpr uint8_t kTrapBadPassword = 4;  // the network refuses the password
+
 // How a 0x27 or 0x28 answer went.
 inline constexpr uint8_t kLanOk = 0;
 inline constexpr uint8_t kLanNotJoined = 1;     // on no network, and none was named
@@ -100,6 +129,9 @@ inline constexpr uint8_t kMsgClientTraffic = 0x25;
 // The answers to kCmdFindMacs and kCmdWake (v12).
 inline constexpr uint8_t kMsgMacs = 0x27;
 inline constexpr uint8_t kMsgWake = 0x28;
+// A guest of the trap, and the trap's own state (v13).
+inline constexpr uint8_t kMsgGuest = 0x29;
+inline constexpr uint8_t kMsgTrapState = 0x2A;
 inline constexpr uint8_t kMsgSavedLora = 0x20;
 inline constexpr uint8_t kMsgGps = 0x21;
 inline constexpr uint8_t kMsgUpdate = 0x30;

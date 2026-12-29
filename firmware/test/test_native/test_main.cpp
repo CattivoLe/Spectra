@@ -8,6 +8,7 @@
 #include "LanHelp.h"
 #include "Protocol.h"
 #include "Stream.h"
+#include "Trap.h"
 
 void setUp() {}
 void tearDown() {}
@@ -448,8 +449,380 @@ static void test_macs_answer_layout() {
   TEST_ASSERT_EQUAL_size_t(32, macsPerPart(514));
 }
 
+// ---------------------------------------------------------------------------
+// The trap
+// ---------------------------------------------------------------------------
+
+struct Talked {
+  std::string sent;
+  TrapNotes notes;
+  bool closed = false;
+};
+
+// Plays a guest's side piece by piece, as it would come from the network.
+static Talked talk(TrapKind kind, std::initializer_list<std::string> pieces, uint8_t mask = kMaskCamera) {
+  TrapTalk side(kind, mask, "srv");
+  Talked result;
+  result.sent = side.greeting();
+  for (const std::string &piece : pieces) {
+    result.closed = side.receive(reinterpret_cast<const uint8_t *>(piece.data()), piece.size(), result.sent, result.notes);
+    if (result.closed) {
+      break;
+    }
+  }
+  return result;
+}
+
+static bool has(const std::string &text, const char *part) { return text.find(part) != std::string::npos; }
+
+static void test_trap_ssh_names_the_client() {
+  const Talked t = talk(TrapKind::Ssh, {"SSH-2.0-Open", "SSH_9.8\r\n"});
+  TEST_ASSERT_TRUE(has(t.sent, "SSH-2.0-OpenSSH"));
+  TEST_ASSERT_EQUAL_STRING("SSH-2.0-OpenSSH_9.8", t.notes.client.c_str());
+  TEST_ASSERT_EQUAL_UINT8(kGuestTalk, t.notes.level);
+  TEST_ASSERT_TRUE(t.closed);
+}
+
+static void test_trap_telnet_login_in_pieces() {
+  const Talked t = talk(TrapKind::Telnet, {"\xFF\xFD\x01ro", "ot\r\n", "secret-1\r\n"});
+  TEST_ASSERT_TRUE(has(t.sent, "srv login: "));
+  TEST_ASSERT_TRUE(has(t.sent, "Login incorrect"));
+  TEST_ASSERT_EQUAL_UINT8(kGuestLogin, t.notes.level);
+  TEST_ASSERT_EQUAL_STRING("root", t.notes.user.c_str());
+  TEST_ASSERT_TRUE(t.notes.password);
+  TEST_ASSERT_EQUAL_size_t(1, t.notes.tries.size());
+  TEST_ASSERT_EQUAL_STRING("root\tsecret-1", t.notes.tries[0].c_str());
+  TEST_ASSERT_FALSE(t.closed);
+  const Talked bot = talk(TrapKind::Telnet, {"root\na\nadmin\nb\nroot\nc\nguest\nd\n"});
+  TEST_ASSERT_EQUAL_STRING("root, admin", bot.notes.user.c_str());
+  TEST_ASSERT_EQUAL_UINT16(3, bot.notes.logins);
+  TEST_ASSERT_TRUE(bot.closed);
+}
+
+static void test_trap_ftp_login() {
+  const Talked t = talk(TrapKind::Ftp, {"USER admin\r\n", "PASS secret-1\r\n", "SYST\r\n"});
+  TEST_ASSERT_TRUE(has(t.sent, "530 Login incorrect"));
+  TEST_ASSERT_EQUAL_STRING("admin", t.notes.user.c_str());
+  TEST_ASSERT_EQUAL_STRING("SYST", t.notes.request.c_str());
+  // Control characters of a terminal do not reach the journal.
+  TEST_ASSERT_EQUAL_STRING("a[31m<b>", talk(TrapKind::Ftp, {"USER a\x1b[31m<b>\r\nPASS x\r\n"}).notes.user.c_str());
+}
+
+static void test_trap_http() {
+  const Talked page = talk(TrapKind::Http, {"GET /admin?token=secret-1 HTTP/1.1\r\nUser-Agent: curl/8\r\n\r\n"});
+  TEST_ASSERT_TRUE(has(page.sent, "HTTP/1.1 200 OK"));
+  TEST_ASSERT_EQUAL_STRING("GET /admin", page.notes.request.c_str());
+  TEST_ASSERT_EQUAL_STRING("curl/8", page.notes.client.c_str());
+  TEST_ASSERT_EQUAL_UINT8(kGuestTalk, page.notes.level);
+  TEST_ASSERT_TRUE(page.closed);
+  const size_t body = page.sent.find("\r\n\r\n") + 4;
+  TEST_ASSERT_TRUE(has(page.sent, ("Content-Length: " + std::to_string(page.sent.size() - body)).c_str()));
+
+  const Talked form = talk(TrapKind::Http, {"POST /login HTTP/1.1\r\nContent-Length: 26\r\n\r\nuser=ad%6D", "in&pass=secret-1"});
+  TEST_ASSERT_TRUE(has(form.sent, "Invalid user name"));
+  TEST_ASSERT_EQUAL_STRING("admin", form.notes.user.c_str());
+  TEST_ASSERT_TRUE(form.notes.password);
+
+  const Talked basic = talk(TrapKind::Http, {"GET / HTTP/1.1\r\nAuthorization: Basic YWRtaW46c2VjcmV0LTE=\r\n\r\n"});
+  TEST_ASSERT_EQUAL_STRING("admin", basic.notes.user.c_str());
+  TEST_ASSERT_EQUAL_UINT8(kGuestLogin, basic.notes.level);
+
+  TEST_ASSERT_EQUAL_STRING("TLS", talk(TrapKind::Http, {std::string("\x16\x03\x01\x02", 4)}).notes.request.c_str());
+  TEST_ASSERT_TRUE(talk(TrapKind::Http, {"GET / HTTP/1.1\r\nX: " + std::string(5000, 'a')}).closed);
+  // The storage's name is text, not markup.
+  TrapTalk nas(TrapKind::Http, kMaskNas, "<b>&");
+  std::string out;
+  TrapNotes notes;
+  const std::string get = "GET / HTTP/1.0\r\n\r\n";
+  nas.receive(reinterpret_cast<const uint8_t *>(get.data()), get.size(), out, notes);
+  TEST_ASSERT_TRUE(has(out, "&lt;b>&amp;"));
+}
+
+static void test_trap_rtsp() {
+  const Talked t = talk(TrapKind::Rtsp, {"DESCRIBE rtsp://cam/live RTSP/1.0\r\nCSeq: 2\r\n\r\n",
+                                         "DESCRIBE rtsp://cam/live RTSP/1.0\r\nCSeq: 3\r\nAuthorization: Basic Og==\r\n\r\n"});
+  TEST_ASSERT_TRUE(has(t.sent, "401 Unauthorized\r\nCSeq: 2"));
+  TEST_ASSERT_EQUAL_STRING("DESCRIBE rtsp://cam/live", t.notes.request.c_str());
+  // As VLC does: a login without a name.
+  TEST_ASSERT_EQUAL_UINT8(kGuestLogin, t.notes.level);
+  TEST_ASSERT_EQUAL_STRING("", t.notes.user.c_str());
+  TEST_ASSERT_FALSE(t.notes.password);
+  TEST_ASSERT_FALSE(t.closed);
+}
+
+static void test_trap_binary_services() {
+  std::string smb("\0\0\0\x40\xFFSMBr\0\0\0", 12);
+  TEST_ASSERT_EQUAL_STRING("SMB1", talk(TrapKind::Smb, {smb}).notes.request.c_str());
+  TEST_ASSERT_EQUAL_STRING("SMB2", talk(TrapKind::Smb, {smb + "SMB 2.???"}).notes.request.c_str());
+  TEST_ASSERT_EQUAL_STRING("SMB2", talk(TrapKind::Smb, {std::string("\0\0\0\x40\xFESMB", 8)}).notes.request.c_str());
+  TEST_ASSERT_EQUAL_STRING("RFB 003.008", talk(TrapKind::Vnc, {"RFB 003.008\n"}).notes.client.c_str());
+
+  const std::string hello = TrapTalk(TrapKind::Mysql, kMaskLinux, "srv").greeting();
+  TEST_ASSERT_EQUAL_UINT8(hello.size() - 4, static_cast<uint8_t>(hello[0]));
+  TEST_ASSERT_EQUAL_UINT8(10, hello[4]);
+  // Thread id, eight bytes of salt and the zero after the version string.
+  TEST_ASSERT_EQUAL_UINT8(0x1C, hello[4 + 24 + 1]);
+  std::string login(36, '\x01');
+  login += std::string("root\0\x14", 6) + std::string(20, 'x');
+  const Talked sql = talk(TrapKind::Mysql, {login});
+  TEST_ASSERT_EQUAL_STRING("root", sql.notes.user.c_str());
+  TEST_ASSERT_TRUE(sql.notes.password);
+  TEST_ASSERT_TRUE(sql.notes.tries.empty());  // a digest is not a password
+}
+
+static void test_trap_settings() {
+  TrapConfig config;
+  const uint8_t trap[] = {kCmdSetRole, kRoleTrap, kMaskNas, 3, 'N', 'A', 'S', 4, 'h', 'o', 'm', 'e', 8, 's', 'e', 'c', 'r', 'e', 't', '-', '1'};
+  for (size_t cut = 2; cut < sizeof(trap); ++cut) {
+    TEST_ASSERT_FALSE(parseTrapConfig(trap, cut, config));
+  }
+  TEST_ASSERT_EQUAL_UINT8(kRoleScanner, config.role);
+  TEST_ASSERT_TRUE(parseTrapConfig(trap, sizeof(trap), config));
+  TEST_ASSERT_EQUAL_UINT8(kRoleTrap, config.role);
+  TEST_ASSERT_EQUAL_STRING("NAS", config.name);
+  TEST_ASSERT_EQUAL_STRING("home", config.ssid);
+  TEST_ASSERT_EQUAL_STRING("secret-1", config.pass);
+  // Another mask on the same network: no need to send the password again.
+  const uint8_t again[] = {kCmdSetRole, kRoleTrap, kMaskCamera, 0, 0, 0};
+  TEST_ASSERT_TRUE(parseTrapConfig(again, sizeof(again), config));
+  TEST_ASSERT_EQUAL_STRING("IPCamera-02", config.name);
+  TEST_ASSERT_EQUAL_STRING("home", config.ssid);
+  TEST_ASSERT_EQUAL_STRING("secret-1", config.pass);
+  const uint8_t scanner[] = {kCmdSetRole, kRoleScanner};
+  TEST_ASSERT_TRUE(parseTrapConfig(scanner, sizeof(scanner), config));
+  TEST_ASSERT_EQUAL_UINT8(kRoleScanner, config.role);
+  TEST_ASSERT_EQUAL_STRING("home", config.ssid);
+  TrapConfig empty;
+  TEST_ASSERT_FALSE(parseTrapConfig(again, sizeof(again), empty));
+  TEST_ASSERT_EQUAL_STRING("NAS-Backup-2", trapHost("NAS Backup (2)").c_str());
+  TEST_ASSERT_EQUAL_STRING("device", trapHost("\xD0\x94").c_str());
+}
+
+static const uint8_t kGuestIp[4] = {192, 168, 1, 50};
+static const uint8_t kGuestMac[6] = {0x3C, 0x22, 0xFB, 0x11, 0x22, 0x33};
+
+static void test_guests_are_joined_and_scans_seen() {
+  TrapJournal journal(100);
+  const uint32_t a = journal.knock(kGuestIp, kGuestMac, 80, TrapKind::Http, 10, 10000);
+  TEST_ASSERT_EQUAL_UINT32(100, a);
+  TEST_ASSERT_EQUAL_INT(kGuestTouch, journal.takeLoudest());
+  TEST_ASSERT_EQUAL_INT(-1, journal.takeLoudest());
+  // The same port within a minute is the same record, and no news for the LED.
+  TEST_ASSERT_EQUAL_UINT32(a, journal.knock(kGuestIp, nullptr, 80, TrapKind::Http, 40, 40000));
+  TEST_ASSERT_EQUAL_UINT16(2, journal.visits()[0].hits);
+  TEST_ASSERT_EQUAL_INT(-1, journal.takeLoudest());
+  TEST_ASSERT_EQUAL_UINT32(101, journal.knock(kGuestIp, kGuestMac, 80, TrapKind::Http, 101, 101000));
+  journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 102, 102000);
+  TEST_ASSERT_EQUAL_INT(kGuestTouch, journal.takeLoudest());
+  journal.knock(kGuestIp, kGuestMac, 554, TrapKind::Rtsp, 103, 103000);
+  TEST_ASSERT_EQUAL_INT(kGuestScan, journal.takeLoudest());
+  // Two guests at three ports are not a scan.
+  TrapJournal calm;
+  const uint8_t other[4] = {192, 168, 1, 51};
+  calm.knock(kGuestIp, nullptr, 23, TrapKind::Telnet, 1, 1000);
+  calm.knock(kGuestIp, nullptr, 80, TrapKind::Http, 1, 1000);
+  calm.knock(other, nullptr, 554, TrapKind::Rtsp, 1, 1000);
+  TEST_ASSERT_EQUAL_INT(kGuestTouch, calm.takeLoudest());
+}
+
+static void test_guests_are_sent_until_confirmed() {
+  TrapJournal journal;
+  const uint32_t seq = journal.knock(kGuestIp, kGuestMac, 80, TrapKind::Http, 10, 10000);
+  TEST_ASSERT_NULL(journal.due(10500));
+  const TrapVisit *due = journal.due(11000);
+  TEST_ASSERT_NOT_NULL(due);
+  const uint8_t rev = due->rev;
+  journal.sent(seq, 11000);
+  TEST_ASSERT_NULL(journal.due(12000));
+  TEST_ASSERT_NOT_NULL(journal.due(16000));  // no answer: again
+  // News that came after the message is not lost with the old confirmation.
+  TrapNotes notes;
+  notes.level = kGuestLogin;
+  notes.user = "admin";
+  notes.logins = 1;
+  journal.note(seq, notes, 12, 12000);
+  journal.ack(seq, rev);
+  TEST_ASSERT_EQUAL_size_t(1, journal.waiting());
+  TEST_ASSERT_NOT_NULL(journal.due(13000));
+  journal.sent(seq, 13000);
+  journal.ack(seq, journal.visits()[0].rev);
+  TEST_ASSERT_EQUAL_size_t(0, journal.waiting());
+  TEST_ASSERT_NULL(journal.due(60000));
+  // A guest who never stops does not put the message off for ever.
+  for (uint32_t ms = 20000; ms < 21000; ms += 100) {
+    journal.knock(kGuestIp, kGuestMac, 80, TrapKind::Http, ms / 1000, ms);
+  }
+  TEST_ASSERT_NOT_NULL(journal.due(21000));
+  journal.sent(seq, 21000);
+  journal.ack(seq, journal.visits()[0].rev);
+  // A phone that has just connected is told again: it may be another one.
+  journal.offerAll();
+  TEST_ASSERT_NOT_NULL(journal.due(60001));
+}
+
+static void test_flood_does_not_push_out_a_login() {
+  TrapJournal journal;
+  TrapNotes login;
+  login.level = kGuestLogin;
+  login.logins = 1;
+  journal.note(journal.knock(kGuestIp, nullptr, 23, TrapKind::Telnet, 1, 1000), login, 1, 1000);
+  for (uint32_t i = 0; i < 200; ++i) {
+    const uint8_t ip[4] = {10, 0, static_cast<uint8_t>(i), 1};
+    journal.knock(ip, nullptr, 80, TrapKind::Http, 2 + i * 20, 2000 + i * 20000);
+  }
+  TEST_ASSERT_EQUAL_size_t(TrapJournal::kMax, journal.visits().size());
+  TEST_ASSERT_EQUAL_UINT8(kGuestLogin, journal.visits()[0].level);
+  TEST_ASSERT_EQUAL_UINT16(201 - TrapJournal::kMax, journal.dropped());
+}
+
+static void test_guest_layout() {
+  TrapVisit v;
+  v.seq = 0x01020304;
+  v.rev = 5;
+  memcpy(v.ip, kGuestIp, 4);
+  memcpy(v.mac, kGuestMac, 6);
+  v.port = 8080;
+  v.kind = static_cast<uint8_t>(TrapKind::Http);
+  v.level = kGuestLogin;
+  v.password = true;
+  v.hits = 2;
+  v.logins = 1;
+  v.user = "admin";
+  v.request = "GET /";
+  v.client = "curl/8";
+  v.tries = {"admin\tsecret-1"};
+  uint8_t out[kGuestMax];
+  const uint8_t want[] = {0x29, 0x04, 0x03, 0x02, 0x01, 0x05, 0x3C, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00,
+                          0xC0, 0xA8, 0x01, 0x32, 0x3C, 0x22, 0xFB, 0x11, 0x22, 0x33, 0x90, 0x1F, 0x03, 0x03,
+                          0x01, 0x02, 0x00, 0x01, 0x00, 0x05, 'a',  'd',  'm',  'i',  'n',  0x05, 'G',  'E',
+                          'T',  ' ',  '/',  0x06, 'c',  'u',  'r',  'l',  '/',  '8',  0x0E,
+                          'a',  'd',  'm',  'i',  'n',  0x09, 's',  'e',  'c',  'r',  'e',  't',  '-',  '1'};
+  TEST_ASSERT_EQUAL_size_t(sizeof(want), putGuest(out, sizeof(out), v, 60, 10));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof(want));
+  // On a short link the last text is cut, and the message still reads. A password is never cut.
+  uint8_t tries = 9;
+  TEST_ASSERT_EQUAL_size_t(51, putGuest(out, 51, v, 60, 10, &tries));
+  TEST_ASSERT_EQUAL_UINT8(0, tries);
+  TrapVisit back;
+  TEST_ASSERT_TRUE(readGuest(out, 51, back));
+  TEST_ASSERT_EQUAL_STRING("curl", back.client.c_str());
+  TEST_ASSERT_TRUE(back.tries.empty());
+  TEST_ASSERT_EQUAL_size_t(58, putGuest(out, 58, v, 60, 10, &tries));
+  TEST_ASSERT_EQUAL_UINT8(1, tries);
+  TEST_ASSERT_TRUE(readGuest(out, 58, back));
+  TEST_ASSERT_EQUAL_STRING("GE", back.request.c_str());
+  TEST_ASSERT_EQUAL_STRING("admin\tsecret-1", back.tries[0].c_str());
+  putGuest(out, 51, v, 60, 10);
+  TEST_ASSERT_FALSE(readGuest(out, 50, back));
+}
+
+static void test_passwords_leave_with_the_confirmation() {
+  TEST_ASSERT_EQUAL_STRING("p w\xD0\x94", trapSecret("p\t w\xD0\x94\n").c_str());
+  TEST_ASSERT_EQUAL_size_t(63, trapSecret(std::string(63, 'x') + "\xD0\x94").size());
+  TEST_ASSERT_EQUAL_size_t(64, trapSecret(std::string(80, 'x')).size());
+  // Everything a form allows.
+  const std::string body = "user=admin&pass=a%26b+%D0%94";
+  const Talked form = talk(TrapKind::Http, {"POST /login HTTP/1.1\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body});
+  TEST_ASSERT_EQUAL_STRING("admin\ta&b \xD0\x94", form.notes.tries[0].c_str());
+
+  TrapJournal journal;
+  const uint32_t seq = journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 1, 1000);
+  TrapNotes notes;
+  notes.level = kGuestLogin;
+  for (int i = 0; i < 20; ++i) {
+    notes.tries = {"root\t" + std::string(60, static_cast<char>('a' + i))};
+    journal.note(seq, notes, 1, 1000);
+    journal.note(seq, notes, 1, 1000);
+  }
+  TEST_ASSERT_EQUAL_size_t(kTrapTriesKept, journal.visits()[0].tries.size());
+  // What an iPhone's link holds; they come in parts, each once.
+  std::vector<std::string> got;
+  uint32_t ms = 2000;
+  while (const TrapVisit *due = journal.due(ms)) {
+    uint8_t out[kGuestMax];
+    uint8_t tries = 0;
+    const size_t n = putGuest(out, 182, *due, 0, 0, &tries);
+    TrapVisit read;
+    TEST_ASSERT_TRUE(readGuest(out, n, read));
+    TEST_ASSERT_EQUAL_size_t(tries, read.tries.size());
+    got.insert(got.end(), read.tries.begin(), read.tries.end());
+    const uint8_t rev = due->rev;
+    journal.sent(seq, ms, tries);
+    journal.ack(seq, rev);
+    journal.ack(seq, rev);
+    ms += 2000;
+    TEST_ASSERT_TRUE(ms < 60000);
+  }
+  TEST_ASSERT_EQUAL_size_t(kTrapTriesKept, got.size());
+  TEST_ASSERT_TRUE(journal.visits()[0].tries.empty());
+  TEST_ASSERT_EQUAL_size_t(0, journal.waiting());
+}
+
+static void test_guests_survive_a_restart() {
+  TrapJournal journal;
+  TrapNotes login;
+  login.level = kGuestLogin;
+  login.tries = {"root\t" + std::string(64, 'x'), "root\t" + std::string(64, 'y'), "admin\tz"};
+  journal.knock(kGuestIp, kGuestMac, 80, TrapKind::Http, 100, 100000);
+  journal.note(journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 130, 130000), login, 130, 130000);
+  // The calendar is known: 1700000200 is 200 seconds after the start.
+  const std::vector<uint8_t> blob = journal.save(1900, 200, 1700000200);
+  TrapJournal next;
+  next.load(blob.data(), blob.size());
+  TEST_ASSERT_EQUAL_size_t(2, next.visits().size());
+  const TrapVisit &first = next.visits()[0];
+  TEST_ASSERT_EQUAL_UINT16(23, first.port);  // the login leads
+  TEST_ASSERT_EQUAL_size_t(3, first.tries.size());
+  TEST_ASSERT_EQUAL_STRING("admin\tz", first.tries[2].c_str());
+  TEST_ASSERT_EQUAL_UINT32(1700000130, first.last);
+  TEST_ASSERT_EQUAL_UINT32(70, TrapJournal::age(first.last, first.clock, 5, 1700000200));
+  TEST_ASSERT_EQUAL_UINT32(kAgeUnknown, TrapJournal::age(first.last, first.clock, 5, 0));
+  // Without a calendar the time is honestly unknown.
+  const std::vector<uint8_t> lost = journal.save(1900, 200, 0);
+  TrapJournal later;
+  later.load(lost.data(), lost.size());
+  TEST_ASSERT_EQUAL_UINT32(kAgeUnknown, TrapJournal::age(later.visits()[0].last, later.visits()[0].clock, 5, 1700000200));
+  // Only whole records fit, and a torn blob is not read past its end.
+  TEST_ASSERT_TRUE(journal.save(60, 200, 0).size() <= 60);
+  TrapJournal torn;
+  torn.load(blob.data(), blob.size() - 1);
+  TEST_ASSERT_EQUAL_size_t(1, torn.visits().size());
+}
+
+static void test_trap_state_layout() {
+  TrapConfig config;
+  config.role = kRoleTrap;
+  config.mask = kMaskCamera;
+  strcpy(config.name, "Cam");
+  strcpy(config.ssid, "home");
+  strcpy(config.pass, "secret-1");
+  TrapStatus status;
+  status.state = kTrapOnGuard;
+  memcpy(status.ip, kGuestIp, 4);
+  status.openPorts = 0x000F;
+  status.dropped = 2;
+  uint8_t out[kTrapStateMax];
+  const uint8_t want[] = {0x2A, 0x01, 0x01, 0x02, 0xC0, 0xA8, 0x01, 0x32, 0x0F, 0x00, 0x02, 0x00, 0x03, 'C', 'a', 'm', 0x04, 'h', 'o', 'm', 'e'};
+  TEST_ASSERT_EQUAL_size_t(sizeof(want), putTrapState(out, config, status));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof(want));
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_trap_ssh_names_the_client);
+  RUN_TEST(test_trap_telnet_login_in_pieces);
+  RUN_TEST(test_trap_ftp_login);
+  RUN_TEST(test_trap_http);
+  RUN_TEST(test_trap_rtsp);
+  RUN_TEST(test_trap_binary_services);
+  RUN_TEST(test_trap_settings);
+  RUN_TEST(test_guests_are_joined_and_scans_seen);
+  RUN_TEST(test_guests_are_sent_until_confirmed);
+  RUN_TEST(test_flood_does_not_push_out_a_login);
+  RUN_TEST(test_guest_layout);
+  RUN_TEST(test_passwords_leave_with_the_confirmation);
+  RUN_TEST(test_guests_survive_a_restart);
+  RUN_TEST(test_trap_state_layout);
   RUN_TEST(test_find_macs_request);
   RUN_TEST(test_wake_request);
   RUN_TEST(test_subnet_arithmetic);

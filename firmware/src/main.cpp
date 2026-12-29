@@ -13,6 +13,8 @@
 #include "LoraCap.h"
 #include "Protocol.h"
 #include "Stream.h"
+#include "Trap.h"
+#include "TrapNet.h"
 
 #if SPECTRA_HAS_UI
 #include <M5Cardputer.h>
@@ -41,7 +43,7 @@
 
 // The phone app finds this tag in a firmware.bin to show which version it
 // carries. The version below points into it, so the linker keeps the tag.
-static constexpr char kFirmwareTag[] = "SPECTRA-FW:0.14.2";
+static constexpr char kFirmwareTag[] = "SPECTRA-FW:1.15.0";
 static constexpr const char* kFirmwareVersion = kFirmwareTag + 11;
 
 // Wire protocol constants (UUIDs, command/message/update bytes) live in
@@ -391,6 +393,23 @@ static portMUX_TYPE lanMux = portMUX_INITIALIZER_UNLOCKED;
 static constexpr uint8_t kLanQueueMax = 4;
 static LanRequest lanQueue[kLanQueueMax];
 static uint8_t lanQueued = 0;
+
+// The trap's settings and what the phone has said about it. Written by the
+// NimBLE callback under trapMux, applied by serviceTrap() on the loop task.
+static portMUX_TYPE trapMux = portMUX_INITIALIZER_UNLOCKED;
+static TrapConfig trapConfig;
+static uint8_t trapOrder[2 + 1 + kTrapNameMax + 1 + 32 + 1 + 64];
+static size_t trapOrderLength = 0;
+struct TrapAck {
+  uint32_t seq;
+  uint8_t rev;
+};
+static TrapAck trapAcks[16];
+static uint8_t trapAckCount = 0;
+static uint32_t trapClockSet = 0;  // what 0x14 brought, until the loop takes it
+
+// In this role the radio stays on the trap's network: nothing scans.
+static bool onTrapDuty() { return trapConfig.role == kRoleTrap; }
 
 static bool isConnected() { return server != nullptr && server->getConnectedCount() > 0; }
 
@@ -931,7 +950,8 @@ static void updateInfo() {
       snprintf(capJson, sizeof(capJson), ",\"lora\":%s", loraCapReady() ? "true" : "false");
     }
   }
-  char knownJson[700];
+  // An attribute holds 512 bytes, and NimBLE drops a longer value whole. The list of networks takes what the rest leaves.
+  char knownJson[260];
   knownJson[0] = '\0';
   if (!phoneWifi.empty() || !knownWifi.empty()) {
     appendRaw(knownJson, sizeof(knownJson), ",\"known\":[");
@@ -972,9 +992,9 @@ static void updateInfo() {
   snprintf(json, sizeof(json),
            "{\"proto\":%u,\"fw\":\"%s\",\"name\":\"%s\",\"chip\":\"" SPECTRA_CHIP_NAME
            "\",\"bands\":[" SPECTRA_BANDS_JSON "],\"interval\":%u,"
-           "\"alerts\":%u,\"outputs\":%u,\"watch\":%u%s%s%s%s}",
+           "\"alerts\":%u,\"outputs\":%u,\"watch\":%u,\"role\":%u%s%s%s%s}",
            kProtocolVersion, kFirmwareVersion, kSensorName, scanIntervalSec, alertFlags, SPECTRA_ALERT_OUTPUTS, watchCount,
-           otaUpdatable ? ",\"ota\":true" : "", batJson, capJson, knownJson);
+           trapConfig.role, otaUpdatable ? ",\"ota\":true" : "", batJson, capJson, knownJson);
   infoChar->setValue(json);
 }
 
@@ -1184,6 +1204,29 @@ class ControlCallbacks : public NimBLECharacteristicCallbacks {
         taskEXIT_CRITICAL(&lanMux);
         break;
       }
+      case kCmdSetRole:
+        if (value.size() <= sizeof(trapOrder)) {
+          taskENTER_CRITICAL(&trapMux);
+          memcpy(trapOrder, value.data(), value.size());
+          trapOrderLength = value.size();
+          taskEXIT_CRITICAL(&trapMux);
+        }
+        break;
+      case kCmdAckGuest:
+        if (value.size() >= 6) {
+          taskENTER_CRITICAL(&trapMux);
+          // A lost one costs nothing: the guest is sent again.
+          if (trapAckCount < 16) {
+            trapAcks[trapAckCount++] = {getU32(value.data() + 1), value[5]};
+          }
+          taskEXIT_CRITICAL(&trapMux);
+        }
+        break;
+      case kCmdSetClock:
+        if (value.size() >= 5) {
+          trapClockSet = getU32(value.data() + 1);
+        }
+        break;
       default:
         break;
     }
@@ -2827,6 +2870,8 @@ static void drawUi() {
   char header[48];
   if (banner[0] != '\0' && static_cast<int32_t>(millis() - bannerUntil) < 0) {
     snprintf(header, sizeof(header), "%s", banner);
+  } else if (trapConfig.role == kRoleTrap) {
+    snprintf(header, sizeof(header), "Trap: %s", trapConfig.name);
   } else if (isConnected()) {
     if (peerName[0] != '\0') {
       snprintf(header, sizeof(header), "%s  %.32s", deviceName, peerName);
@@ -3726,6 +3771,14 @@ static void serviceLanHelp() {
   };
 
   const bool linked = WiFi.status() == WL_CONNECTED;
+  if (onTrapDuty() && !linked) {
+    // The trap is joining its own network: no other one now.
+    if (have) {
+      answerLan(request, kLanBusy);
+      finish();
+    }
+    return;
+  }
   if (wifiUi != WifiUi::None && lanHoldsRadio()) {
     // Someone is choosing a network on the keyboard: from here it is theirs.
     lanJoining = false;
@@ -3796,6 +3849,433 @@ static void serviceLanHelp() {
   }
   finish();
   lanUntil = millis() + kLanHoldMs;
+}
+
+// ---------------------------------------------------------------------------
+// The trap (0x12-0x14, 0x29, 0x2A). What it says and remembers is in Trap.h,
+// its sockets in TrapNet.cpp.
+// ---------------------------------------------------------------------------
+
+static constexpr uint32_t kTrapJoinMs = 20000;
+static constexpr uint32_t kTrapRetryMs = 30000;
+// A guest who says nothing, and one who never stops.
+static constexpr uint32_t kTrapIdleMs = 30000;
+static constexpr uint32_t kTrapLongestMs = 180000;
+// Flash wears out: guests nobody has collected are saved at once, then rarely.
+static constexpr uint32_t kTrapSaveMs = 300000;
+static constexpr size_t kTrapBlobMax = 1900;
+
+struct TrapLink {
+  TrapTalk *talk = nullptr;
+  uint32_t seq = 0;
+  uint32_t since = 0;
+  uint32_t heard = 0;
+};
+static TrapLink trapLinks[kTrapLinks];
+static TrapJournal *trapJournal = nullptr;
+static TrapStatus trapStatus;
+static bool trapPhone = false;        // a phone that knows the trap is here
+static bool trapStateChanged = false;
+static uint32_t trapUnixBase = 0;     // the calendar at boot, 0 while unknown
+static uint32_t trapJoinAt = 0;       // the join gives up, or the next one starts
+static bool trapTrying = false;
+static bool trapMdns = false;
+static bool trapUnsaved = false;
+static uint32_t trapSaveAt = 0;
+static volatile uint8_t trapWifiReason = 0;
+
+static uint32_t uptimeSec() { return static_cast<uint32_t>(esp_timer_get_time() / 1000000); }
+static uint32_t trapUnix() { return trapUnixBase == 0 ? 0 : trapUnixBase + uptimeSec(); }
+
+static void saveTrapConfig() {
+  std::vector<uint8_t> blob = {1, trapConfig.role, trapConfig.mask};
+  for (const char *text : {trapConfig.name, trapConfig.ssid, trapConfig.pass}) {
+    const size_t n = strlen(text);
+    blob.push_back(static_cast<uint8_t>(n));
+    blob.insert(blob.end(), text, text + n);
+  }
+  Preferences prefs;
+  prefs.begin("spectra", false);
+  prefs.putBytes("trap", blob.data(), blob.size());
+  prefs.end();
+}
+
+static void saveTrapGuests() {
+  const std::vector<uint8_t> blob =
+      trapJournal == nullptr ? std::vector<uint8_t>() : trapJournal->save(kTrapBlobMax, uptimeSec(), trapUnix());
+  Preferences prefs;
+  prefs.begin("spectra", false);
+  if (!blob.empty()) {
+    prefs.putBytes("guests", blob.data(), blob.size());
+  } else if (prefs.isKey("guests")) {
+    prefs.remove("guests");
+  }
+  prefs.end();
+}
+
+static void loadTrap() {
+  Preferences prefs;
+  prefs.begin("spectra", true);
+  std::vector<uint8_t> blob(prefs.isKey("trap") ? prefs.getBytesLength("trap") : 0);
+  if (!blob.empty()) {
+    prefs.getBytes("trap", blob.data(), blob.size());
+  }
+  std::vector<uint8_t> guests(prefs.isKey("guests") ? prefs.getBytesLength("guests") : 0);
+  if (!guests.empty()) {
+    prefs.getBytes("guests", guests.data(), guests.size());
+  }
+  prefs.end();
+  // After the version the blob is the 0x12 command without its first byte, so one parser reads both.
+  if (blob.size() > 3 && blob[0] == 1) {
+    TrapConfig loaded;
+    const uint8_t role = blob[1];
+    blob[0] = kCmdSetRole;
+    blob[1] = kRoleTrap;
+    if (parseTrapConfig(blob.data(), blob.size(), loaded)) {
+      loaded.role = role == kRoleTrap ? kRoleTrap : kRoleScanner;
+      trapConfig = loaded;
+    }
+  }
+  if (onTrapDuty() || !guests.empty()) {
+    trapJournal = new TrapJournal(esp_random());
+    trapJournal->load(guests.data(), guests.size());
+  }
+}
+
+static void sendTrapState() {
+  uint8_t msg[kTrapStateMax];
+  const LanPlace place = lanPlace();
+  memcpy(trapStatus.ip, place.ip, 4);
+  trapStatus.dropped = trapJournal == nullptr ? 0 : trapJournal->dropped();
+  const size_t length = putTrapState(msg, trapConfig, trapStatus);
+  sendLive(msg, length);
+}
+
+static void setTrapState(uint8_t state) {
+  if (trapStatus.state != state) {
+    trapStatus.state = state;
+    trapStateChanged = true;
+    uiDirty = true;
+  }
+}
+
+static void trapHangUpAll() {
+  for (TrapLink &link : trapLinks) {
+    delete link.talk;
+    link.talk = nullptr;
+  }
+}
+
+// Shows the fake device in the network's Bonjour lists, so that Finder and others offer it.
+static void startTrapMdns() {
+  const std::string host = trapHost(trapConfig.name);
+  if (!MDNS.begin(host.c_str())) {
+    return;
+  }
+  trapMdns = true;
+  MDNS.setInstanceName(trapConfig.name);
+  switch (trapConfig.mask) {
+    case kMaskNas:
+      MDNS.addService("_smb", "_tcp", 445);
+      // Finder takes the icon of the machine from this record.
+      MDNS.addService("_device-info", "_tcp", 9);
+      MDNS.addServiceTxt("_device-info", "_tcp", "model", "TimeCapsule8,119");
+      break;
+    case kMaskCamera:
+      MDNS.addService("_http", "_tcp", 80);
+      MDNS.addService("_rtsp", "_tcp", 554);
+      break;
+    default:
+      MDNS.addService("_ssh", "_tcp", 22);
+      MDNS.addService("_http", "_tcp", 80);
+      break;
+  }
+}
+
+static void openTrap() {
+  if (trapJournal == nullptr) {
+    trapJournal = new TrapJournal(esp_random());
+  }
+  trapStatus.openPorts = trapNetOpen(trapConfig.mask);
+  startTrapMdns();
+  setTrapState(kTrapOnGuard);
+  trapStateChanged = true;
+}
+
+static void closeTrap() {
+  if (trapNetIsOpen()) {
+    trapNetClose();
+    trapHangUpAll();
+  }
+  if (trapMdns) {
+    MDNS.end();
+    trapMdns = false;
+  }
+  trapStatus.openPorts = 0;
+}
+
+// The network goes with the role: the scanner stays on none until someone picks one.
+static void leaveTrapNetwork() {
+  closeTrap();
+  WiFi.disconnect(false, false, 500);
+  trapTrying = false;
+  trapJoinAt = millis();
+}
+
+static void applyTrapOrder() {
+  uint8_t order[sizeof(trapOrder)];
+  taskENTER_CRITICAL(&trapMux);
+  const size_t length = trapOrderLength;
+  memcpy(order, trapOrder, length);
+  trapOrderLength = 0;
+  taskEXIT_CRITICAL(&trapMux);
+  if (length == 0) {
+    return;
+  }
+  const bool wasTrap = onTrapDuty();
+  if (!parseTrapConfig(order, length, trapConfig)) {
+    // The phone sees the old settings and knows that these were not taken.
+    trapStateChanged = true;
+    return;
+  }
+  saveTrapConfig();
+  if (wasTrap || onTrapDuty()) {
+    // The scan patrol and a network joined for a question both give way.
+    lanLeave();
+    wifiUi = WifiUi::None;
+    leaveTrapNetwork();
+  }
+  if (onTrapDuty()) {
+    trapStatus.state = kTrapJoining;
+  } else {
+    trapStatus.state = kTrapOff;
+  }
+  trapStateChanged = true;
+  updateInfo();
+  uiDirty = true;
+}
+
+static void trapJoin() {
+  const std::string host = trapHost(trapConfig.name);
+  trapWifiReason = 0;
+  WiFi.mode(WIFI_STA);
+  // The router's list of devices shows this name.
+  WiFi.STA.setHostname(host.c_str());
+  if (trapConfig.pass[0] != '\0') {
+    WiFi.begin(trapConfig.ssid, trapConfig.pass);
+  } else {
+    WiFi.begin(trapConfig.ssid);
+  }
+  trapTrying = true;
+  trapJoinAt = millis() + kTrapJoinMs;
+}
+
+static bool badPasswordReason(uint8_t reason) {
+  return reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
+         reason == WIFI_REASON_HANDSHAKE_TIMEOUT || reason == WIFI_REASON_MIC_FAILURE;
+}
+
+static void keepTrapNetwork() {
+  const bool linked = WiFi.status() == WL_CONNECTED;
+  if (linked) {
+    trapTrying = false;
+    if (!trapNetIsOpen()) {
+      openTrap();
+    } else {
+      setTrapState(kTrapOnGuard);
+    }
+    return;
+  }
+  if (trapStatus.state == kTrapOnGuard) {
+    // The listeners stay: the network usually comes back.
+    setTrapState(kTrapJoining);
+    trapTrying = false;
+    trapJoinAt = millis();
+  }
+  if (static_cast<int32_t>(millis() - trapJoinAt) < 0) {
+    return;
+  }
+  if (trapTrying) {
+    setTrapState(badPasswordReason(trapWifiReason) ? kTrapBadPassword : kTrapNoNetwork);
+    WiFi.disconnect(false, false);
+    trapTrying = false;
+    trapJoinAt = millis() + kTrapRetryMs;
+    return;
+  }
+  trapJoin();
+}
+
+static void serveTrapGuests() {
+  static TrapNews news[kTrapLinks];
+  TrapKnock knocks[8];
+  const size_t knockCount = trapNetLook(news, knocks, 8);
+  const TrapMaskPorts ports = trapPorts(trapConfig.mask);
+  const uint32_t now = millis();
+  const uint32_t second = uptimeSec();
+  for (size_t i = 0; i < knockCount; ++i) {
+    const TrapPort &port = ports.ports[knocks[i].portIndex];
+    trapJournal->knock(knocks[i].ip, knocks[i].mac, port.port, port.kind, second, now);
+    trapUnsaved = true;
+  }
+  for (int i = 0; i < kTrapLinks; ++i) {
+    TrapLink &link = trapLinks[i];
+    TrapNews &event = news[i];
+    if (event.opened) {
+      const TrapPort &port = ports.ports[event.portIndex];
+      delete link.talk;
+      link.talk = new TrapTalk(port.kind, trapConfig.mask, trapConfig.name);
+      link.seq = trapJournal->knock(event.ip, event.mac, port.port, port.kind, second, now);
+      link.since = link.heard = now;
+      trapUnsaved = true;
+      const std::string hello = link.talk->greeting();
+      if (!hello.empty() && !event.closed) {
+        trapNetAnswer(i, hello, false);
+      }
+    }
+    if (link.talk == nullptr) {
+      continue;
+    }
+    if (!event.data.empty()) {
+      TrapNotes notes;
+      std::string answer;
+      const bool hangUp =
+          link.talk->receive(reinterpret_cast<const uint8_t *>(event.data.data()), event.data.size(), answer, notes);
+      trapJournal->note(link.seq, notes, second, now);
+      trapUnsaved = true;
+      link.heard = now;
+      if (!event.closed && (hangUp || !answer.empty())) {
+        trapNetAnswer(i, answer, hangUp);
+      }
+      if (hangUp) {
+        event.closed = true;
+      }
+    }
+    if (!event.closed && (now - link.heard > kTrapIdleMs || now - link.since > kTrapLongestMs)) {
+      trapNetAnswer(i, "", true);
+      event.closed = true;
+    }
+    if (event.closed) {
+      delete link.talk;
+      link.talk = nullptr;
+    }
+  }
+}
+
+static void announceGuest(int level) {
+  showBanner(level >= kGuestLogin ? "Trap: login try" : level == kGuestScan ? "Trap: port scan" : "Trap: a guest");
+  if (level >= kGuestScan) {
+    queueBlink(255, 0, 0, 4);
+  } else {
+    queueBlink(255, 150, 0, 3);
+  }
+  if (alertFlags & kAlertSound) {
+    playTone(520, 90);
+    playTone(level >= kGuestScan ? 520 : 390, 90);
+    if (level >= kGuestScan) {
+      playTone(390, 180);
+    }
+  }
+}
+
+static void tellPhoneAboutGuests() {
+  TrapAck acks[16];
+  taskENTER_CRITICAL(&trapMux);
+  const uint8_t count = trapAckCount;
+  memcpy(acks, trapAcks, count * sizeof(TrapAck));
+  trapAckCount = 0;
+  taskEXIT_CRITICAL(&trapMux);
+  for (uint8_t i = 0; i < count; ++i) {
+    trapJournal->ack(acks[i].seq, acks[i].rev);
+    trapUnsaved = true;
+  }
+  if (!trapPhone || !resultsSubscribed || !isConnected()) {
+    return;
+  }
+  const uint32_t uptime = uptimeSec();
+  const uint32_t unix = trapUnix();
+  for (int i = 0; i < 4; ++i) {
+    const TrapVisit *guest = trapJournal->due(millis());
+    if (guest == nullptr) {
+      return;
+    }
+    uint8_t msg[kGuestMax];
+    const size_t cap = std::min<size_t>(sizeof(msg), attMtu > 67 ? attMtu - 3u : 64u);
+    uint8_t tries = 0;
+    const size_t length = putGuest(msg, cap, *guest, TrapJournal::age(guest->first, guest->clock, uptime, unix),
+                                   TrapJournal::age(guest->last, guest->clock, uptime, unix), &tries);
+    if (!resultsChar->notify(msg, length)) {
+      return;  // no buffers now, the next pass tries again
+    }
+    trapJournal->sent(guest->seq, millis(), tries);
+  }
+}
+
+static void keepTrapGuests() {
+  if (!trapUnsaved || static_cast<int32_t>(millis() - trapSaveAt) < 0) {
+    return;
+  }
+  static bool waited = false;
+  if (!waited) {
+    // Long enough for the phone to confirm them: then there is nothing to save.
+    waited = true;
+    trapSaveAt = millis() + 5000;
+    return;
+  }
+  waited = false;
+  trapUnsaved = false;
+  static bool saved = true;  // what an earlier boot left is replaced once
+  if (trapJournal->waiting() > 0 || saved) {
+    saved = trapJournal->waiting() > 0;
+    saveTrapGuests();
+    trapSaveAt = millis() + kTrapSaveMs;
+  }
+}
+
+// Once a pass of the loop.
+static void serviceTrap() {
+  if (otaActive || otaJobBusy) {
+    // The update needs the memory and the radio; the board restarts after it.
+    closeTrap();
+    if (onTrapDuty() && trapStatus.state == kTrapOnGuard) {
+      setTrapState(kTrapJoining);
+      trapTrying = false;
+      trapJoinAt = millis();
+    }
+    return;
+  }
+  applyTrapOrder();
+  if (trapClockSet != 0) {
+    const uint32_t unix = trapClockSet;
+    trapClockSet = 0;
+    trapUnixBase = unix > uptimeSec() ? unix - uptimeSec() : 0;
+    trapPhone = true;
+    trapStateChanged = true;
+    if (trapJournal != nullptr) {
+      trapJournal->offerAll();
+    }
+  }
+  if (!isConnected()) {
+    trapPhone = false;
+  }
+  if (onTrapDuty()) {
+    keepTrapNetwork();
+    if (trapNetIsOpen()) {
+      serveTrapGuests();
+    }
+  }
+  if (trapJournal != nullptr) {
+    // The guests of a trap switched off are still told about.
+    tellPhoneAboutGuests();
+    const int loudest = trapJournal->takeLoudest();
+    if (loudest >= 0) {
+      announceGuest(loudest);
+    }
+    keepTrapGuests();
+  }
+  if (trapStateChanged && trapPhone && resultsSubscribed) {
+    trapStateChanged = false;
+    sendTrapState();
+  }
 }
 
 // The ESP32-C5 has one core, so a pin to core 1 would fail to start the task.
@@ -4256,8 +4736,8 @@ static void serviceWifiUi() {
     if (joinSel != kJoinConnect) {
       joinSel = kJoinConnect;
     }
-    // A network joined only to answer the phone is left on purpose.
-    if (!lanLeft) {
+    // A network joined only to answer the phone is left on purpose, and the trap looks after its own.
+    if (!lanLeft && !onTrapDuty()) {
       showBanner("Wi-Fi lost");
     }
   }
@@ -4504,7 +4984,10 @@ static void handleKeyboard() {
       showBanner(msg);
     }
   } else if (keys.enter && !enterHeld) {
-    if (menuIndex == kTabLink) {
+    if (onTrapDuty()) {
+      // The role is chosen on the phone. A scan or another network would switch the trap off unnoticed.
+      showBanner("Trap is on");
+    } else if (menuIndex == kTabLink) {
       activateJoin();
     } else {
       taskENTER_CRITICAL(&radioMux);
@@ -4518,6 +5001,10 @@ static void handleKeyboard() {
 
 static void handleSideButton() {
   if (scanInProgress || otaActive || otaJobBusy || !M5Cardputer.BtnA.wasPressed()) {
+    return;
+  }
+  if (onTrapDuty()) {
+    showBanner("Trap is on");
     return;
   }
   if (menuIndex == kTabLink) {
@@ -4590,6 +5077,15 @@ void setup() {
   loadStored();
   loadWifiCreds();
   loadAlertPrefs();
+  loadTrap();
+  WiFi.onEvent(
+      [](arduino_event_id_t, arduino_event_info_t info) {
+        // The core tries again by itself, and the reasons of the later tries say less than a refused password.
+        if (!badPasswordReason(trapWifiReason)) {
+          trapWifiReason = info.wifi_sta_disconnected.reason;
+        }
+      },
+      ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   // The LED keeps its last colour through a restart, so it is told what to
   // show even when that is nothing.
   ledState = LedState::Lit;
@@ -4720,10 +5216,14 @@ void loop() {
 
   // Before the capture and the scans: it gives the radio back when they need it.
   serviceLanHelp();
+  serviceTrap();
 
   // Raw frame capture: start/stop on the loop task (radio work off the host
   // task), then drain the ring to the phone. It owns the radio while running,
   // so periodic scans wait, like a firmware update.
+  if (rawStartPending && onTrapDuty()) {
+    rawStartPending = false;
+  }
   if (rawStartPending && !otaActive && !otaJobBusy && !scanInProgress) {
     rawStartPending = false;
     startRawCapture();
@@ -4744,7 +5244,11 @@ void loop() {
   // The phone's interval drives the sweep whether or not the phone is here,
   // once a first Wi-Fi scan has been asked for. Zero means wait.
   const uint32_t everyMs = static_cast<uint32_t>(scanIntervalSec) * 1000;
-  const bool due = (patrolArmed || blePatrolArmed) && everyMs > 0 && !otaActive && !otaJobBusy && !rawActive &&
+  if (onTrapDuty()) {
+    // Asked for by a phone that does not know the role, or by the interval.
+    scanRequested = false;
+  }
+  const bool due = !onTrapDuty() && (patrolArmed || blePatrolArmed) && everyMs > 0 && !otaActive && !otaJobBusy && !rawActive &&
                    !rawStartPending && millis() - lastScanMs >= everyMs;
   bool startScan = false;
   uint8_t kind = 0;

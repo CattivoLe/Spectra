@@ -72,6 +72,9 @@ class KnownHosts(private val store: TextStore = MemoryTextStore()) {
 
     fun knows(network: String): Boolean = networks.containsKey(network)
 
+    /** Fingerprints of every device of every network. */
+    val prints: List<List<String>> get() = devices.values.flatten().map { it.prints }
+
     /**
      * Flags the devices this network has never shown and remembers all of
      * them. The gateway and this phone are never new.
@@ -195,6 +198,9 @@ data class DeviceLabel(
  */
 class DeviceLabels(private val store: TextStore = MemoryTextStore()) {
     private val labels = HashMap<String, DeviceLabel>()
+
+    /** By fingerprint. */
+    val all: Map<String, DeviceLabel> get() = labels
 
     /** The devices of the last scan. */
     private var present: List<LanDevice> = emptyList()

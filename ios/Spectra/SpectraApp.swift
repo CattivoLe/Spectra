@@ -72,6 +72,7 @@ struct SpectraApp: App {
         _tabs = State(initialValue: tabs)
         NewDeviceNotifier.presenter.isCheckupRunning = { runner.isRunning || stayRunner.isRunning }
         NewDeviceNotifier.presenter.onReminder = { tabs.isAskedForCheckup = true }
+        NewDeviceNotifier.presenter.onSensor = { tabs.isAskedForSensor = true }
         UNUserNotificationCenter.current().delegate = NewDeviceNotifier.presenter
     }
 
@@ -131,6 +132,8 @@ final class TabOpener {
     /// A reminder was tapped. It waits until the app is on the screen, and after a cold start until it is unlocked. On the
     /// way back from the background the lock closes in the same step: the tab may turn then, but under the cover.
     var isAskedForCheckup = false
+    /// A notice about a sensor was tapped: the Sensor screen opens over any tab.
+    var isAskedForSensor = false
     /// The Assistant tab is in front because of it and has yet to show the last checkup.
     private(set) var owesCheckup = false
 
@@ -281,6 +284,11 @@ struct RootView: View {
         .onChange(of: showsWiFi) { _, shown in
             // The first connection opens the new tab; removing the sensor leaves it.
             if shown { tab = .networks } else if tab == .networks { tab = .lan }
+        }
+        .onChange(of: tabs.isAskedForSensor && scenePhase == .active && !assistant.lock.isLocked, initial: true) { _, mayShow in
+            guard mayShow else { return }
+            tabs.isAskedForSensor = false
+            showSensor = true
         }
         .sheet(isPresented: $showSensor) {
             SensorView()

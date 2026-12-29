@@ -39,6 +39,9 @@ enum NewDeviceNotifier {
         device.displayName == device.ipAddress ? device.ipAddress : "\(device.displayName) · \(device.ipAddress)"
     }
 
+    /// Notices about a sensor begin with this: a tap opens the Sensor screen.
+    static let sensorPrefix = "sensor-"
+
     /// Shows the banner while the app is in front too; the user may be on
     /// another tab, or the scan may have run on from the Network tab.
     static let presenter = Presenter()
@@ -49,6 +52,8 @@ enum NewDeviceNotifier {
         var isCheckupRunning: () -> Bool = { false }
         /// A reminder was tapped. Set before the app has launched, so the tap that launched it is not lost.
         var onReminder: () -> Void = {}
+        /// A notice about a sensor was tapped.
+        var onSensor: () -> Void = {}
 
         nonisolated func userNotificationCenter(
             _ center: UNUserNotificationCenter,
@@ -79,8 +84,9 @@ enum NewDeviceNotifier {
 
         /// Any other notification only opens the app.
         func opened(_ identifier: String, action: String) {
-            guard action == UNNotificationDefaultActionIdentifier, CheckupReminderNotice.identifiers.contains(identifier) else { return }
-            onReminder()
+            guard action == UNNotificationDefaultActionIdentifier else { return }
+            if CheckupReminderNotice.identifiers.contains(identifier) { onReminder() }
+            if identifier.hasPrefix(NewDeviceNotifier.sensorPrefix) { onSensor() }
         }
     }
 }

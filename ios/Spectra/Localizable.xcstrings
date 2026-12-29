@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ is a program that looks for devices, their open ports and what answers there. Somebody runs it on this device.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — программа, которая ищет устройства, их открытые порты и то, что за ними отвечает. Кто-то запустил её на этом устройстве."
+          }
+        }
+      }
+    },
     "%@ · %lld more": {
       "localizations": {
         "ru": {
@@ -47,6 +57,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, %@ и ещё %lld"
+          }
+        }
+      }
+    },
+    "%@, port %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, порт %2$@"
           }
         }
       }
@@ -91,12 +111,32 @@
         }
       }
     },
+    "A camera is the most believable: many of them are built on the same chips as the sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правдоподобнее всего камера: многие из них собраны на таких же чипах, как сенсор."
+          }
+        }
+      }
+    },
     "A few things are worth fixing": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Кое-что стоит исправить"
+          }
+        }
+      }
+    },
+    "A file with a made-up password to this trap. Put it where nobody should look: on a computer, in a cloud, in notes. If somebody tries the password here, the file has been read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл с ненастоящим паролем от этой ловушки. Положите его туда, куда никто не должен заглядывать: на компьютер, в облако, в заметки. Если этот пароль введут в ловушку, значит, файл кто-то прочитал."
           }
         }
       }
@@ -137,6 +177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "О Spectra"
+          }
+        }
+      }
+    },
+    "Add another sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить ещё сенсор"
           }
         }
       }
@@ -391,12 +441,42 @@
         }
       }
     },
+    "Asked for something the service does not know": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросил то, чего служба не знает"
+          }
+        }
+      }
+    },
+    "Asked for: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросил: %@"
+          }
+        }
+      }
+    },
     "Asking the router": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Спрашиваем роутер"
+          }
+        }
+      }
+    },
+    "Asking…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваю…"
           }
         }
       }
@@ -441,12 +521,42 @@
         }
       }
     },
+    "Back to scanning": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть к сканированию"
+          }
+        }
+      }
+    },
+    "Baits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приманки"
+          }
+        }
+      }
+    },
     "Before the checkup": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Перед осмотром"
+          }
+        }
+      }
+    },
+    "Boards of a kind have the same name. Give this one its own, such as the place where it lies.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые платы называются одинаково. Дайте этой своё имя, например по месту, где она лежит."
           }
         }
       }
@@ -497,6 +607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Встроены в приложение и читаются на телефоне. Из этих источников ничего не загружается."
+          }
+        }
+      }
+    },
+    "Calls itself: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Называет себя: %@"
           }
         }
       }
@@ -577,6 +697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Проверьте пароль удалённого доступа на «%@»"
+          }
+        }
+      }
+    },
+    "Check the trap": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить ловушку"
           }
         }
       }
@@ -806,6 +936,36 @@
         }
       }
     },
+    "Choose a saved network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать из сохранённых"
+          }
+        }
+      }
+    },
+    "Clear guests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить гостей"
+          }
+        }
+      }
+    },
+    "Clear the guests of this trap?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить гостей этой ловушки?"
+          }
+        }
+      }
+    },
     "Close internet access to “%@”": {
       "localizations": {
         "ru": {
@@ -907,6 +1067,16 @@
         }
       }
     },
+    "Create": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать"
+          }
+        }
+      }
+    },
     "Delete all checkups": {
       "localizations": {
         "ru": {
@@ -923,6 +1093,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Удалить все осмотры?"
+          }
+        }
+      }
+    },
+    "Delete bait": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить приманку"
+          }
+        }
+      }
+    },
+    "Delete this bait?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить эту приманку?"
           }
         }
       }
@@ -1060,6 +1250,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Возраст домена проверяемой ссылки"
+          }
+        }
+      }
+    },
+    "Don't alert about this device": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сообщать об этом устройстве"
           }
         }
       }
@@ -1204,6 +1404,16 @@
         }
       }
     },
+    "Find out its name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Узнать имя"
+          }
+        }
+      }
+    },
     "Finding devices": {
       "localizations": {
         "ru": {
@@ -1315,6 +1525,56 @@
         }
       }
     },
+    "Give the sensor a fixed address in the router's settings: otherwise the address in the file may stop leading to the trap.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрепите за сенсором адрес в настройках роутера: иначе адрес из файла может перестать вести к ловушке."
+          }
+        }
+      }
+    },
+    "Guests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гости"
+          }
+        }
+      }
+    },
+    "Guests cannot get anywhere: the services only pretend, and every sign-in is refused. The passwords they try are shown to you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попасть куда-либо гости не могут: службы ненастоящие, и на каждый вход они отвечают отказом. Пароли, которые пробуют гости, вы увидите."
+          }
+        }
+      }
+    },
+    "Guests the sensor had no room to remember: %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гостей, на которых у сенсора не хватило памяти: %lld."
+          }
+        }
+      }
+    },
+    "Guests: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гостей: %lld"
+          }
+        }
+      }
+    },
     "Hidden by you: %lld": {
       "localizations": {
         "ru": {
@@ -1331,6 +1591,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скрыть"
+          }
+        }
+      }
+    },
+    "Hide passwords": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть пароли"
           }
         }
       }
@@ -1706,6 +1976,26 @@
         }
       }
     },
+    "It is the password of the saved network “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это пароль сохранённой сети «%@»."
+          }
+        }
+      }
+    },
+    "It went through several ports within seconds: so do programs that look for a way in. Some TVs, routers and home apps look around the network like that too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гость за секунды прошёл по нескольким портам: так делают программы, которые ищут, куда войти. Так же осматриваются в сети некоторые телевизоры, роутеры и домашние приложения."
+          }
+        }
+      }
+    },
     "It will not affect the result on any network. It returns by itself if it becomes more urgent.": {
       "localizations": {
         "ru": {
@@ -1726,12 +2016,52 @@
         }
       }
     },
+    "It works: the trap answered, the sensor told, and a notice was sent.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё работает: ловушка ответила, сенсор сообщил, уведомление отправлено."
+          }
+        }
+      }
+    },
+    "Its guests go too. The sensor itself stays on guard: to end that, switch it back to scanning first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гости тоже удалятся. Сам сенсор продолжит сторожить: чтобы это прекратить, сначала верните его к сканированию."
+          }
+        }
+      }
+    },
+    "Its password will no longer be recognized. The file itself stays where you put it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение перестанет узнавать её пароль. Сам файл останется там, куда вы его положили."
+          }
+        }
+      }
+    },
     "Join your devices again with the new password. For guests, turn on a separate guest network if the router has one.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Подключите свои устройства заново с новым паролем. Для гостей включите отдельную гостевую сеть, если роутер умеет."
+          }
+        }
+      }
+    },
+    "Joining “%@”…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключается к «%@»…"
           }
         }
       }
@@ -1766,6 +2096,36 @@
         }
       }
     },
+    "Knocked at a port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Постучался в порт"
+          }
+        }
+      }
+    },
+    "Knocking at the trap…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стучусь в ловушку…"
+          }
+        }
+      }
+    },
+    "Knocks: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обращений: %lld"
+          }
+        }
+      }
+    },
     "Known vulnerabilities, only when you ask: a device's model and the programs it names": {
       "extractionState": "manual",
       "localizations": {
@@ -1794,6 +2154,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Крупные зарубежные сайты, часто блокируемые сервисы, сайты из российского белого списка и сайты, добавленные вами: с каждым открывается защищённое соединение, страницы не загружаются"
+          }
+        }
+      }
+    },
+    "Linux server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер Linux"
           }
         }
       }
@@ -1951,12 +2321,52 @@
         }
       }
     },
+    "My sensors": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мои сенсоры"
+          }
+        }
+      }
+    },
+    "Name on the network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя в сети"
+          }
+        }
+      }
+    },
+    "Names tried: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробовал имена: %@"
+          }
+        }
+      }
+    },
     "Nearby: %@. If it is not yours, listen for 10 minutes": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Рядом: %@. Если она не ваша, послушайте 10 минут"
+          }
+        }
+      }
+    },
+    "Needs firmware 1.15.0 or newer on the sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужна прошивка сенсора 1.15.0 или новее."
           }
         }
       }
@@ -1971,12 +2381,42 @@
         }
       }
     },
+    "Network storage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сетевое хранилище"
+          }
+        }
+      }
+    },
     "new %lld": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "новых %lld"
+          }
+        }
+      }
+    },
+    "New bait": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая приманка"
+          }
+        }
+      }
+    },
+    "New bait…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая приманка…"
           }
         }
       }
@@ -2031,6 +2471,16 @@
         }
       }
     },
+    "No name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без имени"
+          }
+        }
+      }
+    },
     "No network": {
       "localizations": {
         "ru": {
@@ -2061,6 +2511,16 @@
         }
       }
     },
+    "No sensor scans now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас никто не сканирует"
+          }
+        }
+      }
+    },
     "No Spectra Pro purchase was found for this Apple Account.": {
       "localizations": {
         "ru": {
@@ -2087,6 +2547,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Нет, чужая"
+          }
+        }
+      }
+    },
+    "Nobody has knocked yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока никто не стучался."
+          }
+        }
+      }
+    },
+    "Nobody has tried it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Никто не пробовал"
+          }
+        }
+      }
+    },
+    "Nobody told the name. The device may be gone, or it keeps its name to itself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя никто не назвал. Устройство могло уйти из сети или не сообщает своё имя."
+          }
+        }
+      }
+    },
+    "None of them is a bait or the password of a saved network. If you know one as yours from elsewhere, change it everywhere you use it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Среди них нет ни приманок, ни паролей сохранённых сетей. Если узнали свой пароль от чего-то другого, смените его везде, где используете."
           }
         }
       }
@@ -2221,12 +2721,32 @@
         }
       }
     },
+    "Nothing on a home network has to go to the trap, so any guest is worth a look. A TV, a router or an app that scans the network can be one too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В домашней сети никому не нужно обращаться к ловушке, поэтому любой гость стоит внимания. Им может оказаться и телевизор, и роутер, и приложение, которое сканирует сеть."
+          }
+        }
+      }
+    },
     "Nothing to fix": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Исправлять нечего"
+          }
+        }
+      }
+    },
+    "Notices of this trap reach the phone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления от этой ловушки доходят до телефона."
           }
         }
       }
@@ -2288,6 +2808,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "В рабочей или учебной сети спросите того, кто за неё отвечает, так ли задумано."
+          }
+        }
+      }
+    },
+    "On guard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сторожит"
           }
         }
       }
@@ -2362,12 +2892,32 @@
         }
       }
     },
+    "One sensor scans at a time. Tap another one to scan with it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканирует один сенсор за раз. Нажмите на другой, чтобы сканировать им."
+          }
+        }
+      }
+    },
     "Only mobile data is on": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Включена только мобильная сеть"
+          }
+        }
+      }
+    },
+    "Only on a network of your own. The sensor keeps the password in its memory, not encrypted. An ESP32-C5 joins both bands, other boards 2.4 GHz only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только в своей сети. Пароль сенсор хранит в своей памяти, без шифрования. ESP32-C5 подключается в обоих диапазонах, остальные платы только в 2,4 ГГц."
           }
         }
       }
@@ -2452,12 +3002,32 @@
         }
       }
     },
+    "Open its card": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть карточку устройства"
+          }
+        }
+      }
+    },
     "Open LAN": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Открыть LAN"
+          }
+        }
+      }
+    },
+    "Open ports": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открытые порты"
           }
         }
       }
@@ -2508,6 +3078,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Откройте страницу или приложение устройства и найдите Telnet в настройках сети или доступа. Выключите его."
+          }
+        }
+      }
+    },
+    "Open the flasher page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть страницу прошивки"
           }
         }
       }
@@ -2588,6 +3168,366 @@
           "stringUnit": {
             "state": "translated",
             "value": "Или смените DNS только на этом телефоне: «Настройки» → Wi‑Fi → значок «i» рядом с сетью → «Настройка DNS»."
+          }
+        }
+      }
+    },
+    "Password hidden": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль скрыт"
+          }
+        }
+      }
+    },
+    "Passwords it tried": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какие пароли пробовал"
+          }
+        }
+      }
+    },
+    "Ports: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порты: %@"
+          }
+        }
+      }
+    },
+    "Pretends to be": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Притворяется"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать"
+          }
+        }
+      }
+    },
+    "Rename sensor…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать сенсор…"
+          }
+        }
+      }
+    },
+    "Scans": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканирует"
+          }
+        }
+      }
+    },
+    "Scans the ports": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканирует порты"
+          }
+        }
+      }
+    },
+    "Sensor name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя сенсора"
+          }
+        }
+      }
+    },
+    "Sent a password this phone does not have: the sensor could not read it or told another phone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправил пароль, которого на этом телефоне нет: сенсор не смог его прочитать или отдал другому телефону."
+          }
+        }
+      }
+    },
+    "Set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставить"
+          }
+        }
+      }
+    },
+    "Set as a trap…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставить ловушкой…"
+          }
+        }
+      }
+    },
+    "Share the file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить файл"
+          }
+        }
+      }
+    },
+    "Show passwords": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать пароли"
+          }
+        }
+      }
+    },
+    "Sign-in attempts: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попыток входа: %lld"
+          }
+        }
+      }
+    },
+    "Somebody has read the file you left: %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто-то прочитал файл, который вы оставили: %@."
+          }
+        }
+      }
+    },
+    "Somebody knows your password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто-то знает ваш пароль"
+          }
+        }
+      }
+    },
+    "Switch the trap off?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключить ловушку?"
+          }
+        }
+      }
+    },
+    "Taken: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сработала: %@"
+          }
+        }
+      }
+    },
+    "Talked to a service": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Говорил со службой"
+          }
+        }
+      }
+    },
+    "The app asks the router and the device itself, so its owner may notice. The device chooses the name by itself, and it can be made up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение спросит роутер и само устройство, поэтому его владелец может это заметить. Имя устройство называет само, и оно может быть выдуманным."
+          }
+        }
+      }
+    },
+    "The app compares them with your baits and saved networks on this phone. A password of yours is known to somebody: change it everywhere you use it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение сверяет их с вашими приманками и сохранёнными сетями прямо на телефоне. Если отмечен пароль вашей сети, его кто-то знает: смените его везде, где используете."
+          }
+        }
+      }
+    },
+    "The bait was taken": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приманка сработала"
+          }
+        }
+      }
+    },
+    "The check went well": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка прошла"
+          }
+        }
+      }
+    },
+    "The firmware is updated while the sensor scans.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошивка обновляется в режиме сканирования."
+          }
+        }
+      }
+    },
+    "The new settings wait for the sensor to come into range.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые настройки ждут, когда сенсор окажется рядом."
+          }
+        }
+      }
+    },
+    "The sensor could not see its hardware address: the guest may come from behind the router.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор не увидел аппаратный адрес: гость мог прийти из-за роутера."
+          }
+        }
+      }
+    },
+    "The sensor did not know the time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор не знал времени."
+          }
+        }
+      }
+    },
+    "The sensor did not take the settings and goes on scanning.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор не принял настройки и продолжает сканировать."
+          }
+        }
+      }
+    },
+    "The sensor leaves the network and scans again. Its guests stay here if you set the trap again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор выйдет из сети и снова начнёт сканировать. Гости сохранятся и вернутся на экран, если поставить ловушку снова."
+          }
+        }
+      }
+    },
+    "The sensor pretends to be a storage, a camera or a server on your network and tells you who tries to get in. It does not scan meanwhile: it has one radio.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор притворяется хранилищем, камерой или сервером в вашей сети и сообщает, кто пытается войти. Сканировать в это время он не может: радио у него одно."
+          }
+        }
+      }
+    },
+    "The sensor tells this phone over Bluetooth. When the phone is away, it remembers the last 48 guests and tells about them later.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор сообщает телефону по Bluetooth. Когда телефона нет рядом, он помнит последних 48 гостей и рассказывает о них позже."
+          }
+        }
+      }
+    },
+    "The trap answered, but the sensor did not tell over Bluetooth. Come closer to it and try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка ответила, но сенсор не сообщил об этом по Bluetooth. Подойдите к нему ближе и попробуйте снова."
+          }
+        }
+      }
+    },
+    "The trap did not answer. Is this phone on the network “%@”? Some routers also keep devices apart.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка не ответила. Телефон сейчас в сети «%@»? Бывает и так, что роутер не пускает устройства друг к другу."
+          }
+        }
+      }
+    },
+    "The trap works without the phone. It tells about its guests once the phone is near.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка работает и без телефона. О гостях она расскажет, когда телефон будет рядом."
+          }
+        }
+      }
+    },
+    "The trap works, but notifications are off for Spectra: you will not hear about guests.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка работает, но уведомления для Spectra выключены: о гостях вы не узнаете."
           }
         }
       }
@@ -2859,16 +3799,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Блокировка экрана включена"
-          }
-        }
-      }
-    },
-    "Send the flasher page to a computer": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отправить страницу прошивки на компьютер"
           }
         }
       }
@@ -3756,12 +4686,52 @@
         }
       }
     },
+    "This is a scanner": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это сканер"
+          }
+        }
+      }
+    },
+    "This is a scanner: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это сканер: %@"
+          }
+        }
+      }
+    },
     "This is the first checkup of this network. The devices found now will count as known, so make sure none of them is a stranger's.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Это первый осмотр этой сети. Найденные сейчас устройства будут считаться знакомыми, поэтому проверьте, нет ли среди них чужих."
+          }
+        }
+      }
+    },
+    "This phone knocks at the trap itself, and a notice should come. It stays among the guests as this phone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон сам постучится в ловушку, и должно прийти уведомление. Среди гостей он останется с пометкой, что это он."
+          }
+        }
+      }
+    },
+    "This sensor is set as a trap: it guards a network and does not scan.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот сенсор стоит ловушкой: сторожит сеть и не сканирует."
           }
         }
       }
@@ -3856,6 +4826,56 @@
         }
       }
     },
+    "Trap": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка"
+          }
+        }
+      }
+    },
+    "Trap · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка · %@"
+          }
+        }
+      }
+    },
+    "Trap · Being set up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка · Настраивается"
+          }
+        }
+      }
+    },
+    "Trap · Not in range": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка · Не рядом"
+          }
+        }
+      }
+    },
+    "Tries to sign in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пытается войти"
+          }
+        }
+      }
+    },
     "Turn off debugging over the network. If there is no separate switch, turn off the developer options altogether.": {
       "localizations": {
         "ru": {
@@ -3946,6 +4966,16 @@
         }
       }
     },
+    "Unchanged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без изменений"
+          }
+        }
+      }
+    },
     "Unlock Pro for %@": {
       "localizations": {
         "ru": {
@@ -3996,6 +5026,16 @@
         }
       }
     },
+    "Waiting for the sensor to tell…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жду, что скажет сенсор…"
+          }
+        }
+      }
+    },
     "Wake the device": {
       "extractionState": "manual",
       "localizations": {
@@ -4003,6 +5043,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Разбудить устройство"
+          }
+        }
+      }
+    },
+    "What it did": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что делал"
+          }
+        }
+      }
+    },
+    "Where will you put it? This is how you will tell which file was read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Куда вы её положите? По этому названию вы поймёте, какой файл прочитали."
           }
         }
       }
@@ -4023,6 +5083,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Без Pro история и прошлые осмотры показывают последние %lld дней. Старые записи сохраняются и вернутся с Pro."
+          }
+        }
+      }
+    },
+    "Work laptop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочий ноутбук"
+          }
+        }
+      }
+    },
+    "Your bait: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваша приманка: %@"
           }
         }
       }
@@ -10459,7 +11539,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Блокировка: %@"
+            "value": "Защита входа: %@"
           }
         }
       }
@@ -12075,7 +13155,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На телефоне не настроен код-пароль, поэтому блокировку включить нельзя."
+            "value": "На телефоне не настроен код-пароль, поэтому защиту входа включить нельзя."
           }
         }
       }
@@ -15936,7 +17016,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Блокировка закрывает всё приложение Spectra. Если лицо не распознаётся, оно откроется кодом-паролем телефона."
+            "value": "Защита закрывает всё приложение Spectra. Если лицо не распознаётся, оно откроется кодом-паролем телефона."
           }
         }
       }
@@ -16968,7 +18048,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выключить блокировку приложения"
+            "value": "Выключить защиту входа"
           }
         }
       }
@@ -16979,7 +18059,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Включить блокировку приложения"
+            "value": "Включить защиту входа"
           }
         }
       }
@@ -18455,6 +19535,16 @@
         }
       }
     },
+    "Your password: network “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш пароль: сеть «%@»"
+          }
+        }
+      }
+    },
     "Your provider inserts its own pages; another DNS helps": {
       "localizations": {
         "ru": {
@@ -18512,12 +19602,32 @@
         }
       }
     },
+    "“%@” does not accept the password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» не принимает пароль"
+          }
+        }
+      }
+    },
     "“%@” is distributed under this license. The download starts at once and continues even if you close the app.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "«%@» распространяется на условиях этой лицензии. Скачивание начнётся сразу и продолжится, даже если вы закроете приложение."
+          }
+        }
+      }
+    },
+    "“%@” is not in range": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» не видно"
           }
         }
       }

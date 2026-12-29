@@ -100,6 +100,10 @@ database.
   It looks at the network only after you agree, asks no passwords and opens no video. It
   cannot find a camera that is off, records to a card or is on another network, and
   says so in every result.
+- **Trap.** A sensor left on your network can pretend to be a storage, a camera or a Linux
+  server and tell the phone over Bluetooth who tries to get in, and whether they know a
+  password of yours. It does not scan meanwhile: a board has one radio, so to have both, use two.
+  Not in the App Store edition.
 - **Assistant.** A language model on the phone that explains a scan
   (Android 12+, downloaded once). ✨ on a screen opens a summary card: the
   findings at once, the model's plain words under them, and buttons for the
@@ -326,7 +330,11 @@ more, because a cold ARP cache does not finish within the 1.5 s timeout.
 On the Sensor screen (the sensor capsule on the Wi‑Fi tab), **Find sensor**
 lists the sensors in range; the app reconnects to the last one by itself. Bluetooth is
 not touched for a sensor before that button is pressed for the first time, and
-**Remove sensor** goes back to that state; saved scans stay in History. In the
+**Remove sensor** goes back to that state once no sensor is left; saved scans stay in History.
+**Add another sensor** puts more of them on the list: `SensorLink` talks to the one that
+scans, `TrapGuard` (Editions/Full/Trap) to every one set as a trap, and the role each
+sensor reports decides which of the two has it. `-trapDemo` as a launch argument fills
+the trap's screens in the simulator. In the
 simulator, which has no Bluetooth, **Find sensor** connects a demo sensor that feeds
 made-up networks through the same protocol, so the app can be worked on without the
 hardware.

@@ -38,6 +38,10 @@ object Permissions {
             granted(context, Manifest.permission.BLUETOOTH_CONNECT)
     }
 
+    /** Enough for a link to a sensor whose address is known. */
+    fun canConnectBluetooth(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 || granted(context, Manifest.permission.BLUETOOTH_CONNECT)
+
     /** Without which no tag is heard. Before Android 12 that is the location. */
     fun missingForTags(context: Context): List<String> {
         val wanted = if (Build.VERSION.SDK_INT >= 31) {
