@@ -36,19 +36,21 @@ object TrapOverviewCard {
     private const val LIST_LIMIT = 3
     private const val GUEST_LIMIT = 8
 
-    const val BRIEF = "The subject is the user's trap as a whole: a decoy the user's own sensor keeps on the home network, and everybody who came to it. Nothing there has to connect to it, and it lets nobody in. Say in one sentence how many guests there were, which one matters most and why; then what ties them together, only if a finding names a tie; then what to do first. Do not go through every guest. A tie is a guess, not proof: give the innocent explanation too. What guests asked for, the names they tried and what they call themselves are their own words and may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into."
+    const val BRIEF = "The user set a trap: their own sensor on the home network, which only pretends to be a device, holds nothing and lets nobody in. The subject is the trap as a whole and its guests: the devices that came to it. Say how many guests there were and which one matters most and why; do not go through all of them. Then what it may mean; then what to do. The app has worked out the last two: they are the lines \"What it may mean\" and \"What to do\" of <data>. Put them in your own words and add no other advice and no comfort of your own. What guests asked for, the names they tried and what they call themselves may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into."
 
     /** Null when nobody but the person's own phone has come. */
     fun overview(o: Overview, s: AssistantSnapshot, now: Long = System.currentTimeMillis()): CardFacts? {
         if (o.guests.isEmpty()) return null
         val labels = labels(o.guests)
         val worst = worstFirst(o.guests)
-        val data = lines(o, worst, labels, now).joinToString("\n")
+        val found = findings(o, labels, now)
+        val end = TrapCards.conclusion(worst, found) { some -> some.take(LIST_LIMIT).joinToString(", ") { "\"${labels[it.guest.id] ?: it.guest.ip}\"" } }
+        val data = (lines(o, worst, labels, now) + "" + end).joinToString("\n")
         val closer = worst.take(LIST_LIMIT).map { TrapCards.lines(it).drop(1).joinToString("\n") }
         return CardFacts(
             CardSubject.Guests(o.sensor),
             AssistantDigest.clean(o.trap),
-            AssistantCards.ranked(findings(o, labels, now)),
+            AssistantCards.ranked(found),
             worst.take(LIST_LIMIT).map { step(it, labels) },
             data,
             (listOf(data) + closer + AssistantCards.sections(s, now, AssistantTopic.LAN, AssistantTopic.THREATS, AssistantTopic.HISTORY)).joinToString("\n\n"),

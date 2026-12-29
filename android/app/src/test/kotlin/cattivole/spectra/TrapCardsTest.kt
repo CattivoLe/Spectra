@@ -195,6 +195,35 @@ class TrapCardsTest {
         assertFalse(texts(card(told.copy(isKnown = true)), CardRisk.WARNING).any { it.startsWith("This phone does not know the device.") })
     }
 
+    /** The model only puts it into words, so what it is told must fit each kind of guest. */
+    @Test
+    fun whatToDoIsWorkedOutHere() {
+        fun advice(facts: CardFacts) = facts.data.lines().last { it.startsWith("What to do: ") }.removePrefix("What to do: ")
+        val login = visit(80, level = TrapLevel.LOGIN, logins = 1, tries = listOf(TrapTry("admin", "MARK-GUEST-1")))
+        val whose = "Find out whose device it is. Change the Wi-Fi password only if nobody recognizes the device."
+        assertEquals(whose, advice(card(context(listOf(login)))))
+        assertEquals(whose, advice(card(context(listOf(visit(80), visit(554, at = 1), visit(8080, at = 1))))))
+        assertTrue(advice(card(context(listOf(login), "Printer"))).startsWith("Find out what did it on the device"))
+        assertEquals(
+            "Find out who could open that file. Change the password of \"HomeNet\" on the router now, and everywhere else it is used.",
+            advice(card(context(burglar))),
+        )
+        assertEquals("Find out whose device it is, when there is time. Nothing else needs doing.", advice(card(context(listOf(visit(80))))))
+        assertEquals("Nothing needs doing.", advice(card(context(listOf(visit(80)), "Printer"))))
+        assertEquals("Nothing needs doing.", advice(card(context(listOf(login.copy(isOwn = true))))))
+        val odd = AssistantSnapshot.Host(ip = "192.0.2.50", name = "Printer", trust = "suspicious")
+        assertTrue(advice(card(context(listOf(visit(80)), host = odd))).startsWith("Nothing because of the visit"))
+
+        val scanner = person("192.0.2.64", visit(80, level = TrapLevel.SCAN))
+        val quiet = person("192.0.2.1", visit(554), name = "Router")
+        assertEquals(
+            "Find out whose these are: \"192.0.2.64\". Change the Wi-Fi password only if nobody recognizes one of them.",
+            advice(overview(listOf(quiet, scanner))!!),
+        )
+        assertTrue("is known to \"192.0.2.70\"." in overview(listOf(scanner, person("192.0.2.70", tried("MARK-HOME-1"))))!!.data)
+        assertEquals("Nothing needs doing.", advice(overview(listOf(quiet))!!))
+    }
+
     @Test
     fun theBriefIsInThePrompt() {
         assertTrue(TrapCards.BRIEF in CardPrompts.system(CardAction.DETAILS, CardSubject.Kind.GUEST, Locale.ENGLISH))

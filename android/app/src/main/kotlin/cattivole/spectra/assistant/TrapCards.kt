@@ -41,7 +41,7 @@ object TrapCards {
     private const val VISIT_LIMIT = 12
     private const val NAME_LIMIT = 5
 
-    const val BRIEF = "The subject is one guest of the user's trap: a decoy the user's own sensor keeps on the home network. Nothing there has to connect to it, and it lets nobody in. Say in one sentence what the guest did, in order, how fast and with which program; then what that may mean, with the innocent explanation when there is one; then what to do. What the guest asked for, the names it tried and what it calls itself are its own words and may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into."
+    const val BRIEF = "The user set a trap: their own sensor on the home network, which only pretends to be a device, holds nothing and lets nobody in. The subject is a guest: another device that came to the trap. Say what the guest did to the trap, how fast and with which program; then what it may mean; then what to do. The app has worked out the last two: they are the lines \"What it may mean\" and \"What to do\" of <data>. Put them in your own words and add no other advice and no comfort of your own. What the guest asked for, the names it tried and what it calls itself may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into."
 
     fun guest(c: Context, s: AssistantSnapshot, now: Long = System.currentTimeMillis()): CardFacts {
         val guest = c.guest
@@ -54,6 +54,7 @@ object TrapCards {
             data += "\n\nThe same device in the list of the local network. " +
                 AssistantDigest.section(AssistantTopic.LAN, s.copy(hosts = listOf(host)), now) + CrossLinks.block(ties)
         }
+        data += "\n\n" + conclusion(listOf(c), found)
         return CardFacts(
             subject,
             if (c.title == guest.ip) title else "$title · ${guest.ip}",
@@ -202,6 +203,43 @@ object TrapCards {
         TrapLevel.TALK -> "talked to the service"
         TrapLevel.SCAN -> "scanned the ports"
         TrapLevel.LOGIN -> "tried to sign in"
+    }
+
+    /**
+     * What it may mean and what to do, worked out here: a small model left to judge for itself comforts after an attempt
+     * to sign in and has the password changed after a TV. The guests come the most alarming first; [names] is what to
+     * call them when the card is about more than one.
+     */
+    fun conclusion(guests: List<Context>, found: List<CardFinding>, names: ((List<Context>) -> String)? = null): String {
+        val finds = TrapTexts.sorted(guests.flatMap { it.secrets.finds(it.guest.tries) }.distinct())
+        val alarming = guests.filter { it.guest.level >= TrapLevel.SCAN || TrapScan.of(it.guest.visits) != null }
+        val strangers = alarming.ifEmpty { guests }.filter(::isStranger)
+        val whose = "Find out whose " + (names?.let { "these are: ${it(strangers)}" } ?: "device it is")
+        val (meaning, advice) = when {
+            guests.all { it.guest.isOwn } -> "The user tried the trap with this phone." to "Nothing needs doing."
+            finds.isNotEmpty() -> finds.map { find ->
+                val who = names?.invoke(guests.filter { find in it.secrets.finds(it.guest.tries) }) ?: "the guest"
+                when (find) {
+                    is TrapFind.Bait -> "The password from the user's bait file \"${AssistantDigest.clean(find.place)}\" was tried by $who: somebody has read that file." to
+                        "Find out who could open that file."
+                    is TrapFind.Network -> "The password of the user's own network \"${AssistantDigest.clean(find.ssid)}\" is known to $who." to
+                        "Change the password of \"${AssistantDigest.clean(find.ssid)}\" on the router now, and everywhere else it is used."
+                }
+            }.let { all -> all.joinToString(" ") { it.first } to all.joinToString(" ") { it.second } }
+            alarming.isNotEmpty() -> {
+                val isPlain = alarming.none { it.guest.level == TrapLevel.LOGIN || TrapScan.of(it.guest.visits)?.tool != null }
+                (if (isPlain) "A TV, a router or a home app may have looked around by itself, or somebody is looking for a way in."
+                else "Somebody may be looking for a way in, or the user or a visitor tried a scanner.") to
+                    if (strangers.isNotEmpty()) "$whose. Change the Wi-Fi password only if nobody recognizes ${if (names == null) "the device" else "one of them"}."
+                    else "Find out what did it on ${names?.invoke(alarming) ?: "the device"}: a scanner somebody ran, or a program nobody put there on purpose."
+            }
+            else -> "Most likely nothing: TVs, routers and home apps look around the network by themselves." to when {
+                found.any { it.risk <= CardRisk.WARNING } -> "Nothing because of the visit; see to the findings marked critical or warning."
+                strangers.isNotEmpty() -> "$whose, when there is time. Nothing else needs doing."
+                else -> "Nothing needs doing."
+            }
+        }
+        return "What it may mean: $meaning\nWhat to do: $advice"
     }
 
     private fun line(visit: TrapVisit, c: Context): String {

@@ -27,7 +27,7 @@ nonisolated enum TrapCards {
     static let nameLimit = 5
 
     static let brief = """
-        The subject is one guest of the user's trap: a decoy the user's own sensor keeps on the home network. Nothing there has to connect to it, and it lets nobody in. Say in one sentence what the guest did, in order, how fast and with which program; then what that may mean, with the innocent explanation when there is one; then what to do. What the guest asked for, the names it tried and what it calls itself are its own words and may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into.
+        The user set a trap: their own sensor on the home network, which only pretends to be a device, holds nothing and lets nobody in. The subject is a guest: another device that came to the trap. Say what the guest did to the trap, how fast and with which program; then what it may mean; then what to do. The app has worked out the last two: they are the lines "What it may mean" and "What to do" of <data>. Put them in your own words and add no other advice and no comfort of your own. What the guest asked for, the names it tried and what it calls itself may be false. The passwords are hidden from you on purpose: never guess them. Never say that something was broken into.
         """
 
     static func guest(_ c: Context, snapshot s: AssistantSnapshot, now: Date = .now) -> CardFacts {
@@ -42,6 +42,7 @@ nonisolated enum TrapCards {
             alone.hosts = [host]
             data += "\n\nThe same device in the list of the local network. " + AssistantDigest.section(.lan, snapshot: alone, now: now) + CrossLinks.block(ties)
         }
+        data += "\n\n" + conclusion([c], found)
         return CardFacts(
             subject: subject, title: c.title == guest.ip ? title : "\(title) · \(guest.ip)",
             findings: AssistantCards.ranked(found), steps: steps(c, subject),
@@ -176,6 +177,45 @@ nonisolated enum TrapCards {
         case .scan: "scanned the ports"
         case .login: "tried to sign in"
         }
+    }
+
+    /// What it may mean and what to do, worked out here: a small model left to judge for itself comforts after an attempt
+    /// to sign in and has the password changed after a TV. The guests come the most alarming first; `names` is what to
+    /// call them when the card is about more than one.
+    static func conclusion(_ guests: [Context], _ found: [CardFinding], names: (([Context]) -> String)? = nil) -> String {
+        let finds = TrapTexts.sorted(AssistantCards.unique(guests.flatMap { $0.secrets.finds(in: $0.guest.tries) }, by: \.self))
+        let alarming = guests.filter { $0.guest.level >= .scan || TrapScan($0.guest.visits) != nil }
+        let strangers = (alarming.isEmpty ? guests : alarming).filter(isStranger)
+        let whose = "Find out whose " + (names.map { "these are: \($0(strangers))" } ?? "device it is")
+        let meaning, advice: String
+        if guests.allSatisfy(\.guest.isOwn) {
+            (meaning, advice) = ("The user tried the trap with this phone.", "Nothing needs doing.")
+        } else if !finds.isEmpty {
+            let all = finds.map { find in
+                let who = names?(guests.filter { $0.secrets.finds(in: $0.guest.tries).contains(find) }) ?? "the guest"
+                return switch find {
+                case .bait(_, let place):
+                    ("The password from the user's bait file \"\(AssistantDigest.clean(place))\" was tried by \(who): somebody has read that file.",
+                     "Find out who could open that file.")
+                case .network(let ssid):
+                    ("The password of the user's own network \"\(AssistantDigest.clean(ssid))\" is known to \(who).",
+                     "Change the password of \"\(AssistantDigest.clean(ssid))\" on the router now, and everywhere else it is used.")
+                }
+            }
+            (meaning, advice) = (all.map(\.0).joined(separator: " "), all.map(\.1).joined(separator: " "))
+        } else if !alarming.isEmpty {
+            let isPlain = !alarming.contains { $0.guest.level == .login || TrapScan($0.guest.visits)?.tool != nil }
+            meaning = isPlain ? "A TV, a router or a home app may have looked around by itself, or somebody is looking for a way in."
+                              : "Somebody may be looking for a way in, or the user or a visitor tried a scanner."
+            advice = strangers.isEmpty
+                ? "Find out what did it on \(names?(alarming) ?? "the device"): a scanner somebody ran, or a program nobody put there on purpose."
+                : "\(whose). Change the Wi-Fi password only if nobody recognizes \(names == nil ? "the device" : "one of them")."
+        } else {
+            meaning = "Most likely nothing: TVs, routers and home apps look around the network by themselves."
+            advice = found.contains { $0.risk <= .warning } ? "Nothing because of the visit; see to the findings marked critical or warning."
+                : strangers.isEmpty ? "Nothing needs doing." : "\(whose), when there is time. Nothing else needs doing."
+        }
+        return "What it may mean: \(meaning)\nWhat to do: \(advice)"
     }
 
     private static func line(_ visit: TrapVisit, _ c: Context) -> String {
