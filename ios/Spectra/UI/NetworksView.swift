@@ -205,7 +205,7 @@ struct NetworksView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ListAndPage {
             List {
                 if search.isEmpty, !store.networks.isEmpty {
                     Section {
@@ -429,6 +429,8 @@ struct NetworksView: View {
             .navigationDestination(item: $pcapURL) { url in
                 PcapView(fileURL: url)
             }
+        } empty: {
+            EmptyPage(text: "Choose a network", symbol: "wifi", isSilent: store.networks.isEmpty)
         }
     }
 }

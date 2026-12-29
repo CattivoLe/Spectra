@@ -27,7 +27,7 @@ struct BLEView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ListAndPage {
             BLEDeviceList(
                 search: $search, namedOnly: $namedOnly, connectableOnly: $connectableOnly,
                 sort: sort, showOutOfRange: showOutOfRange
@@ -62,6 +62,8 @@ struct BLEView: View {
                 }
             }
             .infoSheet($infoPage)
+        } empty: {
+            EmptyPage(text: "Choose a device", symbol: "wave.3.right", isSilent: !scanner.hasDevices)
         }
         .onAppear { scanner.resumeUnlessPaused() }
         .onDisappear { scanner.leave() }
@@ -497,7 +499,7 @@ struct BLEDeviceRow: View {
                 HStack(spacing: 6) {
                     Text(device.displayName)
                         .font(.body.weight(.medium))
-                        .lineLimit(large ? nil : 1)
+                        .lineLimit(large ? nil : 2)
                         .layoutPriority(1)
                     if !large { badges }
                 }

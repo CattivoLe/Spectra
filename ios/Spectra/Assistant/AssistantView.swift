@@ -11,6 +11,8 @@ struct AssistantView: View {
     @Environment(CheckupRunner.self) private var checkupRunner
     @Environment(CheckupStore.self) private var checkups
     @Environment(TabOpener.self) private var tabs
+    /// Regular on an open iPhone Duo and an iPad: the list and what it opens stand side by side.
+    @Environment(\.horizontalSizeClass) private var widthClass
     @State private var chats: [Chat] = []
     @State private var folders: [ChatFolder] = []
     /// Each saved card's worst finding, for the label of its row.
@@ -19,6 +21,8 @@ struct AssistantView: View {
     @State private var unfinished: Set<UUID> = []
     /// Summaries by their id, and the checkup's screens by `CheckupRoute`.
     @State private var path = NavigationPath()
+    /// Side by side the last result is always in sight. This tells whether the person has opened it, for when the phone is folded.
+    @State private var readsResult = false
     /// The checkups there were when a new one was asked for from an old one: its result opens by itself.
     @State private var resultAwaitedAfter: Set<String>?
     /// Waits for a window over the app to close, after a reminder was tapped.
@@ -44,6 +48,8 @@ struct AssistantView: View {
         let id = UUID()
     }
 
+    private var sideBySide: Bool { widthClass == .regular }
+
     private var noModel: Bool { model.selection.engine == nil }
     private var recording: UUID? {
         if let id = model.recordingFolderID, folders.contains(where: { $0.id == id }) { return id }
@@ -53,95 +59,135 @@ struct AssistantView: View {
     private var shown: [Chat] { folder.map { folder in chats.filter { $0.folderID == folder.id } } ?? chats }
 
     var body: some View {
+        Group {
+            if sideBySide {
+                ListAndPage(path: $path) { home } empty: {
+                    result
+                        .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
+                        .navigationDestination(for: CheckupRoute.self, destination: page)
+                }
+            } else {
+                NavigationStack(path: $path) {
+                    home
+                        .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
+                        .navigationDestination(for: CheckupRoute.self, destination: page)
+                }
+            }
+        }
+        .onChange(of: sideBySide) { _, isOpen in
+            if isOpen {
+                readsResult = CheckupColumns.isResult(path)
+                path = CheckupColumns.opened(path)
+            } else {
+                path = CheckupColumns.folded(path, readsResult: readsResult && checkups.latest != nil)
+            }
+        }
+    }
+
+    private func page(_ route: CheckupRoute) -> CheckupDestination {
+        CheckupDestination(route: route, path: $path, resultAwaitedAfter: $resultAwaitedAfter)
+    }
+
+    private func open(_ page: some Hashable) {
+        readsResult = page as? CheckupRoute == .result
+        path = CheckupColumns.path(opening: page, over: path, sideBySide: sideBySide)
+    }
+
+    /// The second column with nothing opened in it.
+    @ViewBuilder private var result: some View {
+        if checkups.latest == nil {
+            EmptyPage(text: "The result of the checkup will be here", symbol: "checkmark.shield", title: "Checkup")
+        } else {
+            page(.result)
+        }
+    }
+
+    private var home: some View {
         let hasJournal = edition.allows(.assistant)
-        NavigationStack(path: $path) {
-            SpectraList {
-                CheckupHeader(path: $path)
-                if hasJournal { journal } else { Edition.AssistantIntro() }
+        return SpectraList {
+            CheckupHeader(sideBySide: sideBySide) { open($0) }
+            if hasJournal { journal } else { Edition.AssistantIntro() }
+        }
+        .raisesTop(on: checkupRunner.current)
+        .navigationTitle("Checkup")
+        // Not by watching the runner: under another tab this view may learn of the end only when it is back.
+        .onAppear { checkupRunner.onFinished = settleAwaitedResult }
+        .onChange(of: tabs.owesCheckup, initial: true) { _, owes in
+            if owes, tabs.takeCheckup() { showCheckup() }
+        }
+        // Gone back from the preparation.
+        .onChange(of: path.isEmpty) { _, isEmpty in
+            if isEmpty { settleAwaitedResult() }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Past checkups", systemImage: "clock.arrow.circlepath") { open(CheckupRoute.history) }
             }
-            .raisesTop(on: checkupRunner.current)
-            .navigationTitle("Checkup")
-            .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
-            .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path, resultAwaitedAfter: $resultAwaitedAfter) }
-            // Not by watching the runner: under another tab this view may learn of the end only when it is back.
-            .onAppear { checkupRunner.onFinished = settleAwaitedResult }
-            .onChange(of: tabs.owesCheckup, initial: true) { _, owes in
-                if owes, tabs.takeCheckup() { showCheckup() }
-            }
-            // Gone back from the preparation.
-            .onChange(of: path.isEmpty) { _, isEmpty in
-                if isEmpty { settleAwaitedResult() }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Past checkups", systemImage: "clock.arrow.circlepath") { path.append(CheckupRoute.history) }
+            if hasJournal {
+                if #available(iOS 26, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
-                if hasJournal {
-                    if #available(iOS 26, *) {
-                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                    }
-                    ToolbarItem(placement: .primaryAction) { menu }
-                }
+                ToolbarItem(placement: .primaryAction) { menu }
             }
-            .safeAreaInset(edge: .bottom) {
-                if hasJournal { modelStatus }
-            }
-            .alert("Error", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
-                Button("OK") { errorText = nil }
-            } message: { Text(errorText ?? "") }
-            .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
-                Button("OK") { notice = nil }
-            }
-            .alert(naming?.renamed == nil ? String(localized: "New folder") : String(localized: "Rename folder"),
-                   isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
-                TextField("Name", text: $folderName)
-                Button("Save") { saveFolder() }
-                    .disabled(folderName.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Cancel", role: .cancel) { naming = nil }
-            }
-            .confirmationDialog("Delete all summaries?", isPresented: $confirmErase, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    shownFolder = nil
-                    Task {
-                        do { try await model.eraseChats() } catch { errorText = error.localizedDescription }
-                    }
-                }
-            } message: {
-                Text("Every summary and folder is erased from this phone. Models and settings stay.")
-            }
-            .sheet(item: $moving) { chat in
-                MoveToFolderSheet(chat: chat, folders: folders) { target in
-                    moving = nil
-                    Task { try? await model.store.moveChat(chat.id, to: target) }
-                } onNewFolder: {
-                    moving = nil
-                    startNaming(FolderNaming(renamed: nil, fileChat: chat.id))
+        }
+        .safeAreaInset(edge: .bottom) {
+            if hasJournal { modelStatus }
+        }
+        .alert("Error", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+            Button("OK") { errorText = nil }
+        } message: { Text(errorText ?? "") }
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK") { notice = nil }
+        }
+        .alert(naming?.renamed == nil ? String(localized: "New folder") : String(localized: "Rename folder"),
+               isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+            TextField("Name", text: $folderName)
+            Button("Save") { saveFolder() }
+                .disabled(folderName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) { naming = nil }
+        }
+        .confirmationDialog("Delete all summaries?", isPresented: $confirmErase, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                shownFolder = nil
+                Task {
+                    do { try await model.eraseChats() } catch { errorText = error.localizedDescription }
                 }
             }
-            .sheet(isPresented: $showModels) { AssistantModelsView().environment(model) }
-            .sheet(isPresented: $showPrivacy) { AssistantPrivacyView().environment(model) }
-            .sheet(isPresented: $showWeb) { AssistantWebSheet().environment(model) }
-            .refreshable { model.refreshModels() }
-            .task {
-                // The model takes gigabytes of memory, and the tab is opened for the checkup too: only a summary loads it.
-                model.reopenStore()
-                model.refreshModels()
+        } message: {
+            Text("Every summary and folder is erased from this phone. Models and settings stay.")
+        }
+        .sheet(item: $moving) { chat in
+            MoveToFolderSheet(chat: chat, folders: folders) { target in
+                moving = nil
+                Task { try? await model.store.moveChat(chat.id, to: target) }
+            } onNewFolder: {
+                moving = nil
+                startNaming(FolderNaming(renamed: nil, fileChat: chat.id))
             }
-            .task(id: model.storeGeneration) {
-                do {
-                    for try await list in model.store.observeChats() { await reload(list) }
-                } catch {
-                    errorText = error.localizedDescription
+        }
+        .sheet(isPresented: $showModels) { AssistantModelsView().environment(model) }
+        .sheet(isPresented: $showPrivacy) { AssistantPrivacyView().environment(model) }
+        .sheet(isPresented: $showWeb) { AssistantWebSheet().environment(model) }
+        .refreshable { model.refreshModels() }
+        .task {
+            // The model takes gigabytes of memory, and the tab is opened for the checkup too: only a summary loads it.
+            model.reopenStore()
+            model.refreshModels()
+        }
+        .task(id: model.storeGeneration) {
+            do {
+                for try await list in model.store.observeChats() { await reload(list) }
+            } catch {
+                errorText = error.localizedDescription
+            }
+        }
+        .task(id: model.storeGeneration) {
+            do {
+                for try await list in model.store.observeFolders() {
+                    folders = list
+                    if let shownFolder, !list.contains(where: { $0.id == shownFolder }) { self.shownFolder = nil }
                 }
-            }
-            .task(id: model.storeGeneration) {
-                do {
-                    for try await list in model.store.observeFolders() {
-                        folders = list
-                        if let shownFolder, !list.contains(where: { $0.id == shownFolder }) { self.shownFolder = nil }
-                    }
-                } catch {}
-            }
+            } catch {}
         }
     }
 
@@ -150,10 +196,12 @@ struct AssistantView: View {
         landing?.cancel()
         let place = ReminderLanding(
             isRunning: checkupRunner.isRunning, hasCheckup: checkups.latest != nil, isAtRoot: path.isEmpty,
-            isAtResult: path == NavigationPath([CheckupRoute.result]), isResultOnTop: path == pathWithResult,
+            isAtResult: sideBySide ? path.isEmpty : CheckupColumns.isResult(path), isResultOnTop: path == pathWithResult,
             isCovered: UIApplication.shared.hasWindowOnTop)
         switch place {
-        case .result: path = NavigationPath([CheckupRoute.result])
+        case .result:
+            path = NavigationPath()
+            open(CheckupRoute.result)
         case .resultOnTop:
             path.append(CheckupRoute.result)
             pathWithResult = path
@@ -177,7 +225,7 @@ struct AssistantView: View {
             after: resultAwaitedAfter, isUnderway: checkupRunner.isRunning,
             isWatched: tabs.shown == .checkup && path.isEmpty && !hasWindow, latest: checkups.latest?.id)
         if next != .wait { resultAwaitedAfter = nil }
-        if next == .open { path.append(CheckupRoute.result) }
+        if next == .open { open(CheckupRoute.result) }
     }
 
     // MARK: - Pieces
@@ -271,7 +319,7 @@ struct AssistantView: View {
     private func row(_ chat: Chat) -> some View {
         let risk = risks[chat.id] ?? .ok
         let stopped = unfinished.contains(chat.id) || model.cards?.isStopped(chat.id) == true
-        return NavigationLink(value: chat.id) {
+        return PageLink(value: chat.id, open: sideBySide ? { open(chat.id) } : nil) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(chat.title.isEmpty ? String(localized: "Summary") : chat.title)
                     .font(.body.weight(.medium))
@@ -290,7 +338,7 @@ struct AssistantView: View {
                 if stopped {
                     Button("Continue", systemImage: "play.fill") {
                         model.cards?.continueOnOpen(chat.id)
-                        path.append(chat.id)
+                        open(chat.id)
                     }
                     .font(.caption.weight(.semibold))
                     .buttonStyle(.bordered)

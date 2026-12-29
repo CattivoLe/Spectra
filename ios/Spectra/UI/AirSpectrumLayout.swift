@@ -45,6 +45,8 @@ nonisolated struct AirSpectrumLayout: Equatable {
     /// Below this nothing is heard.
     static let floor = -96
     static let tickSpacing: CGFloat = 26
+    /// The channels of 2.4 GHz stand closer: two digits and a gap.
+    static let closeTickSpacing: CGFloat = 18
 
     /// Quiet ones first, so that the loudest is drawn on top.
     private(set) var humps: [Hump] = []
@@ -80,7 +82,7 @@ nonisolated struct AirSpectrumLayout: Equatable {
             )
         }
         leader = (sorted.last(where: \.isCurrent) ?? sorted.last)?.id
-        ticks = band == .fiveGHz ? fiveGHzTicks(networks) : (1...13).map { Tick(channel: $0, x: x(of: Double($0), channel: $0)) }
+        ticks = band == .fiveGHz ? fiveGHzTicks(networks) : twoGHzTicks(own: humps.first { $0.id == leader }?.network.channel)
     }
 
     /// A long name cut at a word, so that the picture has room for it: "Keenetic-4120" is "Keenetic".
@@ -117,14 +119,24 @@ nonisolated struct AirSpectrumLayout: Equatable {
         return own.start + (position - own.channels.lowerBound) * unit
     }
 
+    /// All thirteen; in a narrow column the phone's own channel, the three that do not overlap, and what fits between.
+    private func twoGHzTicks(own: Int?) -> [Tick] {
+        fitting([own].compactMap { $0 }.filter { (1...13).contains($0) } + [1, 6, 11] + Array(1...13), spacing: Self.closeTickSpacing)
+    }
+
     /// The channels in use, loudest first, then the band's landmarks where there is room.
     private func fiveGHzTicks(_ networks: [Network]) -> [Tick] {
         let landmarks = [36, 48, 64, 100, 116, 132, 144, 149, 157, 165]
             .filter { mark in stretches.contains { $0.channels.lowerBound + 4 < Double(mark) && Double(mark) < $0.channels.upperBound - 4 } }
+        return fitting(networks.sorted(by: { $0.rssi > $1.rssi }).map(\.channel) + landmarks, spacing: Self.tickSpacing)
+    }
+
+    /// The first of these channels, each far enough from the ones before it.
+    private func fitting(_ channels: [Int], spacing: CGFloat) -> [Tick] {
         var placed: [Tick] = []
-        for channel in networks.sorted(by: { $0.rssi > $1.rssi }).map(\.channel) + landmarks {
+        for channel in channels {
             let tick = Tick(channel: channel, x: x(of: Double(channel), channel: channel))
-            if !placed.contains(where: { abs($0.x - tick.x) < Self.tickSpacing }) { placed.append(tick) }
+            if !placed.contains(where: { abs($0.x - tick.x) < spacing }) { placed.append(tick) }
         }
         return placed.sorted { $0.x < $1.x }
     }

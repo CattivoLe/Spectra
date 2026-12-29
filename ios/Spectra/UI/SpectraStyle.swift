@@ -93,19 +93,23 @@ extension View {
 /// The page behind the cards: near black or near white, with two faint pools of light.
 struct SpectraBackground: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.backgroundWidth) private var shared
 
     var body: some View {
         let dark = scheme == .dark
         SpectraStyle.background
             .overlay {
                 GeometryReader { proxy in
-                    let width = proxy.size.width
+                    let width = shared ?? proxy.size.width
+                    let left = shared == nil ? 0 : proxy.frame(in: .global).minX
                     pool(Color(hex: dark ? 0x467891 : 0x82AFC8).opacity(dark ? 0.17 : 0.24), width: width)
-                        .position(x: width * 0.88, y: 220)
+                        .position(x: width * 0.88 - left, y: 220)
                     pool(Color(hex: dark ? 0x465082 : 0x8C96C8).opacity(dark ? 0.15 : 0.18), width: width)
-                        .position(x: width * 0.02, y: 360)
+                        .position(x: width * 0.02 - left, y: 360)
                 }
             }
+            // The light of a wide screen reaches out of its column.
+            .clipped()
             .ignoresSafeArea()
     }
 
@@ -113,6 +117,11 @@ struct SpectraBackground: View {
         EllipticalGradient(colors: [color, color.opacity(0)], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
             .frame(width: width * 1.6, height: 520)
     }
+}
+
+extension EnvironmentValues {
+    /// The width of the screen when columns stand side by side: the light runs through them as one page. Nil for a page of its own.
+    @Entry var backgroundWidth: CGFloat?
 }
 
 extension Color {

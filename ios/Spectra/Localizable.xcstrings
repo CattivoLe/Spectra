@@ -956,12 +956,32 @@
         }
       }
     },
+    "Choose a device": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите устройство"
+          }
+        }
+      }
+    },
     "Choose a DNS service you know and set it in your router: then it works for the whole home.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Выберите известный вам сервис DNS и укажите его в роутере: тогда он заработает для всего дома."
+          }
+        }
+      }
+    },
+    "Choose a network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите сеть"
           }
         }
       }
@@ -3511,6 +3531,16 @@
         }
       }
     },
+    "The details of the connection will be here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь будут подробности соединения"
+          }
+        }
+      }
+    },
     "The firmware is installed, but the phone is not paired with the sensor yet.": {
       "localizations": {
         "ru": {
@@ -3547,6 +3577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Телефон и сенсор не связались. Попробуйте ещё раз и согласитесь, когда телефон спросит. Если у сенсора есть экран, введите код с него."
+          }
+        }
+      }
+    },
+    "The result of the checkup will be here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь будет результат осмотра"
           }
         }
       }

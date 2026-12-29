@@ -3,9 +3,17 @@ import SwiftUI
 /// The Internet tab: checks of the way out of whatever network the phone is on. The connection check, a link,
 /// the speed, the route, and the phone's own traffic. The LAN tab keeps the devices of the local network.
 struct InternetView: View {
+    @Environment(LinkProbe.self) private var probe
+
     var body: some View {
-        NavigationStack {
+        ListAndPage {
             ChecksView()
+        } empty: {
+            if probe.report == nil {
+                EmptyPage(text: "The details of the connection will be here", symbol: "globe", title: "Connection")
+            } else {
+                LinkView()
+            }
         }
     }
 }

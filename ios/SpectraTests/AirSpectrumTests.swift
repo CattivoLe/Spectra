@@ -71,6 +71,19 @@ struct AirSpectrumTests {
         #expect(both.humps[0].x > both.humps[1].x)
     }
 
+    /// The list column of an open iPhone Duo held upright.
+    @Test(arguments: [1, 4, 6, 9, 12]) func twoGHzNumbersNeverTouchInANarrowColumn(own: Int) {
+        let air = AirSpectrumLayout(networks: [network(1, -50, own, current: true)], band: .twoPointFourGHz, width: 294, height: 140)
+        for (a, b) in zip(air.ticks, air.ticks.dropFirst()) { #expect(b.x - a.x >= AirSpectrumLayout.closeTickSpacing) }
+        #expect(air.ticks.contains { $0.channel == own })
+        #expect(air.ticks.count >= 5)
+    }
+
+    @Test func aNarrowColumnKeepsTheChannelsThatDoNotOverlap() {
+        let air = AirSpectrumLayout(networks: [], band: .twoPointFourGHz, width: 294, height: 140)
+        #expect(Set(air.ticks.map(\.channel)).isSuperset(of: [1, 6, 11]))
+    }
+
     @Test func fiveGHzNumbersNeverTouch() {
         let channels = [36, 40, 44, 48, 52, 100, 104, 149, 153, 157, 161, 165, 177]
         let air = layout(channels.enumerated().map { network(UInt8($0.offset), -50 - $0.offset, $0.element) }, .fiveGHz)

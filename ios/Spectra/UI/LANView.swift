@@ -40,7 +40,7 @@ struct LANView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ListAndPage {
             let visible = visible
             let atRisk = visible.filter(\.needsAttention)
             let others = visible.filter { !$0.needsAttention }
@@ -257,6 +257,8 @@ struct LANView: View {
             } message: {
                 Text("The next scan of this network becomes the baseline: nothing in it is marked New.")
             }
+        } empty: {
+            EmptyPage(text: "Choose a device", symbol: Self.symbol, isSilent: scanner.devices.isEmpty)
         }
     }
 

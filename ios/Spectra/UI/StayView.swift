@@ -339,11 +339,13 @@ struct StayVerdictSign: View {
 
 /// The way to it, under the card of the checkup.
 struct StayRow: View {
+    /// Side by side with its page; nil is a link to it.
+    var open: (() -> Void)?
     @Environment(StayStore.self) private var store
     @Environment(StayRunner.self) private var runner
 
     var body: some View {
-        NavigationLink(value: CheckupRoute.stay) {
+        PageLink(value: CheckupRoute.stay, open: open) {
             HStack(spacing: 12) {
                 sign
                     .font(.title3)

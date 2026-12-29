@@ -5,6 +5,12 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+- iPhone Duo and iPad: on a wide screen every tab shows its list on the left and what you open on the
+  right, on the two sides of the fold. Folding the phone keeps the open page. The iPhone app from the
+  App Store runs on an iPad as before.
+
 ## 2.4.0 (2026-12-29)
 
 A sensor can now be a trap: left on your own network, it tells who tries to get in. The checkup

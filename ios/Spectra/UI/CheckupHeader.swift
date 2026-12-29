@@ -15,6 +15,26 @@ enum CheckupRoute: Hashable {
     case stay
 }
 
+/// What the Checkup tab opens where its two columns stand side by side. The last result is there from the start, so it is
+/// not opened over itself, and a tap in the list puts its page in place of the one before.
+nonisolated enum CheckupColumns {
+    static func path(opening page: some Hashable, over path: NavigationPath, sideBySide: Bool) -> NavigationPath {
+        var next = sideBySide ? NavigationPath() : path
+        if !sideBySide || page as? CheckupRoute != .result { next.append(page) }
+        return next
+    }
+
+    /// The phone was opened: the result that was on the screen is the second column by itself.
+    static func opened(_ path: NavigationPath) -> NavigationPath { isResult(path) ? NavigationPath() : path }
+
+    /// The phone was folded: `readsResult` is whether the result was opened by the person and not only shown beside the list.
+    static func folded(_ path: NavigationPath, readsResult: Bool) -> NavigationPath {
+        path.isEmpty && readsResult ? NavigationPath([CheckupRoute.result]) : path
+    }
+
+    static func isResult(_ path: NavigationPath) -> Bool { path == NavigationPath([CheckupRoute.result]) }
+}
+
 /// What becomes of the wait for a result that was asked for from an old one. In step with awaitedResult in
 /// CheckupHeader.kt.
 nonisolated enum AwaitedResult {
@@ -68,7 +88,8 @@ nonisolated enum ReminderLanding {
 
 /// The checkup at the top of the Checkup tab: the scene and the card under it, as the first sections of the list.
 struct CheckupHeader: View {
-    @Binding var path: NavigationPath
+    var sideBySide: Bool
+    var open: (CheckupRoute) -> Void
 
     @Environment(CheckupStore.self) private var store
     @Environment(CheckupRunner.self) private var runner
@@ -112,7 +133,7 @@ struct CheckupHeader: View {
                 }
                 .padding(.vertical, 4)
             } else if let checkup = store.latest, let line = lastLine(checkup) {
-                Button { path.append(CheckupRoute.result) } label: {
+                Button { open(.result) } label: {
                     Text(line)
                         .font(.footnote)
                         .foregroundStyle(Color.primary)
@@ -123,13 +144,13 @@ struct CheckupHeader: View {
                 .buttonStyle(.borderless)
             }
         }
-        Section { StayRow() }
+        Section { StayRow(open: sideBySide ? { open(.stay) } : nil) }
     }
 
     /// Before the first checkup there is no result to open.
     private func openScene() {
         guard !runner.isRunning || store.latest != nil else { return }
-        path.append(store.latest == nil ? CheckupRoute.preparation : .result)
+        open(store.latest == nil ? .preparation : .result)
     }
 
     // MARK: The card
@@ -164,7 +185,7 @@ struct CheckupHeader: View {
         if runner.isRunning {
             Text(String(localized: "checkup.running", defaultValue: "Checking…")).font(.body.weight(.semibold))
         } else if let checkup = store.latest {
-            Button { path.append(CheckupRoute.result) } label: {
+            Button { open(.result) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(CheckupTexts.verdict(CheckupRules.verdict(checkup)))
@@ -258,7 +279,7 @@ struct CheckupHeader: View {
         isStarting = true
         Task {
             defer { isStarting = false }
-            if await !runner.startIfReady() { path.append(CheckupRoute.preparation) }
+            if await !runner.startIfReady() { open(.preparation) }
         }
     }
 }
