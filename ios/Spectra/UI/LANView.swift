@@ -344,23 +344,12 @@ struct LANStatusBar: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 6) {
-                Image(systemName: LANView.symbol)
-                    .symbolEffect(.variableColor.iterative, isActive: scanner.isScanning)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Text(detail)
-                        .font(.caption2)
-                        .foregroundStyle(SpectraStyle.secondaryText)
-                        .lineLimit(1)
-                }
+            StatusPill(width: StatusPillSize.lan, symbol: LANView.symbol, isBusy: scanner.isScanning, title: title) {
+                TimelineView(.periodic(from: .now, by: 1)) { context in Text(detail(at: context.date)) }
             }
-            .frame(maxWidth: 168, alignment: .leading)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
-        .accessibilityLabel("\(title), \(detail)")
+        .accessibilityLabel("\(title), \(detail(at: .now))")
         .accessibilityHint(scanner.isScanning ? Text("Stops the scan") : Text("Scans the network"))
     }
 
@@ -374,7 +363,7 @@ struct LANStatusBar: View {
     }
 
     private var title: String {
-        if scanner.isScanning { return String(localized: "Scanning…") }
+        if scanner.isScanning { return String(localized: "Scanning now") }
         if case .noNetwork = scanner.state { return String(localized: "No Wi-Fi") }
         if case .ipv6Only = scanner.state { return scanner.wifi.current?.ssid ?? String(localized: "IPv6 only") }
         if case .localNetworkDenied = scanner.state { return String(localized: "No access") }
@@ -383,19 +372,13 @@ struct LANStatusBar: View {
         return String(localized: "LAN")
     }
 
-    private var detail: String {
-        if case .scanning(_, let phase) = scanner.state { return phase }
+    private func detail(at now: Date) -> String {
+        // What it does right now is said over the list, where there is room.
+        if case .scanning(let progress, _) = scanner.state { return progress.formatted(.percent.precision(.fractionLength(0))) }
         if case .noNetwork = scanner.state { return String(localized: "Join a network") }
         if case .ipv6Only = scanner.state { return String(localized: "No IPv4 to scan") }
-        if case .localNetworkDenied = scanner.state { return String(localized: "Local network access is off") }
-        if let info = scanner.subnetInfo {
-            var parts = ["/\(info.cidr)"]
-            if let gateway = info.gateway { parts.append(gateway) }
-            if let date = scanner.lastScanDate {
-                parts.append(date.formatted(.relative(presentation: .named)))
-            }
-            return parts.joined(separator: " · ")
-        }
+        if case .localNetworkDenied = scanner.state { return String(localized: "Local network") }
+        if scanner.subnetInfo != nil, let date = scanner.lastScanDate { return Ago.text(date, now: now) }
         return String(localized: "Tap to scan")
     }
 }
@@ -406,8 +389,8 @@ struct DeviceRow: View {
     var device: LANDevice
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// One line each, unless the person reads at an accessibility size: there text wraps instead of being cut.
-    private var lines: Int? { textSize.isAccessibilitySize ? nil : 1 }
+    /// One line each, unless the person reads large text: there it wraps instead of being cut.
+    private var lines: Int? { textSize.needsRoom ? nil : 1 }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -441,7 +424,7 @@ struct DeviceRow: View {
 
     private var title: some View {
         VStack(alignment: .leading, spacing: 2) {
-            let heading = textSize.isAccessibilitySize
+            let heading = textSize.needsRoom
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 7))
             heading {

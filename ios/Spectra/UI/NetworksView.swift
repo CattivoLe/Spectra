@@ -10,6 +10,7 @@ struct NetworksView: View {
     @Environment(Edition.self) private var edition
     @Environment(LANScanner.self) private var scanner
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var search = ""
     @State private var showChannels = false
     @State private var showHistory = false
@@ -370,12 +371,18 @@ struct NetworksView: View {
                 if #available(iOS 26, *) {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
-                HistoryButton(area: .wifi, isPresented: $showHistory)
-                if #available(iOS 26, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                // With large text there is no room for a third button beside the title.
+                if !textSize.needsRoom {
+                    HistoryButton(area: .wifi, isPresented: $showHistory)
+                    if #available(iOS 26, *) {
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if textSize.needsRoom {
+                            Button("History", systemImage: "clock.arrow.circlepath") { showHistory = true }
+                        }
                         Button("Decode pcap…", systemImage: "doc.text.magnifyingglass") { pickingPcap = true }
                         if Edition.keepsNetworks {
                             Button("Saved networks…", systemImage: "key") { showSaved = true }
@@ -423,30 +430,19 @@ struct SensorBar: View {
 
     var body: some View {
         Button(action: tap) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .symbolEffect(.variableColor.iterative, isActive: store.isScanning)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        HStack(spacing: 4) {
-                            Text(detail(at: context.date))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(SpectraStyle.secondaryText)
-                                .lineLimit(1)
-                            if link.isCharging == true, link.batteryLevel != nil {
-                                Circle()
-                                    .fill(.green)
-                                    .frame(width: 6, height: 6)
-                                    .accessibilityLabel("Charging")
-                            }
+            StatusPill(width: StatusPillSize.sensor, symbol: symbol, isBusy: store.isScanning, title: title) {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    HStack(spacing: 4) {
+                        Text(detail(at: context.date))
+                        if link.isCharging == true, link.batteryLevel != nil {
+                            Circle()
+                                .fill(.green)
+                                .frame(width: 6, height: 6)
+                                .accessibilityLabel("Charging")
                         }
                     }
                 }
             }
-            .frame(maxWidth: 168, alignment: .leading)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(title)
@@ -473,8 +469,8 @@ struct SensorBar: View {
         case .connected(let name), .connecting(let name): name
         case .demo: demoTitle
         case .searching: String(localized: "Searching")
-        case .bluetoothUnavailable(.poweredOff): String(localized: "Bluetooth is off")
-        case .bluetoothUnavailable(.unauthorized): String(localized: "Bluetooth permission")
+        case .bluetoothUnavailable(.poweredOff): String(localized: "Bluetooth")
+        case .bluetoothUnavailable(.unauthorized): String(localized: "No access")
         case .bluetoothUnavailable(.unsupported): String(localized: "No Bluetooth")
         case .idle, .bluetoothUnavailable(.starting): String(localized: "No sensor")
         }
@@ -498,13 +494,15 @@ struct SensorBar: View {
         guard link.isConnected else {
             switch link.state {
             case .connecting: return String(localized: "Connecting…")
-            case .searching: return String(localized: "Looking for a sensor")
+            case .searching: return String(localized: "for a sensor")
+            case .bluetoothUnavailable(.poweredOff): return String(localized: "Switched off")
+            case .bluetoothUnavailable(.unauthorized): return String(localized: "Bluetooth")
             default: return String(localized: "Tap to connect")
             }
         }
         var parts: [String] = []
         if store.isScanning {
-            parts.append(String(localized: "Scanning \(Self.clock(now.timeIntervalSince(scanStarted ?? now)))"))
+            parts.append(String(localized: "Scan \(Self.clock(now.timeIntervalSince(scanStarted ?? now)))"))
         } else if let finished = store.lastScanFinished {
             parts.append("↻ \(Self.clock(now.timeIntervalSince(finished)))")
         }

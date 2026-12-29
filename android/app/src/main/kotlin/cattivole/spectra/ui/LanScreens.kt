@@ -710,7 +710,7 @@ fun DeviceRow(device: LanDevice, onClick: () -> Unit) {
 
 /** One line each, unless the person reads at a large size: there text wraps instead of being cut. */
 @Composable
-internal fun rowLines(): Int = if (LocalDensity.current.fontScale >= 1.5f) Int.MAX_VALUE else 1
+internal fun rowLines(): Int = if (LocalDensity.current.fontScale >= 1.3f) Int.MAX_VALUE else 1
 
 @Composable
 private fun DeviceTitle(device: LanDevice) {

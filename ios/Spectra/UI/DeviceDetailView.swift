@@ -195,7 +195,7 @@ struct DeviceDetailView: View {
         let stream = device.openPorts.lazy.compactMap { device.streamAddress($0.number) }.first
         let canWake = device.canWake(typed: labels.wakeAddress(for: device))
         // Side by side, or one under another when the text is too large for a third of the width.
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        let row = typeSize.needsRoom ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 10) {
             row {
                 if let page {

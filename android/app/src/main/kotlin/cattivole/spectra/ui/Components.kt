@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -845,6 +846,8 @@ fun StatusChip(
     indicator: Color? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    // Two when the screen is narrow, as many as it takes at a large font.
+    val lines = rowLines().coerceAtLeast(2)
     val pulse = rememberInfiniteTransition(label = "pulse")
     val alpha by pulse.animateFloat(
         initialValue = 1f,
@@ -857,7 +860,8 @@ fun StatusChip(
         enabled = onClick != null,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier,
+        // The row of chips scrolls and so has no width of its own: without this a long chip runs off the screen.
+        modifier = modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp - 32).dp),
     ) {
         Row(
             Modifier.padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
@@ -881,12 +885,12 @@ fun StatusChip(
                 }
             }
             Column {
-                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 Text(
                     detail,
                     style = MaterialTheme.typography.labelSmall.merge(Tabular),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = lines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

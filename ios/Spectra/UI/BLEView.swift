@@ -395,20 +395,7 @@ struct BLEStatusBar: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 6) {
-                Image(systemName: "wave.3.right")
-                    .symbolEffect(.variableColor.iterative, isActive: scanner.isScanning)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Text(detail)
-                        .font(.caption2)
-                        .foregroundStyle(SpectraStyle.secondaryText)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: 168, alignment: .leading)
+            StatusPill(width: StatusPillSize.bluetooth, symbol: "wave.3.right", isBusy: scanner.isScanning, title: title) { Text(detail) }
         }
         .disabled(unavailable)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
@@ -431,24 +418,19 @@ struct BLEStatusBar: View {
 
     private var title: String {
         switch scanner.state {
-        case .scanning: String(localized: "Scanning…")
+        case .scanning: String(localized: "Scanning now")
         case .idle: String(localized: "Paused")
-        case .unavailable(let reason):
-            switch reason {
-            case .starting: String(localized: "Starting Bluetooth…")
-            case .poweredOff: String(localized: "Bluetooth is off")
-            case .unauthorized, .unsupported: String(localized: "Bluetooth")
-            }
+        case .unavailable: String(localized: "Bluetooth")
         }
     }
 
     private var detail: String {
-        if case .unavailable(let reason) = scanner.state, reason != .starting {
+        if case .unavailable(let reason) = scanner.state {
             switch reason {
-            case .poweredOff: return String(localized: "Turn it on")
+            case .starting: return String(localized: "Starting")
+            case .poweredOff: return String(localized: "Switched off")
             case .unauthorized: return String(localized: "Permission is off")
             case .unsupported: return String(localized: "No radio")
-            case .starting: break
             }
         }
         let nearby = scanner.nearbyCount
@@ -456,7 +438,7 @@ struct BLEStatusBar: View {
         if nearby == total {
             return String(localized: "\(nearby) nearby")
         }
-        return String(localized: "\(nearby) nearby · \(total) seen")
+        return String(localized: "\(nearby) of \(total) nearby")
     }
 }
 
@@ -466,8 +448,8 @@ struct BLEDeviceRow: View {
     @Environment(WatchList.self) private var watchList
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// At the accessibility sizes the level and the badges go under the name, which then wraps between words.
-    private var large: Bool { textSize.isAccessibilitySize }
+    /// With large text the level and the badges go under the name, which then wraps between words.
+    private var large: Bool { textSize.needsRoom }
     private var nearby: Bool { device.isNearby(at: now) }
     private var isWatched: Bool { watchList.isWatched(device.id.uuidString) }
 
@@ -567,7 +549,7 @@ struct TrackerRow: View {
     var assessment: TrackerAssessment
     @Environment(\.dynamicTypeSize) private var textSize
 
-    private var large: Bool { textSize.isAccessibilitySize }
+    private var large: Bool { textSize.needsRoom }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -581,7 +563,7 @@ struct TrackerRow: View {
                         Text(device.displayName)
                             .font(.caption)
                             .foregroundStyle(SpectraStyle.secondaryText)
-                            .lineLimit(1)
+                            .lineLimit(large ? nil : 1)
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {

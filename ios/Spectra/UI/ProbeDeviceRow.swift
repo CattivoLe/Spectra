@@ -4,16 +4,19 @@ struct ProbeDeviceRow: View {
     var device: ProbingDevice
 
     @Environment(LANScanner.self) private var scanner
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 12) {
             DeviceArtView(art: art)
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                // With large text the badge goes under the name, which then wraps.
+                let heading = textSize.needsRoom ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+                heading {
                     Text(device.displayName)
                         .font(.body.weight(.semibold))
-                        .lineLimit(1)
+                        .lineLimit(textSize.needsRoom ? nil : 1)
                         // An address cut short tells nothing.
                         .minimumScaleFactor(0.8)
                     if device.mac.isLocallyAdministered {
@@ -29,7 +32,7 @@ struct ProbeDeviceRow: View {
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(SpectraStyle.secondaryText)
-                    .lineLimit(2)
+                    .lineLimit(textSize.needsRoom ? nil : 2)
             }
 
             Spacer(minLength: 0)

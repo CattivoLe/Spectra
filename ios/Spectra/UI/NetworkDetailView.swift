@@ -262,7 +262,7 @@ struct NetworkDetailView: View {
         let name = network.revealedSSID ?? network.latest.ssid
         let isWatched = watchList.isWatched(bssid)
         // Side by side, or one under another when the text is too large for a half of the width.
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        let row = typeSize.needsRoom ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return row {
             // A saved network is not on the air to be noticed.
             if snapshot == nil {

@@ -172,7 +172,7 @@ struct StageAction: View {
     @ScaledMetric(relativeTo: .title3) private var signHeight = 26.0
 
     var body: some View {
-        let inside = typeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
+        let inside = typeSize.needsRoom ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
         Button(action: run) {
             inside {
                 Image(systemName: symbol)

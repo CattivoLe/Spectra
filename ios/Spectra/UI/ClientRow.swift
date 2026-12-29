@@ -5,6 +5,7 @@ struct ClientRow: View {
     var client: WiFiClient
 
     @Environment(LANScanner.self) private var scanner
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -14,10 +15,12 @@ struct ClientRow: View {
                 .frame(width: 30)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+                // With large text the badge goes under the name, which then wraps.
+                let heading = textSize.needsRoom ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+                heading {
                     Text(client.displayName)
                         .font(.body.weight(.medium))
-                        .lineLimit(1)
+                        .lineLimit(textSize.needsRoom ? nil : 1)
                     if client.mac.isLocallyAdministered {
                         Text("Random")
                             .font(.caption2.weight(.medium))
@@ -33,7 +36,7 @@ struct ClientRow: View {
                     .font(.caption)
                     .foregroundStyle(SpectraStyle.secondaryText)
                     .monospaced()
-                    .lineLimit(1)
+                    .lineLimit(textSize.needsRoom ? nil : 1)
             }
 
             Spacer(minLength: 0)

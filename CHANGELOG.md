@@ -92,6 +92,11 @@ notes name.
 - Plainer words on the Wi-Fi tab: "Devices are being forced off Wi‑Fi" instead of "Deauth attack",
   "looking for a network" instead of "probing". Signal levels in the lists have their unit, dBm, with a
   word on how to read it, and the band is no longer written twice above the channel chart.
+- The status at the top of the LAN, Wi-Fi and Bluetooth tabs is no longer cut: it says the network and
+  how long ago it was scanned, in words short enough for the largest text of the bar. (iOS) A long
+  status wraps instead of running off the screen. (Android)
+- With large text, names in the lists wrap instead of being cut, from a smaller text size than before.
+  On the Wi-Fi tab History then moves into the menu, so that the title stays whole. (iOS)
 
 ## 2.3.0 (2026-12-27)
 
