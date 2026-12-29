@@ -16,12 +16,13 @@ import cattivole.spectra.core.LanProfile
 import cattivole.spectra.core.MacAddress
 import cattivole.spectra.core.MemoryTextStore
 import cattivole.spectra.core.PortRisk
-import cattivole.spectra.core.RiskLevel
+import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.WindowsHost
 import cattivole.spectra.core.fingerprints
 import cattivole.spectra.core.needsAttention
+import cattivole.spectra.core.riskWeight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,6 +107,15 @@ class ProbeLabPortTest {
         val tile = BleDevice("C4:00:00:00:00:02", "Random static", -70, 0)
         tile.absorb(BleAdvertisement.parse(BleFields(serviceData = mapOf("0000feed-0000-1000-8000-00805f9b34fb" to byteArrayOf(1)))), null, -70, 0)
         assertEquals(TrackerAssessment.Kind.TILE, TrackerDetector.kind(tile))
+        // The page of a tag is titled like its row in the list, unless the tag has a name of its own.
+        assertEquals("Tile", tile.displayName)
+        assertEquals("Find My tag", tag(ByteArray(25)).displayName)
+        // Tile never says it is away from its owner, so the app does not say it either.
+        val unsure = TrackerDetector.assess(tile, 1_000)!!
+        assertNull(unsure.separated)
+        assertTrue(unsure.advice != unsure.copy(separated = true).advice)
+        val stayed = unsure.copy(level = TrackerAssessment.Level.ALERT)
+        assertTrue(stayed.advice != stayed.copy(separated = true).advice)
         val phone = BleDevice("C4:00:00:00:00:03", "Resolvable private", -70, 0)
         phone.absorb(BleAdvertisement.parse(BleFields(localName = "Pixel")), null, -70, 0)
         assertNull(TrackerDetector.kind(phone))
@@ -118,11 +128,11 @@ class ProbeLabPortTest {
     fun openPortsAreReadAsARiskReview() {
         val camera = host("192.168.1.20", ports = listOf(23, 80, 554))
         val findings = PortRisk.findings(camera)
-        assertEquals(RiskLevel.HIGH, findings.first().level)
+        assertEquals(CheckupWeight.NOW, findings.first().weight)
         assertEquals("Telnet", findings.first().title)
         assertTrue(camera.needsAttention)
         assertFalse(host("192.168.1.21", ports = listOf(22, 443)).needsAttention)
-        assertNull(PortRisk.level(host("192.168.1.22", ports = listOf(443))))
+        assertNull(host("192.168.1.22", ports = listOf(443)).riskWeight)
         val router = host("192.168.1.1", ports = listOf(80), gateway = true)
         assertEquals("Router admin page without encryption", PortRisk.findings(router).single().title)
         val shares = host(
@@ -130,7 +140,7 @@ class ProbeLabPortTest {
             profile = LanProfile(windows = WindowsHost(shares = listOf("Public"), guestSession = true)),
         )
         val open = PortRisk.findings(shares).single()
-        assertEquals(RiskLevel.HIGH, open.level)
+        assertEquals(CheckupWeight.NOW, open.weight)
         assertEquals("Public", open.detailArg)
         // Nothing is said before the ports were scanned.
         val unscanned = LanDevice("192.168.1.40", openPorts = listOf(DiscoveredPort(23, "Telnet")))

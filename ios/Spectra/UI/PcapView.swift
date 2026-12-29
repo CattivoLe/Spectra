@@ -128,7 +128,7 @@ struct PcapView: View {
         Section {
             HStack(spacing: 10) {
                 ProgressView()
-                Text("Decoding \(name)…").foregroundStyle(.secondary)
+                Text("Decoding \(name)…").foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -138,11 +138,15 @@ struct PcapView: View {
             chooseButton(title: "Choose a capture…")
         } footer: {
             Text("Open a .pcap or .pcapng saved from Wireshark, tcpdump or the Cardputer. Spectra reads it on the phone and shows a rough decode: protocols, the busiest hosts and the first packets. Nothing leaves the device.")
+                .footerText()
         }
     }
 
     private func chooseButton(title: LocalizedStringKey) -> some View {
-        Button(title, systemImage: "doc.badge.plus") { picking = true }
+        Button { picking = true } label: {
+            Label(title, systemImage: "doc.badge.plus").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.spectraMain)
     }
 
     // MARK: Results
@@ -170,7 +174,7 @@ struct PcapView: View {
 
         if summary.packetCount == 0 {
             Section {
-                Text("The file parsed, but it holds no packets.").foregroundStyle(.secondary)
+                Text("The file parsed, but it holds no packets.").foregroundStyle(SpectraStyle.secondaryText)
             }
         }
 
@@ -191,6 +195,7 @@ struct PcapView: View {
                 Text("Applications")
             } footer: {
                 Text("Guessed from well-known ports, so it is a hint, not proof.")
+                    .footerText()
             }
         }
 
@@ -203,11 +208,14 @@ struct PcapView: View {
             } header: {
                 Text("WPA handshake")
             } footer: {
-                if analysis.handshakeExport.isEmpty {
-                    Text("The EAPOL 4‑way handshake (M1–M4) between an access point and a device. All four means a complete handshake was captured; fewer means it was not.")
-                } else {
-                    Edition.HandshakeExport.footer
+                Group {
+                    if analysis.handshakeExport.isEmpty {
+                        Text("The EAPOL 4‑way handshake (M1–M4) between an access point and a device. All four means a complete handshake was captured; fewer means it was not.")
+                    } else {
+                        Edition.HandshakeExport.footer
+                    }
                 }
+                .footerText()
             }
         }
 
@@ -222,7 +230,7 @@ struct PcapView: View {
                             Spacer(minLength: 8)
                             Text("\(talker.packets) · \(bytes(talker.bytes))")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                             if filter.endpoints == [talker.endpoint] {
                                 Image(systemName: "line.3.horizontal.decrease.circle.fill").foregroundStyle(.tint)
                             }
@@ -234,6 +242,7 @@ struct PcapView: View {
                 Text("Top hosts")
             } footer: {
                 Text("Tap a host or a conversation to show only its packets.")
+                    .footerText()
             }
         }
 
@@ -250,7 +259,7 @@ struct PcapView: View {
                                     .font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
                                 Text("\(conversation.packets) packets · \(bytes(conversation.bytes))")
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(SpectraStyle.secondaryText)
                             }
                             Spacer(minLength: 8)
                             if filter.endpoints == pair {
@@ -274,7 +283,7 @@ struct PcapView: View {
                 }
                 if matching.isEmpty {
                     Text("No packet matches these filters.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             } header: {
                 if filter.isActive {
@@ -283,11 +292,14 @@ struct PcapView: View {
                     Text("Packets")
                 }
             } footer: {
-                if shown.count < matching.count {
-                    Text("Showing the first \(shown.count) of \(matching.count). Narrow the filters to see the rest.")
-                } else if analysis.rowsTruncated {
-                    Text("The list holds the first \(analysis.rows.count) packets. The summary above counts all \(summary.packetCount).")
+                Group {
+                    if shown.count < matching.count {
+                        Text("Showing the first \(shown.count) of \(matching.count). Narrow the filters to see the rest.")
+                    } else if analysis.rowsTruncated {
+                        Text("The list holds the first \(analysis.rows.count) packets. The summary above counts all \(summary.packetCount).")
+                    }
                 }
+                .footerText()
             }
         }
     }
@@ -297,14 +309,14 @@ struct PcapView: View {
     private func packetFilters(_ summary: CaptureSummary) -> some View {
         Section {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(SpectraStyle.secondaryText)
                 TextField("Address, port or text", text: $filter.query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 if !filter.query.isEmpty {
                     Button("Clear", systemImage: "xmark.circle.fill") { filter.query = "" }
                         .labelStyle(.iconOnly)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .buttonStyle(.borderless)
                 }
             }
@@ -338,7 +350,7 @@ struct PcapView: View {
                     Spacer(minLength: 8)
                     Button("Remove", systemImage: "xmark.circle.fill") { filter.endpoints = [] }
                         .labelStyle(.iconOnly)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .buttonStyle(.borderless)
                 }
             }
@@ -426,7 +438,7 @@ private struct CountBar: View {
             HStack {
                 Text(name).font(.callout)
                 Spacer(minLength: 8)
-                Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(SpectraStyle.secondaryText)
             }
             GeometryReader { geometry in
                 let fraction = total > 0 ? Double(count) / Double(total) : 0
@@ -464,7 +476,7 @@ private struct HandshakeView: View {
                 .font(.callout)
         } else if present.isEmpty {
             Label("No handshake seen", systemImage: "circle.dashed")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .font(.callout)
         } else {
             Label("Partial handshake", systemImage: "exclamationmark.triangle.fill")
@@ -483,7 +495,7 @@ private struct HandshakeView: View {
             Text("M\(number)").font(.caption.weight(.semibold))
             Text(on ? "\(count)" : "—")
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -497,10 +509,10 @@ private struct PacketRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
-                Text(offset).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(offset).font(.caption.monospacedDigit()).foregroundStyle(SpectraStyle.secondaryText)
                 Text(row.transport).font(.caption.weight(.semibold))
                 Spacer(minLength: 8)
-                Text("\(row.length) B").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(row.length) B").font(.caption.monospacedDigit()).foregroundStyle(SpectraStyle.secondaryText)
             }
             Text(row.info)
                 .font(.footnote.monospaced())

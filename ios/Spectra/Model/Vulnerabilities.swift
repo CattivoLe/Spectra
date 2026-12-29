@@ -71,6 +71,11 @@ nonisolated struct VulnAnswer: Codable, Equatable, Sendable {
     var askedAt: Date
 
     var worst: KnownVulnerability? { items.first }
+    /// The most urgent of the entries; nil when there is none.
+    var weight: CheckupWeight? {
+        guard total > 0 else { return nil }
+        return DangerScale.vulnerability(serious > 0 ? .high : .low, exploited: exploited > 0, model: query.kind == .model)
+    }
 }
 
 nonisolated enum Vulnerabilities {

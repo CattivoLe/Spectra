@@ -40,21 +40,21 @@ class InternetPathTest {
         fun light(open: Boolean, listed: Boolean, blocked: Boolean) = path {
             status = LinkStatus.ONLINE
             access = access(open, listed, blocked)
-        }.light
-        assertNull(InternetPath(null, false, ProbeRoute.WIFI).light)
-        assertNull(InternetPath(LinkReport(), true, ProbeRoute.WIFI).light)
+        }.access
+        assertNull(InternetPath(null, false, ProbeRoute.WIFI).access)
+        assertNull(InternetPath(LinkReport(), true, ProbeRoute.WIFI).access)
         assertEquals(InternetAccess.FULL, light(open = true, listed = true, blocked = true))
         assertEquals(InternetAccess.FILTERED, light(open = true, listed = true, blocked = false))
         assertEquals(InternetAccess.WHITELIST_ONLY, light(open = false, listed = true, blocked = false))
         // The answer came before the sites were asked, or the VPN kept the check in: nothing to judge by.
-        assertNull(path { status = LinkStatus.ONLINE }.light)
-        assertNull(path { status = LinkStatus.VPN_ONLY }.light)
+        assertNull(path { status = LinkStatus.ONLINE }.access)
+        assertNull(path { status = LinkStatus.VPN_ONLY }.access)
     }
 
     @Test fun theLightIsRedWithoutTheInternet() {
         for (without in listOf(LinkStatus.CAPTIVE, LinkStatus.LAN, LinkStatus.OFFLINE, LinkStatus.NO_NETWORK)) {
             for (route in listOf(ProbeRoute.WIFI, ProbeRoute.CELLULAR)) {
-                assertEquals(InternetAccess.NONE, path(route) { status = without }.light)
+                assertEquals(InternetAccess.NONE, path(route) { status = without }.access)
             }
         }
     }

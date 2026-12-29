@@ -3,6 +3,8 @@ package cattivole.spectra
 import cattivole.spectra.core.CheckupAction
 import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupBlockState
+import cattivole.spectra.core.CheckupChange
+import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.CheckupReason
 import cattivole.spectra.core.CheckupRecord
@@ -100,6 +102,22 @@ class CheckupCompareTest {
         assertTrue(worse.fixed.isEmpty())
     }
 
+    /** Folders open to guests hide the question about their password: it was not answered, only not asked. */
+    @Test
+    fun foldersOpenedToGuests() {
+        fun service(port: Int) = action(CheckupRule.DATA_SERVICES, nas).let { it.copy(subjects = it.subjects.map { one -> one.copy(ports = listOf(port)) }) }
+        val open = action(CheckupRule.GUEST_SHARES, nas)
+        val worse = compare(checkup(2, open), checkup(1, service(445)))
+        assertTrue(worse.fixed.isEmpty())
+        assertEquals(listOf(CheckupRule.GUEST_SHARES), worse.new.map { it.rule })
+        val better = compare(checkup(2, service(445)), checkup(1, open))
+        assertEquals(listOf(CheckupRule.GUEST_SHARES), better.fixed.map { it.rule })
+        assertTrue(better.new.isEmpty())
+        // Another service of the same device is its own matter.
+        assertEquals(listOf(CheckupRule.DATA_SERVICES), compare(checkup(2, open), checkup(1, service(1883))).fixed.map { it.rule })
+        assertEquals(listOf(CheckupRule.DATA_SERVICES), compare(checkup(2, service(1883)), checkup(1, open)).new.map { it.rule })
+    }
+
     @Test
     fun hiddenTagsAndReviewDoNotTakePart() {
         val hidden = action(CheckupRule.FTP, nas, hidden = true)
@@ -125,6 +143,19 @@ class CheckupCompareTest {
         val change = compare(checkup(2), checkup(1, action(CheckupRule.SCREEN_LOCK_OFF), network = null))
         assertEquals(listOf(CheckupRule.SCREEN_LOCK_OFF), change.fixed.map { it.rule })
         assertNull(change.since)
+    }
+
+    @Test
+    fun firstCheckupOfANetworkHasNothingToShow() {
+        val change = listOf(CheckupChange(CheckupRule.FTP))
+        assertFalse(CheckupComparison().isWorthShowing)
+        assertTrue(CheckupComparison(since = 9_100).isWorthShowing)
+        // The phone is compared on any network.
+        assertTrue(CheckupComparison(fixed = change).isWorthShowing)
+        assertTrue(CheckupComparison(new = change).isWorthShowing)
+        assertTrue(CheckupComparison(gone = change).isWorthShowing)
+        assertTrue(CheckupComparison(since = 9_100).hasNoChanges)
+        assertFalse(CheckupComparison(since = 9_100, gone = change).hasNoChanges)
     }
 
     // Recognising

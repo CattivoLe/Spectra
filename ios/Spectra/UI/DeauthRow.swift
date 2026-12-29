@@ -2,14 +2,16 @@ import SwiftUI
 
 struct DeauthRow: View {
     var event: DeauthEvent
+    /// How serious the finding it stands under is; by itself, as serious as the frames are.
+    var severity: Threats.Severity?
 
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
+            // The badge beside the title says the same in a word.
+            FindingMark(DangerScale.deauth(level).sign)
                 .font(.title2)
-                .foregroundStyle(color)
                 .frame(width: 40)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -19,7 +21,7 @@ struct DeauthRow: View {
                 }
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 // At a large text size there is no room for a column of its own.
                 if textSize.isAccessibilitySize {
@@ -65,18 +67,26 @@ struct DeauthRow: View {
             .foregroundStyle(color)
         Text("Ch \(event.channel)")
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(SpectraStyle.secondaryText)
+    }
+
+    private var level: DeauthEvent.Severity {
+        switch severity {
+        case .critical: .critical
+        case .warning: .warning
+        case nil: event.severity
+        }
     }
 
     private var headline: String {
         if event.isBroadcast {
-            return String(localized: "Broadcast deauth")
+            return String(localized: "Disconnecting everyone")
         }
-        return String(localized: "Targeted deauth")
+        return String(localized: "Disconnecting one device")
     }
 
     private var severityBadge: String {
-        switch event.severity {
+        switch level {
         case .critical: String(localized: "ATTACK")
         case .warning: String(localized: "SUSPICIOUS")
         case .info: String(localized: "INFO")
@@ -90,18 +100,7 @@ struct DeauthRow: View {
         return "\(linkText(event.reasonDescription)) → \(target)"
     }
 
-    private var icon: String {
-        switch event.severity {
-        case .critical: "xmark.shield.fill"
-        case .warning: "exclamationmark.shield.fill"
-        case .info: "shield.fill"
-        }
-    }
-
     private var color: Color {
-        switch event.severity {
-        case .critical, .warning: SpectraStyle.alertText
-        case .info: .secondary
-        }
+        DangerScale.deauth(level).color
     }
 }

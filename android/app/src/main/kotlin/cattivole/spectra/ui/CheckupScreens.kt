@@ -1,10 +1,11 @@
 package cattivole.spectra.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,10 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -27,22 +30,21 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
-import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,9 +60,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -77,24 +82,28 @@ import cattivole.spectra.core.CheckupChecklist
 import cattivole.spectra.core.CheckupMark
 import cattivole.spectra.core.CheckupNetwork
 import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupProgress
 import cattivole.spectra.core.CheckupReason
+import cattivole.spectra.core.CheckupRecheck
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupStore
-import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupTarget
 import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.DeviceArt
-import cattivole.spectra.core.LanDevice
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.code
 import cattivole.spectra.core.fingerprints
 import cattivole.spectra.core.sentences
+import cattivole.spectra.core.sign
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.LanScanner
 import cattivole.spectra.platform.Permissions
+import cattivole.spectra.platform.device
+import cattivole.spectra.platform.isStillOn
 import kotlinx.coroutines.delay
 
 // Preparation
@@ -113,6 +122,8 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
     var agreed by rememberSaveable { mutableStateOf(false) }
     /** What is remembered about the network of [link]. */
     var owned by remember { mutableStateOf<Boolean?>(null) }
+    /** What the app lacks; it changes when something is allowed in the settings. */
+    var missing by remember { mutableStateOf(Permissions.missing(context)) }
     /** The question has been on the screen: losing the network then is the user's to answer too. */
     var questioned by rememberSaveable { mutableStateOf(false) }
     val start = { found: CheckupLink, own: Boolean? ->
@@ -140,23 +151,25 @@ fun CheckupPreparationScreen(model: SpectraModel, nav: Navigator) {
     }
     // Back from the system's question, or from the app's settings when the system does not ask any more.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (goesOn(asking, Permissions.missing(context))) {
+        val left = Permissions.missing(context)
+        if (left != missing) {
             // Allowed in the settings: nothing but this tells the app.
-            if (!asking && !asked) model.permissionsChanged()
-            asked = true
+            model.permissionsChanged()
+            missing = left
         }
+        if (goesOn(asking, left)) asked = true
     }
     val now = link
     SpectraScreen(title = tr("Before the checkup"), onBack = nav::back) {
         when (preparation(asked, agreed, questioned, now, owned)) {
-            Preparation.ACCESS -> access(context, now) {
+            Preparation.ACCESS -> access(context, missing, model.accessAsked, now) {
                 agreed = true
                 // Nothing may be missing any more. The system then has nothing to ask, and the screen would not come back.
                 if (goesOn(asking = false, Permissions.missing(context))) asked = true
                 asking = true
                 request()
             }
-            Preparation.QUESTION -> question(now?.network) { own ->
+            Preparation.QUESTION -> question(now?.network, context, missing) { own ->
                 if (now != null) {
                     model.answerCheckup(now, own)
                     start(now, own)
@@ -200,7 +213,8 @@ internal fun preparation(asked: Boolean, agreed: Boolean, questioned: Boolean, l
 /** Whether the accesses are done with: they have been asked for, or none is [missing]. */
 internal fun goesOn(asking: Boolean, missing: List<String>): Boolean = asking || missing.isEmpty()
 
-private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinue: () -> Unit) {
+private fun LazyListScope.access(context: Context, missing: List<String>, askedBefore: Boolean, link: CheckupLink?, onContinue: () -> Unit) {
+    val refused = isRefused(askedBefore, mayAskAgain = Permissions.mayAskAgain(context, missing))
     card(
         key = "access",
         footer = if (link != null && !link.isLocal) tr(NO_NETWORK) else null,
@@ -211,10 +225,11 @@ private fun LazyListScope.access(context: Context, link: CheckupLink?, onContinu
                 AccessRow(
                     Icons.Rounded.LocationOn, tr("Location"),
                     tr("Android gives apps the network's name and protection only with precise location. The checkup does not store where you are."),
+                    refused,
                 )
             }
             if (!Permissions.hasNearby(context)) add {
-                AccessRow(Icons.Rounded.Bluetooth, tr("Nearby devices"), tr("To notice tracking tags near you and to see the Wi‑Fi around."))
+                AccessRow(Icons.Rounded.Bluetooth, tr("Nearby devices"), tr("To notice tracking tags near you and to see the Wi‑Fi around."), refused)
             }
         },
     )
@@ -234,28 +249,54 @@ private fun LazyListScope.proceed(onContinue: () -> Unit) = item(key = "continue
     }
 }
 
+/**
+ * Whether an access that is missing was refused, or has not been asked for yet: Android does not say. [mayAskAgain] is
+ * its word that one was refused and the question can still be shown.
+ */
+internal fun isRefused(askedBefore: Boolean, mayAskAgain: Boolean): Boolean = askedBefore || mayAskAgain
+
+/** An access the app misses. Once [refused], the settings are the sure way: Android stops asking after the second "no". */
 @Composable
-private fun AccessRow(icon: ImageVector, title: String, text: String) {
+private fun AccessRow(icon: ImageVector, title: String, text: String, refused: Boolean) {
     ListRow(
         title = title,
         subtitle = text,
         subtitleLines = 10,
-        detail = tr("Not allowed"),
+        detail = if (refused) null else tr("Not asked yet"),
+        detailContent = if (refused) ({ Refused() }) else null,
         leading = { IconTile(icon, MaterialTheme.colorScheme.primary) },
     )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-private fun LazyListScope.question(network: CheckupNetwork?, onAnswer: (own: Boolean) -> Unit) {
-    freeCard(
-        key = "question",
-        footer = if (network?.isRecognisable == true) null else tr("The system did not name this network, so Spectra will ask again next time."),
-    ) {
+@Composable
+private fun Refused() {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(tr("Not allowed"), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall, color = Spectra.colors.warning)
+        SettingsButton()
+    }
+}
+
+@Composable
+private fun SettingsButton() {
+    val context = LocalContext.current
+    FilledTonalButton(onClick = { Permissions.openSettings(context) }) { Text(tr("Open Settings")) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.question(network: CheckupNetwork?, context: Context, missing: List<String>, onAnswer: (own: Boolean) -> Unit) {
+    val hasLocation = Manifest.permission.ACCESS_FINE_LOCATION !in missing
+    freeCard(key = "question") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr("Is this your network?"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             network?.ssid?.let { Text(tr("Wi‑Fi “%s”", it), style = MaterialTheme.typography.titleMedium) }
             Text(tr("In your own network the checkup looks for devices and open ports. It does not scan other people's networks: for a hotel or a rental there is a separate check."), style = MaterialTheme.typography.bodyMedium)
             Quiet(OWN_HINT)
+            if (network?.isRecognisable != true) {
+                Quiet(nameless(hasLocation, Permissions.isLocationOn(context)))
+                if (!hasLocation) SettingsButton()
+            }
+            // Both look the same: a filled one would suggest the answer, and only the person knows it.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilledTonalButton(onClick = { onAnswer(true) }) { Text(tr("Yes, it is mine")) }
                 FilledTonalButton(onClick = { onAnswer(false) }) { Text(tr("No, someone else's")) }
@@ -351,6 +392,18 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
         )
     }
 
+    // A finding was put right: its row is gone, so the word of it comes from the screen.
+    val fixes = model.recheck.fixes
+    var told by remember(model.recheck) { mutableStateOf(fixes) }
+    val view = LocalView.current
+    LaunchedEffect(fixes) {
+        if (fixes == told) return@LaunchedEffect
+        told = fixes
+        if (Build.VERSION.SDK_INT >= 30) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        @Suppress("DEPRECATION")
+        view.announceForAccessibility(tr("Fixed"))
+    }
+
     SpectraScreen(
         title = tr("Checkup"),
         onBack = nav::back,
@@ -376,7 +429,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
         if (record == null) return@SpectraScreen
         if (old) freeCard(key = "old") {
             Text(record.oldNote(), style = MaterialTheme.typography.bodyMedium)
-            FilledTonalButton(
+            Button(
                 onClick = {
                     nav.checkupHeader()
                     model.beginCheckup(opensResult = true, prepare = nav::checkupPreparation)
@@ -385,13 +438,13 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                 enabled = !model.checkup.running && !model.stay.running,
             ) { Text(tr("Check up now")) }
         }
-        verdict(record)
-        checkups.comparison(record)?.let { comparison ->
+        verdict(record, checkups.progress(record))
+        checkups.comparison(record)?.takeIf { it.isWorthShowing }?.let { comparison ->
             card(
                 header = tr("Since the last checkup"),
                 key = "comparison",
                 rows = buildList {
-                    if (comparison.fixed.isEmpty() && comparison.new.isEmpty() && comparison.gone.isEmpty()) {
+                    if (comparison.hasNoChanges) {
                         add { Words(comparison.title()) }
                     } else {
                         // Folded, so that a long list does not push the actions off the screen.
@@ -418,6 +471,22 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                         if (all) tr("Show fewer") else tr("%d more", pick.more.size),
                         if (all) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                         onClick = { all = !all },
+                    )
+                }
+            },
+        )
+        // What another look at one finding has found put right.
+        val fixed = record.fixed.filter { CheckupRule.of(it.rule) != null }
+        if (fixed.isNotEmpty()) card(
+            header = tr("Fixed"),
+            key = "fixed",
+            rows = fixed.map { fix ->
+                {
+                    ListRow(
+                        title = fix.action.title(),
+                        subtitle = tr("Checked: %s", dayTime(fix.at)),
+                        titleLines = 4,
+                        leading = { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)) },
                     )
                 }
             },
@@ -460,7 +529,7 @@ fun CheckupResultScreen(model: SpectraModel, nav: Navigator, id: String? = null)
                 }
             },
         )
-        if (network != null) network(model, record, network, old) { answering = network }
+        if (network != null) network(context, model, record, network, old) { answering = network }
         card(
             key = "past",
             dividerInset = 52.dp,
@@ -533,7 +602,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) {
     Text(tr(text), modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private fun LazyListScope.verdict(record: CheckupRecord) = card(
+private fun LazyListScope.verdict(record: CheckupRecord, progress: CheckupProgress?) = card(
     key = "verdict",
     rows = buildList {
         add {
@@ -546,10 +615,23 @@ private fun LazyListScope.verdict(record: CheckupRecord) = card(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(tr(verdict.text), style = MaterialTheme.typography.titleLarge)
                     Text(dayTime(record.finishedAt), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // What was left out is named once, with its reason, in its own card.
                     Text(tr("Checked %d of %d", record.doneCount, CheckupBlock.entries.size), style = MaterialTheme.typography.bodyMedium)
-                    if (record.missed.isNotEmpty()) {
-                        Text(record.missedWords(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                }
+            }
+        }
+        if (progress != null) add {
+            Column(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(progress.title(), style = MaterialTheme.typography.bodyMedium)
+                LinearProgressIndicator(
+                    progress = { progress.fixed.toFloat() / progress.found },
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                )
+                progress.sinceWords()?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -599,11 +681,8 @@ private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecor
     val context = LocalContext.current
     var open by rememberSaveable(record.id, action.rule) { mutableStateOf(false) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val (icon, tint) = when (weight) {
-        CheckupWeight.NOW -> Icons.Rounded.Report to Spectra.colors.danger
-        CheckupWeight.SOON -> Icons.Rounded.Warning to Spectra.colors.warning
-        CheckupWeight.TIP -> Icons.Rounded.Lightbulb to quiet
-    }
+    val icon = weight.sign.icon
+    val tint = weight.color()
     val title = action.title()
     val spoken = tr("%s. %s", weight.title(), title)
     Row(
@@ -633,10 +712,43 @@ private fun ActionCell(model: SpectraModel, nav: Navigator, record: CheckupRecor
                 Text(tr(step), style = MaterialTheme.typography.bodyMedium)
             }
         }
+        if (onHide != null && CheckupRecheck.isPossible(rule)) Again(model, record, rule)
         if (onHide != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             way(model, nav, context, record, rule, action)?.let { (label, go) -> FilledTonalButton(onClick = go) { Text(label) } }
             TextButton(onClick = onHide) { Text(tr("Hide")) }
         }
+    }
+}
+
+/** Looks at this finding alone. What came of it stays under the steps; once fixed, the action leaves the list. */
+@Composable
+private fun Again(model: SpectraModel, record: CheckupRecord, rule: CheckupRule) {
+    val recheck = model.recheck
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val running = recheck.isRunning(rule, record.id)
+    val note = recheck.note(rule, record.id)
+    Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (running) {
+            Row(
+                Modifier.heightIn(min = 48.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text(tr("Checking…"), style = MaterialTheme.typography.bodyMedium, color = quiet)
+            }
+        } else if (note != null) {
+            Text(note.outcome.words(rule), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(tr("Checked: %s", dayTime(note.at)), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = quiet)
+        }
+    }
+    if (!running) FilledTonalButton(
+        onClick = { recheck.check(rule, record.id) },
+        enabled = recheck.running == null && !model.checkupUnderway && !model.stay.running,
+    ) {
+        Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(tr("Check again"))
     }
 }
 
@@ -688,21 +800,9 @@ private fun Context.openSettings(rule: CheckupRule) {
     runCatching { startActivity(Intent(page)) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
 }
 
-/** The list may be of another network by now: the same address there is another device. */
-private fun LanScanner.isStillOn(network: CheckupNetwork?): Boolean {
-    val router = devices.firstOrNull { it.isGateway }?.macAddress?.text
-    return network != null && listed?.copy(gateway = router)?.mayBe(network) == true
-}
-
 /** A scan of [network] has ended since the app was opened. */
 private fun LanScanner.hasScanned(network: CheckupNetwork?): Boolean =
     network != null && lastScanned?.mayBe(network) == true && isStillOn(network)
-
-private fun LanScanner.device(subject: CheckupSubject, network: CheckupNetwork?): LanDevice? {
-    if (!isStillOn(network)) return null
-    val list = devices
-    return CheckupRules.indexOf(subject.prints, list.map { it.fingerprints })?.let(list::get)
-}
 
 /** An [old] one says only why: what the phone allows now is not what it allowed then. */
 private fun LazyListScope.missed(record: CheckupRecord, context: Context, old: Boolean, busy: Boolean, onAgain: () -> Unit) {
@@ -727,9 +827,7 @@ private fun LazyListScope.missed(record: CheckupRecord, context: Context, old: B
             }
             if (old) return@buildList
             if (CheckupReason.NO_PERMISSION in reasons) add {
-                ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = {
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-                })
+                ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = { Permissions.openSettings(context) })
             }
             if (reasons.any(::isWorthRetrying)) add {
                 ActionRow(tr("Check again"), Icons.Rounded.Refresh, onClick = onAgain, enabled = !busy)
@@ -754,7 +852,7 @@ internal fun hint(block: CheckupBlock, context: Context): String? = when {
 }
 
 /** Whose network it is; for an [old] checkup, whose it was called then. */
-private fun LazyListScope.network(model: SpectraModel, record: CheckupRecord, network: CheckupNetwork, old: Boolean, onChange: () -> Unit) {
+private fun LazyListScope.network(context: Context, model: SpectraModel, record: CheckupRecord, network: CheckupNetwork, old: Boolean, onChange: () -> Unit) {
     val was = record.place == CheckupPlace.OWN.code
     val own = if (old) was else model.checkups.known(network)?.own ?: was
     card(
@@ -762,7 +860,7 @@ private fun LazyListScope.network(model: SpectraModel, record: CheckupRecord, ne
         key = "network",
         footer = when {
             old -> null
-            !network.isRecognisable -> tr("The system did not name this network, so Spectra will ask again next time.")
+            !network.isRecognisable -> tr(nameless(Permissions.hasLocation(context), Permissions.isLocationOn(context)))
             own != was -> tr("The new answer applies from the next checkup.")
             else -> null
         },
@@ -811,13 +909,7 @@ private fun LazyListScope.checklist(model: SpectraModel, record: CheckupRecord) 
 /** [trouble] is the urgency of the action it became; null when there is none. */
 @Composable
 private fun KnownRow(text: String, trouble: CheckupWeight?) {
-    val (icon, tint) = when (trouble) {
-        CheckupWeight.NOW -> Icons.Rounded.Report to Spectra.colors.danger
-        CheckupWeight.SOON -> Icons.Rounded.Warning to Spectra.colors.warning
-        CheckupWeight.TIP -> Icons.Rounded.Lightbulb to MaterialTheme.colorScheme.onSurfaceVariant
-        null -> Icons.Rounded.Check to MaterialTheme.colorScheme.primary
-    }
-    ListRow(title = text, titleLines = 3, leading = { Icon(icon, null, Modifier.size(22.dp), tint = tint) })
+    ListRow(title = text, titleLines = 3, leading = { FindingMark(trouble?.sign ?: FindingSign.FINE, size = 22.dp) })
 }
 
 @Composable

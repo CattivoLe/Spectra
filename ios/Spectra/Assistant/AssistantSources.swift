@@ -26,6 +26,8 @@ struct AssistantSources {
     var links = LinkShelf()
     /// What the NVD answered about devices' models and programs.
     var vulnerabilities = VulnerabilityShelf(file: nil)
+    /// Whether the person told the checkup that the network of this name is theirs.
+    var isOwn: (String?) -> Bool = { _ in false }
 
     /// What a summary card shows: its findings and steps, and the data its model actions read. `nil` when there is
     /// nothing to summarize (no recorded traffic or capture handed over).
@@ -76,6 +78,7 @@ struct AssistantSources {
                 security: reading.auth == .open ? "Open" : reading.auth.rawValue > 15 ? "Other" : reading.auth.name,
                 maker: reading.bssid.isLocallyAdministered ? nil : OUIDatabase.lookup(bytes: reading.bssid.bytes),
                 isCurrent: wifi.isCurrent(network),
+                isOwn: isOwn(name),
                 isHidden: name == nil,
                 inRange: network.isInRange,
                 clients: network.clients.count,
@@ -97,7 +100,7 @@ struct AssistantSources {
 
         snapshot.lanScanning = lan.isScanning
         snapshot.hosts = lan.sortedDevices.map { device in
-            let risks = PortRisk.findings(for: device).filter { $0.level >= .medium }
+            let risks = PortRisk.findings(for: device).filter { $0.weight >= .soon }
             let questions = Vulnerabilities.queries(for: device)
             return AssistantSnapshot.Host(
                 ip: device.ipAddress,
@@ -108,19 +111,21 @@ struct AssistantSources {
                 ports: device.openPorts.map { "\($0.number) \(device.serviceName(of: $0))" },
                 portsScanned: device.portsScanned,
                 allPortsScanned: device.allPortsScanned,
-                risks: risks.map { "\($0.title) (\($0.level.label))" },
+                risks: risks.map { "\($0.title) (\($0.weight.label))" },
                 isGateway: device.isGateway,
                 isThisPhone: device.isLocalDevice,
                 isNew: device.isNew,
                 trust: device.trust.rawValue,
                 note: device.note,
-                portRisks: risks.map { AssistantSnapshot.PortRiskItem(title: $0.title, high: $0.level >= .high) },
+                portRisks: risks.map { AssistantSnapshot.PortRiskItem(title: $0.title, high: $0.weight == .now) },
                 forwarding: device.isGateway ? device.profile.portForwarding.map { table in
                     AssistantSnapshot.Forwarding(
                         supported: table.supported,
                         rules: table.mappings.filter(\.enabled).map { "\($0.proto) \($0.externalPort) → \($0.internalClient):\($0.internalPort)" },
                         targets: table.mappings.filter(\.enabled).map {
-                            AssistantSnapshot.ForwardTarget(proto: $0.proto, externalPort: $0.externalPort, client: $0.internalClient, internalPort: $0.internalPort)
+                            AssistantSnapshot.ForwardTarget(
+                                proto: $0.proto, externalPort: $0.externalPort, client: $0.internalClient, internalPort: $0.internalPort,
+                                weight: DangerScale.forward($0, to: lan.devices[$0.internalClient].map { CheckupHost($0, risks: [:]) }))
                         }
                     )
                 } : nil,

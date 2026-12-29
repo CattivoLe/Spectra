@@ -12,6 +12,7 @@ import cattivole.spectra.platform.BleGattClient
 import cattivole.spectra.platform.BleRadio
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.CheckupProbes
+import cattivole.spectra.platform.CheckupRechecker
 import cattivole.spectra.platform.CheckupReminderDesk
 import cattivole.spectra.platform.CheckupRunner
 import cattivole.spectra.platform.DemoCheckupProbes
@@ -152,6 +153,12 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     var stay = stayRunner()
         private set
 
+    /** Another look at one finding of the last checkup. */
+    var recheck = checkupRechecker()
+        private set
+
+    private fun checkupRechecker() = CheckupRechecker(viewModelScope, checkups, checkupProbes, isBusy = { checkupUnderway || stay.running })
+
     private fun stayRunner() = StayRunner(
         viewModelScope, stayProbes, time = android.os.SystemClock::elapsedRealtime, isBusy = { checkupUnderway }, finished = stays::add,
     )
@@ -165,6 +172,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
      */
     fun startStay(link: CheckupLink, agreed: Boolean, newPlace: Boolean): Boolean {
         if (!stay.start(link, agreed)) return false
+        recheck.stop()
         stays.begin(newPlace)
         return true
     }
@@ -235,6 +243,16 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         get() = prefs.getBoolean(CHECKUP_ACCESS, false)
         private set(value) = prefs.edit().putBoolean(CHECKUP_ACCESS, value).apply()
 
+    /** Android has been asked for the accesses. */
+    var accessAsked: Boolean
+        get() = prefs.getBoolean(ACCESS_ASKED, false)
+        set(value) = prefs.edit().putBoolean(ACCESS_ASKED, value).apply()
+
+    /** The Wi‑Fi tab has said what it needs the accesses for: it does so once. */
+    var wifiAccessExplained: Boolean
+        get() = prefs.getBoolean(WIFI_ACCESS_EXPLAINED, false)
+        set(value) = prefs.edit().putBoolean(WIFI_ACCESS_EXPLAINED, value).apply()
+
     /** The network the phone is on and whose it is by the user's word; null when that has not been said. */
     suspend fun checkupNetwork(): Pair<CheckupLink, Boolean?> {
         while (!checkups.loaded) kotlinx.coroutines.delay(20)
@@ -275,6 +293,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     fun startCheckup(link: CheckupLink, own: Boolean?) {
         if (stay.running) return
         checkupAccessSettled = true
+        // A checkup looks at everything anyway.
+        recheck.stop()
         checkup.start(if (own == true) CheckupPlace.OWN else CheckupPlace.FOREIGN, link)
     }
 
@@ -385,6 +405,11 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     /** Whether to warn that the Wi-Fi the phone is on has no password. */
     val onOpenWifi: Boolean get() = wifiProtection == WifiProtection.OPEN
 
+    /** The person told the checkup that the Wi-Fi the phone is on is theirs. */
+    val isOwnCurrentWifi: Boolean
+        get() = (store.networks().values + store.phoneSightings()).firstOrNull { wifiJoiner.isCurrent(it) }
+            ?.let { checkups.isOwn(it.revealedSsid ?: it.latest.ssid) } == true
+
     /** How the Wi-Fi the phone is on is protected; null when it was not heard, or heard in two ways. */
     private val wifiProtection: WifiProtection?
         get() {
@@ -404,6 +429,9 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
     private var savedRevision = 0
 
     init {
+        // Up to 2.3.0 the app asked for the accesses at every start. Settled at the first start of a later one: by the
+        // second a new installation has data too.
+        if (!prefs.contains(ACCESS_ASKED)) accessAsked = hadEarlierData || prefs.contains(LAST_TAB)
         // Before anything listens: the lists may start filling before any screen shows, and the saved sessions are
         // read from disk meanwhile.
         store.earlier = { history.sightings.first(it) }
@@ -533,6 +561,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         stays = StayStore()
         stayProbes = DemoStayProbes(lan)
         stay = stayRunner()
+        recheck.stop()
+        recheck = checkupRechecker()
         reminders = CheckupReminders(MemoryTextStore()) { generation += 1 }
         observeCheckups()
     }
@@ -548,6 +578,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         }
         stays.observe { generation += 1 }
         stay.observe { generation += 1 }
+        recheck.observe { generation += 1 }
     }
 
     fun onForeground() {
@@ -582,6 +613,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
             beginning?.cancel()
             checkup.interrupt()
             stay.interrupt()
+            recheck.stop()
         }
         autosave()
         ble.suspend()
@@ -595,6 +627,7 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         if (traps.onScanner === takeScanner) traps.onScanner = {}
         checkup.interrupt()
         stay.interrupt()
+        recheck.stop()
         phone.stop()
         wifiJoiner.stop()
         gatt.disconnect()
@@ -615,6 +648,8 @@ class SpectraModel(app: Application) : AndroidViewModel(app) {
         const val AUTOSAVE_HISTORY = "autosaveHistory"
         const val LAST_TAB = "lastTab"
         const val CHECKUP_ACCESS = "checkupAccessSettled"
+        const val ACCESS_ASKED = "accessAsked"
+        const val WIFI_ACCESS_EXPLAINED = "wifiAccessExplained"
         const val WATCHED = "watchedIds"
         const val HIDE_TRUSTED = "hideTrustedHosts"
         const val NOTIFY_NEW = "notifyNewDevices"

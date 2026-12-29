@@ -126,6 +126,8 @@ final class BLEDevice: Identifiable {
             return pairing.modelName ?? String(localized: "Apple audio")
         }
         if let heySiriDevice { return heySiriDevice }
+        // A tag without a name of its own is called what the list of trackers calls it.
+        if let tag = TrackerDetector.kind(of: self) { return tag.label }
         if let named = apple
             .compactMap({ message -> (Int, String)? in
                 guard let rank = message.nameRank, let name = message.distinctiveName else { return nil }

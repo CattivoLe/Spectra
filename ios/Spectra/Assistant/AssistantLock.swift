@@ -62,7 +62,7 @@ private struct AssistantCoverView: View {
             Color(.systemBackground).ignoresSafeArea()
             VStack(spacing: 16) {
                 Image(systemName: lock.isLocked ? "lock.fill" : "antenna.radiowaves.left.and.right")
-                    .font(.system(size: 56)).foregroundStyle(.secondary)
+                    .font(.system(size: 56)).foregroundStyle(SpectraStyle.secondaryText)
                 if lock.isLocked {
                     Text("Spectra is locked").font(.title3.bold())
                     Button {
@@ -70,7 +70,7 @@ private struct AssistantCoverView: View {
                     } label: {
                         Label("Unlock with \(lock.methodName)", systemImage: "faceid")
                     }
-                    .buttonStyle(.spectraPill).disabled(lock.isAuthenticating)
+                    .buttonStyle(.spectraMain).disabled(lock.isAuthenticating)
                 }
             }
         }

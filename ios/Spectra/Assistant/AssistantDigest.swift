@@ -13,6 +13,8 @@ nonisolated struct AssistantSnapshot: Equatable, Sendable {
         var security: String
         var maker: String?
         var isCurrent = false
+        /// The person said it is theirs.
+        var isOwn = false
         var isHidden = false
         var inRange = true
         var clients = 0
@@ -44,6 +46,8 @@ nonisolated struct AssistantSnapshot: Equatable, Sendable {
         var externalPort: Int
         var client: String
         var internalPort: Int
+        /// How urgent this rule is, judged by the device it leads to; nil when the device was not at hand.
+        var weight: CheckupWeight?
     }
 
     /// A device of the local network the phone's recorded traffic went to.

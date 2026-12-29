@@ -70,6 +70,21 @@ struct CheckupCompareTests {
         #expect(worse.new.map(\.rule) == [.internetDanger])
     }
 
+    /// Folders open to guests hide the question about their password: it was not answered, only not asked.
+    @Test func foldersOpenedToGuests() {
+        let asked = Sample.facts([Sample.host(risks: [.smb: [445]])]), open = Sample.facts([Sample.host(risks: [.guestShares: [445]])])
+        let worse = compare(open, asked)
+        #expect(worse.fixed == [])
+        #expect(worse.new.map(\.rule) == [.guestShares])
+        let better = compare(asked, open)
+        #expect(better.fixed.map(\.rule) == [.guestShares])
+        #expect(better.new == [])
+        // Another service of the same device is its own matter.
+        let mqtt = Sample.facts([Sample.host(risks: [.mqtt: [1883]])])
+        #expect(compare(open, mqtt).fixed.map(\.rule) == [.dataServices])
+        #expect(compare(mqtt, open).new.map(\.rule) == [.dataServices])
+    }
+
     @Test func hiddenOnesTakeNoPart() {
         #expect(compare(Sample.facts([telnet()]), Sample.facts(), hiddenNow: [.telnet]).new == [])
         #expect(compare(Sample.facts([Sample.host()]), Sample.facts([telnet()]), hiddenBefore: [.telnet]).fixed == [])
@@ -117,6 +132,18 @@ struct CheckupCompareTests {
         old.rules = 0
         let current = Sample.checkup(Sample.facts([telnet()]))
         #expect(CheckupRules.compare(current, with: [old]) { _ in true }.new == [])
+    }
+
+    @Test func firstCheckupOfANetworkHasNothingToShow() {
+        let change = CheckupChange(rule: .ftp)
+        #expect(!CheckupComparison().isWorthShowing)
+        #expect(CheckupComparison(since: 9_100).isWorthShowing)
+        // The phone is compared on any network.
+        #expect(CheckupComparison(fixed: [change]).isWorthShowing)
+        #expect(CheckupComparison(new: [change]).isWorthShowing)
+        #expect(CheckupComparison(gone: [change]).isWorthShowing)
+        #expect(CheckupComparison(since: 9_100).hasNoChanges)
+        #expect(!CheckupComparison(since: 9_100, gone: [change]).hasNoChanges)
     }
 
     // MARK: Recognising

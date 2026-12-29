@@ -78,6 +78,9 @@ final class Edition {
         traffic.library = sniffer.library
     }
 
+    /// The Wi‑Fi tab has opened: its saved scans carry a place. The checkup asks on its own, after saying why.
+    func askForPlace() { location.ask() }
+
     // MARK: Access
 
     /// Nothing is for sale here: every feature is open, and the screens about unlocking are never shown.

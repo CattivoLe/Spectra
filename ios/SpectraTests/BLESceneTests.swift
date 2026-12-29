@@ -31,7 +31,7 @@ struct BLESceneTests {
 
     @Test func aTagThatFollowsIsShownEvenInACrowd() {
         var devices = (1...30).map { Device(id: id($0), art: .phone, rssi: -50, hasName: true) }
-        devices.append(Device(id: id(99), art: .tag, rssi: -50, tracker: .alert))
+        devices.append(Device(id: id(99), art: .tag, rssi: -50, tracker: .now))
         let layout = BLESceneLayout(devices: devices)
         #expect(layout.places.contains { $0.id == id(99) })
         // No two on one spot, and nobody is lost without a trace.

@@ -206,7 +206,7 @@ struct LinkSnapshot: Codable, Equatable, Sendable {
     var tls: TLSCheck?
     var resolver: DNSReport?
     var exposure: ExposureReport?
-    /// The traffic light: full access, allow-list only, or nothing.
+    /// What the connection lets through: full access, some services blocked, allow-list only, or nothing.
     var access: AccessReport?
 }
 

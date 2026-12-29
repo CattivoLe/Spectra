@@ -49,8 +49,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,9 +83,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -98,7 +101,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.SignalQuality
+import cattivole.spectra.core.asksForAction
+import cattivole.spectra.core.sign
 import kotlinx.coroutines.delay
 
 // Ambient services
@@ -474,8 +481,10 @@ fun ListRow(
     titleLines: Int = 1,
     subtitleLines: Int = 2,
     monoSubtitle: Boolean = false,
-    /** A red dot before the title: this row is a problem. */
+    /** A red dot before the title: something is being recorded. */
     alert: Boolean = false,
+    /** How urgent the finding in this row is: its sign before the title, when it asks for something. */
+    weight: CheckupWeight? = null,
 ) {
     val wrap = rowLines()
     val clickable = if (onClick != null || onLongClick != null) {
@@ -496,7 +505,14 @@ fun ListRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (alert) Box(Modifier.align(Alignment.Top).padding(top = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() / 2 } - 3.5.dp).size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
+                val urgency = weight?.takeIf { it.asksForAction }?.title()
+                // On the first line of the title, however many it takes.
+                val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() / 2 }
+                if (weight != null && urgency != null) {
+                    FindingMark(weight.sign, Modifier.align(Alignment.Top).padding(top = line - 8.dp), size = 16.dp, label = urgency)
+                } else if (alert) {
+                    Box(Modifier.align(Alignment.Top).padding(top = line - 3.5.dp).size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
+                }
                 Text(
                     title,
                     style = MaterialTheme.typography.bodyLarge,
@@ -537,22 +553,23 @@ fun ListRow(
     }
 }
 
-/** A word beside a name: "New", "This device". Plain coloured text, quieter than a [Pill]. */
+/** A word beside a name: "New", "This device". Plain coloured text, quieter than a [Pill]; [weight] is its urgency when it has one. */
 @Composable
-fun Mark(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+fun Mark(text: String, weight: CheckupWeight? = null, modifier: Modifier = Modifier) {
+    val spoken = weight?.let { "${it.title()}: $text" } ?: text
+    Text(text, modifier.semantics { contentDescription = spoken }, color = if (weight == null) MaterialTheme.colorScheme.primary else weight.color(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
 }
 
-/** Why a row is worth a look: a red dot and a few red words. */
+/** Why a row is worth a look: a sign and a few words in the color of the urgency, which is also spoken. */
 @Composable
-fun RiskReason(text: String, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(Spectra.colors.alert))
+fun RiskReason(text: String, weight: CheckupWeight, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        FindingMark(weight.sign, size = 15.dp, label = weight.title())
         Text(
             text,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
-            color = Spectra.colors.danger,
+            color = weight.color(),
             maxLines = rowLines(),
             overflow = TextOverflow.Ellipsis,
         )
@@ -647,15 +664,17 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, filled: Bool
 @Composable
 fun SignalTrailing(rssi: Int, inRange: Boolean, samples: List<Int>) {
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(
-            "$rssi",
-            style = MaterialTheme.typography.titleMedium.merge(Tabular),
-            color = if (inRange) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                "$rssi",
+                Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.titleMedium.merge(Tabular),
+                color = if (inRange) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+            )
+            Text(tr("dBm"), Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (inRange && samples.size > 1) {
             Sparkline(samples.takeLast(24), MaterialTheme.colorScheme.onSurfaceVariant, Modifier.width(44.dp).height(14.dp))
-        } else {
-            Text(tr("dBm"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
         }
     }
 }
@@ -673,9 +692,12 @@ fun InfoRow(
     mono: Boolean = false,
     valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     copyable: Boolean = false,
+    /** How urgent the value is: its sign and color, and a word for those who see neither. */
+    weight: CheckupWeight? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val copy = rememberCopier()
+    val urgency = weight?.title()
     val interaction = when {
         onClick != null -> Modifier.combinedClickable(onClick = onClick, onLongClick = { copy(label, value) })
         copyable -> Modifier.combinedClickable(onClick = {}, onLongClick = { copy(label, value) })
@@ -684,13 +706,17 @@ fun InfoRow(
     Layout(
         content = {
             Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                value,
-                style = MaterialTheme.typography.bodyLarge.merge(Tabular),
-                letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                color = valueColor,
-                textAlign = TextAlign.End,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (weight != null) FindingMark(weight.sign, size = 16.dp)
+                Text(
+                    value,
+                    Modifier.semantics { if (urgency != null) contentDescription = "$value, $urgency" },
+                    style = MaterialTheme.typography.bodyLarge.merge(Tabular),
+                    letterSpacing = if (mono) 0.2.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                    color = if (weight == null) valueColor else weight.color(),
+                    textAlign = TextAlign.End,
+                )
+            }
         },
         modifier = modifier.fillMaxWidth().then(interaction).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 13.dp),
     ) { (name, shown), constraints ->
@@ -737,6 +763,22 @@ fun NoteRow(text: String, warning: Boolean, modifier: Modifier = Modifier) {
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }
+
+/** What a check says inside a card, with its sign; [label] is the urgency, spoken. */
+@Composable
+fun NoteRow(text: String, sign: FindingSign, modifier: Modifier = Modifier, label: String? = null) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FindingMark(sign, label = label)
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    }
+}
+
+/** A finding inside a card. */
+@Composable
+fun NoteRow(text: String, weight: CheckupWeight, modifier: Modifier = Modifier) = NoteRow(text, weight.sign, modifier, weight.title())
 
 /** A row that reads as a button inside a card. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -804,6 +846,8 @@ fun StatusChip(
     indicator: Color? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    // Two when the screen is narrow, as many as it takes at a large font.
+    val lines = rowLines().coerceAtLeast(2)
     val pulse = rememberInfiniteTransition(label = "pulse")
     val alpha by pulse.animateFloat(
         initialValue = 1f,
@@ -816,7 +860,8 @@ fun StatusChip(
         enabled = onClick != null,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier,
+        // The row of chips scrolls and so has no width of its own: without this a long chip runs off the screen.
+        modifier = modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp - 32).dp),
     ) {
         Row(
             Modifier.padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
@@ -840,12 +885,12 @@ fun StatusChip(
                 }
             }
             Column {
-                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 Text(
                     detail,
                     style = MaterialTheme.typography.labelSmall.merge(Tabular),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = lines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -992,7 +1037,7 @@ fun BoxScope.EmptyState(
         )
         if (action != null && onAction != null) {
             Spacer(Modifier.height(4.dp))
-            FilledTonalButton(onClick = onAction) { Text(action) }
+            Button(onClick = onAction) { Text(action) }
         }
     }
 }

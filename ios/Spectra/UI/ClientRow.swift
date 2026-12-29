@@ -5,19 +5,22 @@ struct ClientRow: View {
     var client: WiFiClient
 
     @Environment(LANScanner.self) private var scanner
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: clientIcon)
                 .font(.title3)
-                .foregroundStyle(client.isAssociated ? SpectraStyle.accentText : .secondary)
+                .foregroundStyle(client.isAssociated ? SpectraStyle.accentText : SpectraStyle.secondaryText)
                 .frame(width: 30)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+                // With large text the badge goes under the name, which then wraps.
+                let heading = textSize.needsRoom ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+                heading {
                     Text(client.displayName)
                         .font(.body.weight(.medium))
-                        .lineLimit(1)
+                        .lineLimit(textSize.needsRoom ? nil : 1)
                     if client.mac.isLocallyAdministered {
                         Text("Random")
                             .font(.caption2.weight(.medium))
@@ -31,16 +34,15 @@ struct ClientRow: View {
                 }
                 Text(subtitleText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .monospaced()
-                    .lineLimit(1)
+                    .lineLimit(textSize.needsRoom ? nil : 1)
             }
 
             Spacer(minLength: 0)
 
-            Text("\(client.rssi)")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
+            SignalLevel(rssi: client.rssi)
+                .foregroundStyle(SpectraStyle.secondaryText)
         }
         .contextMenu {
             Button("Copy MAC", systemImage: "doc.on.doc") {
@@ -99,7 +101,7 @@ struct ClientDetailView: View {
                     InfoRow("Sends", value: Bitrate.text(bytesPerSecond: traffic.upBytesPerSecond))
                     InfoRow("Receives", value: Bitrate.text(bytesPerSecond: traffic.downBytesPerSecond))
                 }
-                InfoRow("Associated", value: client.isAssociated ? String(localized: "Yes") : String(localized: "Probe only"))
+                InfoRow("Associated", value: client.isAssociated ? String(localized: "Yes") : String(localized: "No, only looking for networks"))
                 if let ap = client.apBSSID, let network = store.networks[ap] {
                     InfoRow("Network", value: network.revealedSSID ?? network.latest.displayName)
                 }
@@ -109,7 +111,7 @@ struct ClientDetailView: View {
                     ssids: probe.ssids,
                     networksInRange: store.networks.values.filter(\.isInRange).map(\.latest)
                 )
-                Section("Probes") {
+                Section("Networks it looks for") {
                     InfoRow("Channel", value: "\(probe.channel)")
                     if probe.ssids.isEmpty {
                         InfoRow("Looking for", value: String(localized: "Broadcast"))
@@ -126,18 +128,21 @@ struct ClientDetailView: View {
                         if insight.trackable {
                             Label("Enough remembered networks to recognise this device elsewhere.", systemImage: "figure.walk.motion")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     } header: {
                         Text("Profile")
                     } footer: {
-                        if !insight.autoJoinOpen.isEmpty {
-                            Label(
-                                "\(insight.autoJoinOpen.joined(separator: ", ")): an open network with this name is here now — the device will auto‑join, and the name is easy to impersonate.",
-                                systemImage: "exclamationmark.triangle.fill"
-                            )
-                            .foregroundStyle(SpectraStyle.caution)
+                        Group {
+                            if !insight.autoJoinOpen.isEmpty {
+                                Label(
+                                    "\(insight.autoJoinOpen.joined(separator: ", ")): an open network with this name is here now — the device will auto‑join, and the name is easy to impersonate.",
+                                    systemImage: "exclamationmark.triangle.fill"
+                                )
+                                .foregroundStyle(SpectraStyle.caution)
+                            }
                         }
+                        .footerText()
                     }
                 }
             }
@@ -150,7 +155,7 @@ struct ClientDetailView: View {
                             Text(host.displayName)
                             Spacer()
                             Text(host.ipAddress)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .monospacedDigit()
                         }
                     }

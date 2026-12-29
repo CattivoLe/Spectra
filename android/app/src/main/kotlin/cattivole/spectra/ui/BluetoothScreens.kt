@@ -62,7 +62,10 @@ import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.WatchList
 import cattivole.spectra.core.art
+import cattivole.spectra.core.asksForAction
 import cattivole.spectra.core.hex
+import cattivole.spectra.core.weight
+import cattivole.spectra.core.worst
 import cattivole.spectra.platform.BleGattClient
 import cattivole.spectra.platform.DeviceBleScanner
 
@@ -143,6 +146,8 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
     val trackers = if (needle.isEmpty()) TrackerDetector.trackers(heard.filter { it.isNearby(now) }, now) else emptyList()
     val alarming = trackers.any { it.second.level == TrackerAssessment.Level.ALERT }
     val state = ble.state
+    val starting = (state as? DeviceBleScanner.State.Unavailable)?.why == DeviceBleScanner.Availability.STARTING
+    val requestPermissions = LocalRequestPermissions.current
     SpectraScreen(
         title = "Bluetooth",
         actions = {
@@ -203,6 +208,8 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
         searchPlaceholder = tr("Name, company or address"),
         overlay = {
             when {
+                // Coming up is not a fault: nothing is crossed out for the second it takes.
+                heard.isEmpty() && starting -> EmptyState(Icons.Rounded.Bluetooth, tr("Starting Bluetooth…"), tr("This takes a second."), busy = true)
                 heard.isEmpty() && state is DeviceBleScanner.State.Unavailable -> EmptyState(
                     Icons.Rounded.BluetoothDisabled,
                     unavailableTitle(state.why),
@@ -212,6 +219,8 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
                         DeviceBleScanner.Availability.UNSUPPORTED -> tr("This phone has no Bluetooth Low Energy.")
                         DeviceBleScanner.Availability.STARTING -> tr("Starting Bluetooth…")
                     },
+                    action = if (state.why == DeviceBleScanner.Availability.UNAUTHORIZED) tr("Allow access") else null,
+                    onAction = if (state.why == DeviceBleScanner.Availability.UNAUTHORIZED) requestPermissions else null,
                 )
                 heard.isEmpty() && state is DeviceBleScanner.State.Scanning -> EmptyState(
                     Icons.AutoMirrored.Rounded.BluetoothSearching,
@@ -248,8 +257,8 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
                         is DeviceBleScanner.State.Unavailable -> unavailableTitle(state.why)
                     },
                     detail = if (nearby == heard.size) tr("Nearby: %d", nearby) else tr("Nearby: %d · seen: %d", nearby, heard.size),
-                    tint = if (state is DeviceBleScanner.State.Unavailable) Spectra.colors.warning else MaterialTheme.colorScheme.primary,
-                    busy = ble.isScanning,
+                    tint = if (state is DeviceBleScanner.State.Unavailable && !starting) Spectra.colors.warning else MaterialTheme.colorScheme.primary,
+                    busy = ble.isScanning || starting,
                     onClick = {
                         if (ble.isScanning) ble.stop() else if (state !is DeviceBleScanner.State.Unavailable) ble.start()
                     },
@@ -270,7 +279,7 @@ fun BluetoothScreen(model: SpectraModel, nav: Navigator) {
         val rankedTrackers = trackers.sortedByDescending { it.second.level }
         val shownTrackers = if (trackersOpen) rankedTrackers else rankedTrackers.filter { it.second.level != TrackerAssessment.Level.INFO }
         val toggleTrackers = { trackersOpen = !trackersOpen }
-        val trackersTint: @Composable () -> Color = { if (alarming) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant }
+        val trackersTint: @Composable () -> Color = { trackers.map { it.second.weight }.worst().color() }
         val trackersTrailing: @Composable RowScope.() -> Unit = {
             Text(
                 if (trackersOpen) tr("Fold") else tr("All %d", trackers.size),
@@ -370,7 +379,7 @@ private fun TrackerRow(device: BleDevice, assessment: TrackerAssessment, onClick
         title = tr(assessment.kind.label),
         subtitle = detail,
         detail = device.address,
-        alert = assessment.level == TrackerAssessment.Level.ALERT,
+        weight = assessment.weight,
         leading = { DeviceArtView(DeviceArt.TAG, size = 40.dp) },
         trailing = { SignalTrailing(device.rssi, true, device.samples.map { it.rssi }) },
         onClick = onClick,
@@ -477,16 +486,32 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
             val tag = TrackerDetector.assess(device, now)
             StageHeader(
                 art = device.art,
-                needsAttention = tag?.level == TrackerAssessment.Level.ALERT,
+                weight = tag?.weight,
                 scanning = false,
                 title = device.shownName(),
                 about = device.companyName?.takeIf { it != device.displayName }.orEmpty(),
                 marks = listOfNotNull(
-                    tag?.let { tr(it.kind.label) to (it.level == TrackerAssessment.Level.ALERT) },
-                    (tr("Sensor") to false).takeIf { device.isSpectraSensor },
-                    (tr("Classic") to false).takeIf { device.transport == BleDevice.Transport.CLASSIC },
+                    tag?.let { tr(it.kind.label) to it.weight.takeIf { weight -> weight.asksForAction } },
+                    (tr("Sensor") to null).takeIf { device.isSpectraSensor },
+                    (tr("Classic") to null).takeIf { device.transport == BleDevice.Transport.CLASSIC },
                 ).filter { it.first != device.shownName() },
                 symbol = Icons.Rounded.Bluetooth.takeIf { device.art == DeviceArt.UNKNOWN },
+            )
+        }
+        // First: who opens a tag wants to know whether to worry.
+        TrackerDetector.assess(device, now)?.let { tag ->
+            val minutes = (tag.presentFor / 60_000).toInt()
+            card(
+                header = tr("Tracker"),
+                key = "tracker",
+                footer = tr("A phone cannot tell a tag in your bag from one in the bag next to you. Only its staying with you as you move does."),
+                rows = buildList {
+                    add { NoteRow(tr(tag.advice), tag.weight) }
+                    if (tr(tag.kind.label) != device.shownName()) add { InfoRow(tr("Kind"), tr(tag.kind.label)) }
+                    tag.ownerLabel?.let { add { InfoRow(tr("Owner"), tr(it)) } }
+                    tag.batteryLabel?.let { add { InfoRow(tr("Battery"), tr(it)) } }
+                    add { InfoRow(tr("Near you for"), if (minutes >= 1) tr("%d min", minutes) else tr("under a minute")) }
+                },
             )
         }
         freeCard("signal") {
@@ -507,7 +532,7 @@ fun BleDetail(model: SpectraModel, nav: Navigator, address: String, entryId: Str
                 )
             }
             Text(
-                tr("avg %d · min %d · max %d", device.averageRssi, device.weakestRssi, device.strongestRssi),
+                tr("avg %d · min %d · max %d dBm", device.averageRssi, device.weakestRssi, device.strongestRssi),
                 style = MaterialTheme.typography.bodySmall.merge(Tabular),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

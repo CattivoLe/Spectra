@@ -167,6 +167,22 @@ nonisolated struct CheckupAction: Codable, Equatable, Sendable, Identifiable {
     var knownWeight: CheckupWeight? { CheckupWeight(rawValue: weight) }
 }
 
+/// What was an action until another look found it put right.
+nonisolated struct CheckupFix: Codable, Equatable, Sendable, Identifiable {
+    var rule: String
+    /// How urgent it was.
+    var weight: String
+    /// The devices it was put right on; empty for a rule that is not about a device.
+    var subjects: [CheckupSubject]
+    var value: String?
+    /// Unix milliseconds.
+    var at: Int
+
+    var id: String { rule }
+    var date: Date { Date(milliseconds: at) }
+    var action: CheckupAction { CheckupAction(rule: rule, weight: weight, subjects: subjects, value: value) }
+}
+
 nonisolated struct Checkup: Codable, Equatable, Sendable, Identifiable {
     var id: String
     /// Unix milliseconds.
@@ -183,6 +199,8 @@ nonisolated struct Checkup: Codable, Equatable, Sendable, Identifiable {
     /// so one that comes back later does not change it. Empty: all were there. Nil: recorded before this was kept, or on
     /// a network that cannot be told from another.
     var unseen: [[String]]?
+    /// What was put right since, by another look at it alone. Nil: nothing.
+    var fixed: [CheckupFix]?
 
     var finished: Date { Date(milliseconds: finishedAt) }
     var knownPlace: CheckupPlace { CheckupPlace(rawValue: place) ?? .none }

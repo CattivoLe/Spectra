@@ -1,5 +1,6 @@
 package cattivole.spectra.ui
 
+import androidx.compose.material3.Button
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.StrokeJoin
@@ -40,7 +41,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
@@ -106,7 +106,7 @@ fun SpeedTestScreen(model: SpectraModel, nav: Navigator) {
             if (fresh) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(tr("Not measured yet"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    FilledTonalButton(onClick = tester::start) { Text(tr("Start")) }
+                    Button(onClick = tester::start) { Text(tr("Start")) }
                 }
                 return@freeCard
             }

@@ -7,8 +7,8 @@ struct VpnToggle: View {
     /// Off where the line stands in the section's footer.
     var showsText = true
 
-    @Environment(CurrentWiFi.self) private var wifi
     @AppStorage(ProbeRoute.cellularKey) private var cellular = false
+    @AppStorage(ProbeRoute.cellularIsAutomaticKey) private var cellularIsAutomatic = true
 
     static let onText: LocalizedStringKey = "Speed, external address and countries are measured through the VPN tunnel."
     static let offText: LocalizedStringKey = "The VPN is bypassed: the check measures the Wi-Fi or Ethernet connection itself."
@@ -24,14 +24,10 @@ struct VpnToggle: View {
             set: { chosen in
                 viaVpn = chosen == .vpn
                 cellular = chosen == .cellular
+                cellularIsAutomatic = false
             }
         )
     }
-
-    // Shared by every screen with this switch, and once per launch: a row appears again on each scroll,
-    // and must not undo what the person chose.
-    private static var autoSwitchedToCellular = false
-    private static var synced = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -44,27 +40,10 @@ struct VpnToggle: View {
             if showsText {
                 Text(Self.text(viaVpn: viaVpn, cellular: cellular))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .padding(.vertical, 2)
-        .onAppear {
-            guard !Self.synced else { return }
-            Self.synced = true
-            syncWithWifi()
-        }
-        .onChange(of: wifi.ssid) { syncWithWifi() }
-    }
-
-    private func syncWithWifi() {
-        let hasWifi = wifi.ssid != nil
-        if !hasWifi && !viaVpn && !cellular {
-            cellular = true
-            Self.autoSwitchedToCellular = true
-        } else if hasWifi && Self.autoSwitchedToCellular && cellular {
-            cellular = false
-            Self.autoSwitchedToCellular = false
-        }
     }
 }
 
@@ -103,7 +82,7 @@ struct LinkView: View {
                             .tint(SpectraStyle.accentText)
                         Text(linkText(probe.phase.isEmpty ? "Checking…" : probe.phase))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     .padding(.vertical, 4)
                 }
@@ -141,6 +120,7 @@ struct LinkView: View {
                         Text("Countries")
                     } footer: {
                         Text("A connection to port 443. A miss can be this network filtering the site, or the site being down. Tap a row to measure it again.")
+                            .footerText()
                     }
                 }
                 if !report.abroad.isEmpty || report.abroadNote != .none {
@@ -158,9 +138,10 @@ struct LinkView: View {
                         Label("Not checked yet", systemImage: "globe")
                     } description: {
                         Text("Run a check to see whether this network reaches the internet, how fast it is, which countries answer, and the path out.")
+                            .footerText()
                     } actions: {
                         Button("Check connection", action: probe.check)
-                            .buttonStyle(.spectraPill)
+                            .buttonStyle(.spectraMain)
                     }
                 }
                 .listRowBackground(Color.clear)
@@ -197,7 +178,7 @@ struct LinkView: View {
         SpectraList {
             Section {
                 Text(VpnToggle.text(viaVpn: saved.viaVpn, cellular: saved.viaCellular == true))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
             if report.status != nil {
                 if let access = report.access {
@@ -228,6 +209,7 @@ struct LinkView: View {
                         Text("Countries")
                     } footer: {
                         Text("A connection to port 443. A miss can be this network filtering the site, or the site being down.")
+                            .footerText()
                     }
                 }
                 if !report.abroad.isEmpty || report.abroadNote != .none {
@@ -254,14 +236,13 @@ struct LinkView: View {
                     CertificateDetailView(observation: observation)
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: observationSymbol(observation))
-                            .foregroundStyle(observationColor(observation))
+                        FindingMark(observation.sign)
                             .frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(observation.host)
                             Text(observation.issuer ?? observation.error ?? "")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -269,22 +250,13 @@ struct LinkView: View {
             }
             Text(tlsVerdict(check))
                 .font(.footnote)
-                .foregroundStyle(check.intercepted ? SpectraStyle.alertText : Color.secondary)
+                .foregroundStyle(check.intercepted ? DangerScale.intercepted.color : SpectraStyle.secondaryText)
         } header: {
             Text("HTTPS certificates")
         } footer: {
             Text("Four well-known sites are asked for their certificates without loading a page. A proxy, an antivirus or an attacker on the network has to sign them itself, and that shows here.")
+                .footerText()
         }
-    }
-
-    private func observationSymbol(_ observation: TLSObservation) -> String {
-        if observation.error != nil { return "questionmark.circle" }
-        return observation.trusted && observation.expected ? "checkmark.seal.fill" : "xmark.seal.fill"
-    }
-
-    private func observationColor(_ observation: TLSObservation) -> Color {
-        if observation.error != nil { return .secondary }
-        return observation.trusted && observation.expected ? SpectraStyle.accentText : SpectraStyle.alertText
     }
 
     private func tlsVerdict(_ check: TLSCheck) -> String {
@@ -318,18 +290,18 @@ struct LinkView: View {
             }
             Text(pathText(resolver.path(publicIP: publicIP)))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
             if let lies = resolver.liesAboutMissingNames {
                 Label {
                     Text(lies ? "Invents addresses for names that do not exist" : "Does not invent addresses for missing names")
                 } icon: {
-                    Image(systemName: lies ? "exclamationmark.triangle.fill" : "checkmark.circle")
-                        .foregroundStyle(lies ? SpectraStyle.caution : .secondary)
+                    FindingMark(lies ? DangerScale.inventedNames.sign : .fine)
                 }
                 .font(.subheadline)
             }
             if let compared = resolver.compared {
                 let substituted = resolver.substituted ?? []
+                let weight = substituted.map { DangerScale.substituted(local: $0.local) }.max()
                 Label {
                     if substituted.isEmpty {
                         Text("Answers match an independent resolver (\(compared) sites)")
@@ -342,27 +314,29 @@ struct LinkView: View {
                         }
                     }
                 } icon: {
-                    Image(systemName: substituted.isEmpty ? "checkmark.circle" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(substituted.isEmpty ? Color.secondary : substituted.contains { !$0.local } ? SpectraStyle.alertText : SpectraStyle.caution)
+                    FindingMark(weight?.sign ?? .fine, label: weight?.label)
                 }
                 .font(.subheadline)
             }
             if let doh = resolver.dohReachable {
                 LabeledContent("DNS over HTTPS") {
-                    Text(doh ? "Reachable" : "Blocked").foregroundStyle(doh ? Color.secondary : SpectraStyle.caution)
+                    Text(doh ? "Reachable" : "Blocked").foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             if let dot = resolver.dotReachable {
                 LabeledContent("DNS over TLS") {
-                    Text(dot ? "Reachable" : "Blocked").foregroundStyle(dot ? Color.secondary : SpectraStyle.caution)
+                    Text(dot ? "Reachable" : "Blocked").foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         } header: {
             Text("DNS")
         } footer: {
-            Text("The address the lookups come from is learned by resolving whoami.akamai.net; ipwho.is names its owner. Encrypted DNS is tried against Cloudflare over HTTPS and over TLS on port 853.")
-                + Text(verbatim: " ")
-                + Text("The answers for a few well-known sites are compared with Cloudflare's; an answer that differs counts as substituted only when the server there cannot show the site's certificate.")
+            Group {
+                Text("The address the lookups come from is learned by resolving whoami.akamai.net; ipwho.is names its owner. Encrypted DNS is tried against Cloudflare over HTTPS and over TLS on port 853.")
+                    + Text(verbatim: " ")
+                    + Text("The answers for a few well-known sites are compared with Cloudflare's; an answer that differs counts as substituted only when the server there cannot show the site's certificate.")
+            }
+            .footerText()
         }
     }
 
@@ -384,24 +358,26 @@ struct LinkView: View {
                             .font(.body.monospacedDigit().weight(.semibold))
                             .frame(width: 52, alignment: .leading)
                         Text(DiscoveredPort.serviceName(for: port.port))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                         Spacer(minLength: 8)
+                        if port.open { FindingMark(DangerScale.openPort(port.port).sign).font(.subheadline) }
                         Text(port.open ? LocalizedStringKey("port.open") : "Closed")
                             .font(.subheadline.weight(port.open ? .semibold : .regular))
-                            .foregroundStyle(port.open ? SpectraStyle.alertText : Color.secondary)
+                            .foregroundStyle((port.open ? DangerScale.openPort(port.port) : .tip).color)
+                            .accessibilityValue(Text(port.open ? DangerScale.openPort(port.port).label : ""))
                     }
                 }
                 if !exposure.ports.isEmpty {
                     Text(exposureSummary(exposure))
                         .font(.footnote)
-                        .foregroundStyle(exposure.openPorts.isEmpty ? Color.secondary : SpectraStyle.alertText)
+                        .foregroundStyle((DangerScale.openPorts(exposure.openPorts.map(\.port)) ?? .tip).color)
                 }
                 if exposure.note != .none {
                     Text(exposure.note == .busy
                          ? linkText("The lookup service is busy. Try again in a minute.")
                          : linkText("check-host.net could not be asked about some ports."))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             if live {
@@ -409,12 +385,12 @@ struct LinkView: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Asking check-host.net…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 } else if viaVpn {
                     Text("Through a VPN the public address belongs to the VPN server, so its ports say nothing about your router.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 } else {
                     Button(report.exposure == nil ? "Check ports from the internet" : "Check again", systemImage: "globe") {
                         probe.checkExposure()
@@ -422,7 +398,7 @@ struct LinkView: View {
                     .disabled(probe.running)
                     HStack(spacing: 10) {
                         Image(systemName: "number")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .frame(width: 22)
                         TextField("Another port", text: $extraPort)
                             .keyboardType(.numberPad)
@@ -448,6 +424,7 @@ struct LinkView: View {
             Text("Ports from the internet")
         } footer: {
             Text("check-host.net tries to connect to your public address on ten common ports, plus any you add, from one of its servers. An open port means your router forwards it to something inside.")
+                .footerText()
         }
     }
 
@@ -481,12 +458,13 @@ struct LinkView: View {
             if let detail = report.detail {
                 Text(linkText(detail))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         } header: {
             Text("Internet")
         } footer: {
             Text(checked(report.checkedAt))
+                .footerText()
         }
     }
 
@@ -515,7 +493,7 @@ struct LinkView: View {
             if address.warp {
                 Text("WARP is on")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -549,7 +527,7 @@ struct LinkView: View {
             if report.speedFailed {
                 Text("Could not measure the speed.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
             if saved == nil {
                 NavigationLink {
@@ -561,11 +539,14 @@ struct LinkView: View {
         } header: {
             Text("Speed")
         } footer: {
-            if report.speed?.isFull == true {
-                Text("From the full speed test: several streams for eight seconds each way.")
-            } else {
-                Text("A few seconds of traffic to Cloudflare. It is a snapshot, not a full test.")
+            Group {
+                if report.speed?.isFull == true {
+                    Text("From the full speed test: several streams for eight seconds each way.")
+                } else {
+                    Text("A few seconds of traffic to Cloudflare. It is a snapshot, not a full test.")
+                }
             }
+            .footerText()
         }
     }
 
@@ -599,7 +580,7 @@ struct LinkView: View {
             if let text = note(report.abroadNote) {
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         } header: {
             Text("From abroad")
@@ -607,6 +588,7 @@ struct LinkView: View {
             Text(live
                  ? "A phone behind a router usually does not answer pings from the internet. A reply means the public address answered. Tap a row to ask that server again."
                  : "A phone behind a router usually does not answer pings from the internet. A reply means the public address answered.")
+                .footerText()
         }
     }
 
@@ -616,11 +598,11 @@ struct LinkView: View {
             if trace.unavailable {
                 Text("This device would not send the trace probes.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             } else if trace.hops.isEmpty {
                 Text("No hop answered.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             } else {
                 ForEach(Array(trace.hops.enumerated()), id: \.offset) { index, hop in
                     TraceHopRow(number: index + 1, hop: hop, isTarget: hop.address == trace.target)
@@ -630,6 +612,7 @@ struct LinkView: View {
             Text("Path from here to \(trace.target)")
         } footer: {
             Text("Each router on the way answers when a probe runs out of hops, which names it. A star is a router that stays silent; it still forwards traffic.")
+                .footerText()
         }
     }
 
@@ -641,19 +624,20 @@ struct LinkView: View {
             if let text = note(report.traceNote) {
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         } header: {
             Text("Paths toward this address")
         } footer: {
             Text("Measured by servers in other countries, toward this network's public address: the way in, while the section above is the way out. Tap a server to see every hop.")
+                .footerText()
         }
     }
 
     private func probeRow(_ title: LocalizedStringKey, _ result: ProbeResult, down: String) -> some View {
         LabeledContent(title) {
             Text(result.ok ? probeValue(result) : linkText(down))
-                .foregroundStyle(result.ok ? Color.secondary : SpectraStyle.caution)
+                .foregroundStyle(result.ok ? SpectraStyle.secondaryText : SpectraStyle.caution)
                 .monospacedDigit()
         }
     }
@@ -670,7 +654,7 @@ struct RegionRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(region.host)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
             Spacer(minLength: 8)
             PingValue(text: region.ok ? millis(region.millis ?? 0) : linkText("No route"), ok: region.ok, busy: busy)
@@ -703,7 +687,7 @@ private struct PingValue: View {
     var body: some View {
         ZStack(alignment: .trailing) {
             Text(text)
-                .foregroundStyle(ok ? SpectraStyle.accentText : .secondary)
+                .foregroundStyle(ok ? SpectraStyle.accentText : SpectraStyle.secondaryText)
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
@@ -729,13 +713,13 @@ struct RemoteRow: View {
                 Text(place(trace.code, trace.city))
                 Text(outcome)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 if !expanded {
                     let path = LinkParse.compactPath(trace.hops)
                     if !path.isEmpty {
                         Text(path)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .monospaced()
                     }
                 }
@@ -764,17 +748,17 @@ struct TraceHopRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: "\(number)")
                 .font((compact ? Font.caption : Font.subheadline).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .frame(width: 22, alignment: .trailing)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: hop.address ?? "*")
                     .font((compact ? Font.caption : Font.body).monospaced())
-                    .foregroundStyle(hop.address == nil ? .secondary : .primary)
+                    .foregroundStyle(hop.address == nil ? SpectraStyle.secondaryText : Color.primary)
                     .textSelection(.enabled)
                 if let name = hop.name {
                     Text(name)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .textSelection(.enabled)
                 }
             }
@@ -782,7 +766,7 @@ struct TraceHopRow: View {
             if let ms = hop.millis {
                 Text(millis(ms))
                     .font(compact ? .caption : .subheadline)
-                    .foregroundStyle(isTarget ? SpectraStyle.accentText : Color.secondary)
+                    .foregroundStyle(isTarget ? SpectraStyle.accentText : SpectraStyle.secondaryText)
                     .monospacedDigit()
             }
         }
@@ -846,9 +830,9 @@ func statusLabel(_ status: LinkStatus?) -> String {
 private func statusColor(_ status: LinkStatus?) -> Color {
     switch status {
     case .online: return SpectraStyle.accentText
-    case .captive, .lan: return SpectraStyle.caution
-    case .offline, .noNetwork: return SpectraStyle.alertText
-    case nil: return .secondary
+    // Something does not work; nobody is in danger. Red is for that.
+    case .captive, .lan, .offline, .noNetwork: return SpectraStyle.caution
+    case nil: return SpectraStyle.secondaryText
     }
 }
 

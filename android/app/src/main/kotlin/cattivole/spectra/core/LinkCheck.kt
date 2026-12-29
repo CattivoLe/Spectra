@@ -26,7 +26,7 @@ class LinkReport {
     var resolver: DnsReport? = null
     var exposure: ExposureReport? = null
 
-    /** The traffic light: full access, allow-list only, or nothing. */
+    /** What the connection lets through: full access, some services blocked, allow-list only, or nothing. */
     var access: AccessReport? = null
 }
 

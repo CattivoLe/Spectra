@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The phone, the router and the internet on one lit floor, joined by a line that is red where the way is cut.
+/// The phone, the router and the internet on one lit floor, joined by a line that is amber where the way is cut.
 struct InternetPathView: View {
     var path: InternetPath
     var routerName: String?
@@ -63,7 +63,7 @@ struct InternetPathView: View {
                             .font(.footnote.weight(.semibold))
                         Text(stop.note)
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -96,7 +96,8 @@ struct InternetPathView: View {
 
     private var dark: Bool { scheme == .dark }
     private var line: Color { Color(hex: dark ? 0x9ADDF0 : 0x1E8FBA) }
-    private var red: Color { Color(hex: dark ? 0xFF6A70 : 0xE0303A) }
+    /// No internet is a breakdown, not a danger: red is kept for that.
+    private var amber: Color { StageFloor(dark: dark).ink(.soon) ?? .clear }
 
     private func draw(_ stops: [Stop], in context: GraphicsContext) {
         let floor = StageFloor(dark: dark)
@@ -109,9 +110,9 @@ struct InternetPathView: View {
             stretch(index == 0 ? path.near : path.far, from: pair.0, to: pair.1, in: context)
         }
         for (index, stop) in stops.enumerated() {
-            // The light turns red under what cannot be reached.
+            // The light turns amber under what cannot be reached.
             let reached = index == 0 ? nil : (index == 1 ? path.near : path.far)
-            floor.stand(stop.art, at: stop.point, scale: stop.scale, glow: reached == .broken ? StageFloor.warm : StageFloor.cool, in: context)
+            floor.stand(stop.art, at: stop.point, scale: stop.scale, glow: reached == .broken ? StageFloor.amber : StageFloor.cool, in: context)
         }
     }
 
@@ -125,7 +126,7 @@ struct InternetPathView: View {
         case .works:
             glowing(path, line, in: context)
         case .partial:
-            context.stroke(path, with: .color(red.opacity(0.85)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: [7, 5]))
+            context.stroke(path, with: .color(amber.opacity(0.85)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: [7, 5]))
         case .broken:
             // Halfway between the drawings, not between their feet: the globe is wide.
             let left = from.x + 27 * from.scale, right = to.x - (to.art == .globe ? 26 : 28) * to.scale
@@ -135,13 +136,13 @@ struct InternetPathView: View {
             ends.addLine(to: CGPoint(x: middle.x - 9, y: middle.y))
             ends.move(to: CGPoint(x: middle.x + 9, y: middle.y))
             ends.addLine(to: to.point)
-            context.stroke(ends, with: .color(red.opacity(0.55)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+            context.stroke(ends, with: .color(amber.opacity(0.55)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
             var cross = Path()
             for side in [CGFloat(1), -1] {
                 cross.move(to: CGPoint(x: middle.x - 4, y: middle.y - 4 * side))
                 cross.addLine(to: CGPoint(x: middle.x + 4, y: middle.y + 4 * side))
             }
-            context.stroke(cross, with: .color(red), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+            context.stroke(cross, with: .color(amber), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
         }
     }
 

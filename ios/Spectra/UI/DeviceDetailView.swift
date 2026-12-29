@@ -146,7 +146,7 @@ struct DeviceDetailView: View {
 
     private func header(_ device: LANDevice) -> some View {
         VStack(spacing: 0) {
-            DeviceStage(art: device.art, needsAttention: device.needsAttention, scanning: device.portScanFraction != nil)
+            DeviceStage(art: device.art, weight: device.weight, scanning: device.portScanFraction != nil)
             Text(device.displayName)
                 .font(.title.weight(.bold))
                 .multilineTextAlignment(.center)
@@ -157,7 +157,7 @@ struct DeviceDetailView: View {
             if let about = device.identity.label.isEmpty ? device.manufacturer : device.identity.label {
                 Text(about)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
@@ -166,7 +166,7 @@ struct DeviceDetailView: View {
             if let note = device.note {
                 Text(note)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
@@ -178,35 +178,15 @@ struct DeviceDetailView: View {
     }
 
     private func marks(_ device: LANDevice) -> some View {
-        var words: [(LocalizedStringKey, Bool)] = []
-        if device.isLocalDevice { words.append(("This device", false)) }
-        if device.isGateway { words.append(("Gateway", false)) }
-        if let notable = device.notable { words.append((notable == .camera ? "Camera" : "IoT", false)) }
-        if device.isNew { words.append(("New", false)) }
-        if device.trust == .trusted { words.append(("Trusted", false)) }
-        if device.trust == .suspicious { words.append(("Suspicious", true)) }
-        return Group {
-            if !words.isEmpty {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) { marks(words) }
-                    VStack(spacing: 6) { marks(words) }
-                }
-                .padding(.top, 10)
-            }
-        }
-    }
-
-    private func marks(_ words: [(LocalizedStringKey, Bool)]) -> some View {
-        ForEach(Array(words.enumerated()), id: \.offset) { _, word in
-            Text(word.0)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(word.1 ? SpectraStyle.alertText : SpectraStyle.accentText)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .overlay { Capsule().strokeBorder(word.1 ? SpectraStyle.alertText.opacity(0.5) : SpectraStyle.accentText.opacity(0.35)) }
-        }
+        let standing = device.standing
+        var words: [(LocalizedStringKey, CheckupWeight?)] = []
+        if device.isLocalDevice { words.append(("This device", nil)) }
+        if device.isGateway { words.append(("Gateway", nil)) }
+        if let notable = device.notable { words.append((notable == .camera ? "Camera" : "IoT", nil)) }
+        if device.isNew { words.append(("New", device.trust == .unknown ? standing : nil)) }
+        if device.trust == .trusted { words.append(("Trusted", nil)) }
+        if device.trust == .suspicious { words.append(("Suspicious", standing)) }
+        return StageMarks(words: words.map { (Text($0.0), $0.1) })
     }
 
     /// The things most often wanted from a device: its web page, its picture, a fresh look at its ports.
@@ -215,7 +195,7 @@ struct DeviceDetailView: View {
         let stream = device.openPorts.lazy.compactMap { device.streamAddress($0.number) }.first
         let canWake = device.canWake(typed: labels.wakeAddress(for: device))
         // Side by side, or one under another when the text is too large for a third of the width.
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        let row = typeSize.needsRoom ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 10) {
             row {
                 if let page {
@@ -246,7 +226,7 @@ struct DeviceDetailView: View {
                 ProgressView(value: fraction) {
                     Text("Scanning ports…")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 .tint(SpectraStyle.accentText)
                 // The row is cut to a card's round corners: keep the bar clear of them.
@@ -256,7 +236,7 @@ struct DeviceDetailView: View {
             if waking, scanner.tvIsAsking {
                 Text("The TV is asking on its screen whether Spectra may control it. Choose Allow there.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
@@ -265,7 +245,7 @@ struct DeviceDetailView: View {
             if canWake, let woken {
                 Text(words(for: woken))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
@@ -338,27 +318,7 @@ struct DeviceDetailView: View {
     }
 
     private func action(_ title: LocalizedStringKey, _ symbol: String, run: @escaping () -> Void) -> some View {
-        let inside = typeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
-        return Button(action: run) {
-            inside {
-                Image(systemName: symbol)
-                    .font(.title3)
-                    .foregroundStyle(SpectraStyle.accentText)
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    // Not .primary: a borderless button paints that in the accent.
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 62)
-            .background(SpectraStyle.card, in: .rect(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.08)) }
-            .contentShape(.rect(cornerRadius: 20))
-        }
-        .buttonStyle(.borderless)
+        StageAction(title: title, symbol: symbol, run: run)
     }
 
     // MARK: Sections
@@ -368,7 +328,7 @@ struct DeviceDetailView: View {
             Section {
                 if device.portsScanned, device.openPorts.isEmpty {
                     Label("No open ports found", systemImage: "lock.shield")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .font(.subheadline)
                 }
                 if !device.openPorts.isEmpty || snapshot == nil {
@@ -394,14 +354,17 @@ struct DeviceDetailView: View {
                     if !device.openPorts.isEmpty { Text("\(device.openPorts.count) open") }
                 }
             } footer: {
-                if snapshot == nil {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if device.openPorts.contains(where: { device.webAddress($0.number) != nil }) {
-                            Text("Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.")
+                Group {
+                    if snapshot == nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if device.openPorts.contains(where: { device.webAddress($0.number) != nil }) {
+                                Text("Touch and hold a port with a web page to keep it in Web interfaces on the LAN tab.")
+                            }
+                            Text("Checks \(DiscoveredPort.commonPorts.count) common TCP ports, or every TCP port from 1 to 65535.")
                         }
-                        Text("Checks \(DiscoveredPort.commonPorts.count) common TCP ports, or every TCP port from 1 to 65535.")
                     }
                 }
+                .footerText()
             }
         }
     }
@@ -410,16 +373,17 @@ struct DeviceDetailView: View {
         if let url = device.webAddress(port.number) {
             let network = scanner.webLinkNetwork
             PortTile(
-                port: port, service: device.serviceName(of: port), kind: .web,
+                port: port, service: device.serviceName(of: port), kind: .web, weight: device.weight(ofPort: port.number),
                 kept: snapshot == nil && webLinks.link(for: device, port: port.number, network: network) != nil,
                 open: { openURL(url) },
                 toggleKept: snapshot == nil ? { webLinks.toggle(device, port: port.number, network: network) } : nil,
                 copy: { UIPasteboard.general.string = url.absoluteString }
             )
         } else if let stream = device.streamAddress(port.number) {
-            PortTile(port: port, service: device.serviceName(of: port), kind: .stream, open: { editableStreamURL = stream }, copy: { UIPasteboard.general.string = stream })
+            PortTile(port: port, service: device.serviceName(of: port), kind: .stream, weight: device.weight(ofPort: port.number),
+                     open: { editableStreamURL = stream }, copy: { UIPasteboard.general.string = stream })
         } else {
-            PortTile(port: port, service: device.serviceName(of: port))
+            PortTile(port: port, service: device.serviceName(of: port), weight: device.weight(ofPort: port.number))
         }
     }
 
@@ -530,7 +494,7 @@ struct DeviceDetailView: View {
             Text("MAC address")
             Text(words(for: help))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             switch help {
             case .asking:
@@ -572,19 +536,17 @@ struct DeviceDetailView: View {
                 if !table.supported {
                     Label {
                         Text("The router does not answer UPnP requests, so its forwardings cannot be listed from here.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     } icon: {
-                        Image(systemName: "questionmark.circle")
-                            .foregroundStyle(.secondary)
+                        FindingMark(.unknown)
                     }
                     .font(.subheadline)
                 } else if table.byHost.isEmpty {
                     Label {
                         Text("No ports are forwarded from the internet.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     } icon: {
-                        Image(systemName: "checkmark.shield.fill")
-                            .foregroundStyle(SpectraStyle.accentText)
+                        FindingMark(.fine)
                     }
                 } else {
                     ForEach(table.byHost, id: \.host) { group in
@@ -604,7 +566,7 @@ struct DeviceDetailView: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Asking the router…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 } else {
                     Button {
@@ -619,11 +581,13 @@ struct DeviceDetailView: View {
             Text("Port forwarding")
         } footer: {
             Text("Rules the router reports over UPnP. A rule added by hand in the router's own settings page can be missing here.")
+                .footerText()
         }
     }
 
     private func forwardingRow(_ mapping: PortMapping) -> some View {
         let target = scanner.devices[mapping.internalClient]
+        let weight = DangerScale.forward(mapping, to: target.map { CheckupHost($0, risks: [:]) })
         // At the accessibility sizes the target gets a line of its own.
         let large = typeSize.isAccessibilitySize
         let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
@@ -635,11 +599,10 @@ struct DeviceDetailView: View {
                     .fixedSize()
                 Image(systemName: "arrow.right")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 if large {
                     Spacer(minLength: 0)
-                    Image(systemName: "globe")
-                        .foregroundStyle(SpectraStyle.alertText)
+                    FindingMark(weight)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -648,14 +611,13 @@ struct DeviceDetailView: View {
                 if let description = mapping.description, !description.isEmpty {
                     Text(description)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .lineLimit(large ? nil : 1)
                 }
             }
             if !large {
                 Spacer(minLength: 0)
-                Image(systemName: "globe")
-                    .foregroundStyle(SpectraStyle.alertText)
+                FindingMark(weight)
             }
         }
     }
@@ -668,10 +630,9 @@ struct DeviceDetailView: View {
             if findings.isEmpty {
                 Label {
                     Text(device.openPorts.isEmpty ? "No open ports, nothing to assess." : "No known risks on the open ports.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 } icon: {
-                    Image(systemName: "checkmark.shield.fill")
-                        .foregroundStyle(SpectraStyle.accentText)
+                    FindingMark(.fine)
                 }
             } else {
                 ForEach(findings) { finding in
@@ -682,28 +643,25 @@ struct DeviceDetailView: View {
             HStack {
                 Text("Security")
                 Spacer()
-                if let level = device.riskLevel, level >= .low {
-                    Text(level.label)
-                        .foregroundStyle(level >= .medium ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+                if let weight = device.riskWeight {
+                    Text(weight.label).foregroundStyle(weight.color)
                 }
             }
         } footer: {
             Text("Judged by which ports answer. The scan does not try passwords or exploits, so a service can be safer or worse than it looks here.")
+                .footerText()
         }
     }
 
-    /// Red for what needs attention, grey for what is only worth knowing.
+    /// The sign of its level, then the words.
     private func findingRow(_ finding: RiskFinding) -> some View {
-        let isBad = finding.level >= .medium
         let ports = Text(finding.ports.map(String.init).joined(separator: ", "))
             .font(.footnote.monospacedDigit().weight(.medium))
-            .foregroundStyle(isBad ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+            .foregroundStyle(finding.weight.color)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Circle()
-                .fill(isBad ? AnyShapeStyle(SpectraStyle.alert) : AnyShapeStyle(.tertiary))
-                .frame(width: 7, height: 7)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
-                .accessibilityLabel(Text(finding.level.label))
+            FindingMark(finding.weight)
+                .font(.subheadline)
+                .frame(width: 18)
             VStack(alignment: .leading, spacing: 3) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -719,7 +677,7 @@ struct DeviceDetailView: View {
                 }
                 Text(finding.detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -744,7 +702,7 @@ struct DeviceDetailView: View {
                             Text(question.label)
                             Text(failure.words)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                 }
@@ -761,6 +719,7 @@ struct DeviceDetailView: View {
                 Text("Known vulnerabilities")
             } footer: {
                 Text("Sent to nvd.nist.gov: \(questions.map { "«\($0.label)»" }.joined(separator: ", ")). Nothing else about the device or your network goes out. A model is found by its name, so an entry may already be fixed in the firmware this device runs; a program is found by its version.")
+                    .footerText()
             }
         }
     }

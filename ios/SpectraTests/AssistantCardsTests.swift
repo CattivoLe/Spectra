@@ -123,7 +123,7 @@ struct AssistantCardsTests {
         var open = router
         open.forwarding = .init(supported: true, rules: ["TCP 8080 → 192.168.1.64:80"])
         let after = AssistantCards.host(snapshot(hosts: [open]), ip: router.ip, now: now)
-        #expect(after.findings.contains { $0.risk == .critical && $0.text.contains("TCP 8080 → 192.168.1.64:80") })
+        #expect(after.findings.contains { $0.risk == .warning && $0.text.contains("TCP 8080 → 192.168.1.64:80") })
         #expect(!calls(after.steps).contains("check_port_forwarding"))
         let lan = AssistantCards.lan(snapshot(hosts: [open, camera]), now: now)
         #expect(!calls(lan.steps).contains("check_port_forwarding"))
@@ -146,13 +146,13 @@ struct AssistantCardsTests {
     }
 
     @Test func encryptionIsRanked() {
-        #expect(AssistantCards.securityLevel("Open") == .critical)
-        #expect(AssistantCards.securityLevel("WEP") == .critical)
-        #expect(AssistantCards.securityLevel("WPA") == .warning)
-        #expect(AssistantCards.securityLevel("WPA/WPA2") == .warning)
-        #expect(AssistantCards.securityLevel("WPA2") == .ok)
-        #expect(AssistantCards.securityLevel("WPA3") == .ok)
-        #expect(AssistantCards.securityLevel("Other") == .info)
+        #expect(AssistantCards.securityLevel("Open", isOwn: true) == .critical)
+        #expect(AssistantCards.securityLevel("WEP", isOwn: true) == .critical)
+        #expect(AssistantCards.securityLevel("WPA", isOwn: true) == .warning)
+        #expect(AssistantCards.securityLevel("WPA/WPA2", isOwn: true) == .info)
+        #expect(AssistantCards.securityLevel("WPA2", isOwn: true) == .ok)
+        #expect(AssistantCards.securityLevel("WPA3", isOwn: true) == .ok)
+        #expect(AssistantCards.securityLevel("Other", isOwn: true) == .info)
     }
 
     @Test func aNetworkCardTakesOnlyItsOwnThreats() {
@@ -181,8 +181,11 @@ struct AssistantCardsTests {
         var s = AssistantSnapshot()
         s.wifi = [open]
         let facts = AssistantCards.wifi(s, bssid: open.bssid, now: now)
-        #expect(facts.findings.first?.risk == .critical)
-        #expect(facts.findings.contains { $0.text == String(localized: "Without the sensor: no clients or deauth frames are seen.") })
+        // A neighbour's network cannot be fixed; one's own can.
+        #expect(facts.findings.first?.risk == .warning)
+        s.wifi[0].isOwn = true
+        #expect(AssistantCards.wifi(s, bssid: open.bssid, now: now).findings.first?.risk == .critical)
+        #expect(facts.findings.contains { $0.text == String(localized: "Without the sensor: connected devices and disconnect commands are not seen.") })
         #expect(calls(facts.steps) == ["scan_wifi"])
     }
 
@@ -217,6 +220,11 @@ struct AssistantCardsTests {
         let facts = AssistantCards.bluetooth(s, id: Self.tagID, now: now)
         #expect(facts.findings.first?.risk == .warning)
         #expect(!facts.findings.contains { $0.text.contains("..") })
+        // A tag that cannot say whether its owner is near is not called lost.
+        s.bluetooth[0].away = nil
+        let unsure = AssistantCards.bluetooth(s, id: Self.tagID, now: now).findings
+        #expect(!unsure.contains { $0.risk <= .warning })
+        #expect(unsure.contains { $0.text == String(localized: "\("Find My tag") nearby for \(25) min; it cannot say whether its owner is near.") })
     }
 
     @Test func aDeviceIsOfferedForAReadUntilItIsRead() {

@@ -34,7 +34,7 @@ struct AssistantCardView: View {
                 dismiss()
                 return
             }
-            // "Continue" in the Assistant tab's list: the stopped text is picked up as the card opens.
+            // "Continue" in the Checkup tab's list: the stopped text is picked up as the card opens.
             card = runner.takeContinue(id) ? runner.resume(loaded) : loaded
             folderName = await assistant.folderName(of: id)
         }
@@ -74,7 +74,10 @@ struct AssistantCardView: View {
                     } header: {
                         Text(entry.label)
                     } footer: {
-                        if let timing = timing(entry) { Text(timing) }
+                        Group {
+                            if let timing = timing(entry) { Text(timing) }
+                        }
+                        .footerText()
                     }
                 }
             }
@@ -89,6 +92,7 @@ struct AssistantCardView: View {
                     }
                 } footer: {
                     Text("A saved summary shows what was found then. A new one reads the current data.")
+                        .footerText()
                 }
             }
         }
@@ -98,7 +102,7 @@ struct AssistantCardView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text(facts.title).font(.headline).lineLimit(1)
-                    Text(subtitle(card)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle(card)).font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(1)
                 }
             }
             if card.busy {
@@ -140,9 +144,12 @@ struct AssistantCardView: View {
             } header: {
                 Text("Ask the model")
             } footer: {
-                let parts = [offers.contains(.deep) ? String(localized: "Deep analysis reads everything around this subject and writes at length: it takes a few minutes.") : nil,
-                             webHint(card)].compactMap { $0 }
-                if !parts.isEmpty { Text(parts.joined(separator: " ")) }
+                Group {
+                    let parts = [offers.contains(.deep) ? String(localized: "Deep analysis reads everything around this subject and writes at length: it takes a few minutes.") : nil,
+                                 webHint(card)].compactMap { $0 }
+                    if !parts.isEmpty { Text(parts.joined(separator: " ")) }
+                }
+                .footerText()
             }
         }
     }
@@ -156,9 +163,9 @@ struct AssistantCardView: View {
         guard let subject = card.subject, runner?.searchesWeb(subject) == true else { return nil }
         let web = assistant.web
         if !web.isEnabled {
-            return String(localized: "With the internet on (Assistant tab → ⋯ → Internet), both also search the web for this device's model and known problems.")
+            return String(localized: "With the internet on (Checkup tab → ⋯ → Internet), both also search the web for this device's model and known problems.")
         }
-        if !web.isReady { return String(localized: "The web search is not set up: Assistant tab → ⋯ → Internet.") }
+        if !web.isReady { return String(localized: "The web search is not set up: Checkup tab → ⋯ → Internet.") }
         return web.confirmEachSearch ? String(localized: "Both also search the web through \(web.provider.title); you see the query first.")
                                      : String(localized: "Both also search the web through \(web.provider.title).")
     }
@@ -183,18 +190,18 @@ struct AssistantCardView: View {
 extension CardRisk {
     var color: Color {
         switch self {
-        case .critical: SpectraStyle.alertText
-        case .warning: SpectraStyle.caution
-        case .info: SpectraStyle.accentText
+        case .critical: CheckupWeight.now.color
+        case .warning: CheckupWeight.soon.color
+        case .info: CheckupWeight.tip.color
         case .ok: SpectraStyle.accentText
         }
     }
 
     var label: String {
         switch self {
-        case .critical: String(localized: "Critical")
-        case .warning: String(localized: "Attention")
-        case .info: String(localized: "Note")
+        case .critical: CheckupWeight.now.label
+        case .warning: CheckupWeight.soon.label
+        case .info: CheckupWeight.tip.label
         case .ok: String(localized: "Fine")
         }
     }
@@ -205,7 +212,7 @@ private struct FindingRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Circle().fill(finding.risk.color).frame(width: 10, height: 10)
+            FindingMark(finding.risk.sign).font(.subheadline).frame(width: 18)
             Text(finding.text).font(.subheadline)
         }
         .accessibilityElement(children: .combine)
@@ -226,7 +233,7 @@ private struct CheckRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.label).font(.subheadline)
                 let note = entry.state == .stopped ? String(localized: "Stopped") : entry.text
-                if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if !note.isEmpty { Text(note).font(.caption).foregroundStyle(SpectraStyle.secondaryText) }
             }
         }
     }
@@ -251,11 +258,11 @@ private struct EntryText: View {
             } else if entry.text.isEmpty && entry.active {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text(waiting).font(.caption).foregroundStyle(.secondary)
+                    Text(waiting).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                 }
             } else {
                 AssistantMarkdownView(text: entry.text)
-                if entry.state == .stopped { Text("Stopped").font(.caption).foregroundStyle(.secondary) }
+                if entry.state == .stopped { Text("Stopped").font(.caption).foregroundStyle(SpectraStyle.secondaryText) }
             }
             if let web = entry.web, !web.results.isEmpty, !entry.active { WebSources(web: web) }
         }
@@ -278,7 +285,7 @@ private struct WebLine: View {
         if let text {
             HStack(spacing: 8) {
                 if entry.webBusy { ProgressView().controlSize(.mini) } else { Image(systemName: "globe").foregroundStyle(.tint) }
-                Text(text).font(.caption).foregroundStyle(.secondary)
+                Text(text).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -298,7 +305,7 @@ private struct WebSources: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Sources").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Sources").font(.caption.weight(.semibold)).foregroundStyle(SpectraStyle.secondaryText)
             ForEach(web.usedSourceIndices.filter { web.results.indices.contains($0) }, id: \.self) { index in
                 let result = web.results[index]
                 Link(destination: result.url) {
@@ -306,7 +313,7 @@ private struct WebSources: View {
                         Text("[\(index + 1)]").font(.caption.monospacedDigit())
                         VStack(alignment: .leading, spacing: 1) {
                             Text(result.title).font(.caption).lineLimit(2).foregroundStyle(.primary)
-                            Text(result.url.host() ?? "").font(.caption2).foregroundStyle(.secondary)
+                            Text(result.url.host() ?? "").font(.caption2).foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                 }

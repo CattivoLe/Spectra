@@ -31,9 +31,12 @@ struct WebLinksView: View {
                         group.label.map { Text(verbatim: $0) } ?? Text("Other network")
                     }
                 } footer: {
-                    if group.id == groups.last?.id {
-                        Text("Opens while the phone is on the same network. When the router gives a device another address, the next LAN scan updates its link.")
+                    Group {
+                        if group.id == groups.last?.id {
+                            Text("Opens while the phone is on the same network. When the router gives a device another address, the next LAN scan updates its link.")
+                        }
                     }
+                    .footerText()
                 }
             }
         }
@@ -42,7 +45,7 @@ struct WebLinksView: View {
                 ContentUnavailableView(
                     "No web interfaces",
                     systemImage: "bookmark",
-                    description: Text("Open a device on the LAN tab, then touch and hold a port that has a web page.")
+                    description: Text("Open a device on the LAN tab, then touch and hold a port that has a web page.").foregroundStyle(SpectraStyle.secondaryText)
                 )
             }
         }
@@ -96,7 +99,7 @@ struct WebLinksView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     Spacer(minLength: 8)
                     if !editMode.isEditing {
@@ -261,7 +264,7 @@ private struct WebLinkEditor: View {
                 .accessibilityLabel(title)
             Text(title)
                 .font(.caption2)
-                .foregroundStyle(icon == id ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .foregroundStyle(icon == id ? AnyShapeStyle(.primary) : AnyShapeStyle(SpectraStyle.secondaryText))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .accessibilityHidden(true)

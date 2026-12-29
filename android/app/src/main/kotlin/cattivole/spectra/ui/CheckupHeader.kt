@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -44,12 +41,14 @@ import androidx.lifecycle.withResumed
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.assistant.ui.AssistantNav
 import cattivole.spectra.core.CheckupBlock
+import cattivole.spectra.core.CheckupProgress
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRules
 import cattivole.spectra.core.CheckupSceneLayout
 import cattivole.spectra.core.CheckupVerdict
+import cattivole.spectra.core.sign
 
-/** The checkup at the top of the Assistant tab: the scene and the card under it. */
+/** The checkup at the top of the Checkup tab: the scene and the card under it. */
 fun LazyListScope.checkupHeader(model: SpectraModel, nav: AssistantNav) {
     val running = model.checkup.running
     val latest = model.checkups.latest
@@ -169,8 +168,14 @@ private fun StateRow(model: SpectraModel, latest: CheckupRecord?, nav: Assistant
                 if (opens) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!running) {
+                val progress = latest?.let(model.checkups::progress)
                 Text(
-                    latest?.let(::detail) ?: tr("Your network, connection, Bluetooth and this phone in one go"),
+                    latest?.let { detail(it, progress) } ?: tr("Your network, connection, Bluetooth and this phone in one go"),
+                    style = MaterialTheme.typography.bodySmall.merge(Tabular),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (progress != null) Text(
+                    progress.title(),
                     style = MaterialTheme.typography.bodySmall.merge(Tabular),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -186,7 +191,7 @@ private fun StateRow(model: SpectraModel, latest: CheckupRecord?, nav: Assistant
                     Text(tr("Stop"), maxLines = 1, softWrap = false)
                 }
             }
-            latest == null -> FilledTonalButton(onClick = start, enabled = !model.stay.running) { Text(tr("Start##checkup"), maxLines = 1, softWrap = false) }
+            latest == null -> Button(onClick = start, enabled = !model.stay.running) { Text(tr("Start##checkup"), maxLines = 1, softWrap = false) }
             else -> FilledTonalIconButton(onClick = start, enabled = !model.stay.running) { Icon(Icons.Rounded.Refresh, contentDescription = tr("Repeat the checkup")) }
         }
     }
@@ -218,8 +223,9 @@ private fun LastLine(text: String, onOpen: () -> Unit) {
     }
 }
 
-private fun detail(record: CheckupRecord): String = when (CheckupRules.verdict(record)) {
-    CheckupVerdict.ACT, CheckupVerdict.IMPROVE -> tr("%s · to fix: %d", dayTime(record.finishedAt), CheckupRules.fixes(record).size)
+private fun detail(record: CheckupRecord, progress: CheckupProgress?): String = when (CheckupRules.verdict(record)) {
+    // The progress says how many are left.
+    CheckupVerdict.ACT, CheckupVerdict.IMPROVE -> if (progress != null) dayTime(record.finishedAt) else tr("%s · to fix: %d", dayTime(record.finishedAt), CheckupRules.fixes(record).size)
     CheckupVerdict.INCOMPLETE, CheckupVerdict.CLEAR ->
         tr("%s · checked %d of %d", dayTime(record.finishedAt), record.doneCount, CheckupBlock.entries.size)
 }
@@ -240,12 +246,5 @@ private val SIGN = 30.dp
 /** The verdict's sign: a shape as well as a colour, and never green. */
 @Composable
 internal fun VerdictSign(verdict: CheckupVerdict, size: Dp = SIGN) {
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val (icon, tint) = when (verdict) {
-        CheckupVerdict.ACT -> Icons.Rounded.Report to Spectra.colors.danger
-        CheckupVerdict.IMPROVE -> Icons.Rounded.Warning to Spectra.colors.warning
-        CheckupVerdict.INCOMPLETE -> Icons.AutoMirrored.Rounded.Help to quiet
-        CheckupVerdict.CLEAR -> Icons.Rounded.CheckCircle to MaterialTheme.colorScheme.primary
-    }
-    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+    FindingMark(verdict.sign, size = size)
 }

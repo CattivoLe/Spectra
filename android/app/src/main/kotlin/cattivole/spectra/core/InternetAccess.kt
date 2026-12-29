@@ -18,7 +18,7 @@ enum class ProbeRoute {
 /** Whether one site answered over HTTPS, and how fast. */
 data class ResourceReach(val host: String, val ok: Boolean, val millis: Int?)
 
-/** The traffic light: what this connection lets through. */
+/** What this connection lets through. */
 enum class InternetAccess {
     /** Foreign sites open and so do the services that are often blocked. */
     FULL,

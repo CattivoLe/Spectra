@@ -5,7 +5,7 @@ import Foundation
 /// for in a finished one. In step with CheckupReport.kt.
 nonisolated struct CheckupReport: Equatable, Sendable {
     struct Section: Equatable, Sendable {
-        enum Kind: Equatable, Sendable { case header, verdict, fixes, comparison, checked, unchecked, hidden, footer }
+        enum Kind: Equatable, Sendable { case header, verdict, fixes, fixed, comparison, checked, unchecked, hidden, footer }
 
         var kind: Kind
         var heading: String?
@@ -38,7 +38,7 @@ extension CheckupReport {
     init(_ checkup: Checkup, comparison: CheckupComparison?, showsNames: Bool, system: String, version: String,
          locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) {
         let changed = comparison.map { $0.fixed + $0.new + $0.gone } ?? []
-        var names = CheckupReportNames(showsNames: showsNames, of: CheckupRules.visible(checkup).flatMap(\.subjects) + changed.compactMap(\.subject))
+        var names = CheckupReportNames(showsNames: showsNames, of: (CheckupRules.visible(checkup) + (checkup.fixed ?? []).map(\.action)).flatMap(\.subjects) + changed.compactMap(\.subject))
         let date = Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: timeZone).day().month(.wide).year()
         title = String(localized: "Network and phone checkup")
         day = checkup.finished.formatted(date)
@@ -54,6 +54,11 @@ extension CheckupReport {
         ])
         let fixes = Section(kind: .fixes, heading: String(localized: "What to fix"),
                             lines: CheckupRules.visible(checkup).flatMap { Self.lines($0, place: checkup.knownPlace, &names) })
+        let fixed = Section(kind: .fixed, heading: String(localized: "Fixed after the checkup"), lines: (checkup.fixed ?? []).map { fix in
+            var action = fix.action
+            action.subjects = names.shown(fix.subjects)
+            return .item(CheckupTexts.title(action))
+        })
         let changes = Section(kind: .comparison, heading: String(localized: "Since the last checkup"),
                               lines: comparison.map { Self.lines($0, &names) { $0.formatted(date) } } ?? [])
         let checked = Section(kind: .checked, heading: String(localized: "What was checked"),
@@ -69,7 +74,7 @@ extension CheckupReport {
         let footer = Section(kind: .footer, lines: [
             .text(String(localized: "Made by the app on this phone from what it can see. It is not a professional assessment.")),
         ])
-        sections = [header, verdict, fixes, changes, checked, unchecked, hidden, footer].filter { !$0.lines.isEmpty }
+        sections = [header, verdict, fixes, fixed, changes, checked, unchecked, hidden, footer].filter { !$0.lines.isEmpty }
     }
 
     private static func lines(_ action: CheckupAction, place: CheckupPlace, _ names: inout CheckupReportNames) -> [Line] {
@@ -88,13 +93,13 @@ extension CheckupReport {
 
     /// Empty when there is nothing to compare with.
     private static func lines(_ comparison: CheckupComparison, _ names: inout CheckupReportNames, day: (Date) -> String) -> [Line] {
+        guard comparison.isWorthShowing else { return [] }
         let lists = [
             (String(localized: "Fixed"), comparison.fixed, true),
             (String(localized: "checkup.compare.new", defaultValue: "New"), comparison.new, false),
             // The report is of its day, even of the last checkup.
             (CheckupTexts.gone(isCurrent: false), comparison.gone, true),
         ].filter { !$0.1.isEmpty }
-        guard comparison.since != nil || !lists.isEmpty else { return [] }
         var lines: [Line] = [.text(CheckupTexts.comparison(comparison, day: day))]
         for (label, changes, ofThen) in lists {
             lines.append(.label(label))

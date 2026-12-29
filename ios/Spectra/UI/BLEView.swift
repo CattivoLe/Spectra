@@ -100,7 +100,7 @@ private struct BLEDeviceList: View {
         return scanner.devices.values.filter { $0.isNearby(at: now) }.map { device in
             BLESceneLayout.Device(
                 id: device.id, art: device.art, rssi: device.orderRSSI, hasName: device.hasOwnName,
-                tracker: TrackerDetector.assess(device, now: now)?.level
+                tracker: TrackerDetector.assess(device, now: now)?.weight
             )
         }
     }
@@ -156,7 +156,7 @@ private struct BLEDeviceList: View {
                     if scanner.devices.isEmpty {
                         Text("Devices appear as their advertisements arrive.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .frame(maxWidth: .infinity)
                             .multilineTextAlignment(.center)
                             .listRowBackground(Color.clear)
@@ -167,6 +167,7 @@ private struct BLEDeviceList: View {
             }
             if !trackers.isEmpty, search.isEmpty {
                 let alarming = trackers.contains { $0.assessment.level == .alert }
+                let worst = trackers.map(\.assessment.weight).max() ?? .tip
                 // Tags near their owners are everyday keys and bags: folded away unless asked for, the alarming ones stay.
                 let shown = trackersOpen ? trackers : trackers.filter { $0.assessment.level != .info }
                 Section {
@@ -189,7 +190,7 @@ private struct BLEDeviceList: View {
                             } icon: {
                                 Image(systemName: "tag.fill")
                             }
-                            .foregroundStyle(alarming ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(worst.color)
                             Spacer()
                             if trackersOpen || shown.count < trackers.count {
                                 HStack(spacing: 4) {
@@ -209,11 +210,14 @@ private struct BLEDeviceList: View {
                     }
                     .buttonStyle(.plain)
                 } footer: {
-                    if alarming {
-                        Text("A tag away from its owner has stayed near you for a while. Move somewhere else and check whether it is still here.")
-                    } else if trackersOpen {
-                        Text("Tile, Samsung SmartTag, Chipolo and Find My Device tags report their position through other people's phones. One near its owner is just someone's keys.")
+                    Group {
+                        if alarming {
+                            Text("A tag away from its owner has stayed near you for a while. Move somewhere else and check whether it is still here.")
+                        } else if trackersOpen {
+                            Text("Tile, Samsung SmartTag, Chipolo and Find My Device tags report their position through other people's phones. One near its owner is just someone's keys.")
+                        }
                     }
+                    .footerText()
                 }
             }
             if !watching.isEmpty {
@@ -253,6 +257,7 @@ private struct BLEDeviceList: View {
                     }
                 } footer: {
                     Text("iOS hears Bluetooth Low Energy advertisements only and hides the hardware address. It also withholds Apple's own advertisement data from apps, so AirTags show up as unknown devices; iOS itself warns when an AirTag that is not yours travels with you.")
+                        .footerText()
                 }
             }
         }
@@ -267,6 +272,7 @@ private struct BLEDeviceList: View {
                     Label("Nothing in this filter", systemImage: "line.3.horizontal.decrease.circle")
                 } description: {
                     Text("Nothing in this filter is nearby.")
+                        .footerText()
                 } actions: {
                     if namedOnly || connectableOnly {
                         Button("Show all") {
@@ -292,13 +298,19 @@ private struct BLEDeviceList: View {
         switch scanner.state {
         case .unavailable(let reason):
             ContentUnavailableView {
-                Label(unavailableTitle(reason), systemImage: "wave.3.right.circle")
+                // Coming up is not a fault: it is only waited for.
+                if reason == .starting {
+                    ProgressView().controlSize(.large)
+                } else {
+                    Label(unavailableTitle(reason), systemImage: "wave.3.right.circle")
+                }
             } description: {
                 Text(unavailableText(reason))
+                    .footerText()
             } actions: {
                 if reason == .unauthorized, let url = URL(string: UIApplication.openSettingsURLString) {
                     Link("Open Settings", destination: url)
-                        .buttonStyle(.spectraPill)
+                        .buttonStyle(.spectraMain)
                 }
             }
         case .scanning:
@@ -309,9 +321,10 @@ private struct BLEDeviceList: View {
                 Label("Bluetooth", systemImage: "wave.3.right")
             } description: {
                 Text("Phones, headphones, sensors and other devices that are advertising nearby.")
+                    .footerText()
             } actions: {
                 Button("Scan", action: scanner.start)
-                    .buttonStyle(.spectraPill)
+                    .buttonStyle(.spectraMain)
             }
         }
     }
@@ -382,20 +395,7 @@ struct BLEStatusBar: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 6) {
-                Image(systemName: "wave.3.right")
-                    .symbolEffect(.variableColor.iterative, isActive: scanner.isScanning)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Text(detail)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: 168, alignment: .leading)
+            StatusPill(width: StatusPillSize.bluetooth, symbol: "wave.3.right", isBusy: scanner.isScanning, title: title) { Text(detail) }
         }
         .disabled(unavailable)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
@@ -418,24 +418,19 @@ struct BLEStatusBar: View {
 
     private var title: String {
         switch scanner.state {
-        case .scanning: String(localized: "Scanning…")
+        case .scanning: String(localized: "Scanning now")
         case .idle: String(localized: "Paused")
-        case .unavailable(let reason):
-            switch reason {
-            case .starting: String(localized: "Starting Bluetooth…")
-            case .poweredOff: String(localized: "Bluetooth is off")
-            case .unauthorized, .unsupported: String(localized: "Bluetooth")
-            }
+        case .unavailable: String(localized: "Bluetooth")
         }
     }
 
     private var detail: String {
-        if case .unavailable(let reason) = scanner.state, reason != .starting {
+        if case .unavailable(let reason) = scanner.state {
             switch reason {
-            case .poweredOff: return String(localized: "Turn it on")
+            case .starting: return String(localized: "Starting")
+            case .poweredOff: return String(localized: "Switched off")
             case .unauthorized: return String(localized: "Permission is off")
             case .unsupported: return String(localized: "No radio")
-            case .starting: break
             }
         }
         let nearby = scanner.nearbyCount
@@ -443,7 +438,7 @@ struct BLEStatusBar: View {
         if nearby == total {
             return String(localized: "\(nearby) nearby")
         }
-        return String(localized: "\(nearby) nearby · \(total) seen")
+        return String(localized: "\(nearby) of \(total) nearby")
     }
 }
 
@@ -453,8 +448,8 @@ struct BLEDeviceRow: View {
     @Environment(WatchList.self) private var watchList
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// At the accessibility sizes the level and the badges go under the name, which then wraps between words.
-    private var large: Bool { textSize.isAccessibilitySize }
+    /// With large text the level and the badges go under the name, which then wraps between words.
+    private var large: Bool { textSize.needsRoom }
     private var nearby: Bool { device.isNearby(at: now) }
     private var isWatched: Bool { watchList.isWatched(device.id.uuidString) }
 
@@ -462,14 +457,14 @@ struct BLEDeviceRow: View {
         if device.isConnectable == true {
             Image(systemName: "link")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .accessibilityLabel("Connectable")
                 .fixedSize()
         }
         if !device.services.isEmpty {
             Image(systemName: "list.bullet.rectangle.portrait")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .accessibilityLabel("Services listed")
                 .fixedSize()
         }
@@ -485,12 +480,10 @@ struct BLEDeviceRow: View {
     }
 
     @ViewBuilder private var signal: some View {
-        Text("\(device.rssi)")
-            .font(.callout.monospacedDigit().weight(.semibold))
+        SignalLevel(rssi: device.rssi, font: .callout.monospacedDigit().weight(.semibold))
             .foregroundStyle(nearby ? .primary : .tertiary)
-            .accessibilityLabel("\(device.rssi) dBm")
         if nearby {
-            Sparkline(values: device.samples.suffix(24).map(\.rssi), color: .secondary)
+            Sparkline(values: device.samples.suffix(24).map(\.rssi), color: SpectraStyle.secondaryText)
                 .frame(width: 40, height: 14)
                 .accessibilityHidden(true)
         }
@@ -516,7 +509,7 @@ struct BLEDeviceRow: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .monospacedDigit()
                 .lineLimit(large ? nil : 2)
                 if large {
@@ -556,15 +549,7 @@ struct TrackerRow: View {
     var assessment: TrackerAssessment
     @Environment(\.dynamicTypeSize) private var textSize
 
-    private var large: Bool { textSize.isAccessibilitySize }
-
-    private var color: Color {
-        switch assessment.level {
-        case .alert: SpectraStyle.alertText
-        case .watch: SpectraStyle.caution
-        case .info: .secondary
-        }
-    }
+    private var large: Bool { textSize.needsRoom }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -577,14 +562,17 @@ struct TrackerRow: View {
                     if device.displayName != assessment.kind.label, device.hasOwnName {
                         Text(device.displayName)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .foregroundStyle(SpectraStyle.secondaryText)
+                            .lineLimit(large ? nil : 1)
                     }
                 }
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(assessment.level == .alert ? color : .secondary)
-                    .lineLimit(large ? nil : 2)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if assessment.weight >= .soon { FindingMark(assessment.weight) }
+                    Text(detail)
+                        .lineLimit(large ? nil : 2)
+                }
+                .font(.caption)
+                .foregroundStyle(assessment.weight.color)
                 if large { level }
             }
             Spacer(minLength: 8)
@@ -593,9 +581,7 @@ struct TrackerRow: View {
     }
 
     private var level: some View {
-        Text("\(device.rssi)")
-            .font(.callout.monospacedDigit().weight(.semibold))
-            .accessibilityLabel("\(device.rssi) dBm")
+        SignalLevel(rssi: device.rssi, font: .callout.monospacedDigit().weight(.semibold))
     }
 
     private var detail: String {
@@ -621,7 +607,7 @@ private struct BLEDeviceIcon: View {
         if art == .unknown {
             Image(systemName: device.systemImage)
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         } else {

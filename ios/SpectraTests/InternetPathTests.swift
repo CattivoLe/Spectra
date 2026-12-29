@@ -30,18 +30,18 @@ struct InternetPathTests {
     }
 
     @Test func theLightFollowsTheVerdict() {
-        #expect(InternetPath(report: nil, running: false, route: .wifi).light == nil)
-        #expect(InternetPath(report: LinkSnapshot(), running: true, route: .wifi).light == nil)
-        #expect(path { $0.status = .online; $0.access = access(open: true, listed: true, blocked: true) }.light == .full)
-        #expect(path { $0.status = .online; $0.access = access(open: true, listed: true, blocked: false) }.light == .filtered)
-        #expect(path { $0.status = .online; $0.access = access(open: false, listed: true, blocked: false) }.light == .whitelistOnly)
+        #expect(InternetPath(report: nil, running: false, route: .wifi).access == nil)
+        #expect(InternetPath(report: LinkSnapshot(), running: true, route: .wifi).access == nil)
+        #expect(path { $0.status = .online; $0.access = access(open: true, listed: true, blocked: true) }.access == .full)
+        #expect(path { $0.status = .online; $0.access = access(open: true, listed: true, blocked: false) }.access == .filtered)
+        #expect(path { $0.status = .online; $0.access = access(open: false, listed: true, blocked: false) }.access == .whitelistOnly)
         // The answer came before the sites were asked: nothing to judge by yet.
-        #expect(path { $0.status = .online }.light == nil)
+        #expect(path { $0.status = .online }.access == nil)
     }
 
     @Test(arguments: [LinkStatus.captive, .lan, .offline, .noNetwork], [ProbeRoute.wifi, .cellular])
     func theLightIsRedWithoutTheInternet(status: LinkStatus, route: ProbeRoute) {
-        #expect(path(route) { $0.status = status }.light == InternetAccess.none)
+        #expect(path(route) { $0.status = status }.access == InternetAccess.none)
     }
 
     /// Plenty of routers do not answer on the asked ports while passing everything through.

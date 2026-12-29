@@ -63,7 +63,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -151,8 +150,9 @@ interface AssistantNav {
 }
 
 /**
- * The Assistant tab: the checkup on top, for everybody, and under it the journal of summary cards (✨ on a screen makes
- * one), in folders, and the way to the model and internet search.
+ * The Checkup tab: the checkup on top, for everybody, and under it the journal of summary cards (✨ on a screen makes
+ * one), in folders. The menu leads to the settings of the summaries: the model and internet search. That there is no
+ * model is said there and on the summaries, not here.
  */
 @Composable
 fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
@@ -160,7 +160,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
     model.generation
     if (!AssistantModel.isSupported) {
         OpenAwaitedResult(model, nav, covered = false)
-        SpectraScreen(tr("Assistant"), actions = { PastCheckupsButton(nav) }, top = cattivole.spectra.ui.rememberScreenTop(model.checkup.current)) {
+        SpectraScreen(tr("Checkup"), actions = { PastCheckupsButton(nav) }, top = cattivole.spectra.ui.rememberScreenTop(model.checkup.current)) {
             checkupHeader(model, nav)
             nothingYet(Icons.Rounded.AutoAwesome, tr("Assistant"), tr("The on-device assistant needs Android 12 or newer."))
         }
@@ -261,8 +261,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
     val shown = if (folder == null) chats else chats.filter { it.folderID == folder.id }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     SpectraScreen(
-        title = tr("Assistant"),
-        subtitle = assistant.currentModelName,
+        title = tr("Checkup"),
         top = cattivole.spectra.ui.rememberScreenTop(model.checkup.current),
         actions = {
             PastCheckupsButton(nav)
@@ -285,6 +284,12 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
                         )
                         HorizontalDivider()
                     }
+                    Text(
+                        tr("Summaries"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                     DropdownMenuItem(text = { Text(tr("Model…")) }, leadingIcon = { Icon(Icons.Rounded.Memory, null) }, onClick = {
                         menu = false
                         nav.models()
@@ -293,6 +298,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
                         menu = false
                         nav.internet()
                     })
+                    HorizontalDivider()
                     DropdownMenuItem(text = { Text(tr("App lock…")) }, leadingIcon = { Icon(Icons.Rounded.Lock, null) }, onClick = {
                         menu = false
                         nav.appLock()
@@ -339,13 +345,7 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
             }
         }
         when {
-            noModel -> nothingYet(
-                Icons.Rounded.AutoAwesome,
-                tr("No model yet"),
-                tr("The assistant runs a language model on this phone: nothing you ask leaves it. Download it once to start."),
-                action = tr("Download the model"),
-                onAction = nav::models,
-            )
+            noModel -> Unit
             folder != null && shown.isEmpty() -> nothingYet(
                 Icons.Rounded.Folder,
                 tr("The folder is empty"),
@@ -374,14 +374,13 @@ fun AssistantHomeScreen(model: SpectraModel, nav: AssistantNav) {
 }
 
 /** Why the journal is empty and what to do about it: a card of the list, so that the checkup above stays in sight. */
-private fun LazyListScope.nothingYet(icon: ImageVector, title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
+private fun LazyListScope.nothingYet(icon: ImageVector, title: String, body: String) {
     freeCard(key = "nothing-yet") {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             IconTile(icon, MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (action != null) FilledTonalButton(onClick = onAction, Modifier.padding(top = 6.dp)) { Text(action) }
             }
         }
     }
@@ -662,6 +661,13 @@ fun AssistantModelsScreen(model: SpectraModel, nav: AssistantNav) {
         val chat = assistant.assistantCatalogModel
         if (chat != null) {
             val installed = assistant.assistantModelFile
+            if (installed == null) {
+                nothingYet(
+                    Icons.Rounded.AutoAwesome,
+                    tr("No model yet"),
+                    tr("The assistant runs a language model on this phone: nothing you ask leaves it. Download it once to start."),
+                )
+            }
             card(
                 header = tr("Assistant"),
                 footer = tr("Downloaded once from Hugging Face, then it works on this phone without the internet. The file is checked against its checksum."),

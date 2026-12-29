@@ -2,8 +2,8 @@ import XCTest
 
 /// Walks the main screens of the App Store edition in one language and saves a PNG of each to SHOT_DIR (passed as
 /// TEST_RUNNER_SHOT_DIR by Tools/screenshots.sh). The network, the sensor, Bluetooth, the connection check and the
-/// traceroute are made up (`ScreenshotDemo`), so nobody's provider, address or neighbours get published; the speed test
-/// and the certificates are real.
+/// traceroute are made up (`ScreenshotDemo`), so nobody's provider, address or neighbours get published; the map and
+/// the price of Pro come from Apple.
 final class ScreenshotTests: XCTestCase {
     private var app: XCUIApplication!
     private var lang = "en"
@@ -12,7 +12,7 @@ final class ScreenshotTests: XCTestCase {
     private var prefix = ""
 
     /// The order of the tabs with a sensor added.
-    private enum Tab: Int { case wifi, lan, internet, bluetooth, assistant }
+    private enum Tab: Int { case checkup, wifi, lan, internet, bluetooth }
 
     override func setUp() {
         continueAfterFailure = false
@@ -58,20 +58,67 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["TL-WR841N"].firstMatch.waitForExistence(timeout: 15))
     }
 
+    /// What the system asks about on the way.
+    private func allow() {
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<3 {
+            let answer = home.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Однократно", "Allow Once", "OK", "ОК", "Разрешить", "Allow"])).firstMatch
+            guard answer.waitForExistence(timeout: 3) else { return }
+            answer.tap()
+        }
+    }
+
+    /// First on the page of the store: the room is looked through while the check is on, and what came of it.
+    func testHotel() {
+        launch()
+        open(.checkup)
+        let row = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", t("Отель или съёмное жильё", "Hotel or rental"))).firstMatch
+        scrollTo(row)
+        row.tap()
+        let start = app.buttons[t("Проверить эту сеть и Bluetooth", "Check this network and Bluetooth")]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        allow()
+        let looked = app.buttons.matching(identifier: t("Осмотрено", "Looked"))
+        XCTAssertTrue(looked.firstMatch.waitForExistence(timeout: 10))
+        for index in 0..<2 { looked.element(boundBy: index).tap() }
+        app.swipeDown(velocity: .slow)
+        // The scroll bar goes out.
+        sleep(1)
+        shot("02-room")
+        XCTAssertTrue(app.staticTexts[t("Осмотрите комнату сами", "Look around the room yourself")].exists)
+        let result = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", t("Есть похожее на камеру", "Something here looks like a camera"))).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 160))
+        app.swipeDown(velocity: .fast)
+        sleep(2)
+        shot("01-hotel")
+    }
+
+    func testCheckup() {
+        launch()
+        open(.checkup)
+        app.buttons[t("Осмотреть", "Start")].firstMatch.tap()
+        let on = app.buttons[t("Продолжить", "Continue")]
+        if on.waitForExistence(timeout: 5) { on.tap() }
+        allow()
+        let mine = app.buttons[t("Да, моя", "Yes, it is mine")]
+        if mine.waitForExistence(timeout: 10) { mine.tap() }
+        let verdict = app.buttons.containing(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", t("Есть что исправить", "Something needs fixing"), t("Кое-что стоит исправить", "A few things are worth fixing"))).firstMatch
+        XCTAssertTrue(verdict.waitForExistence(timeout: 90))
+        verdict.tap()
+        sleep(1)
+        shot("03-checkup")
+    }
+
     func testNetwork() {
         launch()
         scan()
-        shot("1-network")
+        shot("04-network")
         let router = app.staticTexts["TL-WR841N"].firstMatch
         scrollTo(router)
         router.tap()
         sleep(1)
-        shot("2-device")
-        app.navigationBars.buttons[t("Сводка", "Summary")].firstMatch.tap()
-        // Time for Apple's model to write, where the simulator has it.
-        sleep(25)
-        // No model can write here (the app in Russian without Ministral): no picture of the explanation why.
-        if !app.buttons[t("Движок и модель…", "Engine and model…")].exists { shot("4-assistant") }
+        shot("05-device")
     }
 
     func testLink() {
@@ -87,7 +134,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(check.waitForExistence(timeout: 5))
         check.tap()
         XCTAssertTrue(app.staticTexts["mybank-secure-login.top"].waitForExistence(timeout: 5))
-        shot("3-link")
+        shot("06-link")
     }
 
     func testAccess() {
@@ -95,7 +142,7 @@ final class ScreenshotTests: XCTestCase {
         open(.internet)
         app.buttons[t("Проверить", "Check")].firstMatch.tap()
         sleep(8)
-        shot("5-internet")
+        shot("08-internet")
     }
 
     func testTrace() {
@@ -113,30 +160,24 @@ final class ScreenshotTests: XCTestCase {
         target.typeText("example.org\n")
         // The map tiles load from Apple.
         sleep(8)
-        shot("6-trace")
-    }
-
-    func testSpeed() {
-        launch()
-        open(.internet)
-        let speed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t("Тест скорости", "Speed test"))).firstMatch
-        scrollTo(speed)
-        speed.tap()
-        let start = app.buttons[t("Запустить", "Start")]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        start.tap()
-        sleep(26)
-        shot("7-speed")
+        let map = app.maps.firstMatch
+        XCTAssertTrue(map.exists)
+        // Sometimes the list stops below it.
+        if map.frame.minY < 120 {
+            app.swipeDown(velocity: .slow)
+            sleep(2)
+        }
+        shot("09-trace")
     }
 
     func testRadios() {
         launch()
         open(.bluetooth)
         sleep(4)
-        shot("8-bluetooth")
+        shot("07-bluetooth")
         open(.wifi)
         sleep(6)
-        shot("9-wifi")
+        shot("10-wifi")
     }
 
     /// The Pro sheet, for the In-App Purchase's review screenshot.
@@ -145,6 +186,9 @@ final class ScreenshotTests: XCTestCase {
         scan()
         app.navigationBars.buttons[t("Сводка", "Summary")].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Spectra Pro"].firstMatch.waitForExistence(timeout: 5))
+        // The price comes from the App Store.
+        let buy = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", t("Открыть Pro за", "Unlock Pro for"))).firstMatch
+        XCTAssertTrue(buy.waitForExistence(timeout: 15) && buy.isHittable)
         sleep(3)
         shot("pro")
     }

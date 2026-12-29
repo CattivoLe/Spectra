@@ -473,6 +473,8 @@ class BleDevice(
             cleaned(peripheralName)?.let { return it }
             proximity?.let { return it.modelName ?: "Apple audio" }
             heySiriDevice?.let { return it }
+            // A tag without a name of its own is called what the list of trackers calls it.
+            TrackerDetector.kind(this)?.let { return it.label }
             apple.mapNotNull { message ->
                 val rank = message.nameRank ?: return@mapNotNull null
                 val name = message.distinctiveName ?: return@mapNotNull null

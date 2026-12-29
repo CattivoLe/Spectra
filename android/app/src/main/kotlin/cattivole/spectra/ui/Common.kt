@@ -85,14 +85,14 @@ internal val SortChipPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16
 internal val FilterChipPadding = PaddingValues(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 4.dp)
 
 @Composable
-fun ToggleChip(text: String, selected: Boolean, onClick: () -> Unit, icon: ImageVector? = null) {
+fun ToggleChip(text: String, selected: Boolean, onClick: () -> Unit, icon: ImageVector? = null, iconLabel: String? = null) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(text) },
         leadingIcon = when {
             selected -> ({ Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) })
-            icon != null -> ({ Icon(icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) })
+            icon != null -> ({ Icon(icon, contentDescription = iconLabel, modifier = Modifier.size(FilterChipDefaults.IconSize)) })
             else -> null
         },
         colors = FilterChipDefaults.filterChipColors(

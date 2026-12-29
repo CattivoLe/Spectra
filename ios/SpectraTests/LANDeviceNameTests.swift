@@ -22,4 +22,17 @@ struct LANDeviceNameTests {
         let maker = try #require(device.manufacturer)
         #expect(device.displayName == maker)
     }
+
+    /// Whatever the row shows is found, the kind of device too.
+    @Test func searchFindsTheKind() {
+        let camera = LANDevice(ipAddress: "192.0.2.60", macAddress: MACAddress(string: "44:19:B6:10:20:30"), hostnames: ["front-door"])
+        #expect(camera.notable == .camera)
+        let kind = String(localized: "Camera")
+        #expect(camera.matches(kind.lowercased()))
+        #expect(camera.matches("192.0.2.60") && camera.matches("front") && camera.matches("44:19"))
+        #expect(!camera.matches("printer"))
+        let router = LANDevice(ipAddress: "192.0.2.1", isGateway: true)
+        #expect(router.matches(String(localized: "Gateway").lowercased()))
+        #expect(!router.matches(kind))
+    }
 }

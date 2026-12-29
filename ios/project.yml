@@ -83,6 +83,7 @@ targetTemplates:
       - ShareExtension
       - Spectra/Links
       - Spectra/UI/SpectraStyle.swift
+      - Spectra/UI/FindingSign.swift
       - Spectra/Localizable.xcstrings
       - Spectra/PrivacyInfo.xcprivacy
     settings:

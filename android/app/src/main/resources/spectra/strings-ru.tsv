@@ -46,7 +46,6 @@ Device cleared	Устройство удалено
 It has not advertised since this list was cleared.	Оно не выходило в эфир с тех пор, как список очистили.
 Saved %s	Сохранено %s
 dBm	дБм
-avg %d · min %d · max %d	сред. %d · мин. %d · макс. %d
 The graph fills in as advertisements arrive.	График заполняется по мере прихода пакетов.
 Identity	Идентификация
 A resolvable private address changes every few minutes; a public or static one stays.	Разрешимый приватный адрес меняется каждые несколько минут, публичный или статический — постоянный.
@@ -100,11 +99,9 @@ Today	Сегодня
 Yesterday	Вчера
 Exposure Notification	Уведомление о контактах
 Delete	Удалить
-Deauth detected	Обнаружен deauth
 Gone	Удалено
 This saved scan is no longer here.	Этого сохранённого сканирования больше нет.
 Networks: %d	Сетей: %d
-Probing: %d	Ищут сети: %d
 Devices: %d	Устройств: %d
 This device	Это устройство
 Gateway	Шлюз
@@ -161,7 +158,6 @@ Battery %d%%, charging	Батарея %d%%, заряжается
 Scanning	Сканирование
 Connected	Подключено
 Connecting…	Подключение…
-Looking for a Cardputer	Ищу Cardputer
 Tap to connect	Нажмите, чтобы подключить
 Only when asked	Только по запросу
 Every %d min	Каждые %d мин
@@ -171,7 +167,6 @@ Install this firmware?	Установить эту прошивку?
 %s (%s). The Cardputer reboots when the transfer finishes. Keep it powered and nearby.	%s (%s). Cardputer перезагрузится в конце передачи. Не выключайте его и держите рядом.
 Install firmware	Установить
 Nearby sensors	Сенсоры поблизости
-Looking for Cardputers running Spectra…	Ищу Cardputer со Spectra…
 Last sweep	Последний проход
 %.1f s	%.1f с
 Scans this session	Сканирований за сеанс
@@ -192,7 +187,6 @@ This firmware speaks protocol %d; the app expects %d. Update the one that is old
 Choose a firmware file…	Выбрать файл прошивки…
 Made-up networks with drifting signal, for trying the app without a Cardputer.	Выдуманные сети с плавающим сигналом — чтобы попробовать приложение без Cardputer.
 About the sensor	О сенсоре
-Android lists nearby networks by itself, including 5 and 6 GHz. A sensor adds what a phone cannot hear: clients, probe requests, deauth frames, hidden names and traffic. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz only. An ESP32-C5 also hears 5 GHz. A blank board is flashed from this screen over USB.	Android сам показывает сети поблизости, включая 5 и 6 ГГц. Сенсор добавляет то, чего телефон не слышит: клиентов, probe-запросы, deauth-кадры, скрытые имена и трафик. Cardputer, ESP32-S3 и WROOM-32 слышат только 2,4 ГГц. ESP32-C5 слышит ещё и 5 ГГц. Чистая плата прошивается с этого экрана по USB.
 Connecting to %s	Подключение к %s
 Searching…	Поиск…
 Not connected	Нет подключения
@@ -250,15 +244,16 @@ Cancel update	Отменить обновление
 Dismiss	Закрыть
 Channels	Каналы
 No networks yet	Сетей пока нет
-The phone lists what its own radio hears, including 5 GHz. A Cardputer adds clients, probe requests, deauth frames and hidden names.	Телефон показывает то, что слышит его собственное радио, включая 5 ГГц. Cardputer добавляет клиентов, probe-запросы, deauth-кадры и скрытые имена.
 Networks appear here after the first scan.	Сети появятся здесь после первого сканирования.
 Name, BSSID or maker	Имя, BSSID или производитель
 Channel	Канал
-Deauthentication frames force devices off the network. A burst or a broadcast target suggests an active attack.	Кадры деаутентификации выбивают устройства из сети. Серия кадров или широковещательная цель говорят об активной атаке.
 In the latest pass: %d	В последнем проходе: %d
-Devices sending probe requests nearby, revealing networks they have connected to before.	Устройства рядом, рассылающие probe-запросы: по ним видно, к каким сетям они подключались раньше.
 Since the last scan	С последнего скана
 Wi-Fi is off	Wi-Fi выключен
+Access to Wi‑Fi around you	Доступ к Wi‑Fi вокруг
+Android shows apps the networks around, and the name of yours, only with precise location. “Nearby devices” is for the sensor and Bluetooth. The phone will ask about both.	Android показывает приложениям сети вокруг и имя вашей сети только с точной геопозицией. «Устройства поблизости» нужны для датчика и Bluetooth. Телефон спросит о том и другом.
+Not now	Не сейчас
+Allow access	Разрешить доступ
 No permission	Нет разрешения
 Location is off	Геолокация выключена
 Nothing heard	Ничего не слышно
@@ -281,8 +276,6 @@ Copy source MAC	Скопировать MAC источника
 Source MAC	MAC источника
 Copy target MAC	Скопировать MAC цели
 Target MAC	MAC цели
-Broadcast deauth	Deauth для всех
-Targeted deauth	Точечный deauth
 all devices	все устройства
 broadcast	широковещательно
 on LAN %s	в LAN %s
@@ -314,32 +307,23 @@ Pairwise cipher	Парный шифр
 Group cipher	Групповой шифр
 On	Вкл.
 Off	Выкл.
-Devices connected to this network, found through promiscuous-mode frame capture on the sensor.	Устройства, подключённые к этой сети. Сенсор находит их, слушая кадры в эфире.
 Traffic	Трафик
-Data frames seen during the promiscuous-mode capture window. A high bitrate may indicate streaming (cameras, microphones).	Кадры данных, услышанные сенсором в эфире. Высокая скорость может означать поток с камеры или микрофона.
 Volume	Объём
 Est. bitrate	Оценка битрейта
 Readings	Измерений
 Missed scans	Пропущено сканов
-Open network: traffic is not encrypted, anyone nearby can read it.	Открытая сеть: трафик не шифруется, его может прочитать любой поблизости.
-%s is obsolete and can be broken in minutes.	%s устарел, его можно взломать за минуты.
 WPS is on. Its PIN method is a known weak point; turn it off if this is your router.	Включён WPS. Его PIN-метод — известное слабое место; отключите его, если это ваш роутер.
 TKIP is enabled for old devices and weakens the whole network.	TKIP включён для старых устройств и ослабляет всю сеть.
 Randomised address: usually a phone hotspot, a guest network or a mesh node.	Случайный адрес: обычно это точка доступа телефона, гостевая сеть или узел mesh.
-Hidden SSID revealed from a probe response or association frame — the AP hides its name from beacons.	Скрытое имя раскрыто из ответа на probe-запрос или кадра ассоциации: в маяках точка доступа его не передаёт.
 %d MHz (secondary above)	%d МГц (доп. канал выше)
 %d MHz (secondary below)	%d МГц (доп. канал ниже)
 It has not been heard since this list was cleared.	Его не слышно с тех пор, как список очистили.
-Probing	Ищет сети
 Associated	Подключение
 Yes	Да
-Probe only	Только запросы
-Probes	Запросы
 Broadcast	Широковещательно
 On the LAN	В локальной сети
 Nothing on the air yet	В эфире пока пусто
 Channel use is drawn from the networks in range.	Загрузка каналов строится по сетям в зоне действия.
-Each hump is one network: its width is the channels it covers, its height how loud it is here.	Каждый горб — одна сеть: ширина — занятые каналы, высота — насколько она громкая здесь.
 Quietest channel here	Самый тихий канал
 Of the non-overlapping channels 1, 6 and 11, this one meets the least interference. Set it on your router if you control one.	Из непересекающихся каналов 1, 6 и 11 на этом меньше всего помех. Выставьте его на роутере, если он ваш.
 Networks per channel	Сети по каналам
@@ -582,11 +566,8 @@ Record track	Записать трек
 Recording	Запись
 Location is needed to show your position.	Для показа позиции нужна геолокация.
 Threats	Угрозы
-Deauth attack	Deauth-атака
-Deauth frames	Deauth-кадры
 Possible evil twin	Возможный злой двойник
 Steady traffic	Постоянный трафик
-%d frames on channel %d — devices are being forced off.	%d кадров на канале %d — устройства выбрасывают из сети.
 “%s” is on %d access points with different security.	«%s» на %d точках доступа с разной защитой.
 “%s” is on %d access points with different makers.	«%s» на %d точках доступа от разных производителей.
 %s is moving data continuously — a camera or microphone may be streaming.	%s непрерывно передаёт данные — возможно, идёт трансляция с камеры или микрофона.
@@ -670,12 +651,6 @@ Oldest	Сначала старые
 Most found	Больше всего
 All	Все
 Name, place or address	Имя, место или адрес
-Supported boards	Поддерживаемые платы
-ESP32-S3 with a screen and keyboard. 2.4 GHz, plus clients, probes and deauth frames a phone scan never includes.	ESP32-S3 с экраном и клавиатурой. 2,4 ГГц, а ещё клиенты, probe-запросы и deauth-кадры, которых нет в скане телефона.
-The same ESP32-S3. The LoRa cap with GPS fits this board.	Тот же ESP32-S3. Сюда ставится плата LoRa с GPS.
-No screen. 2.4 GHz, with the same client and deauth detail as the Cardputer. A faint green light shows that it has power.	Без экрана. 2,4 ГГц и та же картина по клиентам и deauth, что у Cardputer. Слабый зелёный огонёк показывает, что питание есть.
-No screen. Hears 2.4 and 5 GHz, so 5 GHz networks and their clients show up. The phone is the display.	Без экрана. Слышит 2,4 и 5 ГГц, поэтому видны сети на 5 ГГц и их клиенты. Экраном служит телефон.
-No screen. 2.4 GHz, with the same client and deauth detail as the Cardputer. The phone flashes it through the CH340 port.	Без экрана. 2,4 ГГц и та же картина по клиентам и deauth, что у Cardputer. Телефон прошивает её через порт CH340.
 
 # pcap decoder
 Decode pcap	Разбор pcap
@@ -737,7 +712,6 @@ The LED blinks red for a threat, yellow for a warning, orange for a tracker that
 Decode	Расшифровать
 Hides the details	Скрывает подробности
 Shows the details	Показывает подробности
-Someone is sending frames that throw devices off the network. It is how handshakes are captured for password cracking and how devices are pushed toward a fake access point. The frames are listed below.	Кто-то рассылает кадры, которые выбрасывают устройства из сети. Так перехватывают рукопожатия для подбора пароля и подталкивают устройства к поддельной точке доступа. Кадры перечислены ниже.
 Copies of one network that differ in security or maker can be an impostor waiting for devices that join by name. Compare the access points below and avoid the one you do not recognise.	Копии одной сети с разной защитой или производителем могут оказаться подделкой, которая ждёт устройства, подключающиеся по имени. Сравните точки доступа ниже и не подключайтесь к незнакомой.
 Sends	Отдаёт
 Receives	Получает
@@ -847,19 +821,16 @@ Forget	Забыть
 Forget known devices	Забыть известные устройства
 Forget known devices?	Забыть известные устройства?
 Hide trusted devices	Скрыть доверенные устройства
-High risk	Высокий риск
 Judged from the open ports alone. Nothing was logged in to or tested.	Оценка только по открытым портам. Входа и проверок не выполнялось.
 Kept on this phone. The device is found again by its hardware address or name.	Хранится на этом телефоне. Устройство узнаётся по аппаратному адресу или имени.
 Legacy remote-procedure ports. Rarely needed on a home network and often a hint that other old services are on.	Устаревшие порты удалённого вызова процедур. В домашней сети почти не нужны и часто выдают другие старые службы.
 Logins cross the network in clear text. Telnet is the first door botnets try, usually with factory passwords.	Логин и пароль идут по сети открытым текстом. Telnet — первая дверь, в которую стучатся ботнеты, обычно с заводскими паролями.
-Low risk	Низкий риск
 MQTT broker	Брокер MQTT
 Mail protocols without TLS. Passwords may cross the network in the clear.	Почтовые протоколы без TLS. Пароли могут идти по сети открытым текстом.
 NFS shares	Папки NFS
 NFS trusts the client's word about who is asking. Anyone on the network can usually mount an unrestricted export.	NFS верит клиенту на слово, кто он такой. Экспорт без ограничений обычно может смонтировать любой в сети.
 Name and trust	Имя и доверие
 Near its owner	Рядом с владельцем
-Needs attention	Требует внимания
 Network debugging gives a shell on the device without a password. Turn it off when not in use.	Отладка по сети даёт командную оболочку на устройстве без пароля. Выключайте её, когда не нужна.
 New	Новое
 No risky services found	Рискованных сервисов не найдено
@@ -1052,7 +1023,7 @@ Access	Доступ
 Sites asked	Опрошенные сайты
 Hide sites	Скрыть сайты
 allow-list	белый список
-Resources	Ресурсы
+Site availability	Доступность сайтов
 Check all	Проверить все
 Restore standard sites	Вернуть стандартные сайты
 Add a site, like youtube.com	Добавить сайт, например youtube.com
@@ -1239,7 +1210,6 @@ M-Lab did not offer a server. Try again or pick Cloudflare.	M-Lab не пред�
 The assistant's model, chosen after comparing four small models on Spectra's own scenarios: it calls checks reliably and answers from what the app found. Fluent in Russian, although Russian is not officially supported.	Модель ассистента, выбранная после сравнения четырёх небольших моделей на сценариях Spectra: надёжно вызывает проверки и отвечает по тому, что нашло приложение. Бегло пишет по-русски, хотя официально русский не поддерживает.
 Not for chatting: it helps the web search find the right parts of pages by meaning, not only by matching words. In our trials it found the answer in all 16 cases, against 14 for matching words alone. Needs web search turned on.	Не для разговора: помогает поиску в интернете находить на страницах нужные куски по смыслу, а не только по совпадению слов. В наших пробах нашла ответ во всех 16 случаях против 14 у поиска по словам. Нужен включённый поиск в интернете.
 Model…	Модель…
-Download the model	Скачать модель
 The assistant runs a language model on this phone: nothing you ask leaves it. Download it once to start.	Ассистент работает на языковой модели прямо на телефоне: ничего из того, что вы спрашиваете, его не покидает. Чтобы начать, скачайте её один раз.
 Downloaded once from Hugging Face, then it works on this phone without the internet. The file is checked against its checksum.	Скачивается один раз с Hugging Face, дальше работает на телефоне без интернета. Файл сверяется с контрольной суммой.
 Search by meaning (optional)	Поиск по смыслу (необязательно)
@@ -1293,6 +1263,7 @@ Ports reachable from the internet: %s.	Порты, доступные из ин�
 The device is not heard right now.	Устройство сейчас не слышно.
 %s nearby for %d min, away from its owner: it may be following you.	%s рядом уже %d мин, без владельца: возможно, за вами следят.
 %s away from its owner, nearby for %d min.	%s без владельца, рядом %d мин.
+%s nearby for %d min; it cannot say whether its owner is near.	%s: рядом %d мин, близко ли владелец, не сообщает.
 %s near its owner: an ordinary tag.	%s рядом с владельцем: обычная метка.
 Nearby for %d min.	Рядом уже %d мин.
 Out of range now; this is what it said last.	Сейчас вне зоны; это последнее, что оно сообщало.
@@ -1313,7 +1284,6 @@ Hidden name: it does not hide the network, phones still reveal it.	Скрыто�
 Weak signal (%d dBm): far away or behind walls.	Слабый сигнал (%d дБм): далеко или за стенами.
 Channel %d is crowded: %d networks share it.	Канал %d перегружен: сетей на нём — %d.
 %d devices connected to it.	Подключено устройств: %d.
-Without the sensor: no clients or deauth frames are seen.	Без сенсора: клиенты и кадры деаутентификации не видны.
 Capture a few seconds of its traffic	Записать несколько секунд её трафика
 Scan Wi‑Fi again	Просканировать Wi‑Fi заново
 Nothing was recorded: no connections went out.	Ничего не записано: соединений не было.
@@ -1332,7 +1302,7 @@ Unencrypted protocols: %s.	Незашифрованные протоколы: %s
 Busiest address: %s.	Самый активный адрес: %s.
 No deauthentication frames or plain-text protocols.	Ни кадров деаутентификации, ни открытых протоколов.
 Scan every port of %s	Просканировать все порты %s
-The assistant's model is not downloaded yet: Assistant tab → ⋮ → Model.	Модель ассистента ещё не скачана: вкладка «Ассистент» → ⋮ → Модель.
+The assistant's model is not downloaded yet: Checkup tab → ⋮ → Model.	Модель ассистента ещё не скачана: вкладка «Осмотр» → ⋮ → Модель.
 The model did not load: %s	Модель не загрузилась: %s
 Summary	Сводка
 Findings	Находки
@@ -1350,8 +1320,6 @@ Waiting for the model…	Жду модель…
 Reading the findings…	Читаю находки…
 First words in %s s, done in %s s	Первые слова через %s с, готово через %s с
 Done in %s s	Готово через %s с
-Critical	Критично
-Attention	Внимание
 Fine	В порядке
 Delete all summaries	Удалить все сводки
 Hold a summary in the list and choose Move to folder.	Удержите сводку в списке и выберите «Переместить в папку».
@@ -1532,6 +1500,7 @@ Location	Геопозиция
 Android gives apps the network's name and protection only with precise location. The checkup does not store where you are.	Android сообщает приложениям имя сети и её защиту только с точной геопозицией. Где вы находитесь, осмотр не сохраняет.
 Nearby devices	Устройства поблизости
 To notice tracking tags near you and to see the Wi‑Fi around.	Чтобы заметить метки-трекеры рядом с вами и видеть Wi‑Fi вокруг.
+Not asked yet	Ещё не спрашивали
 Not allowed	Не разрешено
 There is no Wi‑Fi now, so only Bluetooth and the phone itself will be checked.	Сейчас нет Wi‑Fi, поэтому проверим только Bluetooth и сам телефон.
 Keep Spectra open until the checkup ends: it stops when the app goes to the background.	Не сворачивайте Spectra до конца осмотра: в фоне он прервётся.
@@ -1541,6 +1510,8 @@ In your own network the checkup looks for devices and open ports. It does not sc
 Your own is the one you look after: at home or in your office. In a hotel, a café or at friends' it is someone else's.	Своя — та, за которую отвечаете вы: дома или в своём офисе. В отеле, кафе или у друзей — чужая.
 Yes, it is mine	Да, моя
 No, someone else's	Нет, чужая
+Android names the network only to apps with precise location, and Spectra does not have it. So Spectra will ask about this network again next time.	Android называет сеть только приложениям с точной геопозицией, а у Spectra её нет. Поэтому в следующий раз Spectra спросит об этой сети снова.
+Location is turned off on the phone, and Android names no networks then. So Spectra will ask about this network again next time.	На телефоне выключена геолокация, а без неё Android не называет сети. Поэтому в следующий раз Spectra спросит об этой сети снова.
 The system did not name this network, so Spectra will ask again next time.	Система не назвала эту сеть, поэтому в следующий раз Spectra спросит снова.
 Your network	Ваша сеть
 Someone else's network	Чужая сеть
@@ -1575,7 +1546,6 @@ Not checked	Не проверено
 What was checked	Что проверено
 Now	Сейчас
 Soon	Скоро
-Tip	Совет
 %d more	Ещё %d
 Show fewer	Свернуть
 Why it matters	Почему это важно
@@ -1818,7 +1788,6 @@ Use another password	Ввести другой пароль
 Android asks to save the network, then joins it. Once the phone is on it, Spectra keeps the password in Saved networks and hands it to the Cardputer.	Android предложит сохранить сеть и подключится к ней. Когда телефон в сети, Spectra сохраняет пароль в «Сохранённых сетях» и передаёт его Cardputer.
 Collapse	Свернуть
 Expand	Развернуть
-5 boards	5 плат
 Tap a site to check it, hold to remove. Asked over HTTPS without loading the page.	Нажмите на сайт, чтобы проверить, удерживайте, чтобы убрать. Запрос идёт по HTTPS без загрузки страницы.
 Mi Home device	Устройство Mi Home
 New ✨ summaries will be saved here.	Новые сводки ✨ будут сохраняться сюда.
@@ -1842,11 +1811,11 @@ Searches and reads each page into clean text, and has an image search. Key at fi
 Searching the web: «%s»…	Ищу в интернете: «%s»…
 Sources	Источники
 The web search failed (%s): the text uses only what the app measured.	Поиск в интернете не удался (%s): текст опирается только на измерения приложения.
-The web search is not set up: Assistant tab → ⋮ → Internet.	Поиск в интернете не настроен: вкладка «Ассистент» → ⋮ → «Интернет».
+The web search is not set up: Checkup tab → ⋮ → Internet.	Поиск в интернете не настроен: вкладка «Осмотр» → ⋮ → «Интернет».
 Using an earlier search: «%s»	Беру прежний поиск: «%s»
 Waiting for your OK to search the web…	Жду вашего согласия на поиск в интернете…
 Web search declined: the text uses only what the app measured.	Поиск отклонён: текст опирается только на измерения приложения.
-With the internet on (Assistant tab → ⋮ → Internet), both also search the web for this device's model and known problems.	Если включить интернет («Ассистент» → ⋮ → «Интернет»), обе кнопки ещё ищут в сети модель устройства и известные проблемы.
+With the internet on (Checkup tab → ⋮ → Internet), both also search the web for this device's model and known problems.	Если включить интернет («Осмотр» → ⋮ → «Интернет»), обе кнопки ещё ищут в сети модель устройства и известные проблемы.
 You.com's own web index; returns the pages' text. Pictures are the pages' previews. Key at you.com/platform, with free credits.	Собственный веб-индекс You.com; возвращает текст страниц. Картинки — превью страниц. Ключ — на you.com/platform, с бесплатными кредитами.
 Your own metasearch server, no key	Свой сервер метапоиска, без ключа
 no connection	нет соединения
@@ -2253,7 +2222,6 @@ Optional	Необязательна
 No##pmf	Нет
 Not known	Неизвестно
 Protected management frames	Защита управляющих кадров
-The network requires protected management frames (802.11w), so its devices ignore them.	Сеть требует защиты управляющих кадров (802.11w), поэтому её устройства на них не реагируют.
 Management frames are protected (802.11w): forged “disconnect” frames do not work on this network.	Управляющие кадры защищены (802.11w): поддельные кадры «отключиться» в этой сети не действуют.
 Protected management frames (802.11w) are optional here: a device that joined the old way (WPA2) can still be knocked off by forged frames.	Защита управляющих кадров (802.11w) здесь необязательна: устройство, подключённое по-старому (WPA2), по-прежнему можно выбить из сети поддельными кадрами.
 This kind of security cannot protect management frames (802.11w), so forged “disconnect” frames work on the network.	Такая защита сети не умеет защищать управляющие кадры (802.11w), поэтому поддельные кадры «отключиться» в этой сети действуют.
@@ -2600,3 +2568,79 @@ The sensor pretends to be a storage, a camera or a server on your network and te
 Needs firmware 1.15.0 or newer on the sensor.	Нужна прошивка сенсора 1.15.0 или новее.
 The sensor did not take the settings and goes on scanning.	Сенсор не принял настройки и продолжает сканировать.
 Set as a trap…	Поставить ловушкой…
+
+This tag has lost its owner and has stayed within range of you. Move to another place and come back to this screen: if it is still here, look for it with Find.	Эта метка потеряла владельца и остаётся в радиусе слышимости рядом с вами. Перейдите в другое место и вернитесь на этот экран: если она всё ещё здесь, поищите её через «Найти».
+This tag has stayed within range of you and cannot say whether its owner is near. Move to another place and come back to this screen: if it is still here, look for it with Find.	Эта метка остаётся в радиусе слышимости рядом с вами и не сообщает, рядом ли её владелец. Перейдите в другое место и вернитесь на этот экран: если она всё ещё здесь, поищите её через «Найти».
+Away from its owner, but only just nearby. Nothing to do unless it stays with you.	Вдали от владельца, но появилась только что. Делать ничего не нужно, если она не останется с вами.
+Only just nearby, and it cannot say whether its owner is near. Nothing to do unless it stays with you.	Появилась только что и не сообщает, рядом ли её владелец. Делать ничего не нужно, если она не останется с вами.
+Its owner is nearby: someone's keys or luggage, not a tag planted on you.	Владелец рядом: это чьи-то ключи или багаж, а не подброшенная метка.
+Out of range now.	Сейчас вне зоны слышимости.
+A phone cannot tell a tag in your bag from one in the bag next to you. Only its staying with you as you move does.	Телефон не отличит метку в вашей сумке от метки в соседней. Отличает только то, остаётся ли она с вами при перемещении.
+Near you for	Рядом с вами
+under a minute	меньше минуты
+Tracker	Трекер
+Kind	Тип
+Owner	Владелец
+Now %d dBm, from %d to %d	Сейчас %d дБм, от %d до %d
+No password on this network	Сеть без пароля
+Its protection is out of date: %s	Защита устарела: %s
+A router setting weakens the protection	Защиту ослабляет настройка роутера
+No password, but traffic is encrypted	Пароля нет, но трафик шифруется
+No problems with the protection	С защитой всё в порядке
+Unknown kind of protection	Неизвестный вид защиты
+Anyone nearby can join it and see your devices. Set a password in the router.	Любой рядом может подключиться и увидеть ваши устройства. Задайте пароль в роутере.
+People nearby can overhear what is sent without encryption. Use mobile data for passwords, payments and work.	Люди рядом могут подслушать всё, что передаётся без шифрования. Для паролей, платежей и работы включайте мобильную сеть.
+It is easy to break. Choose WPA2 or WPA3 in the router.	Её легко взломать. Выберите в роутере WPA2 или WPA3.
+It is easy to break. Use mobile data for passwords, payments and work.	Её легко взломать. Для паролей, платежей и работы включайте мобильную сеть.
+Turn off what is named below in the router.	Отключите в роутере то, что названо ниже.
+If this is your router, turn off what is named below.	Если это ваш роутер, отключите в нём то, что названо ниже.
+Anyone can join, but people nearby cannot read what you send.	Подключиться может любой, но прочитать ваш трафик люди рядом не смогут.
+Spectra cannot judge it.	Spectra не может её оценить.
+Hidden name	Скрытое имя
+avg %d · min %d · max %d dBm	сред. %d · мин. %d · макс. %d дБм
+dBm is how strong the signal is. The closer to zero, the better: −50 is strong, −80 is weak.	дБм — сила сигнала. Чем ближе к нулю, тем лучше: −50 — сильный, −80 — слабый.
+Hears both 2.4 and 5 GHz, so it finds the most networks. No screen: you see everything on the phone.	Слышит и 2,4, и 5 ГГц, поэтому находит больше всего сетей. Экрана нет: всё видно на телефоне.
+Has a screen, a keyboard and a battery, and also works without the phone. Hears 2.4 GHz only.	Есть экран, клавиатура и батарея, работает и без телефона. Слышит только 2,4 ГГц.
+No screen or battery. Hears 2.4 GHz only.	Без экрана и батареи. Слышит только 2,4 ГГц.
+The cheapest one. No screen or battery. Hears 2.4 GHz only.	Самая дешёвая. Без экрана и батареи. Слышит только 2,4 ГГц.
+Which board to buy	Какую плату купить
+One is enough. The prices are approximate, as of December 2026, without delivery.	Достаточно одной. Цены примерные, на декабрь 2026 года, без доставки.
+about $%d	около $%d
+%d boards	Плат: %d
+Looking for a sensor	Ищу сенсор
+Android lists nearby networks by itself, including 5 and 6 GHz. A sensor adds what a phone cannot hear: the devices connected to a network, the networks that devices look for, hidden names, traffic, and attempts to force devices off Wi‑Fi. A blank board is flashed from this screen over USB.	Android сам показывает сети поблизости, включая 5 и 6 ГГц. Сенсор добавляет то, чего телефон не слышит: подключённые к сети устройства, сети, которые устройства ищут, скрытые имена, трафик и попытки отключить устройства от Wi‑Fi. Пустую плату прошивают прямо с этого экрана по USB.
+The phone lists the networks its own radio hears, 5 GHz included. A sensor board also shows the devices connected to them, hidden names, and attempts to force devices off Wi‑Fi.	Телефон показывает сети, которые слышит сам, включая 5 ГГц. Плата-сенсор покажет ещё подключённые к ним устройства, скрытые имена и попытки отключить устройства от Wi‑Fi.
+This takes a second.	Это займёт секунду.
+Devices are being forced off Wi‑Fi	Устройства отключают от Wi‑Fi
+Someone may be forcing devices off Wi‑Fi	Возможно, устройства отключают от Wi‑Fi
+%d disconnect commands (deauth) on channel %d, network “%s”.	Команд отключения (deauth): %d, канал %d, сеть «%s».
+A device that leaves by itself sends a few of them too.	Несколько таких команд бывает и тогда, когда устройство уходит само.
+Disconnect commands heard	Замечены команды отключения
+Disconnecting everyone	Отключают всех
+Disconnecting one device	Отключают одно устройство
+Such a command (deauth) makes a device leave Wi‑Fi. A few are normal as devices come and go. Many at once, or one sent to everyone, look like an attack.	По такой команде (deauth) устройство отключается от Wi‑Fi. Несколько штук — обычное дело: устройства приходят и уходят. Много сразу или команда для всех похожи на атаку.
+Someone is sending commands that make devices leave Wi‑Fi. This is done to record how a device logs in and then guess the password, or to push devices toward a fake access point. The commands are listed below.	Кто-то рассылает команды, по которым устройства отключаются от Wi‑Fi. Так записывают вход устройства в сеть, чтобы потом подобрать пароль, или подталкивают устройства к поддельной точке доступа. Сами команды показаны ниже.
+The network is protected from such commands (802.11w), so its devices ignore them.	Сеть защищена от таких команд (802.11w), поэтому её устройства на них не реагируют.
+Devices nearby that call out for networks they were on before, and so give away the names.	Устройства рядом, которые зовут сети, где бывали раньше, и этим выдают их имена.
+Devices connected to this network. The sensor finds them by listening to the air.	Устройства, подключённые к этой сети. Сенсор находит их, слушая эфир.
+How much data the sensor heard while it listened. A high rate may mean that a camera or a microphone is streaming.	Сколько данных сенсор услышал, пока слушал. Высокая скорость может означать, что идёт поток с камеры или микрофона.
+This network hides its name. The sensor heard it when a device was connecting.	Сеть скрывает своё имя. Сенсор услышал его, когда подключалось устройство.
+Each hump is one network: its width is the channels it covers, its height how strong the signal is here, in dBm.	Каждый холм — одна сеть: ширина показывает, какие каналы она занимает, высота — насколько сильный здесь сигнал, в дБм.
+Without the sensor: connected devices and disconnect commands are not seen.	Без сенсора: подключённые устройства и команды отключения не видны.
+No, only looking for networks	Нет, только ищет сети
+Networks it looks for	Какие сети ищет
+In the picture	На картинке
+Looking for a network: %d	Ищут сеть: %d
+Looking for a network	Ищет сеть
+Fixed on %d of %d	Исправлено на %d из %d
+Still on the network. If you know this device, mark it as Trusted.	Всё ещё в сети. Если знаете это устройство, отметьте его как доверенное.
+Still reachable. Spectra cannot see whether there is a password: if you have set one, hide this action.	Доступ всё ещё открыт. Есть ли там пароль, Spectra не видит: если вы его поставили, скройте этот пункт.
+Still there	Всё ещё есть
+No answer. The device may be off, asleep or no longer on the network.	Нет ответа. Устройство может быть выключено, спать или уже не быть в сети.
+The phone is on another network now	Телефон сейчас в другой сети
+Could not check: %s	Не удалось проверить: %s
+Checked: %s	Проверено: %s
+Fixed after the checkup	Исправлено после осмотра
+Problems: %d before, %d left	Было проблем: %d, осталось: %d
+Problems: %d before, %d left, %d not checked	Было проблем: %d, осталось: %d, не проверено: %d
+By the checkups of this network since %s	По осмотрам этой сети с %s

@@ -8,6 +8,7 @@ struct LANView: View {
     @Environment(SensorLink.self) private var link
     @Environment(NetworkStore.self) private var store
     @Environment(WebLinks.self) private var webLinks
+    @Environment(CheckupStore.self) private var checkups
     @AppStorage("notifyNewDevices") private var notifyNewDevices = true
     @AppStorage("hideTrusted") private var hideTrusted = false
     @AppStorage("autosaveHistory") private var autosave = true
@@ -23,6 +24,8 @@ struct LANView: View {
     /// Scans asked for here. Not the state of the scanner: a checkup scans too.
     @State private var asked = 0
 
+    static let symbol = HistoryArea.lan.systemImage
+
     private struct OpenedHost: Hashable { var ip: String }
 
     private var isOpenWiFi: Bool {
@@ -32,12 +35,7 @@ struct LANView: View {
     private var visible: [LANDevice] {
         let query = search.trimmingCharacters(in: .whitespaces)
         return scanner.sortedDevices.filter { device in
-            !(hideTrusted && device.trust == .trusted && query.isEmpty) && (query.isEmpty
-                || device.ipAddress.localizedStandardContains(query)
-                || device.displayName.localizedStandardContains(query)
-                || (device.macAddress?.description ?? "").localizedStandardContains(query)
-                || (device.manufacturer ?? "").localizedStandardContains(query)
-                || device.identity.label.localizedStandardContains(query))
+            query.isEmpty ? !(hideTrusted && device.trust == .trusted) : device.matches(query)
         }
     }
 
@@ -65,7 +63,7 @@ struct LANView: View {
                                 .tint(SpectraStyle.accentText)
                             Text(phase)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                 }
@@ -81,7 +79,7 @@ struct LANView: View {
                             summaryRow(
                                 "Open Wi-Fi",
                                 detail: "This network has no password. Anyone nearby can join it and read traffic that is not encrypted.",
-                                systemImage: "wifi.exclamationmark", color: SpectraStyle.alertText
+                                sign: (DangerScale.wifi(.open, isOwn: checkups.isOwn(ssid: wifi.current?.ssid)) ?? .soon).sign
                             )
                         }
                         if wifi.needsLocationAccess, let settings = URL(string: UIApplication.openSettingsURLString) {
@@ -89,15 +87,15 @@ struct LANView: View {
                                 summaryRow(
                                     "Wi-Fi name unavailable",
                                     detail: "Allow location access in Settings so Spectra can read the network name.",
-                                    systemImage: "location.slash", color: .secondary
+                                    systemImage: "location.slash", color: SpectraStyle.secondaryText
                                 )
                             }
                         }
-                        if !scanner.devices.values.contains(where: \.needsAttention) {
+                        if !scanner.devices.values.contains(where: { $0.riskWeight.map { $0 >= .soon } ?? false }) {
                             summaryRow(
                                 "No risky services found",
                                 detail: "Open ports were checked against known weak services.",
-                                systemImage: "checkmark.shield.fill", color: SpectraStyle.accentText
+                                sign: .fine
                             )
                         }
                     }
@@ -108,23 +106,26 @@ struct LANView: View {
                         Section {
                             rows(atRisk)
                         } header: {
-                            Text("Need attention")
+                            let fresh = atRisk.count(where: \.isNew)
+                            HStack {
+                                Text("Need attention")
+                                Spacer()
+                                if fresh > 0 { Text("\(fresh) new") }
+                            }
                         }
                     }
                     if !others.isEmpty {
                         Section {
                             rows(others)
                         } header: {
-                            let fresh = others.count(where: \.isNew)
-                            HStack {
-                                if atRisk.isEmpty { Text("\(others.count) devices") } else { Text("Other devices") }
-                                Spacer()
-                                if fresh > 0 { Text("\(fresh) new") }
-                            }
+                            if atRisk.isEmpty { Text("\(others.count) devices") } else { Text("Other devices") }
                         } footer: {
-                            if scanner.lastVerdict?.isBaseline == true {
-                                Text("First scan of this network. Devices that show up in later scans will be marked New.")
+                            Group {
+                                if scanner.lastVerdict?.isBaseline == true {
+                                    Text("First scan of this network. Devices that show up in later scans will be marked New.")
+                                }
                             }
+                            .footerText()
                         }
                     }
                 } else if scanner.devices.isEmpty, !scanner.isScanning, search.isEmpty {
@@ -133,20 +134,21 @@ struct LANView: View {
                             ContentUnavailableView(
                                 "No Wi-Fi",
                                 systemImage: "wifi.slash",
-                                description: Text("Connect to a Wi-Fi network to scan devices on it.")
+                                description: Text("Connect to a Wi-Fi network to scan devices on it.").foregroundStyle(SpectraStyle.secondaryText)
                             )
                         } else if case .localNetworkDenied = scanner.state {
                             ContentUnavailableView {
                                 Label("No local network access", systemImage: "lock.shield")
                             } description: {
                                 Text("iOS does not let Spectra reach devices on this Wi-Fi. Turn on Spectra in Settings → Privacy & Security → Local Network, then scan again.")
+                                    .footerText()
                             } actions: {
                                 Button("Open Settings") {
                                     if let url = URL(string: UIApplication.openSettingsURLString) {
                                         UIApplication.shared.open(url)
                                     }
                                 }
-                                .buttonStyle(.spectraPill)
+                                .buttonStyle(.spectraMain)
                                 Button("Scan again", action: scanner.scan)
                             }
                         } else if case .ipv6Only = scanner.state {
@@ -154,17 +156,19 @@ struct LANView: View {
                                 Label("IPv6-only network", systemImage: "network.badge.shield.half.filled")
                             } description: {
                                 Text("This Wi-Fi gives the iPhone no IPv4 address. The device scan walks an IPv4 subnet, so there is nothing to sweep here. Connection, speed and link checks on the Internet tab work as usual.")
+                                    .footerText()
                             } actions: {
                                 Button("Scan again", action: scanner.scan)
                             }
                         } else {
                             ContentUnavailableView {
-                                Label("Local network", systemImage: "network")
+                                Label("Local network", systemImage: Self.symbol)
                             } description: {
                                 Text("Find devices, their MAC addresses and open ports on the network your iPhone is on.")
+                                    .footerText()
                             } actions: {
                                 Button("Scan", action: scanner.scan)
-                                    .buttonStyle(.spectraPill)
+                                    .buttonStyle(.spectraMain)
                             }
                         }
                     }
@@ -213,12 +217,10 @@ struct LANView: View {
                 if #available(iOS 26, *) {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
-                HistoryButton(area: .lan, isPresented: $showHistory)
-                if #available(iOS 26, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        // Not in the bar: beside the network's name it left no room for the title.
+                        Button("History", systemImage: "clock.arrow.circlepath") { showHistory = true }
                         Button("Web interfaces", systemImage: "bookmark") { showWebLinks = true }
                         Divider()
                         Toggle("Notify about new devices", systemImage: "bell.badge", isOn: $notifyNewDevices)
@@ -258,6 +260,10 @@ struct LANView: View {
         }
     }
 
+    private func summaryRow(_ title: LocalizedStringKey, detail: LocalizedStringKey, sign: FindingSign) -> some View {
+        summaryRow(title, detail: detail, systemImage: sign.symbol, color: sign.color)
+    }
+
     private func summaryRow(_ title: LocalizedStringKey, detail: LocalizedStringKey, systemImage: String, color: Color) -> some View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
@@ -270,7 +276,7 @@ struct LANView: View {
                     .foregroundStyle(.primary)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
             Spacer(minLength: 0)
         }
@@ -292,12 +298,12 @@ struct LANView: View {
                         .foregroundStyle(.primary)
                     Text(webLinks.titles.joined(separator: ", "))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Text(webLinks.links.count, format: .number)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -338,23 +344,13 @@ struct LANStatusBar: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 6) {
-                Image(systemName: "network")
-                    .symbolEffect(.variableColor.iterative, isActive: scanner.isScanning)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Text(detail)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+            StatusPill(width: StatusPillSize.lan, symbol: LANView.symbol, isBusy: scanner.isScanning, title: title) {
+                TimelineView(.periodic(from: .now, by: 1)) { context in Text(detail(at: context.date)) }
             }
-            .frame(maxWidth: 168, alignment: .leading)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
-        .accessibilityLabel("\(title), \(detail)")
+        .accessibilityLabel("\(title), \(detail(at: .now))")
+        .accessibilityHint(scanner.isScanning ? Text("Stops the scan") : Text("Scans the network"))
     }
 
     private func toggle() {
@@ -367,7 +363,7 @@ struct LANStatusBar: View {
     }
 
     private var title: String {
-        if scanner.isScanning { return String(localized: "Scanning…") }
+        if scanner.isScanning { return String(localized: "Scanning now") }
         if case .noNetwork = scanner.state { return String(localized: "No Wi-Fi") }
         if case .ipv6Only = scanner.state { return scanner.wifi.current?.ssid ?? String(localized: "IPv6 only") }
         if case .localNetworkDenied = scanner.state { return String(localized: "No access") }
@@ -376,19 +372,13 @@ struct LANStatusBar: View {
         return String(localized: "LAN")
     }
 
-    private var detail: String {
-        if case .scanning(_, let phase) = scanner.state { return phase }
+    private func detail(at now: Date) -> String {
+        // What it does right now is said over the list, where there is room.
+        if case .scanning(let progress, _) = scanner.state { return progress.formatted(.percent.precision(.fractionLength(0))) }
         if case .noNetwork = scanner.state { return String(localized: "Join a network") }
         if case .ipv6Only = scanner.state { return String(localized: "No IPv4 to scan") }
-        if case .localNetworkDenied = scanner.state { return String(localized: "Local network access is off") }
-        if let info = scanner.subnetInfo {
-            var parts = ["/\(info.cidr)"]
-            if let gateway = info.gateway { parts.append(gateway) }
-            if let date = scanner.lastScanDate {
-                parts.append(date.formatted(.relative(presentation: .named)))
-            }
-            return parts.joined(separator: " · ")
-        }
+        if case .localNetworkDenied = scanner.state { return String(localized: "Local network") }
+        if scanner.subnetInfo != nil, let date = scanner.lastScanDate { return Ago.text(date, now: now) }
         return String(localized: "Tap to scan")
     }
 }
@@ -399,8 +389,8 @@ struct DeviceRow: View {
     var device: LANDevice
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// One line each, unless the person reads at an accessibility size: there text wraps instead of being cut.
-    private var lines: Int? { textSize.isAccessibilitySize ? nil : 1 }
+    /// One line each, unless the person reads large text: there it wraps instead of being cut.
+    private var lines: Int? { textSize.needsRoom ? nil : 1 }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -434,7 +424,7 @@ struct DeviceRow: View {
 
     private var title: some View {
         VStack(alignment: .leading, spacing: 2) {
-            let heading = textSize.isAccessibilitySize
+            let heading = textSize.needsRoom
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 7))
             heading {
@@ -442,21 +432,21 @@ struct DeviceRow: View {
                     .font(.body.weight(.semibold))
                     .lineLimit(lines)
                     .layoutPriority(1)
-                if device.isLocalDevice { mark("This device", SpectraStyle.accentText) }
-                if device.isNew { mark("New", SpectraStyle.accentText) }
+                if device.isLocalDevice { mark("This device") }
+                if device.isNew { mark("New", device.trust == .unknown ? device.standing : nil) }
                 if device.trust == .trusted {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .accessibilityLabel(Text("Trusted"))
                 } else if device.trust == .suspicious {
-                    mark("Suspicious", SpectraStyle.alertText)
+                    mark("Suspicious", device.standing)
                 }
             }
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .monospacedDigit()
                     .lineLimit(lines)
             }
@@ -465,27 +455,26 @@ struct DeviceRow: View {
 
     /// The worst thing the open ports say about the host.
     @ViewBuilder private var reason: some View {
-        if let finding = device.riskFindings.first, finding.level >= .medium {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Circle()
-                    .fill(SpectraStyle.alert)
-                    .frame(width: 7, height: 7)
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.5 }
+        if let finding = device.riskFindings.first, finding.weight >= .soon {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                FindingMark(finding.weight)
+                    .font(.caption)
                 Text(finding.title)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(SpectraStyle.alertText)
+                    .foregroundStyle(finding.weight.color)
                     .lineLimit(lines)
             }
             .accessibilityElement(children: .combine)
         }
     }
 
-    private func mark(_ text: LocalizedStringKey, _ color: Color) -> some View {
+    private func mark(_ text: LocalizedStringKey, _ weight: CheckupWeight? = nil) -> some View {
         Text(text)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(color)
+            .foregroundStyle(weight?.color ?? SpectraStyle.accentText)
             .lineLimit(1)
             .fixedSize()
+            .accessibilityLabel(weight.map { Text("\($0.label): \(Text(text))") } ?? Text(text))
     }
 
     /// What it is and where. The hardware address and the ports are on the device's own screen.

@@ -128,9 +128,14 @@ data class CheckupHost(
     val port5000: Port5000 = Port5000.WEB,
     /** The router's rules that are on and lead here. */
     val inbound: List<PortMapping> = emptyList(),
+    /** It shares folders, but the talk about guests broke off: what is known of them is not of this look. */
+    val guestsUnknown: Boolean = false,
 ) {
     companion object {
-        fun of(device: LanDevice) = CheckupHost(
+        fun of(device: LanDevice) = of(device, device.riskFindings.associate { it.code to it.ports })
+
+        /** [PortRisk] judges the router's rules by the host itself, before it has any findings. */
+        fun of(device: LanDevice, risks: Map<String, List<Int>>) = CheckupHost(
             ip = device.ipAddress,
             name = device.knownName,
             kind = device.art,
@@ -138,13 +143,14 @@ data class CheckupHost(
             trust = device.trust,
             isRouter = device.isGateway,
             isPhone = device.isLocalDevice,
-            risks = device.riskFindings.associate { it.code to it.ports },
+            risks = risks,
             openPorts = device.openPorts.map { it.number }.toSet(),
             portsScanned = device.portsScanned,
             hasRtsp = device.profile.rtsp.isNotEmpty(),
             webPorts = device.profile.banners.map { it.port }.toSet(),
             port5000 = device.port5000,
             inbound = device.profile.inbound.filter { it.enabled },
+            guestsUnknown = device.openPorts.any { it.number == 445 } && device.profile.windows?.certain != true,
         )
     }
 }
@@ -209,7 +215,12 @@ data class CheckupComparison(
     val new: List<CheckupChange> = emptyList(),
     /** Devices with a problem that are not on the network any more: not fixed, just away. */
     val gone: List<CheckupChange> = emptyList(),
-)
+) {
+    val hasNoChanges: Boolean get() = fixed.isEmpty() && new.isEmpty() && gone.isEmpty()
+
+    /** The first checkup of a network has nothing to be compared with, and says nothing about it. */
+    val isWorthShowing: Boolean get() = since != null || !hasNoChanges
+}
 
 /**
  * What the checkup says, from what the checks found: actions, their order, the verdict, what changed. Pure, and in
@@ -311,20 +322,20 @@ object CheckupRules {
         val subjects = hosts.mapNotNull { host ->
             val weight = if (host.trust == DeviceTrust.TRUSTED) rule.weight.lowered else rule.weight
             weight?.let { host to it }
-        }.sortedWith(
-            compareBy<Pair<CheckupHost, CheckupWeight>> { it.second }
-                .thenBy { (it.first.name ?: it.first.ip).lowercase() }
-                .thenBy { address(it.first.ip) },
-        )
-        val worst = subjects.firstOrNull()?.second ?: return null
-        return CheckupAction(
-            rule.code, worst.code,
-            subjects.map { (host, weight) ->
-                val kind = host.kind.takeUnless { it == DeviceArt.UNKNOWN }?.name?.lowercase()
-                CheckupSubject(host.name, host.ip, kind, ports(rule, host), host.prints, weight.code)
-            },
-        )
+        }.map { (host, weight) ->
+            val kind = host.kind.takeUnless { it == DeviceArt.UNKNOWN }?.name?.lowercase()
+            CheckupSubject(host.name, host.ip, kind, ports(rule, host), host.prints, weight.code)
+        }
+        val sorted = ordered(subjects)
+        return sorted.firstOrNull()?.let { CheckupAction(rule.code, it.weight, sorted) }
     }
+
+    /** The devices of one action: the most urgent first, then by name. */
+    internal fun ordered(subjects: List<CheckupSubject>): List<CheckupSubject> = subjects.sortedWith(
+        compareBy<CheckupSubject> { CheckupWeight.of(it.weight) ?: CheckupWeight.TIP }
+            .thenBy { (it.name ?: it.ip).orEmpty().lowercase() }
+            .thenBy { address(it.ip.orEmpty()) },
+    )
 
     /** The ports that led to [rule], for the two rules whose wording tells one port from another. */
     private fun ports(rule: CheckupRule, host: CheckupHost): List<Int>? {
@@ -353,7 +364,7 @@ object CheckupRules {
     }
 
     /** More urgent first, then as in the table. */
-    private val order = compareBy<CheckupAction>(
+    internal val order = compareBy<CheckupAction>(
         { CheckupWeight.of(it.weight)?.ordinal ?: Int.MAX_VALUE },
         { CheckupRule.of(it.rule)?.ordinal ?: Int.MAX_VALUE },
     )
@@ -709,23 +720,33 @@ object CheckupRules {
         val fixed = mutableListOf<CheckupChange>()
         val new = mutableListOf<CheckupChange>()
         val gone = mutableListOf<CheckupChange>()
-        fun List<Finding>.hasDanger(pair: Finding) = pair.change.rule == CheckupRule.INTERNET_OPEN &&
-            any { it.change.rule == CheckupRule.INTERNET_DANGER && it.isSameDevice(pair) }
+        fun List<Finding>.hasWorse(pair: Finding) =
+            worse(pair.change.rule, pair.change.subject)?.let { rule -> any { it.change.rule == rule && it.isSameDevice(pair) } } == true
         for (pair in then) {
             if (pair.hidden || now.any(pair::isSame)) continue
             when {
                 pair.change.subject != null && !isSeen(pair.change.subject.prints) -> gone.add(pair.change)
                 // It got worse: that is only new.
-                now.hasDanger(pair) -> Unit
+                now.hasWorse(pair) -> Unit
                 else -> fixed.add(pair.change)
             }
         }
         for (pair in now) {
             if (pair.hidden || pair.change.rule.since > base.rules || then.any(pair::isSame)) continue
             // A dangerous port gave way to an ordinary one: that is only fixed.
-            if (!then.hasDanger(pair)) new.add(pair.change)
+            if (!then.hasWorse(pair)) new.add(pair.change)
         }
         return result.copy(fixed = result.fixed + fixed, new = result.new + new, gone = result.gone + gone)
+    }
+
+    /**
+     * What a finding becomes when it gets worse: the milder one is then not named beside it. A folder open to guests
+     * hides the question about the password of the same port, and of no other.
+     */
+    fun worse(rule: CheckupRule, subject: CheckupSubject?): CheckupRule? = when {
+        rule == CheckupRule.INTERNET_OPEN -> CheckupRule.INTERNET_DANGER
+        rule == CheckupRule.DATA_SERVICES && subject?.ports.orEmpty().all { it == 139 || it == 445 } -> CheckupRule.GUEST_SHARES
+        else -> null
     }
 
     private fun devices(record: CheckupRecord): List<List<String>> =

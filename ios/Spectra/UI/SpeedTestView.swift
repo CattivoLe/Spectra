@@ -40,7 +40,7 @@ struct SpeedTestView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Start") { tester.start(viaVpn: viaVpn, server: server) }
-                            .buttonStyle(.spectraPill)
+                            .buttonStyle(.spectraMain)
                             .fixedSize()
                     }
                     .padding(.vertical, 4)
@@ -58,11 +58,14 @@ struct SpeedTestView: View {
                     .padding(.vertical, 6)
                 }
             } footer: {
-                if isFresh {
-                    Text(server == .cloudflare
-                         ? "Eight seconds down and eight up over several streams to Cloudflare's speed servers, which see your IP address. Latency is measured before and during the transfers, since a full queue is what makes a fast line feel slow."
-                         : "Eight seconds down and eight up over one stream each way to a Measurement Lab server. M-Lab publishes every measurement, your IP address included, as open data. Latency is measured before and during the transfers.")
+                Group {
+                    if isFresh {
+                        Text(server == .cloudflare
+                             ? "Eight seconds down and eight up over several streams to Cloudflare's speed servers, which see your IP address. Latency is measured before and during the transfers, since a full queue is what makes a fast line feel slow."
+                             : "Eight seconds down and eight up over one stream each way to a Measurement Lab server. M-Lab publishes every measurement, your IP address included, as open data. Latency is measured before and during the transfers.")
+                    }
                 }
+                .footerText()
             }
             if let result = tester.result {
                 resultsSection(result)
@@ -142,11 +145,11 @@ struct SpeedTestView: View {
                     .contentTransition(.numericText())
                 Text("Mbit/s")
                     .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
             Text(caption)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
         }
         .padding(.top, 4)
         .animation(.default, value: tester.liveBps)
@@ -201,6 +204,7 @@ struct SpeedTestView: View {
                 }
                 Text(verdict(result))
             }
+            .footerText()
         }
     }
 
@@ -297,12 +301,15 @@ struct SpeedChart: View {
             AxisMarks(values: .stride(by: 2)) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let seconds = value.as(Double.self) { Text("\(Int(seconds)) s") }
+                    if let seconds = value.as(Double.self) { Text("\(Int(seconds)) s").foregroundStyle(SpectraStyle.secondaryText) }
                 }
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 3))
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
+                AxisGridLine()
+                AxisValueLabel().foregroundStyle(SpectraStyle.secondaryText)
+            }
         }
         .chartLegend(position: .top, alignment: .leading, spacing: 14)
         .chartPlotStyle { $0.clipped() }
@@ -310,7 +317,7 @@ struct SpeedChart: View {
             if points.isEmpty {
                 Text("The chart fills in as the test runs.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .animation(.easeOut(duration: 0.25), value: points.count)
@@ -332,6 +339,7 @@ struct SpeedServerPicker: View {
                 row(.cloudflare, title: Text("Cloudflare"), detail: Text("Nearest edge, chosen by the network"))
             } footer: {
                 Text("Cloudflare answers on one address everywhere and the network routes you to the nearest of its sites, so a particular one cannot be picked. Several parallel streams fill fast lines.")
+                    .footerText()
             }
             Section {
                 row(.mlab(machine: nil), title: Text("Nearest"), detail: Text("Picked by M-Lab at test time"))
@@ -344,7 +352,7 @@ struct SpeedServerPicker: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Asking M-Lab for servers…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 } else if tester.mlabServers.isEmpty {
                     Button("Load servers", systemImage: "arrow.clockwise") { tester.loadServers(viaVpn: viaVpn) }
@@ -353,6 +361,7 @@ struct SpeedServerPicker: View {
                 Text(verbatim: "Measurement Lab")
             } footer: {
                 Text("M-Lab offers the few machines nearest to this network. It measures over one stream each way and publishes every result, your IP address included, as open data.")
+                    .footerText()
             }
         }
         .navigationTitle("Server")
@@ -371,7 +380,7 @@ struct SpeedServerPicker: View {
                         .foregroundStyle(.primary)
                     detail
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 Spacer(minLength: 8)
                 if selected == choice {

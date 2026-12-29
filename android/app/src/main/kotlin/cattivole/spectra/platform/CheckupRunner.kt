@@ -11,7 +11,9 @@ import cattivole.spectra.core.CheckupReason
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupRule
 import cattivole.spectra.core.CheckupRules
+import cattivole.spectra.core.CheckupSubject
 import cattivole.spectra.core.CheckupTag
+import cattivole.spectra.core.DeviceTrust
 import cattivole.spectra.core.DnsSubstitution
 import cattivole.spectra.core.PhoneFacts
 import cattivole.spectra.core.PortMapping
@@ -123,6 +125,26 @@ interface CheckupProbes {
     /** Why Bluetooth is not heard now; null when it is. */
     fun bluetoothTrouble(): CheckupReason?
     fun tags(): List<CheckupTag>
+
+    // For another look at one finding of a checkup of that network.
+
+    /** Why hosts of the local network cannot be asked now; null when they can. */
+    suspend fun localTrouble(): CheckupReason? = null
+
+    /** These devices alone, in their order; null for one that does not answer, or whose address another device has now. */
+    suspend fun look(subjects: List<CheckupSubject>, network: CheckupNetwork?): List<CheckupHost?> = subjects.map { null }
+
+    /** The router alone; null when it does not answer. */
+    suspend fun router(network: CheckupNetwork?): CheckupHost? = null
+
+    /** The router's forwards that are on. Null: it does not tell. */
+    suspend fun forwardings(network: CheckupNetwork?): Forwardings? = null
+
+    /** What the person says of the device now. */
+    fun trust(subject: CheckupSubject, network: CheckupNetwork?): DeviceTrust = DeviceTrust.UNKNOWN
+
+    /** [hosts] are the devices of the network, when they are listed. */
+    data class Forwardings(val mappings: List<PortMapping>, val hosts: List<CheckupHost>?)
 
     sealed interface Scan {
         /** [forwardings] is null when the router does not tell its forwards. */

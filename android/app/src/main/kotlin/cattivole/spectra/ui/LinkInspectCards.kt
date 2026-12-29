@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GppBad
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -30,12 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.DiscoveredPort
 import cattivole.spectra.core.DnsReport
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.LinkReport
 import cattivole.spectra.core.RemoteNote
 import cattivole.spectra.core.TlsCheck
 import cattivole.spectra.core.TlsObservation
+import cattivole.spectra.core.sign
+import cattivole.spectra.core.worst
 import cattivole.spectra.platform.LinkProbe
 import java.util.Locale
 
@@ -48,7 +48,6 @@ internal fun LazyListScope.tlsCard(check: TlsCheck) {
         dividerInset = 70.dp,
         rows = check.observations.map<TlsObservation, @Composable () -> Unit> { seen ->
             {
-                val good = seen.trusted && seen.expected
                 var open by remember { mutableStateOf(false) }
                 if (open) CertificateDialog(seen) { open = false }
                 ListRow(
@@ -57,18 +56,7 @@ internal fun LazyListScope.tlsCard(check: TlsCheck) {
                     detail = seen.trustError?.takeIf { seen.error == null }?.let { tr(it) },
                     onClick = { open = true },
                     leading = {
-                        IconTile(
-                            when {
-                                seen.error != null -> Icons.Rounded.HelpOutline
-                                good -> Icons.Rounded.Verified
-                                else -> Icons.Rounded.GppBad
-                            },
-                            when {
-                                seen.error != null -> MaterialTheme.colorScheme.outline
-                                good -> Spectra.colors.success
-                                else -> Spectra.colors.danger
-                            },
-                        )
+                        IconTile(seen.sign.icon, seen.sign.color())
                     },
                 )
             }
@@ -79,7 +67,12 @@ internal fun LazyListScope.tlsCard(check: TlsCheck) {
                     check.intercepted -> tr("Certificates do not come from the expected authorities: something between you and the internet re-signs HTTPS, such as a corporate proxy, an antivirus or an attacker on the Wi-Fi.")
                     else -> tr("Certificates come from the expected authorities: no sign of HTTPS interception.")
                 },
-                warning = check.reachable > 0 && check.intercepted,
+                when {
+                    check.reachable == 0 -> FindingSign.UNKNOWN
+                    check.intercepted -> DangerScale.intercepted.sign
+                    else -> FindingSign.FINE
+                },
+                label = DangerScale.intercepted.title().takeIf { check.reachable > 0 && check.intercepted },
             )
         },
     )
@@ -88,7 +81,6 @@ internal fun LazyListScope.tlsCard(check: TlsCheck) {
 /** What one reference site's certificate looked like from this network. */
 @Composable
 private fun CertificateDialog(seen: TlsObservation, onDismiss: () -> Unit) {
-    val fine = seen.error == null && seen.trusted && seen.expected
     val verdict = when {
         seen.error != null -> tr("The site could not be reached to read its certificate.")
         !seen.trusted -> tr("Android does not trust this certificate: something between you and the site may be re-signing HTTPS.")
@@ -99,19 +91,7 @@ private fun CertificateDialog(seen: TlsObservation, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
-            Icon(
-                when {
-                    seen.error != null -> Icons.Rounded.HelpOutline
-                    fine -> Icons.Rounded.Verified
-                    else -> Icons.Rounded.GppBad
-                },
-                contentDescription = null,
-                tint = when {
-                    seen.error != null -> MaterialTheme.colorScheme.outline
-                    fine -> Spectra.colors.success
-                    else -> Spectra.colors.danger
-                },
-            )
+            FindingMark(seen.sign, size = 26.dp)
         },
         title = { Text(seen.host) },
         text = {
@@ -232,12 +212,14 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                 add {
                     NoteRow(
                         if (lies) tr("Invents addresses for names that do not exist") else tr("Does not invent addresses for missing names"),
-                        warning = lies,
+                        if (lies) DangerScale.inventedNames.sign else FindingSign.FINE,
+                        label = DangerScale.inventedNames.title().takeIf { lies },
                     )
                 }
             }
             resolver.compared?.let { compared ->
                 val substituted = resolver.substituted.orEmpty()
+                val weight = substituted.map { DangerScale.substituted(it.local) }.worst()
                 add {
                     NoteRow(
                         if (substituted.isEmpty()) {
@@ -245,7 +227,8 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                         } else {
                             tr("Answers are substituted") + "\n" + substituted.joinToString("\n") { "${it.name} → ${it.got}" }
                         },
-                        warning = substituted.isNotEmpty(),
+                        weight?.sign ?: FindingSign.FINE,
+                        label = weight?.title(),
                     )
                 }
             }
@@ -254,7 +237,7 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                     InfoRow(
                         tr("DNS over HTTPS"),
                         if (ok) tr("Reachable") else tr("Blocked"),
-                        valueColor = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else Spectra.colors.warning,
+                        valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -263,7 +246,7 @@ internal fun LazyListScope.resolverCard(resolver: DnsReport, publicIp: String?) 
                     InfoRow(
                         tr("DNS over TLS"),
                         if (ok) tr("Reachable") else tr("Blocked"),
-                        valueColor = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else Spectra.colors.warning,
+                        valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -286,12 +269,14 @@ internal fun LazyListScope.exposureCard(report: LinkReport, link: LinkProbe?) {
                         InfoRow(
                             "${port.port}  ${tr(DiscoveredPort.serviceName(port.port))}",
                             if (port.open) tr("Open##port") else tr("Closed##port"),
-                            valueColor = if (port.open) Spectra.colors.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                            valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            weight = if (port.open) DangerScale.openPort(port.port) else null,
                         )
                     }
                 }
                 if (exposure.ports.isNotEmpty()) {
                     val open = exposure.openPorts.size
+                    val weight = DangerScale.openPorts(exposure.openPorts.map { it.port })
                     add {
                         NoteRow(
                             if (open == 0) {
@@ -299,7 +284,8 @@ internal fun LazyListScope.exposureCard(report: LinkReport, link: LinkProbe?) {
                             } else {
                                 tr("%d ports answer from the internet. Anyone online can reach what is behind them.", open)
                             },
-                            warning = open > 0,
+                            weight?.sign ?: FindingSign.FINE,
+                            label = weight?.title(),
                         )
                     }
                 }

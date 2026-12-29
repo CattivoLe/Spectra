@@ -46,6 +46,7 @@ private struct CheckupReminderSheet: View {
                     if reminders.warns(afterRefusal: isRefused) { denied }
                 } footer: {
                     Text("A notification on this phone. It opens the app; a checkup does not start by itself. After a checkup the time is counted anew. After three reminders in a row without a checkup they stop until you open the app.")
+                        .footerText()
                 }
                 if reminders.isOn {
                     Section {
@@ -56,7 +57,10 @@ private struct CheckupReminderSheet: View {
                             // The time of a day of its own: today some of it may not exist.
                             .environment(\.timeZone, .gmt)
                     } footer: {
-                        if let next = reminders.next { Text(CheckupTexts.next(next)) }
+                        Group {
+                            if let next = reminders.next { Text(CheckupTexts.next(next)) }
+                        }
+                        .footerText()
                     }
                 }
             }

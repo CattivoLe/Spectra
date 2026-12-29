@@ -5,6 +5,8 @@ import cattivole.spectra.core.CheckupBlock
 import cattivole.spectra.core.CheckupChange
 import cattivole.spectra.core.CheckupComparison
 import cattivole.spectra.core.CheckupPlace
+import cattivole.spectra.core.CheckupProgress
+import cattivole.spectra.core.CheckupRecheck
 import cattivole.spectra.core.CheckupRecord
 import cattivole.spectra.core.CheckupReminder
 import cattivole.spectra.core.CheckupReportWords
@@ -21,7 +23,7 @@ import java.util.Locale
 internal fun CheckupWeight.title(): String = when (this) {
     CheckupWeight.NOW -> tr("Now")
     CheckupWeight.SOON -> tr("Soon")
-    CheckupWeight.TIP -> tr("Tip")
+    CheckupWeight.TIP -> tr("Good to know")
 }
 
 internal fun CheckupBlock.title(): String = when (this) {
@@ -39,6 +41,13 @@ internal fun CheckupBlock.note(): String? = when (this) {
     CheckupBlock.FORWARDING -> tr("Only the forwards the router reports by itself are visible. Ones added by hand may be missing.")
     CheckupBlock.TRACKERS -> tr("Only tags heard during the checkup are visible.")
     else -> null
+}
+
+/** Why the network has no name and what follows, in English: the screen translates it. In step with CheckupTexts.nameless of the iPhone. */
+internal fun nameless(hasLocation: Boolean, isLocationOn: Boolean): String = when {
+    !hasLocation -> "Android names the network only to apps with precise location, and Spectra does not have it. So Spectra will ask about this network again next time."
+    !isLocationOn -> "Location is turned off on the phone, and Android names no networks then. So Spectra will ask about this network again next time."
+    else -> "The system did not name this network, so Spectra will ask again next time."
 }
 
 /** "Not checked: devices, DNS". */
@@ -89,16 +98,23 @@ internal fun patchDate(patch: String): String =
     runCatching { LocalDate.parse(patch).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault(patch)
 
 internal fun CheckupComparison.title(day: (Long) -> String = { shortDate(it) }): String {
-    val same = fixed.isEmpty() && new.isEmpty() && gone.isEmpty()
-    val since = since ?: return if (same) {
+    val since = since ?: return if (hasNoChanges) {
         tr("First checkup of this network: nothing to compare yet")
     } else {
         // The phone and what else does not depend on the network.
         tr("First checkup of this network. Apart from it: %d fixed, %d new", fixed.size, new.size)
     }
-    if (same) return tr("No changes since %s", day(since))
+    if (hasNoChanges) return tr("No changes since %s", day(since))
     return tr("Since the last checkup (%s): %d fixed, %d new", day(since), fixed.size, new.size)
 }
+
+/** "Problems: 5 before, 2 left". What cannot be told now is named, so that it is not taken for fixed. */
+internal fun CheckupProgress.title(): String =
+    if (unknown == 0) tr("Problems: %d before, %d left", found, left) else tr("Problems: %d before, %d left, %d not checked", found, left, unknown)
+
+/** Since when it is counted; null when all of it is of one checkup. */
+internal fun CheckupProgress.sinceWords(day: (Long) -> String = { shortDate(it) }): String? =
+    since?.let { tr("By the checkups of this network since %s", day(it)) }
 
 /** Above the devices with a problem that were away; an [old] checkup speaks of its own day. */
 internal fun goneTitle(old: Boolean): String = if (old) tr("Not on the network then") else tr("Not on the network now")
@@ -160,6 +176,23 @@ internal fun nextReminder(at: Long, day: (Long) -> String = { fullDate(it, now =
 /** Under "Time for a checkup": when the [last] one ended, and nothing else about it. */
 internal fun reminderText(last: Long?, now: Long, day: (Long, Long) -> String = { it, today -> fullDate(it, today) }): String =
     if (last == null) tr("Check your network and phone") else tr("The last one was on %s", day(last, now))
+
+// Another look
+
+/** What another look at one finding came to. */
+internal fun CheckupRecheck.Outcome.words(rule: CheckupRule): String = when (this) {
+    CheckupRecheck.Outcome.Fixed -> tr("Fixed")
+    is CheckupRecheck.Outcome.Partly -> tr("Fixed on %d of %d", fixed, of)
+    CheckupRecheck.Outcome.Still -> when (rule) {
+        in CheckupRecheck.byMark -> tr("Still on the network. If you know this device, mark it as Trusted.")
+        in CheckupRecheck.hidesPassword ->
+            tr("Still reachable. Spectra cannot see whether there is a password: if you have set one, hide this action.")
+        else -> tr("Still there")
+    }
+    CheckupRecheck.Outcome.Silent -> tr("No answer. The device may be off, asleep or no longer on the network.")
+    CheckupRecheck.Outcome.OtherNetwork -> tr("The phone is on another network now")
+    is CheckupRecheck.Outcome.Unchecked -> tr("Could not check: %s", tr(reason.text))
+}
 
 // Report
 

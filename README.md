@@ -86,7 +86,7 @@ database.
 - **Bluetooth.** Nearby devices drawn around the phone, the louder the nearer,
   with their names, makers and signal, and trackers (Find My, Tile, SmartTag,
   Chipolo, Pebblebee) that may be following you.
-- **Checkup.** One button on top of the Assistant tab goes through the network, the
+- **Checkup.** One button on top of the Checkup tab goes through the network, the
   connection, Bluetooth and the phone itself, and says what to fix first and how. It
   names what it could not check and why, and compares the result with the last checkup of
   the same network. The first time on a network it asks whether the network is yours: on
@@ -402,7 +402,7 @@ model is read from an `_miio._udp` mDNS name when the device announces one.
 
 ### Assistant and the web
 
-Web search is off by default (Assistant → ⋮ → Internet). It works with
+Web search is off by default (Checkup → ⋮ → Internet). It works with
 SearXNG (your own server, no key) or a service with your own API key:
 Brave Search, Tavily, Exa, Firecrawl, You.com or Serper (Google). Keys are
 kept encrypted on the phone. Tavily, Exa, Firecrawl and You.com read the

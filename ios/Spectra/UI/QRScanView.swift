@@ -81,6 +81,7 @@ struct QRScanView: View {
                 Label("No camera scanning", systemImage: "camera.badge.ellipsis")
             } description: {
                 Text("Camera scanning is not available on this device. A photo of the code can still be read.")
+                    .footerText()
             } actions: {
                 photoButton
             }
@@ -90,10 +91,11 @@ struct QRScanView: View {
                 Label("Camera access", systemImage: "camera.fill")
             } description: {
                 Text("Allow camera access in Settings to scan codes, or read one from a photo.")
+                    .footerText()
             } actions: {
                 if let settings = URL(string: UIApplication.openSettingsURLString) {
                     Link("Open Settings", destination: settings)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.spectraMain)
                 }
                 photoButton
             }

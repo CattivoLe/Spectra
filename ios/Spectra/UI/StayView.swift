@@ -75,30 +75,33 @@ struct StayView: View {
             if runner.hasNetwork, let ssid = runner.link?.ssid { Text("Wi‑Fi “\(ssid)”").font(.body.weight(.medium)) }
         } footer: {
             Text("Keep Spectra open until the checkup ends: it stops when the app goes to the background.")
+                .footerText()
         }
         if runner.hasNetwork {
             Section {
-                button(Text("Check this network and Bluetooth")) { start(withNetwork: true) }
+                button(Text("Check this network and Bluetooth"), isMain: true) { start(withNetwork: true) }
             } footer: {
                 Text("Spectra asks the devices on this network what they are, without passwords or video. If the network's rules forbid this, choose “Bluetooth only”.")
+                    .footerText()
             }
         }
         Section {
-            button(runner.hasSensor ? Text("Bluetooth and the sensor") : Text("Bluetooth only")) { start(withNetwork: false) }
+            button(runner.hasSensor ? Text("Bluetooth and the sensor") : Text("Bluetooth only"), isMain: !runner.hasNetwork) { start(withNetwork: false) }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if runner.hasSensor { Text("The sensor listens for devices nearby that keep sending. It does not join this network.") }
                 if runner.link != nil, !runner.hasNetwork { Text("To look for cameras, join the Wi‑Fi of this place.") }
             }
+            .footerText()
         }
         StayLimitsView()
     }
 
-    private func button(_ title: Text, _ action: @escaping () -> Void) -> some View {
+    private func button(_ title: Text, isMain: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             title.multilineTextAlignment(.center).padding(.vertical, 6).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.spectraPill)
+        .buttonStyle(SpectraPillStyle(isMain: isMain))
         // One of the two at a time.
         .disabled(runner.isAsking || checkup.isRunning)
         .listRowBackground(Color.clear)
@@ -140,7 +143,10 @@ private struct StayResultView: View {
             Section {
                 ForEach(findings) { StayFindingRow(finding: $0, stay: stay.id) }
             } footer: {
-                if StayRules.hasSeveralCameras(stay) { Text(StayTexts.several) }
+                Group {
+                    if StayRules.hasSeveralCameras(stay) { Text(StayTexts.several) }
+                }
+                .footerText()
             }
             // A row remembers whether it was opened, and another check numbers its findings anew.
             .id(stay.id)
@@ -164,7 +170,7 @@ private struct StayResultView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(StayTexts.verdict(verdict)).font(.title3.weight(.semibold))
-                    Text(CheckupTexts.time(stay.finished)).font(.footnote).foregroundStyle(.secondary)
+                    Text(CheckupTexts.time(stay.finished)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                     if let ssid = stay.network?.ssid { Text("Wi‑Fi “\(ssid)”").font(.subheadline) }
                     if let rest = StayTexts.rest(verdict) { Text(rest).font(.subheadline) }
                 }
@@ -185,9 +191,9 @@ private struct StayResultView: View {
                     let why = reason.map(StayTexts.reason) ?? ""
                     VStack(alignment: .leading, spacing: 2) {
                         Text(StayTexts.block(block))
-                        Text(why).font(.footnote).foregroundStyle(.secondary)
+                        Text(why).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                         if reason == .noPermission, let hint = StayTexts.hint(block) {
-                            Text(hint).font(.footnote).foregroundStyle(.secondary)
+                            Text(hint).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -217,11 +223,11 @@ private struct StayFindingRow: View {
     var body: some View {
         let weight = finding.knownWeight ?? .note, title = StayTexts.title(finding)
         VStack(alignment: .leading, spacing: 4) {
-            MarkedText(text: Text(StayTexts.weight(weight)), symbol: weight == .note ? "info.circle" : "exclamationmark.triangle.fill")
+            MarkedText(text: Text(StayTexts.weight(weight)), symbol: finding.sign.symbol)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(weight == .note || finding.isExplained ? AnyShapeStyle(.secondary) : AnyShapeStyle(SpectraStyle.caution))
+                .foregroundStyle(finding.sign.color)
             Text(verbatim: title).font(.body.weight(.semibold))
-            if !details(title).isEmpty { Text(verbatim: details(title)).font(.footnote).foregroundStyle(.secondary) }
+            if !details(title).isEmpty { Text(verbatim: details(title)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText) }
             ForEach(StayTexts.reasons(finding), id: \.self) { Text($0).font(.subheadline) }
         }
         .padding(.vertical, 2)
@@ -243,7 +249,7 @@ private struct StayStepsView: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: "\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                    Text(verbatim: "\(index + 1).").monospacedDigit().foregroundStyle(SpectraStyle.secondaryText)
                     Text(step)
                 }
                 .font(.subheadline)
@@ -289,10 +295,11 @@ private struct StayRoomView: View {
         return Button { store.mark(item, isOn ? nil : state) } label: {
             MarkedText(text: Text(StayTexts.mark(state)), symbol: isOn ? symbol + ".fill" : symbol)
                 .font(.subheadline.weight(isOn ? .semibold : .regular))
-                .foregroundStyle(!isOn ? Color.secondary : state == .odd ? SpectraStyle.caution : Color.primary)
+                // Grey looked switched off. Marked, it is filled.
+                .foregroundStyle(isOn ? SpectraStyle.card : SpectraStyle.accentText)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(isOn ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.fill.quaternary), in: .capsule)
+                .background(isOn ? AnyShapeStyle(state == .odd ? SpectraStyle.caution : SpectraStyle.accentText) : AnyShapeStyle(.fill.tertiary), in: .capsule)
                 .contentShape(.capsule)
         }
         // Borderless: in a List row any other style fires together with its neighbour.
@@ -320,10 +327,10 @@ struct StayVerdictSign: View {
     var verdict: StayVerdict
 
     var body: some View {
-        switch verdict {
-        case .look, .check: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SpectraStyle.caution)
-        case .partial: Image(systemName: "questionmark.circle.fill").foregroundStyle(.secondary)
-        case .quiet: Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        if let sign = verdict.sign {
+            FindingMark(sign)
+        } else {
+            Image(systemName: "magnifyingglass").foregroundStyle(SpectraStyle.secondaryText)
         }
     }
 }
@@ -344,7 +351,7 @@ struct StayRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hotel or rental").font(.body.weight(.semibold))
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(detail).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                     if runner.isRunning { ProgressView(value: runner.progress).tint(SpectraStyle.accentText) }
                 }
             }

@@ -103,6 +103,17 @@ struct CheckupChecks {
     var askLocalNetwork: () async -> Void
     var bluetooth: () -> CheckupAccess
     var askBluetooth: () async -> Void
+
+    // For another look at one finding of a checkup of that network.
+
+    /// These devices alone, in their order; nil for one that does not answer, or whose address another device has now.
+    var look: ([CheckupSubject], CheckupNetwork?) async -> [CheckupHost?] = { subjects, _ in subjects.map { _ in nil } }
+    /// The router alone; nil when it does not answer.
+    var router: (CheckupNetwork?) async -> CheckupHost? = { _ in nil }
+    /// The router's forwardings that are on, and the devices of the network when they are listed. Nil: it does not tell.
+    var forwardings: (CheckupNetwork?) async -> (mappings: [PortMapping], hosts: [CheckupHost]?)? = { _ in nil }
+    /// What the person says of the device now.
+    var trust: (CheckupSubject, CheckupNetwork?) -> DeviceTrust = { _, _ in .unknown }
 }
 
 // MARK: - The app's own checks
@@ -190,13 +201,14 @@ extension CheckupChecks {
                 await wifi.refresh()
             },
             localNetwork: {
-                if lan.state == .localNetworkDenied { return .denied }
+                if lan.state == .localNetworkDenied, scan.askedAfter != lan.launches { return .denied }
                 if let kept = defaults.string(forKey: localNetworkKey) { return kept == "denied" ? .denied : .allowed }
                 return lan.scanCount > 0 || !lan.knownHosts.networks.isEmpty ? .allowed : .notAsked
             },
             askLocalNetwork: {
                 let answer = await LocalNetworkAccess.check()
                 guard !Task.isCancelled else { return }
+                scan.askedAfter = lan.launches
                 // No answer is no refusal: the scan goes ahead, as it does on the LAN tab.
                 defaults.set(answer == .denied ? "denied" : "allowed", forKey: localNetworkKey)
             },
@@ -211,14 +223,50 @@ extension CheckupChecks {
                 ble.listenForCheckup()
                 while CBManager.authorization == .notDetermined, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
                 if Task.isCancelled { ble.endCheckupListening() }
-            })
+            },
+            look: { subjects, network in
+                let listed = subjects.map { lan.device(for: $0, on: network) }
+                let ips = zip(subjects, listed).map { $1?.ipAddress ?? $0.ip }
+                let found = await lan.look(at: Set(ips.compactMap(\.self)), isListed: lan.isStill(on: network))
+                return subjects.indices.map { index in
+                    let subject = subjects[index]
+                    guard let device = ips[index].flatMap({ found[$0] }),
+                          listed[index] != nil || CheckupRules.isSameDevice(subject.prints, device.fingerprints) else { return nil }
+                    var host = CheckupHost(device)
+                    host.trust = trust(of: subject, on: network, lan)
+                    return host
+                }
+            },
+            router: { network in
+                let isListed = lan.isStill(on: network) && lan.gateway != nil
+                guard let ip = isListed ? lan.gateway?.ipAddress : SubnetInfo.current()?.gateway else { return nil }
+                return await lan.look(at: [ip], isListed: isListed)[ip].map { CheckupHost($0) }
+            },
+            forwardings: { network in
+                let isListed = lan.isStill(on: network) && lan.gateway != nil
+                guard let mappings = await lan.forwardingsNow(isListed: isListed) else { return nil }
+                return (mappings, isListed ? lan.sortedDevices.map { CheckupHost($0) } : nil)
+            },
+            trust: { trust(of: $0, on: $1, lan) })
+    }
+
+    private static func trust(of subject: CheckupSubject, on network: CheckupNetwork?, _ lan: LANScanner) -> DeviceTrust {
+        if let device = lan.device(for: subject, on: network) { return device.trust }
+        // Not in the list: the mark is kept by what the device was recognised by.
+        func prints(_ kind: String) -> [String] { subject.prints.filter { $0.hasPrefix(kind) }.map { String($0.dropFirst(kind.count)) } }
+        let device = LANDevice(ipAddress: subject.ip ?? "", macAddress: prints("mac:").first.flatMap { MACAddress(string: $0) }, hostnames: prints("name:"))
+        return lan.labels.label(for: device)?.trust ?? .unknown
     }
 
     /// iOS does not say whether local network access was asked for, so the answer is kept.
     private static let localNetworkKey = "checkupLocalNetwork"
 
     /// The last scan the checkup has started, by `LANScanner.launches`.
-    private final class OwnScan { var number: Int? }
+    private final class OwnScan {
+        var number: Int?
+        /// The last scan there had been when iOS was asked about the local network: its answer is newer than that scan.
+        var askedAfter: Int?
+    }
 
     private static func location(_ wifi: WiFiInfo) -> CheckupAccess {
         .location(isDecided: wifi.isDecided, isAuthorized: wifi.isAuthorized, isPrecise: wifi.isPrecise, isNameOn: wifi.enabled)
@@ -261,15 +309,21 @@ private extension CheckupLink {
 }
 
 extension CheckupHost {
-    init(_ device: LANDevice) {
+    nonisolated init(_ device: LANDevice) {
+        self.init(device, risks: Dictionary(device.riskFindings.map { ($0.code, $0.ports) }, uniquingKeysWith: +))
+    }
+
+    /// `PortRisk` judges the router's rules by the host itself, before it has any findings.
+    nonisolated init(_ device: LANDevice, risks: [RiskCode: [Int]]) {
         let name = device.displayName
         self.init(
             ip: device.ipAddress, name: name == device.ipAddress ? nil : name, kind: device.art, prints: device.fingerprints,
             trust: device.trust, isRouter: device.isGateway, isPhone: device.isLocalDevice,
-            risks: Dictionary(device.riskFindings.map { ($0.code, $0.ports) }, uniquingKeysWith: +),
+            risks: risks,
             openPorts: Set(device.openPorts.map(\.number)), portsScanned: device.portsScanned,
             hasRTSP: !device.profile.rtsp.isEmpty, webPorts: Set(device.profile.banners.map(\.port)), port5000: device.port5000,
-            inbound: device.profile.inbound.filter(\.enabled))
+            inbound: device.profile.inbound.filter(\.enabled),
+            guestsUnknown: device.openPorts.contains { $0.number == 445 } && device.profile.windows?.isCertain != true)
     }
 }
 

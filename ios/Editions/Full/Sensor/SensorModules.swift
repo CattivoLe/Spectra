@@ -15,7 +15,7 @@ extension Edition {
                             HStack(spacing: 10) {
                                 ProgressView()
                                 Text(link.loraStatus)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(SpectraStyle.secondaryText)
                                     .monospacedDigit()
                             }
                         } else {
@@ -26,7 +26,7 @@ extension Edition {
                     }
                     if link.loraDevices.isEmpty && !link.loraScanning {
                         Text("No LoRa devices yet. LoRa transmitters speak in short bursts, so a quiet pass is common indoors.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     ForEach(Array(link.loraDevices.enumerated()), id: \.offset) { _, device in
                         HStack(alignment: .firstTextBaseline) {
@@ -34,18 +34,19 @@ extension Edition {
                                 Text(loraTitle(device))
                                 Text(device.detail)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(SpectraStyle.secondaryText)
                             }
                             Spacer(minLength: 8)
                             Text("\(device.rssi)")
                                 .font(.body.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                 } header: {
                     Text("LoRa")
                 } footer: {
                     Text("The Cardputer's Cap LoRa-1262 listens on EU868 and RU864 channels. A side-button save keeps the list and the GPS fix for when the phone reconnects.")
+                        .footerText()
                 }
             }
         }

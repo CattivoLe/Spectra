@@ -49,7 +49,7 @@ struct LinkInspectionView: View {
                         if inspection.host != inspection.site {
                             Text(inspection.host)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .textSelection(.enabled)
                         }
                     }
@@ -73,8 +73,7 @@ struct LinkInspectionView: View {
                         Label {
                             Text(nested.site.isEmpty ? nested.link : nested.site)
                         } icon: {
-                            Image(systemName: nested.verdict.symbol)
-                                .foregroundStyle(nested.verdict.color)
+                            FindingMark(nested.verdict.sign)
                         }
                     }
                 }
@@ -89,6 +88,7 @@ struct LinkInspectionView: View {
                 EmptyView()
             } footer: {
                 Text("The check reads the address only, on this iPhone, and does not open the site. No warnings is not a guarantee: a new phishing site can have a plain-looking address.")
+                    .footerText()
             }
         }
         .navigationTitle("Link")
@@ -128,7 +128,7 @@ struct LinkInspectionView: View {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Asking the site and the registry…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             } else {
                 Button("Check certificate and domain age", systemImage: "checkmark.seal") { runSiteCheck() }
@@ -137,6 +137,7 @@ struct LinkInspectionView: View {
             Text("Certificate and domain")
         } footer: {
             Text("Checking connects to the site's HTTPS port without loading a page, and asks the zone's own registry over RDAP; the list of registries comes from IANA. The site and the registry see your IP address. A certificate or a domain only days old is the usual sign of a site made for one campaign.")
+                .footerText()
         }
     }
 
@@ -163,7 +164,7 @@ struct LinkInspectionView: View {
             Text(title)
             Spacer(minLength: 12)
             Text(value)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
@@ -183,13 +184,13 @@ struct LinkInspectionView: View {
                         Spacer(minLength: 8)
                         Text(verbatim: "\(hop.status)")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 if let stop = trace.stop {
                     Text(stopText(stop))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 if let final = LinkInspector.inspect(trace.final.absoluteString) {
                     let finalLabel = Label {
@@ -197,11 +198,10 @@ struct LinkInspectionView: View {
                             Text("Final address")
                             Text(final.site.isEmpty ? final.link : final.site)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                         }
                     } icon: {
-                        Image(systemName: final.verdict.symbol)
-                            .foregroundStyle(final.verdict.color)
+                        FindingMark(final.verdict.sign)
                     }
                     if Self.sameAddress(trace.final, url) {
                         // No redirect: the link already is its final address.
@@ -218,7 +218,7 @@ struct LinkInspectionView: View {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Following redirects…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             } else {
                 Button("Expand redirects", systemImage: "arrow.triangle.turn.up.right.diamond") {
@@ -235,6 +235,7 @@ struct LinkInspectionView: View {
             Text("Redirects")
         } footer: {
             Text("Expanding requests the link without loading the page. The sites along the way see your IP address and may learn that the link was opened.")
+                .footerText()
         }
     }
 
@@ -264,15 +265,14 @@ private struct VerdictHeader: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: verdict.symbol)
+            FindingMark(verdict.sign)
                 .font(.system(size: 34))
-                .foregroundStyle(verdict.color)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verdict.title)
                     .font(.headline)
                 Text(verdict.subtitle)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .padding(.vertical, 6)
@@ -287,24 +287,7 @@ private struct FindingRow: View {
         Label {
             Text(finding.text)
         } icon: {
-            Image(systemName: symbol)
-                .foregroundStyle(color)
-        }
-    }
-
-    private var symbol: String {
-        switch finding.severity {
-        case .danger: "xmark.octagon.fill"
-        case .caution: "exclamationmark.triangle.fill"
-        case .info: finding.kind == .official ? "checkmark.seal.fill" : "info.circle"
-        }
-    }
-
-    private var color: Color {
-        switch finding.severity {
-        case .danger: SpectraStyle.alertText
-        case .caution: SpectraStyle.caution
-        case .info: finding.kind == .official ? SpectraStyle.accentText : .secondary
+            FindingMark(finding.sign)
         }
     }
 }
@@ -328,21 +311,21 @@ extension LinkInspection.Verdict {
         }
     }
 
-    var symbol: String {
+    nonisolated var sign: FindingSign {
         switch self {
-        case .noFlags: "checkmark.shield.fill"
-        case .caution: "exclamationmark.triangle.fill"
-        case .suspicious: "exclamationmark.shield.fill"
-        case .dangerous: "xmark.shield.fill"
+        case .noFlags: .fine
+        case .caution, .suspicious: .soon
+        case .dangerous: .now
         }
     }
+}
 
-    var color: Color {
-        switch self {
-        case .noFlags: SpectraStyle.accentText
-        case .caution: SpectraStyle.caution
-        case .suspicious: SpectraStyle.caution
-        case .dangerous: SpectraStyle.alertText
+nonisolated extension LinkInspection.Finding {
+    var sign: FindingSign {
+        switch severity {
+        case .danger: .now
+        case .caution: .soon
+        case .info: kind == .official ? .fine : .tip
         }
     }
 }

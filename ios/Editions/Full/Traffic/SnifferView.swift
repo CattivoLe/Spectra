@@ -16,18 +16,25 @@ struct SnifferView: View {
         @Bindable var sniffer = sniffer
         SpectraList {
             Section {
-                Button {
-                    Task { sniffer.running ? sniffer.stop() : await sniffer.start() }
-                } label: {
-                    Label(sniffer.running ? "Stop recording" : "Record traffic",
-                          systemImage: sniffer.running ? "stop.circle.fill" : "record.circle")
+                if !sniffer.running, sniffer.flows.isEmpty {
+                    Button { Task { await sniffer.start() } } label: {
+                        Label("Record traffic", systemImage: "record.circle").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.spectraMain)
+                } else {
+                    Button {
+                        Task { sniffer.running ? sniffer.stop() : await sniffer.start() }
+                    } label: {
+                        Label(sniffer.running ? "Stop recording" : "Record traffic",
+                              systemImage: sniffer.running ? "stop.circle.fill" : "record.circle")
+                    }
                 }
                 if sniffer.running || !sniffer.flows.isEmpty {
                     NavigationLink { LiveTrafficView() } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Label("Requests and connections", systemImage: "list.bullet.rectangle")
                             Text("Requests: \(sniffer.flows.reduce(0) { $0 + $1.exchanges.count }) · connections: \(sniffer.flows.count)")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(.caption.monospacedDigit()).foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                     saveButton
@@ -53,7 +60,7 @@ struct SnifferView: View {
                     NavigationLink { TLSHostsView() } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Hosts to decrypt")
-                            Text(hostFilterSummary(sniffer.hostFilter)).font(.caption).foregroundStyle(.secondary)
+                            Text(hostFilterSummary(sniffer.hostFilter)).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                     if let fingerprint = sniffer.caFingerprint {
@@ -64,34 +71,37 @@ struct SnifferView: View {
                                 .font(.caption2.monospaced())
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.5)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                             Button("Export certificate") { exportItem = writeCertificate() }
                         }
                     }
                 }
             } footer: {
-                if sniffer.decryptTLS, sniffer.caTrusted != true {
-                    Text("1. Export certificate → Save to Files.\n2. Open the saved file in Files, then Settings → Profile Downloaded → Install.\n3. Settings → General → About → Certificate Trust Settings → turn on Spectra.")
+                Group {
+                    if sniffer.decryptTLS, sniffer.caTrusted != true {
+                        Text("1. Export certificate → Save to Files.\n2. Open the saved file in Files, then Settings → Profile Downloaded → Install.\n3. Settings → General → About → Certificate Trust Settings → turn on Spectra.")
+                    }
                 }
+                .footerText()
             }
 
             Section {
                 NavigationLink { ThrottleView() } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Throttling")
-                        Text(throttleSummary(sniffer.throttle)).font(.caption).foregroundStyle(.secondary)
+                        Text(throttleSummary(sniffer.throttle)).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 NavigationLink { MapLocalView() } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Map Local")
-                        Text(mapLocalSummary(sniffer)).font(.caption).foregroundStyle(.secondary)
+                        Text(mapLocalSummary(sniffer)).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 NavigationLink { DecodeTextView() } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Value decoder")
-                        Text("JWT, Base64 or URL encoding").font(.caption).foregroundStyle(.secondary)
+                        Text("JWT, Base64 or URL encoding").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
             }
@@ -124,7 +134,7 @@ struct SnifferView: View {
                 .font(.footnote).foregroundStyle(SpectraStyle.caution)
         case nil:
             Text("Install & trust Spectra's certificate to read HTTPS.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
         }
     }
 
@@ -345,7 +355,7 @@ private struct TrafficList: View {
                 ProgressView().frame(maxWidth: .infinity)
             } else if groups.isEmpty {
                 Text(total == 0 ? nothingRead : "Nothing matches the filter.")
-                    .foregroundStyle(.secondary).font(.footnote)
+                    .foregroundStyle(SpectraStyle.secondaryText).font(.footnote)
             }
             ForEach(groups) { group in
                 let open = expanded.contains(group.id)
@@ -372,7 +382,10 @@ private struct TrafficList: View {
         } header: {
             requestsHeader(Text("Endpoints: \(groups.count) · requests: \(shown)"))
         } footer: {
-            refusedNote
+            Group {
+                refusedNote
+            }
+            .footerText()
         }
     }
 
@@ -384,7 +397,7 @@ private struct TrafficList: View {
         Section {
             if rows.isEmpty {
                 Text(all.isEmpty ? nothingRead : "Nothing matches the filter.")
-                    .foregroundStyle(.secondary).font(.footnote)
+                    .foregroundStyle(SpectraStyle.secondaryText).font(.footnote)
             }
             ForEach(rows) { hit in
                 NavigationLink {
@@ -394,7 +407,10 @@ private struct TrafficList: View {
         } header: {
             requestsHeader(rows.count == all.count ? Text("Requests: \(rows.count)") : Text("Requests: \(rows.count) of \(all.count)"))
         } footer: {
-            refusedNote
+            Group {
+                refusedNote
+            }
+            .footerText()
         }
     }
 
@@ -404,14 +420,17 @@ private struct TrafficList: View {
             ConnectionFilter.passes(connection, $0) && RequestFilter.matches(filter.query, $0.title, $0.request)
         }
         Section {
-            if rows.isEmpty { Text("Nothing matches the filter.").foregroundStyle(.secondary).font(.footnote) }
+            if rows.isEmpty { Text("Nothing matches the filter.").foregroundStyle(SpectraStyle.secondaryText).font(.footnote) }
             ForEach(rows) { flow in
                 NavigationLink { FlowDetailView(flow: flow, sessionID: sessionID) } label: { FlowRow(flow: flow) }
             }
         } header: {
             Text("Connections: \(rows.count) of \(flows.count)")
         } footer: {
-            if connection == nil { Text("DNS lookups are left out until their filter is on.") }
+            Group {
+                if connection == nil { Text("DNS lookups are left out until their filter is on.") }
+            }
+            .footerText()
         }
     }
 }
@@ -422,9 +441,9 @@ private struct RequestRow: View {
     private var statusColor: Color {
         switch hit.exchange.status ?? 0 {
         case 200..<300: SpectraStyle.accentText
-        case 300..<400: .secondary
+        case 300..<400: SpectraStyle.secondaryText
         case 400...: SpectraStyle.alertText
-        default: .secondary
+        default: SpectraStyle.secondaryText
         }
     }
 
@@ -441,7 +460,7 @@ private struct RequestRow: View {
             }
             Text(verbatim: ([hit.flow.title, hit.exchange.header("content-type", response: true)?.split(separator: ";").first.map(String.init)]
                 .compactMap { $0 } + [exchangeLine(hit.exchange)].compactMap { $0 }).joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(1)
         }
     }
 }
@@ -470,13 +489,13 @@ private struct EndpointRow: View {
                     Spacer(minLength: 4)
                     Text(verbatim: clock(group.lastAt)).monospacedDigit().fixedSize()
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                 HStack(spacing: 4) {
                     if group.errors > 0 {
                         Text("Errors: \(group.errors)").foregroundStyle(SpectraStyle.alertText)
                         if !endpointLine(group).isEmpty { Text(verbatim: "·").foregroundStyle(.tertiary) }
                     }
-                    Text(verbatim: endpointLine(group)).foregroundStyle(.secondary)
+                    Text(verbatim: endpointLine(group)).foregroundStyle(SpectraStyle.secondaryText)
                 }
                 .font(.caption.monospacedDigit()).lineLimit(1)
             }
@@ -520,7 +539,10 @@ struct EndpointView: View {
                     InfoRow("Host", value: group.endpoint.host)
                     InfoRow("Path", value: group.endpoint.path)
                 } footer: {
-                    if group.endpoint.path.contains(Endpoint.placeholder) { Text("{id} stands for the part that changes from request to request.") }
+                    Group {
+                        if group.endpoint.path.contains(Endpoint.placeholder) { Text("{id} stands for the part that changes from request to request.") }
+                    }
+                    .footerText()
                 }
                 Section {
                     InfoRow("Requests", value: "\(group.hits.count)")
@@ -540,7 +562,7 @@ struct EndpointView: View {
                     }
                 }
             } else if gone {
-                Text("These requests are no longer in the list.").foregroundStyle(.secondary)
+                Text("These requests are no longer in the list.").foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .navigationTitle(group?.endpoint.path ?? "")
@@ -565,16 +587,16 @@ private struct FlowRow: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(flow.title).font(.callout.weight(.medium)).lineLimit(1)
-                if flow.tls { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary) }
+                if flow.tls { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(SpectraStyle.secondaryText) }
                 Spacer()
-                Text(flow.kind.rawValue.uppercased()).font(.caption2).foregroundStyle(.secondary)
+                Text(flow.kind.rawValue.uppercased()).font(.caption2).foregroundStyle(SpectraStyle.secondaryText)
             }
             if let request = flow.request {
-                Text(request).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(request).font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(1)
             }
             if let first = flow.exchanges.first, let line = exchangeLine(first) {
                 Text(verbatim: flow.exchanges.count > 1 ? "\(line) · " + String(localized: "requests: \(flow.exchanges.count)") : line)
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(SpectraStyle.secondaryText)
             }
             Text("↑\(bytes(flow.sent)) ↓\(bytes(flow.received))").font(.caption2).foregroundStyle(.tertiary)
         }
@@ -605,6 +627,7 @@ struct FlowDetailView: View {
                     Text("The server's certificate is not trusted")
                 } footer: {
                     Text("Spectra stopped this connection and read nothing. The next ones to this server go through unread, so the app checks the certificate itself. A server of your own often has such a certificate; on a public site it can mean somebody is intercepting the connection.")
+                        .footerText()
                 }
             }
             if !flow.exchanges.isEmpty {
@@ -620,7 +643,7 @@ struct FlowDetailView: View {
                                     Text(exchange.summary).font(.callout).lineLimit(1)
                                 }
                                 if let line = exchangeLine(exchange) {
-                                    Text(line).font(.caption).foregroundStyle(.secondary)
+                                    Text(line).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                                 }
                             }
                         }
@@ -698,9 +721,12 @@ struct ExchangeDetailView: View {
                 } header: {
                     Text("WebSocket messages (\(exchange.messages.count + exchange.messagesDropped))")
                 } footer: {
-                    if exchange.messagesDropped > 0 {
-                        Text("\(exchange.messagesDropped) later messages were counted but not listed.")
+                    Group {
+                        if exchange.messagesDropped > 0 {
+                            Text("\(exchange.messagesDropped) later messages were counted but not listed.")
+                        }
                     }
+                    .footerText()
                 }
             }
             Section {
@@ -782,13 +808,13 @@ private struct BodySection: View {
                 Label("This body was not kept: the recording reached its limit for stored bodies.", systemImage: "exclamationmark.triangle")
                     .font(.footnote).foregroundStyle(SpectraStyle.caution)
             } else if !stored {
-                Text(request ? "This request has no body." : "This response has no body.").foregroundStyle(.secondary)
+                Text(request ? "This request has no body." : "This response has no body.").foregroundStyle(SpectraStyle.secondaryText)
             } else if let loaded {
                 if let bytes = loaded.bytes {
                     content(loaded.view ?? .empty, bytes: bytes)
                     BodySpots(spots: loaded.spots)
                 } else {
-                    Text("The stored body could not be read.").foregroundStyle(.secondary)
+                    Text("The stored body could not be read.").foregroundStyle(SpectraStyle.secondaryText)
                 }
             } else {
                 // The task sits on the one row that exists while loading: on the `Group` it would run per row.
@@ -818,7 +844,7 @@ private struct BodySection: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxHeight: full ? nil : 320)
                 Text("Image, \(Int(image.size.width * image.scale)) × \(Int(image.size.height * image.scale)), \(bytes(Int64(data.count)))")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(SpectraStyle.secondaryText)
             } else {
                 Text("Image, \(bytes(Int64(data.count))). This phone cannot draw this format.")
             }
@@ -833,12 +859,12 @@ private struct BodySection: View {
             let shown = full ? BodyPreview.hexDump(all, limit: 64 * 1024) : hex.split(separator: "\n").prefix(16).joined(separator: "\n")
             Text(shown).font(.caption2.monospaced()).textSelection(.enabled)
             if full && all.count > 64 * 1024 {
-                Text("The first \(bytes(64 * 1024)) are shown.").font(.caption).foregroundStyle(.secondary)
+                Text("The first \(bytes(64 * 1024)) are shown.").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
             } else if !full && size > 256 {
                 NavigationLink("Show all") { BodyFullView(flow: flow, index: index, sessionID: sessionID, request: request) }
             }
         case .empty:
-            Text(request ? "This request has no body." : "This response has no body.").foregroundStyle(.secondary)
+            Text(request ? "This request has no body." : "This response has no body.").foregroundStyle(SpectraStyle.secondaryText)
         }
     }
 }
@@ -867,7 +893,7 @@ private struct MessageRow: View {
                 Text(message.preview?.split(separator: "\n").first.map(String.init) ?? messageKind(message))
                     .font(.callout).lineLimit(1)
                 Text("\(messageKind(message)) · \(preciseTime(message.at)) · \(bytes(message.size))")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -919,7 +945,7 @@ private struct MessageDetailView: View {
                 case .image(let data)?:
                     if let image = UIImage(data: data) { Image(uiImage: image).resizable().scaledToFit() }
                 case .empty?:
-                    Text("This message is empty.").foregroundStyle(.secondary)
+                    Text("This message is empty.").foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         }
@@ -971,11 +997,14 @@ struct TLSHostsView: View {
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                switch filter.mode {
-                case .all: Text("Every host is decrypted. A host whose app refuses the certificate goes through unread.")
-                case .only: Text("Only the hosts in the first list are decrypted, except those in the second. Everything else goes through unread.")
-                case .except: Text("Every host is decrypted except those in the list. They go through unread.")
+                Group {
+                    switch filter.mode {
+                    case .all: Text("Every host is decrypted. A host whose app refuses the certificate goes through unread.")
+                    case .only: Text("Only the hosts in the first list are decrypted, except those in the second. Everything else goes through unread.")
+                    case .except: Text("Every host is decrypted except those in the list. They go through unread.")
+                    }
                 }
+                .footerText()
             }
             if filter.mode == .only {
                 hostList("Decrypt these hosts", filter.only) { host in sniffer.hostFilter.only.removeAll { $0 == host } }
@@ -1001,6 +1030,7 @@ struct TLSHostsView: View {
                     Text("Add a host")
                 } footer: {
                     Text("*.example.com matches example.com and all its subdomains. * stands for any characters. Changes apply to new connections.")
+                        .footerText()
                 }
             }
             if !refused.isEmpty {
@@ -1017,6 +1047,7 @@ struct TLSHostsView: View {
                     Text("Refused the certificate")
                 } footer: {
                     Text("These hosts did not trust the Spectra certificate in this recording, often because the app pins its own. Leaving them encrypted saves a failed first connection next time.")
+                        .footerText()
                 }
             }
         }
@@ -1036,7 +1067,7 @@ struct TLSHostsView: View {
 
     private func hostList(_ title: LocalizedStringKey, _ hosts: [String], remove: @escaping (String) -> Void) -> some View {
         Section(title) {
-            if hosts.isEmpty { Text("The list is empty.").foregroundStyle(.secondary) }
+            if hosts.isEmpty { Text("The list is empty.").foregroundStyle(SpectraStyle.secondaryText) }
             ForEach(hosts, id: \.self) { Text($0) }
                 .onDelete { indexes in indexes.map { hosts[$0] }.forEach(remove) }
         }
@@ -1066,7 +1097,7 @@ struct RepeatView: View {
                 TextField("Headers, one per line", text: $headers, axis: .vertical)
                     .font(.caption.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled()
                 if let data = draft.body, textBody == nil {
-                    Text("The body is binary, \(bytes(Int64(data.count))), and is sent as recorded.").foregroundStyle(.secondary)
+                    Text("The body is binary, \(bytes(Int64(data.count))), and is sent as recorded.").foregroundStyle(SpectraStyle.secondaryText)
                 } else {
                     TextField("Body", text: $bodyText, axis: .vertical)
                         .font(.caption.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -1081,6 +1112,7 @@ struct RepeatView: View {
                 Text("Request")
             } footer: {
                 Text("Sent from this app. While recording, it shows up in the list like any other request.")
+                    .footerText()
             }
             if let result {
                 Section("Response") {
@@ -1092,7 +1124,7 @@ struct RepeatView: View {
                     InfoRow("Size", value: bytes(Int64(result.body.count)))
                     ForEach(Array(result.headers.enumerated()), id: \.offset) { _, field in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(field.name).font(.caption).foregroundStyle(.secondary)
+                            Text(field.name).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                             Text(field.value).font(.callout).textSelection(.enabled)
                         }
                     }
@@ -1178,11 +1210,14 @@ struct ThrottleView: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } footer: {
-                if current.enabled {
-                    Text("Download \(rate(current.downKbps)), upload \(rate(current.upKbps)), delay \(millis(Int64(current.latencyMs))). Applies to the recorded connections right away.")
-                } else {
-                    Text("Connections go at full speed.")
+                Group {
+                    if current.enabled {
+                        Text("Download \(rate(current.downKbps)), upload \(rate(current.upKbps)), delay \(millis(Int64(current.latencyMs))). Applies to the recorded connections right away.")
+                    } else {
+                        Text("Connections go at full speed.")
+                    }
                 }
+                .footerText()
             }
             Section {
                 TextField("Download, kbit/s", text: $down).keyboardType(.numberPad)
@@ -1193,6 +1228,7 @@ struct ThrottleView: View {
                 Text("Custom")
             } footer: {
                 Text("Empty or 0 leaves that direction unlimited.")
+                    .footerText()
             }
         }
         .navigationTitle("Throttling")
@@ -1221,10 +1257,10 @@ struct MapLocalView: View {
         SpectraList {
             Section {
                 Text("A matching request over decrypted HTTPS gets this answer from the phone and never reaches the server. Hosts with rules are kept on HTTP/1.1. Changes apply to new connections.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
             }
             if sniffer.mapRules.isEmpty {
-                Text("Open a request and choose Map locally, or add a rule here.").foregroundStyle(.secondary)
+                Text("Open a request and choose Map locally, or add a rule here.").foregroundStyle(SpectraStyle.secondaryText)
             }
             ForEach($sniffer.mapRules) { $rule in
                 NavigationLink { MapRuleView(rule: rule, isNew: false) } label: {
@@ -1232,7 +1268,7 @@ struct MapLocalView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: rule.host + (rule.path.isEmpty ? "/*" : rule.path)).lineLimit(1)
                             Text(verbatim: "\(rule.status) · \(rule.contentType.isEmpty ? "—" : rule.contentType) · \(bytes(Int64(rule.body.utf8.count)))")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                         }
                     }
                 }
@@ -1277,6 +1313,7 @@ struct MapRuleView: View {
                 Text("Requests")
             } footer: {
                 Text("Path: * stands for any characters; empty matches every path. The query is compared too when the path has one.")
+                    .footerText()
             }
             Section("Answer") {
                 TextField("Status", text: $status).keyboardType(.numberPad)
@@ -1363,7 +1400,7 @@ struct SavedSessionsView: View {
 
     var body: some View {
         SpectraList {
-            if sniffer.saved.isEmpty { Text("No saved sessions").foregroundStyle(.secondary) }
+            if sniffer.saved.isEmpty { Text("No saved sessions").foregroundStyle(SpectraStyle.secondaryText) }
             ForEach(sniffer.saved) { session in
                 NavigationLink { SavedSessionView(session: session) } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -1375,7 +1412,7 @@ struct SavedSessionsView: View {
                             }
                         }
                         Text("Requests: \(session.flows.reduce(0) { $0 + $1.exchanges.count }) · connections: \(session.flows.count)")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
             }

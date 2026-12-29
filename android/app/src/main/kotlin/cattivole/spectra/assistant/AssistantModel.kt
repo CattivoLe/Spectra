@@ -40,7 +40,7 @@ class PreferencesSettings(private val prefs: SharedPreferences) : SettingsStore 
 }
 
 /**
- * Shared state of the Assistant tab: the store of saved summaries, the on-device engine (llama.cpp, from LocalChat) and the model
+ * Shared state of the Checkup tab: the store of saved summaries, the on-device engine (llama.cpp, from LocalChat) and the model
  * library. Mirrors AssistantModel.swift. Created lazily: nothing is loaded until the tab or a ✨ button needs it.
  */
 class AssistantModel(context: Context, private val scope: CoroutineScope, val sources: AssistantSources) {
@@ -60,7 +60,7 @@ class AssistantModel(context: Context, private val scope: CoroutineScope, val so
     /** The ✨ summary cards: findings at once, the model's plain words under them, buttons instead of a text field. */
     val cards by lazy { AssistantCardRunner(this, store, controller, sources, actions, scope) }
 
-    /** The folder every summary card is saved in: the Assistant tab lists it as the journal. Made on first use. */
+    /** The folder every summary card is saved in: the Checkup tab lists it as the journal. Made on first use. */
     suspend fun summariesFolder(): UUID {
         prefs.getString(SUMMARIES_FOLDER, null)?.let { saved ->
             val id = runCatching { UUID.fromString(saved) }.getOrNull()
@@ -76,7 +76,7 @@ class AssistantModel(context: Context, private val scope: CoroutineScope, val so
 
     /**
      * The folder new summaries go to: the last one the user made or chose, until another is made or chosen.
-     * Null means the Summaries folder. Shown on the Assistant tab so it is clear where checks are being recorded.
+     * Null means the Summaries folder. Shown on the Checkup tab so it is clear where checks are being recorded.
      */
     var recordingFolderId by mutableStateOf(prefs.getString(RECORDING_FOLDER, null)?.let { runCatching { UUID.fromString(it) }.getOrNull() })
         private set

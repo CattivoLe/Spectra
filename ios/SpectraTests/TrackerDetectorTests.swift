@@ -90,6 +90,24 @@ struct TrackerDetectorTests {
         #expect(TrackerDetector.kind(of: named) == nil)
     }
 
+    /// Tile never says it is away from its owner, so the app does not say it either.
+    @Test func adviceClaimsOnlyWhatTheTagSays() {
+        func advice(_ level: TrackerAssessment.Level, _ separated: Bool?) -> String {
+            TrackerAssessment(kind: .tile, separated: separated, batteryLabel: nil, presentFor: 0, level: level).advice
+        }
+        #expect(advice(.alert, nil) != advice(.alert, true))
+        #expect(advice(.watch, nil) != advice(.watch, true))
+        #expect(advice(.info, false) != advice(.info, nil))
+    }
+
+    /// The page of a tag is titled like its row in the list, unless the tag has a name of its own.
+    @Test func aTagWithoutANameIsCalledByItsKind() {
+        #expect(device(BLEFields(serviceData: ["FEED": Data([0x01])]), heardFor: 60).displayName == "Tile")
+        #expect(device(findMyFields(separated: true), heardFor: 60).displayName == TrackerAssessment.Kind.findMy.label)
+        #expect(device(BLEFields(localName: "Keys", serviceData: ["FEED": Data([0x01])]), heardFor: 60).displayName == "Keys")
+        #expect(device(BLEFields(serviceData: ["180F": Data([0x01])]), heardFor: 60).displayName == String(localized: "Unknown device"))
+    }
+
     @Test func otherTrackerFamiliesAreRecognised() {
         let tile = device(BLEFields(serviceData: ["FEED": Data([0x01])]), heardFor: 60)
         #expect(TrackerDetector.kind(of: tile) == .tile)

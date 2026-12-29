@@ -124,14 +124,14 @@ struct ChecksView: View {
             let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             row {
                 HStack(spacing: 12) {
-                    TrafficLight(access: path.light, lamp: 11)
+                    FindingMark(path.access?.sign ?? .unknown).font(.title)
                     verdict
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 checkButton
             }
             .padding(.vertical, 4)
-            // The line under the row starts at the traffic light, not at the text after it.
+            // The line under the row starts at the sign, not at the text after it.
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             if probe.running {
                 VStack(alignment: .leading, spacing: 8) {
@@ -139,7 +139,7 @@ struct ChecksView: View {
                         .tint(SpectraStyle.accentText)
                     Text(linkText(probe.phase.isEmpty ? "Checking…" : probe.phase))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 .padding(.vertical, 4)
             } else if let speed {
@@ -168,6 +168,7 @@ struct ChecksView: View {
                 Text(VpnToggle.text(viaVpn: viaVpn, cellular: cellular))
                 Text("The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address.")
             }
+            .footerText()
         }
     }
 
@@ -183,13 +184,13 @@ struct ChecksView: View {
                             .multilineTextAlignment(.leading)
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     if !probe.running {
                         TimelineView(.periodic(from: .now, by: 30)) { _ in
                             Text(verdictDetail)
                                 .font(.footnote.monospacedDigit())
-                                .foregroundStyle(Color.secondary)
+                                .foregroundStyle(SpectraStyle.secondaryText)
                                 .multilineTextAlignment(.leading)
                         }
                     }
@@ -203,7 +204,7 @@ struct ChecksView: View {
                     .font(.body.weight(.semibold))
                 Text("Internet, speed, countries and the path out of this network.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -235,9 +236,8 @@ struct ChecksView: View {
                 }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(SpectraStyle.accentText)
             .frame(minHeight: 44)
-            .background(.fill.tertiary, in: .capsule)
+            .spectraCapsule(isMain: !probe.running && probe.report == nil && !hasLink)
         }
         // Borderless: in a List row any other style fires together with the verdict next to it.
         .buttonStyle(.borderless)
@@ -246,9 +246,11 @@ struct ChecksView: View {
 
     // MARK: Link
 
+    /// Something is typed: its check is the main one then, and the check of the connection steps back.
+    private var hasLink: Bool { !typedLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     private var linkSection: some View {
         Section {
-            let empty = typedLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             HStack(alignment: .top, spacing: 8) {
                 // Multi-line, so Return adds a line instead of closing the
                 // keyboard: Done in the navigation bar and scrolling close it.
@@ -276,7 +278,7 @@ struct ChecksView: View {
                             noLink = false
                         }
                         .labelStyle(.iconOnly)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .buttonStyle(.borderless)
                     }
                 }
@@ -301,13 +303,12 @@ struct ChecksView: View {
             }
             .padding(.vertical, 2)
             .listRowSeparator(.hidden)
-            if !empty {
+            if hasLink {
                 Button(action: checkLink) {
                     Text("Check")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(SpectraStyle.accentText)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(SpectraStyle.accentText.opacity(0.16), in: .capsule)
+                        .spectraCapsule(isMain: true)
                 }
                 .buttonStyle(.borderless)
                 .listRowSeparator(.hidden)
@@ -321,6 +322,7 @@ struct ChecksView: View {
             Text("Link check")
         } footer: {
             Text("Checked on this iPhone: the link is not sent anywhere. A QR code is read, never opened.")
+                .footerText()
         }
     }
 
@@ -390,14 +392,14 @@ private struct SpeedNumber: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(parts[0])
                     .font(.title2.weight(.semibold).monospacedDigit())
                 if parts.count > 1 {
                     Text(parts[1])
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         }
@@ -417,7 +419,7 @@ struct ToolRow: View {
         HStack(spacing: 14) {
             Image(systemName: systemImage)
                 .imageScale(.large)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .frame(width: iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -425,7 +427,7 @@ struct ToolRow: View {
                     .font(.body.weight(.semibold))
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .padding(.vertical, 3)

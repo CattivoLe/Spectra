@@ -42,6 +42,24 @@ nonisolated struct TrackerAssessment: Equatable, Sendable {
     var presentFor: TimeInterval
     var level: Level
 
+    /// Whether to worry, in words. Tile, SmartTag and Chipolo do not say if they are away from the owner.
+    var advice: String {
+        switch level {
+        case .alert:
+            separated == true
+                ? String(localized: "This tag has lost its owner and has stayed within range of you. Move to another place and come back to this screen: if it is still here, look for it with Find.")
+                : String(localized: "This tag has stayed within range of you and cannot say whether its owner is near. Move to another place and come back to this screen: if it is still here, look for it with Find.")
+        case .watch:
+            separated == true
+                ? String(localized: "Away from its owner, but only just nearby. Nothing to do unless it stays with you.")
+                : String(localized: "Only just nearby, and it cannot say whether its owner is near. Nothing to do unless it stays with you.")
+        case .info:
+            separated == false
+                ? String(localized: "Its owner is nearby: someone's keys or luggage, not a tag planted on you.")
+                : String(localized: "Out of range now.")
+        }
+    }
+
     var ownerLabel: String? {
         switch separated {
         case true: String(localized: "Away from its owner")

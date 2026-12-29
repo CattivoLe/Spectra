@@ -4,20 +4,25 @@ struct ProbeDeviceRow: View {
     var device: ProbingDevice
 
     @Environment(LANScanner.self) private var scanner
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 12) {
             DeviceArtView(art: art)
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                // With large text the badge goes under the name, which then wraps.
+                let heading = textSize.needsRoom ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+                heading {
                     Text(device.displayName)
                         .font(.body.weight(.semibold))
-                        .lineLimit(1)
+                        .lineLimit(textSize.needsRoom ? nil : 1)
+                        // An address cut short tells nothing.
+                        .minimumScaleFactor(0.8)
                     if device.mac.isLocallyAdministered {
                         Text("Random")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .overlay { Capsule().strokeBorder(.secondary.opacity(0.5)) }
@@ -26,15 +31,14 @@ struct ProbeDeviceRow: View {
                 }
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .foregroundStyle(SpectraStyle.secondaryText)
+                    .lineLimit(textSize.needsRoom ? nil : 2)
             }
 
             Spacer(minLength: 0)
 
-            Text("\(device.rssi)")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
+            SignalLevel(rssi: device.rssi)
+                .foregroundStyle(SpectraStyle.secondaryText)
         }
         .contextMenu {
             Button("Copy MAC", systemImage: "doc.on.doc") {

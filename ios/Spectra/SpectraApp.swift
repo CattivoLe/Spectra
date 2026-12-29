@@ -24,6 +24,7 @@ struct SpectraApp: App {
     @State private var assistant: AssistantModel
     @State private var checkups: CheckupStore
     @State private var checkupRunner: CheckupRunner
+    @State private var rechecker: CheckupRechecker
     @State private var stays: StayStore
     @State private var stayRunner: StayRunner
     @State private var reminders: CheckupReminders
@@ -65,6 +66,9 @@ struct SpectraApp: App {
         _stayRunner = State(initialValue: stayRunner)
         runner.isOtherRunning = { [weak stayRunner] in stayRunner?.isRunning == true }
         stayRunner.isOtherRunning = { [weak runner] in runner?.isRunning == true }
+        let rechecker = CheckupRechecker(store: checkups, checks: checks)
+        rechecker.isOtherRunning = { [weak runner, weak stayRunner] in runner?.isRunning == true || stayRunner?.isRunning == true }
+        _rechecker = State(initialValue: rechecker)
         let reminders = CheckupReminders(access: { .init(edition) }, lastCheckup: { checkups.checkups.first?.finished })
         _reminders = State(initialValue: reminders)
         checkups.onChanged = { [weak reminders] in reminders?.refresh() }
@@ -101,6 +105,7 @@ struct SpectraApp: App {
                 .environment(wifi)
                 .environment(checkups)
                 .environment(checkupRunner)
+                .environment(rechecker)
                 .environment(stays)
                 .environment(stayRunner)
                 .environment(reminders)
@@ -108,12 +113,13 @@ struct SpectraApp: App {
                 .onChange(of: watchList.ids, initial: true) { _, ids in
                     link.setWatched(ids)
                 }
+                .task { await ProbeRoute.followNetwork() }
                 .task {
                     edition.start(history: history, link: link)
                     let sources = AssistantSources(
                         store: store, lan: lanScanner, ble: bleScanner, history: history,
                         link: link, probe: linkProbe, wifi: wifi, speed: speedTester, captures: captures, traffic: edition.traffic, guests: edition.guests,
-                        resources: resourceWatch, tracer: routeTracer, links: linkShelf, vulnerabilities: vulnerabilities
+                        resources: resourceWatch, tracer: routeTracer, links: linkShelf, vulnerabilities: vulnerabilities, isOwn: { checkups.isOwn(ssid: $0) }
                     )
                     let actions = AssistantActions(sources: sources)
                     assistant.actions = actions
@@ -134,7 +140,7 @@ final class TabOpener {
     var isAskedForCheckup = false
     /// A notice about a sensor was tapped: the Sensor screen opens over any tab.
     var isAskedForSensor = false
-    /// The Assistant tab is in front because of it and has yet to show the last checkup.
+    /// The Checkup tab is in front because of it and has yet to show the last checkup.
     private(set) var owesCheckup = false
 
     func mayShowCheckup(isOnScreen: Bool, isLocked: Bool) -> Bool { isAskedForCheckup && isOnScreen && !isLocked }
@@ -142,7 +148,7 @@ final class TabOpener {
     func showCheckup() {
         isAskedForCheckup = false
         owesCheckup = true
-        wanted = .assistant
+        wanted = .checkup
     }
 
     /// Once for each tap.
@@ -155,7 +161,9 @@ final class TabOpener {
 struct RootView: View {
     /// No shared History tab: each tab with saved scans opens its own history (the clock in its top bar).
     enum Tab: String, Hashable {
-        case networks, lan, internet, bluetooth, assistant
+        /// Called the Assistant and the last one before it went first. Phones have the tab saved under that name.
+        case checkup = "assistant"
+        case networks, lan, internet, bluetooth
 
         private static let key = "lastTab"
 
@@ -174,7 +182,7 @@ struct RootView: View {
             let kept = [Edition.storage.history, Edition.storage.assistant].map { support.appending(path: $0).path }
             guard defaults.string(forKey: key) == nil, defaults.data(forKey: KnownHosts.storageKey) == nil,
                   !kept.contains(where: FileManager.default.fileExists) else { return }
-            Tab.assistant.remember(in: defaults)
+            Tab.checkup.remember(in: defaults)
         }
     }
 
@@ -192,6 +200,7 @@ struct RootView: View {
     @Environment(BLEScanner.self) private var bleScanner
     @Environment(AssistantModel.self) private var assistant
     @Environment(CheckupRunner.self) private var checkupRunner
+    @Environment(CheckupRechecker.self) private var rechecker
     @Environment(StayRunner.self) private var stayRunner
     @Environment(StayStore.self) private var stays
     @Environment(CheckupStore.self) private var checkups
@@ -250,13 +259,16 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
+            AssistantView()
+                .tabItem { Label("Checkup", systemImage: "checkmark.shield") }
+                .tag(Tab.checkup)
             if showsWiFi {
                 NetworksView(openSensor: { showSensor = true })
                     .tabItem { Label("Wi‑Fi", systemImage: "wifi") }
                     .tag(Tab.networks)
             }
             LANView(openSensor: showsWiFi ? nil : { showSensor = true })
-                .tabItem { Label("LAN", systemImage: "network") }
+                .tabItem { Label("LAN", systemImage: LANView.symbol) }
                 .tag(Tab.lan)
             // Checks of the way out: connection, link, speed, route and the phone's own traffic.
             InternetView()
@@ -265,9 +277,6 @@ struct RootView: View {
             BLEView()
                 .tabItem { Label("Bluetooth", systemImage: "wave.3.right") }
                 .tag(Tab.bluetooth)
-            AssistantView()
-                .tabItem { Label("Assistant", systemImage: "sparkles") }
-                .tag(Tab.assistant)
         }
         .onChange(of: tab) { _, tab in tab.remember() }
         .onChange(of: tab, initial: true) { _, tab in tabs.shown = tab }
@@ -314,12 +323,17 @@ struct RootView: View {
             }
         }
         .onAppear { linkProbe.onFinished = keepConnection }
+        // A checkup looks at everything anyway.
+        .onChange(of: checkupRunner.isRunning || stayRunner.isRunning) { _, isRunning in
+            if isRunning { rechecker.stop() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { autosaveNow() }
             // Scans do not work out of sight: what is half done would look like an answer.
             if phase == .background {
                 checkupRunner.interrupt()
                 stayRunner.interrupt()
+                rechecker.stop()
             }
             if phase == .active {
                 checkups.loadIfNeeded()
@@ -362,7 +376,7 @@ struct SavedToast: View {
                     .font(.subheadline.weight(.semibold))
                 Text("\(notice.kind.title) · \(notice.count)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .padding(.horizontal, 16)

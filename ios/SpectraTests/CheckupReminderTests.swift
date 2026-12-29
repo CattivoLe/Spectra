@@ -728,9 +728,9 @@ struct CheckupReminderTapTests {
         let opened = NavigationPath([CheckupRoute.history])
         var further = opened
         further.append(CheckupRoute.checkup("1"))
-        #expect(ReminderLanding.isStillWanted(from: opened, now: NavigationPath([CheckupRoute.history]), on: .assistant))
-        #expect(!ReminderLanding.isStillWanted(from: opened, now: further, on: .assistant))
-        #expect(!ReminderLanding.isStillWanted(from: opened, now: NavigationPath(), on: .assistant))
+        #expect(ReminderLanding.isStillWanted(from: opened, now: NavigationPath([CheckupRoute.history]), on: .checkup))
+        #expect(!ReminderLanding.isStillWanted(from: opened, now: further, on: .checkup))
+        #expect(!ReminderLanding.isStillWanted(from: opened, now: NavigationPath(), on: .checkup))
         #expect(!ReminderLanding.isStillWanted(from: opened, now: opened, on: .lan))
         #expect(!ReminderLanding.isStillWanted(from: opened, now: opened, on: nil))
     }
@@ -771,7 +771,7 @@ struct CheckupReminderTapTests {
         let tabs = TabOpener()
         presenter(tabs).opened("checkup-reminder-1", action: UNNotificationDefaultActionIdentifier)
         tabs.showCheckup()
-        #expect(tabs.wanted == .assistant)
+        #expect(tabs.wanted == .checkup)
         #expect(!tabs.mayShowCheckup(isOnScreen: true, isLocked: false))
         #expect(tabs.takeCheckup())
         #expect(!tabs.takeCheckup())

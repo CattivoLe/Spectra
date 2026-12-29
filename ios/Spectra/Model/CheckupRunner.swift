@@ -212,6 +212,19 @@ final class CheckupRunner {
         start(answer: (own, link))
     }
 
+    /// Back from Settings, where an access may have been allowed: the network may have a name now.
+    func recheckAccess() async {
+        guard !isRunning, preparation != nil, preparation != .asking else { return }
+        // Once refused, iOS answers at once and shows nothing.
+        if checks.localNetwork() == .denied { await checks.askLocalNetwork() }
+        accessChecks += 1
+        let link = await checks.link()
+        guard !Task.isCancelled, !isRunning, preparation != nil, preparation != .asking else { return }
+        self.link = link
+        guard case .question = preparation else { return }
+        preparation = if needsAnswer(link), let network = link.network { .question(network) } else { .access }
+    }
+
     /// "Back": no checkup.
     func leavePreparation() {
         preparing?.cancel()

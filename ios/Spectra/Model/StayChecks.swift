@@ -91,7 +91,7 @@ extension StayChecks {
     #if targetEnvironment(simulator)
     /// The simulator has the Mac's network, which is not to be scanned: a made-up hotel stands in.
     private mutating func pretend() {
-        let guest = CheckupLink(kind: .wifi, ssid: "Guest Example", subnet: "192.0.2.0/24")
+        let guest = CheckupLink(kind: .wifi, ssid: "Hotel Guest", subnet: "192.0.2.0/24")
         link = { guest }
         isVPNOn = { false }
         internet = { _ in true }
@@ -108,7 +108,7 @@ extension StayChecks {
             known.isSwept = true
             known.hosts = [
                 StayHost(ip: "192.0.2.1", name: "Router", kind: .router, isRouter: true),
-                StayHost(ip: "192.0.2.20", name: "IPCAM Example", words: ["IPCAM Example"], hasRTSP: true),
+                StayHost(ip: "192.0.2.20", name: "IPCAM", words: ["IPCAM"], hasRTSP: true),
                 StayHost(ip: "192.0.2.31", name: "Living Room TV", kind: .tv, hasRTSP: true),
                 StayHost(ip: "192.0.2.42", kind: .phone),
             ]

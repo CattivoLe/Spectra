@@ -941,6 +941,104 @@ final class LANScanner {
         }
     }
 
+    // MARK: Looking at a few hosts
+
+    /// Looks at these hosts alone and gives those that answered. When the list is of the network the phone is on
+    /// (`isListed`), what is found goes into it too; a host that is not there is not added.
+    func look(at ips: Set<String>, isListed: Bool) async -> [String: LANDevice] {
+        #if targetEnvironment(simulator)
+        return await lookAtDemo(ips)
+        #else
+        guard let info = SubnetInfo.current() else { return [:] }
+        let listed = isListed ? devices.filter { ips.contains($0.key) } : [:]
+        /// What is asked of a host: the usual ports, and those that were open.
+        func names(_ ip: String) -> [Int: String] {
+            let open = (listed[ip]?.openPorts ?? []).filter { $0.number != Miio.discoveredPort.number }
+            return Dictionary(DiscoveredPort.commonPorts.map { ($0.port, $0.name) } + open.map { ($0.number, $0.service) }, uniquingKeysWith: { first, _ in first })
+        }
+        // The ports of a scan's first pass tell more often that a host is there at all.
+        let targets = ips.sorted().flatMap { ip in
+            Set(names(ip).keys.map { UInt16($0) }).union(Self.discoveryPorts).sorted().map { (ip: ip, port: $0) }
+        }
+        var outcomes = await probeTCP(targets, timeout: .milliseconds(1500))
+        guard !Task.isCancelled, outcomes.count == targets.count else { return [:] }
+        // A packet may have been lost, and a host asleep takes a moment: silence is asked once more.
+        let silent = outcomes.indices.filter { outcomes[$0] == .silent }
+        let again = await probeTCP(silent.map { targets[$0] }, timeout: .milliseconds(1500))
+        for (index, outcome) in zip(silent, again) { outcomes[index] = outcome }
+        let miio = await Self.miioHello(Array(ips))
+        guard !Task.isCancelled else { return [:] }
+
+        var found: [String: LANDevice] = [:]
+        for ip in ips {
+            let answers = zip(targets, outcomes).filter { $0.0.ip == ip && $0.1 != .silent }
+            guard !answers.isEmpty || miio.contains(ip) else { continue }
+            let device = listed[ip] ?? LANDevice(ipAddress: ip, isGateway: ip == info.gateway, isLocalDevice: ip == info.localIP)
+            let names = names(ip)
+            var ports = answers.compactMap { target, outcome in
+                outcome == .open ? names[Int(target.port)].map { DiscoveredPort(number: Int(target.port), service: $0) } : nil
+            }
+            if miio.contains(ip) { ports.append(Miio.discoveredPort) }
+            device.openPorts = Self.mergedPorts(ports, kept: [])
+            device.portsScanned = true
+            device.lastSeen = .now
+            found[ip] = device
+        }
+        await enrich(Array(found.values), unlisted: found)
+        for (ip, device) in found where listed[ip] == nil {
+            let gateway = info.gateway
+            if let name = await runInBackground({ resolveHostname(ip) ?? LANProbes.reverseName(ip, gateway: gateway) }) { device.hostnames = [name] }
+        }
+        return Task.isCancelled ? [:] : found
+        #endif
+    }
+
+    /// The router's forwardings as they are now. Nil when it does not tell them, twice in a row.
+    func forwardingsNow(isListed: Bool) async -> [PortMapping]? {
+        #if targetEnvironment(simulator)
+        return await demoForwardings()
+        #else
+        let listed = isListed ? gateway : nil
+        guard let ip = listed?.ipAddress ?? SubnetInfo.current()?.gateway else { return nil }
+        for _ in 0..<2 {
+            let now = Date.now
+            guard let table = await runInBackground({ LANProbes.portForwarding(gateway: ip, now: now) }), table.supported else {
+                if Task.isCancelled { return nil }
+                continue
+            }
+            if let listed, devices[ip] === listed {
+                listed.profile.portForwarding = table
+                distributeForwardings()
+            }
+            return table.mappings.filter(\.enabled)
+        }
+        return nil
+        #endif
+    }
+
+    #if targetEnvironment(simulator)
+    /// Nothing is sent. The office computer has stopped letting guests in, the laptop is asleep, the rest is as it was.
+    private func lookAtDemo(_ ips: Set<String>) async -> [String: LANDevice] {
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled else { return [:] }
+        if devices.isEmpty { loadDemo() }
+        devices["192.168.1.70"]?.profile.windows?.shares = []
+        devices["192.168.1.70"]?.profile.windows?.guestSession = false
+        devices["192.168.1.70"]?.profile.windows?.isCertain = true
+        return devices.filter { ips.contains($0.key) && $0.key != "192.168.1.10" }
+    }
+
+    /// The forwarding to the camera is gone.
+    private func demoForwardings() async -> [PortMapping]? {
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled else { return nil }
+        if devices.isEmpty { loadDemo() }
+        gateway?.profile.portForwarding?.mappings.removeAll { $0.internalClient == "192.168.1.60" }
+        distributeForwardings()
+        return gateway?.profile.portForwarding?.mappings.filter(\.enabled)
+    }
+    #endif
+
     /// Has the sensor fill in the hardware addresses the scan could not see. Runs beside the scan, which does not wait:
     /// the sensor may have a sweep to finish and the network to join first.
     private func askForAddresses(on subnet: SubnetInfo) async {
@@ -1425,7 +1523,7 @@ final class LANScanner {
 
     /// UPnP, web banners, RTSP and Windows names. A few hosts at a time, so a
     /// quiet device cannot hold the whole scan for its timeouts.
-    private func enrich(_ hosts: [LANDevice]) async {
+    private func enrich(_ hosts: [LANDevice], unlisted: [String: LANDevice] = [:]) async {
         let chunkSize = 8
         var start = 0
         while start < hosts.count {
@@ -1442,8 +1540,9 @@ final class LANScanner {
                     }
                 }
                 for await (ip, profile) in group {
-                    guard let device = devices[ip] else { continue }
-                    device.profile = profile.filled(from: device.profile)
+                    guard let device = unlisted[ip] ?? devices[ip] else { continue }
+                    // Names are kept when a probe misses them. What a closed port had behind it is gone.
+                    device.profile = profile.filled(from: device.profile.kept(open: Set(device.openPorts.map(\.number))))
                     if let address = profile.windows?.hardwareAddress {
                         device.macAddress = MACAddress(bytes: address)
                         // A label may be kept by this address, when the name has changed since.

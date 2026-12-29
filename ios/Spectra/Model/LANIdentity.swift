@@ -46,6 +46,19 @@ nonisolated struct LANProfile: Equatable, Codable, Sendable {
         upnp == nil && banners.isEmpty && rtsp.isEmpty && windows == nil && portForwarding == nil && inbound.isEmpty
     }
 
+    /// What still holds once only these ports are open. A name stays; a page, a stream or a share behind a closed port
+    /// would go on being warned about.
+    func kept(open ports: Set<Int>) -> LANProfile {
+        var result = self
+        result.banners.removeAll { !ports.contains($0.port) }
+        result.rtsp.removeAll { !ports.contains($0.port) }
+        if !ports.contains(445) {
+            result.windows?.shares = []
+            result.windows?.guestSession = false
+        }
+        return result
+    }
+
     /// Keeps a name we already learned when a later probe comes back empty.
     func filled(from previous: LANProfile) -> LANProfile {
         if isEmpty { return previous }
@@ -121,15 +134,19 @@ nonisolated struct WindowsHost: Equatable, Codable, Sendable {
     var guestSession: Bool = false
     /// The network card's own address, from the NetBIOS answer.
     var hardwareAddress: [UInt8]?
+    /// The host was asked about guests and shares and answered to the end: what it says stands, even when that is "none".
+    var isCertain: Bool?
 
     func filled(from previous: WindowsHost?) -> WindowsHost {
         guard let previous else { return self }
         return WindowsHost(
             computerName: computerName.keptName(or: previous.computerName),
             domain: domain.kept(or: previous.domain),
-            shares: shares.isEmpty ? previous.shares : shares,
-            guestSession: guestSession || previous.guestSession,
-            hardwareAddress: hardwareAddress ?? previous.hardwareAddress
+            shares: shares.isEmpty && isCertain != true ? previous.shares : shares,
+            guestSession: guestSession || (isCertain != true && previous.guestSession),
+            hardwareAddress: hardwareAddress ?? previous.hardwareAddress,
+            // Of this answer alone.
+            isCertain: isCertain
         )
     }
 }

@@ -67,7 +67,7 @@ struct InternetCardsTests {
         #expect(facts.findings[0].risk == .critical)
         #expect(facts.findings[0].text == String(localized: "HTTPS certificates look re-signed on this connection: possible interception."))
         #expect(facts.findings[1].text.contains("22, 3389"))
-        #expect(facts.findings.contains { $0.risk == .warning && $0.text == String(localized: "The DNS resolver answers for names that do not exist.") })
+        #expect(facts.findings.contains { $0.risk == .info && $0.text == String(localized: "The DNS resolver answers for names that do not exist.") })
         #expect(facts.data.contains("re-signed on the way"))
         #expect(facts.data.contains("reachable from the internet: 22, 3389"))
     }
@@ -98,7 +98,7 @@ struct InternetCardsTests {
         link.dnsOk = false
         link.webOk = false
         let facts = InternetCards.internet(snapshot(link: link), now: now)
-        #expect(facts.findings.first?.risk == .critical)
+        #expect(facts.findings.first?.risk == .warning) // A breakdown, not a danger.
         #expect(facts.findings.first?.text == String(localized: "The router answers, but the internet does not."))
         #expect(calls(facts.steps) == ["check_connection", trace("1.1.1.1"), "speed_test"])
         #expect(facts.data.contains("Did not answer: DNS, web"))

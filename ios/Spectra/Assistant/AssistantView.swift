@@ -2,9 +2,9 @@ import SwiftUI
 import LocalChatEngine
 import LocalChatKit
 
-/// The Assistant tab: the checkup on top, for everybody, and under it the journal of summary cards (✨ on a screen makes
-/// one), in folders, and the way to the model, internet search and privacy settings. Mirrors AssistantHomeScreen in
-/// AssistantScreens.kt.
+/// The Checkup tab: the checkup on top, for everybody, and under it the journal of summary cards (✨ on a screen makes
+/// one), in folders. The menu leads to the settings of the summaries: the model, internet search and privacy. What the
+/// model lacks is said there and on the summaries, not here. Mirrors AssistantHomeScreen in AssistantScreens.kt.
 struct AssistantView: View {
     @Environment(AssistantModel.self) private var model
     @Environment(Edition.self) private var edition
@@ -44,12 +44,7 @@ struct AssistantView: View {
         let id = UUID()
     }
 
-    /// Why no engine can write, when none can: the tab says so instead of the journal.
-    private var blocker: EngineBlocker? {
-        if case .blocked(let blocker) = model.selection { return blocker }
-        return nil
-    }
-    private var noModel: Bool { blocker != nil }
+    private var noModel: Bool { model.selection.engine == nil }
     private var recording: UUID? {
         if let id = model.recordingFolderID, folders.contains(where: { $0.id == id }) { return id }
         return UserDefaults.standard.string(forKey: "assistant.summariesFolder").flatMap(UUID.init(uuidString:))
@@ -65,7 +60,7 @@ struct AssistantView: View {
                 if hasJournal { journal } else { Edition.AssistantIntro() }
             }
             .raisesTop(on: checkupRunner.current)
-            .navigationTitle("Assistant")
+            .navigationTitle("Checkup")
             .navigationDestination(for: UUID.self) { AssistantCardView(id: $0) }
             .navigationDestination(for: CheckupRoute.self) { CheckupDestination(route: $0, path: $path, resultAwaitedAfter: $resultAwaitedAfter) }
             // Not by watching the runner: under another tab this view may learn of the end only when it is back.
@@ -180,7 +175,7 @@ struct AssistantView: View {
         let hasWindow = showModels || showPrivacy || showWeb || moving != nil || naming != nil || confirmErase || errorText != nil || notice != nil
         let next = AwaitedResult(
             after: resultAwaitedAfter, isUnderway: checkupRunner.isRunning,
-            isWatched: tabs.shown == .assistant && path.isEmpty && !hasWindow, latest: checkups.latest?.id)
+            isWatched: tabs.shown == .checkup && path.isEmpty && !hasWindow, latest: checkups.latest?.id)
         if next != .wait { resultAwaitedAfter = nil }
         if next == .open { path.append(CheckupRoute.result) }
     }
@@ -194,21 +189,20 @@ struct AssistantView: View {
         if let error = model.loadError, model.selection.engine == .ministral {
             Text("Could not load the model: \(error)").font(.footnote).foregroundStyle(SpectraStyle.caution)
         }
-        if let blocker, !chats.isEmpty {
-            // Saved summaries stay readable; the reason sits above them.
-            Text(blocker.message).font(.footnote).foregroundStyle(SpectraStyle.caution)
-        }
         if !noModel {
             Section {
                 folderStrip
             } footer: {
-                if !folders.isEmpty {
-                    Text("Tap a folder to show its summaries. New summaries go to the highlighted folder; hold another one to save there.")
+                Group {
+                    if !folders.isEmpty {
+                        Text("Tap a folder to show its summaries. New summaries go to the highlighted folder; hold another one to save there.")
+                    }
                 }
+                .footerText()
             }
         }
         if shown.isEmpty {
-            Section { emptyState }
+            if !noModel { Section { emptyState } }
         } else {
             Section {
                 ForEach(shown) { chat in row(chat) }
@@ -217,6 +211,7 @@ struct AssistantView: View {
                 Text(folder?.name ?? String(localized: "Summaries"))
             } footer: {
                 Text("Hold a row to move it to a folder or delete it.")
+                    .footerText()
             }
         }
     }
@@ -232,7 +227,7 @@ struct AssistantView: View {
                 HStack(spacing: 6) {
                     Image(systemName: open ? "folder.fill" : "folder")
                     Text(folder.name).lineLimit(1)
-                    Text("\(counts[folder.id] ?? 0)").foregroundStyle(active ? .white.opacity(0.75) : .secondary)
+                    Text("\(counts[folder.id] ?? 0)").foregroundStyle(active ? .white.opacity(0.75) : SpectraStyle.secondaryText)
                 }
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 12)
@@ -289,7 +284,7 @@ struct AssistantView: View {
                         .foregroundStyle(risk.color)
                         .background(risk.color.opacity(0.15), in: .capsule)
                     Text(chat.updatedAt, format: .relative(presentation: .named))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(1)
                 }
                 // Stopped in the middle of a text: one tap opens it and picks the text up.
                 if stopped {
@@ -320,10 +315,12 @@ struct AssistantView: View {
                 }
                 Divider()
             }
-            // The engine (automatic, Ministral or Apple Intelligence) and Ministral's file: download, delete, free up space.
-            Button("Engine and model…", systemImage: "cpu") { showModels = true }
-            Button("Internet…", systemImage: "globe") { showWeb = true }
-            Button("Privacy…", systemImage: "hand.raised") { showPrivacy = true }
+            Section("Summaries") {
+                // The engine (automatic, Ministral or Apple Intelligence) and Ministral's file: download, delete, free up space.
+                Button("Engine and model…", systemImage: "cpu") { showModels = true }
+                Button("Internet…", systemImage: "globe") { showWeb = true }
+                Button("Privacy…", systemImage: "hand.raised") { showPrivacy = true }
+            }
             if !chats.isEmpty {
                 Divider()
                 Button("Delete all summaries", systemImage: "trash", role: .destructive) { confirmErase = true }
@@ -335,29 +332,19 @@ struct AssistantView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if let blocker, chats.isEmpty {
-            ContentUnavailableView {
-                Label(blocker.title, systemImage: "sparkles")
-            } description: {
-                Text(blocker.message)
-            } actions: {
-                if blocker.offersDownload {
-                    Button("Download the model") { showModels = true }.buttonStyle(.spectraPill)
-                } else {
-                    Button("Engine and model…") { showModels = true }.buttonStyle(.bordered)
-                }
-            }
-        } else if let folder, shown.isEmpty {
+        if let folder {
             ContentUnavailableView {
                 Label("The folder is empty", systemImage: "folder")
             } description: {
                 Text(folder.id == recording ? "New ✨ summaries will be saved here." : "Hold a summary in the list and choose Move to folder.")
+                    .footerText()
             }
         } else if chats.isEmpty {
             ContentUnavailableView {
                 Label("No summaries yet", systemImage: "sparkles")
             } description: {
                 Text("Tap ✨ on a Wi‑Fi network, the LAN list, a device, an internet check or recorded traffic: the findings show at once, and the model on this phone puts them into plain words.")
+                    .footerText()
             }
         }
     }
@@ -371,7 +358,7 @@ struct AssistantView: View {
         }
         if let text {
             Text(text)
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                 .padding(8).frame(maxWidth: .infinity).background(.bar)
         }
     }

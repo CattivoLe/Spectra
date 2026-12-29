@@ -13,9 +13,9 @@ import androidx.compose.ui.semantics.stateDescription
 import cattivole.spectra.core.BleDevice
 import cattivole.spectra.core.BleSceneLayout
 import cattivole.spectra.core.DeviceArt
-import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrackerDetector
 import cattivole.spectra.core.art
+import cattivole.spectra.core.weight
 
 private val Center = Offset(BleSceneLayout.CENTER_X, BleSceneLayout.CENTER_Y)
 
@@ -23,7 +23,7 @@ private val Center = Offset(BleSceneLayout.CENTER_X, BleSceneLayout.CENTER_Y)
 @Composable
 fun BleScene(devices: List<BleDevice>, now: Long, scanning: Boolean, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
     val layout = BleSceneLayout(
-        devices.map { BleSceneLayout.Device(it.address, it.art, it.orderRssi, it.hasOwnName, TrackerDetector.assess(it, now)?.level) },
+        devices.map { BleSceneLayout.Device(it.address, it.art, it.orderRssi, it.hasOwnName, TrackerDetector.assess(it, now)?.weight) },
     )
     val dark = Spectra.colors.isDark
     val label = tr("Bluetooth devices around this phone")
@@ -52,12 +52,12 @@ private fun DrawScope.bleScene(layout: BleSceneLayout, dark: Boolean) {
     BleSceneLayout.RADII.zip(listOf(0.34f, 0.22f, 0.14f)).forEach { (radius, alpha) -> floorRing(Center, radius, alpha, dark) }
     for (dot in layout.dots) drawOval(StageLight.ink(dark).copy(alpha = 0.6f), Offset(dot.x - 2.6f, dot.y - 1.5f), Size(5.2f, 3f))
 
-    val alarming = { place: BleSceneLayout.Place -> place.device.tracker == TrackerAssessment.Level.ALERT }
-    for (place in layout.places.filter(alarming)) {
-        drawLine(StageLight.red(dark).copy(alpha = 0.9f), Center, Offset(place.x, place.y), 1.3f, StrokeCap.Round)
+    for (place in layout.places) {
+        val ink = place.device.tracker.ink(dark) ?: continue
+        drawLine(ink.copy(alpha = 0.9f), Center, Offset(place.x, place.y), 1.3f, StrokeCap.Round)
     }
 
-    val figures = layout.places.map { Figure(it.device.art, it.x, it.y, it.scale, if (alarming(it)) StageLight.warm else null) } +
+    val figures = layout.places.map { Figure(it.device.art, it.x, it.y, it.scale, it.device.tracker.light) } +
         Figure(DeviceArt.PHONE, Center.x, Center.y + 6, 1.1f, StageLight.cool)
     for (figure in figures.sortedBy { it.y }) standing(figure.art, Offset(figure.x, figure.y), figure.scale, figure.light, dark)
 }

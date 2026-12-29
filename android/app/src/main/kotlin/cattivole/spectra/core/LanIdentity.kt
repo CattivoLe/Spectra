@@ -55,15 +55,19 @@ data class WindowsHost(
     val guestSession: Boolean = false,
     /** The network card's own address, from the NetBIOS answer. */
     val hardwareAddress: MacAddress? = null,
+    /** The host was asked about guests and shares and answered to the end: what it says stands, even when that is "none". */
+    val certain: Boolean = false,
 ) {
     fun filled(previous: WindowsHost?): WindowsHost {
         previous ?: return this
         return WindowsHost(
             computerName = computerName.keptName(previous.computerName),
             domain = domain.kept(previous.domain),
-            shares = shares.ifEmpty { previous.shares },
-            guestSession = guestSession || previous.guestSession,
+            shares = if (certain) shares else shares.ifEmpty { previous.shares },
+            guestSession = guestSession || (!certain && previous.guestSession),
             hardwareAddress = hardwareAddress ?: previous.hardwareAddress,
+            // Of this answer alone.
+            certain = certain,
         )
     }
 }
@@ -80,6 +84,16 @@ data class LanProfile(
 ) {
     val isEmpty: Boolean
         get() = upnp == null && banners.isEmpty() && rtsp.isEmpty() && windows == null && portForwarding == null && inbound.isEmpty()
+
+    /**
+     * What still holds once only these ports are open. A name stays; a page, a stream or a share behind a closed port
+     * would go on being warned about.
+     */
+    fun kept(open: Set<Int>): LanProfile = copy(
+        banners = banners.filter { it.port in open },
+        rtsp = rtsp.filter { it.port in open },
+        windows = if (445 in open) windows else windows?.copy(shares = emptyList(), guestSession = false),
+    )
 
     fun filled(previous: LanProfile): LanProfile {
         if (isEmpty) return previous

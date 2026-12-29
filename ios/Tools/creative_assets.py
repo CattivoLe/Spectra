@@ -25,14 +25,14 @@ CYAN = (60, 224, 230)
 WHITE = (245, 245, 250)
 MUTED = (160, 162, 178)
 
-# Left, centre, right phone. The centre one is the main story: who is on the network.
-SCREENS = ["2-device", "1-network", "3-link"]
+# Left, centre, right phone. The centre one is the main story: the check of a hotel room.
+SCREENS = ["02-room", "01-hotel", "03-checkup"]
 
 TEXT = {
-    "ru": ("Кто в вашей сети и безопасна ли ссылка",
-           "Устройства Wi-Fi · открытые порты · Bluetooth · проверка ссылок"),
-    "en-US": ("Who’s on your Wi-Fi, and is that link safe?",
-              "Wi-Fi devices · open ports · Bluetooth · link checks"),
+    "ru": ("Осмотрите номер и свою сеть",
+           "Похожее на камеру в Wi-Fi · метки рядом · что исправить дома"),
+    "en-US": ("Check your hotel room and your home Wi-Fi",
+              "Camera-like devices on Wi-Fi · tags nearby · what to fix at home"),
 }
 
 

@@ -10,6 +10,7 @@ struct NetworksView: View {
     @Environment(CurrentWiFi.self) private var wifi
     @Environment(LANScanner.self) private var scanner
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var search = ""
     @State private var showChannels = false
     @State private var showHistory = false
@@ -55,6 +56,12 @@ struct NetworksView: View {
         WatchList.present(watchList.ids, in: Array(store.networks.values))
     }
 
+    /// One press both searches and opens the screen that shows what was found.
+    private func findSensor() {
+        if link.state == .idle { link.startSearching() }
+        openSensor()
+    }
+
     /// Networks a password is stored for, among the ones heard.
     private var hasKnown: Bool {
         let known = link.knownSSIDs
@@ -81,6 +88,11 @@ struct NetworksView: View {
     private var visibleProbes: [ProbingDevice] {
         let filter = filter
         return store.probingDevices.filter(filter.passes)
+    }
+
+    /// Frames too few to be a threat. The rest stand under Threats, and one event is shown once.
+    private var quietDeauths: [DeauthEvent] {
+        store.deauthEvents.filter { $0.severity < Threats.leastDeauth }
     }
 
     private var visible: [TrackedNetwork] {
@@ -126,11 +138,11 @@ struct NetworksView: View {
                 HStack(spacing: 8) {
                     bandChips
                     Spacer(minLength: 8)
-                    airCaption(quietest, trailing: true)
+                    airCaption(quietest)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) { bandChips }
-                    airCaption(quietest, trailing: false)
+                    airCaption(quietest)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -152,9 +164,12 @@ struct NetworksView: View {
     @ViewBuilder private var bandChips: some View {
         if bands.count > 1 {
             ForEach(bands, id: \.self) { shown in
-                FilterChip(title: LocalizedStringKey(shown.rawValue), systemImage: nil, isOn: band == shown) {
+                // With no band chosen the list has both, and the picture the first: its chip says which.
+                let isPictured = band == nil && shown == shownBand
+                FilterChip(title: LocalizedStringKey(shown.rawValue), systemImage: isPictured ? "dot.radiowaves.left.and.right" : nil, isOn: band == shown) {
                     band = band == shown ? nil : shown
                 }
+                .accessibilityValue(isPictured ? Text("In the picture") : Text(verbatim: ""))
                 .fixedSize()
             }
         } else {
@@ -163,17 +178,10 @@ struct NetworksView: View {
         }
     }
 
-    private func airCaption(_ quietest: Int, trailing: Bool) -> some View {
-        VStack(alignment: trailing ? .trailing : .leading, spacing: 1) {
-            // With no band chosen the list has both, and the picture the first.
-            if bands.count > 1, band == nil {
-                Text(Units.gigahertz(shownBand.gigahertz))
-                    .fontWeight(.semibold)
-            }
-            Text("quietest: channel \(quietest)")
-                .foregroundStyle(.secondary)
-        }
-        .font(.footnote.monospacedDigit())
+    private func airCaption(_ quietest: Int) -> some View {
+        Text("quietest: channel \(quietest)")
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(SpectraStyle.secondaryText)
     }
 
     /// Stands in the list where the results would be, so that it never covers the picture.
@@ -185,6 +193,7 @@ struct NetworksView: View {
                 Label("Nothing in this filter", systemImage: "line.3.horizontal.decrease.circle")
             } description: {
                 Text("Nothing in this filter is nearby.")
+                    .footerText()
             } actions: {
                 Button("Show all") {
                     openOnly = false
@@ -208,6 +217,25 @@ struct NetworksView: View {
                     .listSectionSpacing(6)
                 }
                 Group {
+                    if store.networks.isEmpty, !link.isConnected {
+                        // The only sensor may be a trap: then the list is empty for that reason, not for want of a board.
+                        if let guarding = edition.guardSummary {
+                            Section {
+                                ContentUnavailableView {
+                                    Label("No sensor scans now", systemImage: guarding.symbol)
+                                } description: {
+                                    Text(guarding.note)
+                                } actions: {
+                                    Button("Find sensor", action: findSensor)
+                                        .buttonStyle(.spectraPill)
+                                }
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                            }
+                        } else {
+                            NoSensorGuide(findSensor: findSensor)
+                        }
+                    }
                     // A search is for its results only.
                     if search.isEmpty, !threats.isEmpty {
                         Section {
@@ -223,7 +251,7 @@ struct NetworksView: View {
                                 .buttonStyle(.plain)
                                 if open {
                                     if let event = finding.deauth {
-                                        DeauthRow(event: event)
+                                        DeauthRow(event: event, severity: finding.severity)
                                     }
                                     if let sender = finding.sender {
                                         let client = WiFiClient(mac: sender.mac, apBSSID: sender.bssid, rssi: sender.rssi, isAssociated: true)
@@ -255,15 +283,16 @@ struct NetworksView: View {
                             Text("Watching")
                         }
                     }
-                    if search.isEmpty, !store.deauthEvents.isEmpty {
+                    if search.isEmpty, !quietDeauths.isEmpty {
                         Section {
-                            ForEach(store.deauthEvents) { event in
+                            ForEach(quietDeauths) { event in
                                 DeauthRow(event: event)
                             }
                         } header: {
-                            Text("Deauth detected")
+                            Text("Disconnect commands heard")
                         } footer: {
-                            Text("Deauthentication frames force devices off the network. A burst or broadcast targets suggest an active attack.")
+                            Text("Such a command (deauth) makes a device leave Wi‑Fi. A few are normal as devices come and go. Many at once, or one sent to everyone, look like an attack.")
+                                .footerText()
                         }
                     }
                     if !store.networks.isEmpty {
@@ -295,9 +324,10 @@ struct NetworksView: View {
                                 ProbeDeviceRow(device: device)
                             }
                         } header: {
-                            Text("\(visibleProbes.count) probing")
+                            Text("\(visibleProbes.count) looking for a network")
                         } footer: {
-                            Text("Devices sending probe requests nearby, revealing networks they have connected to before.")
+                            Text("Devices nearby that call out for networks they were on before, and so give away the names.")
+                                .footerText()
                         }
                     }
                 }
@@ -308,25 +338,11 @@ struct NetworksView: View {
             .scrollContentBackground(.hidden)
             .background { SpectraBackground() }
             .overlay {
-                if store.networks.isEmpty, !link.isConnected {
-                    let guarding = edition.guardSummary
-                    ContentUnavailableView {
-                        if let guarding {
-                            Label("No sensor scans now", systemImage: guarding.symbol)
-                        } else {
-                            Label("No sensor", systemImage: "antenna.radiowaves.left.and.right.slash")
-                        }
-                    } description: {
-                        if let guarding { Text(guarding.note) } else { Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.") }
-                    } actions: {
-                        Button("Find sensor", action: openSensor)
-                            .buttonStyle(.spectraPill)
-                    }
-                } else if store.networks.isEmpty {
+                if store.networks.isEmpty, link.isConnected {
                     ContentUnavailableView(
                         "Listening",
                         systemImage: "wifi",
-                        description: Text("Networks appear here after the first scan.")
+                        description: Text("Networks appear here after the first scan.").foregroundStyle(SpectraStyle.secondaryText)
                     )
                 }
             }
@@ -335,6 +351,7 @@ struct NetworksView: View {
             }
             .searchable(text: $search, prompt: Text("Name, BSSID or maker"))
             .refreshable { link.scanNow() }
+            .onAppear { edition.askForPlace() }
             .task(id: store.scanCount) { await wifi.refresh() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await wifi.refresh() } }
@@ -370,12 +387,18 @@ struct NetworksView: View {
                 if #available(iOS 26, *) {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
-                HistoryButton(area: .wifi, isPresented: $showHistory)
-                if #available(iOS 26, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                // With large text there is no room for a third button beside the title.
+                if !textSize.needsRoom {
+                    HistoryButton(area: .wifi, isPresented: $showHistory)
+                    if #available(iOS 26, *) {
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if textSize.needsRoom {
+                            Button("History", systemImage: "clock.arrow.circlepath") { showHistory = true }
+                        }
                         Button("Decode pcap…", systemImage: "doc.text.magnifyingglass") { pickingPcap = true }
                         if Edition.keepsNetworks {
                             Button("Saved networks…", systemImage: "key") { showSaved = true }
@@ -424,30 +447,19 @@ struct SensorBar: View {
 
     var body: some View {
         Button(action: tap) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .symbolEffect(.variableColor.iterative, isActive: store.isScanning)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        HStack(spacing: 4) {
-                            Text(detail(at: context.date))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            if link.isCharging == true, link.batteryLevel != nil {
-                                Circle()
-                                    .fill(.green)
-                                    .frame(width: 6, height: 6)
-                                    .accessibilityLabel("Charging")
-                            }
+            StatusPill(width: StatusPillSize.sensor, symbol: symbol, isBusy: store.isScanning, title: title) {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    HStack(spacing: 4) {
+                        Text(detail(at: context.date))
+                        if link.isCharging == true, link.batteryLevel != nil {
+                            Circle()
+                                .fill(.green)
+                                .frame(width: 6, height: 6)
+                                .accessibilityLabel("Charging")
                         }
                     }
                 }
             }
-            .frame(maxWidth: 168, alignment: .leading)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(title)
@@ -483,8 +495,8 @@ struct SensorBar: View {
         case .connected(let name), .connecting(let name): name
         case .demo: demoTitle
         case .searching: String(localized: "Searching")
-        case .bluetoothUnavailable(.poweredOff): String(localized: "Bluetooth is off")
-        case .bluetoothUnavailable(.unauthorized): String(localized: "Bluetooth permission")
+        case .bluetoothUnavailable(.poweredOff): String(localized: "Bluetooth")
+        case .bluetoothUnavailable(.unauthorized): String(localized: "No access")
         case .bluetoothUnavailable(.unsupported): String(localized: "No Bluetooth")
         case .idle, .bluetoothUnavailable(.starting): guarding?.title ?? String(localized: "No sensor")
         }
@@ -508,13 +520,15 @@ struct SensorBar: View {
         guard link.isConnected else {
             switch link.state {
             case .connecting: return String(localized: "Connecting…")
-            case .searching: return String(localized: "Looking for a sensor")
+            case .searching: return String(localized: "for a sensor")
+            case .bluetoothUnavailable(.poweredOff): return String(localized: "Switched off")
+            case .bluetoothUnavailable(.unauthorized): return String(localized: "Bluetooth")
             default: return guarding?.detail ?? String(localized: "Tap to connect")
             }
         }
         var parts: [String] = []
         if store.isScanning {
-            parts.append(String(localized: "Scanning \(Self.clock(now.timeIntervalSince(scanStarted ?? now)))"))
+            parts.append(String(localized: "Scan \(Self.clock(now.timeIntervalSince(scanStarted ?? now)))"))
         } else if let finished = store.lastScanFinished {
             parts.append("↻ \(Self.clock(now.timeIntervalSince(finished)))")
         }
@@ -543,7 +557,7 @@ struct SensorBar: View {
     }
 }
 
-/// One live security finding, colored by severity. Expanded, it says what the
+/// One live security finding with the sign of its level. Expanded, it says what the
 /// finding means; the rows under it list what raised it.
 struct ThreatRow: View {
     var finding: Threats.Finding
@@ -563,24 +577,20 @@ struct ThreatRow: View {
             if let art {
                 DeviceArtView(art: art)
             } else {
-                Image(systemName: "exclamationmark.shield.fill")
+                FindingMark(finding.weight)
                     .font(.title2)
-                    .foregroundStyle(SpectraStyle.alert)
                     .frame(width: 40, height: 40)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Circle()
-                        .fill(SpectraStyle.alert)
-                        .frame(width: 7, height: 7)
-                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
-                        .accessibilityHidden(true)
+                    // Without a drawing the sign stands in its place.
+                    if art != nil { FindingMark(finding.weight).font(.subheadline) }
                     Text(finding.title)
                         .font(.body.weight(.semibold))
                 }
                 Text(finding.detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 if isExpanded {
                     Text(explanation)
                         .font(.footnote)
@@ -603,7 +613,7 @@ struct ThreatRow: View {
     private var explanation: LocalizedStringKey {
         switch finding.kind {
         case .deauthAttack:
-            "Someone is sending frames that throw devices off the network. It is how handshakes are captured for password cracking and how devices are pushed toward a fake access point. The frames are listed below."
+            "Someone is sending commands that make devices leave Wi‑Fi. This is done to record how a device logs in and then guess the password, or to push devices toward a fake access point. The commands are listed below."
         case .evilTwin:
             "Copies of one network that differ in security or maker can be an impostor waiting for devices that join by name. Compare the access points below and avoid the one you do not recognise."
         case .streaming where finding.sender != nil:
@@ -619,8 +629,13 @@ struct NetworkRow: View {
     /// The phone is on this access point.
     var isCurrent = false
     @Environment(WatchList.self) private var watchList
+    @Environment(CheckupStore.self) private var checkups
 
     private var isWatched: Bool { watchList.isWatched(network.latest.bssid.description) }
+    /// How urgent the protection of the network is; nil when there is nothing against it.
+    private var weight: CheckupWeight? {
+        DangerScale.wifi(network.latest.auth, isOwn: checkups.isOwn(ssid: network.revealedSSID ?? network.latest.ssid))
+    }
 
     var body: some View {
         let reading = network.latest
@@ -631,10 +646,12 @@ struct NetworkRow: View {
                 HStack(spacing: 4) {
                     Text("\(nameText(reading)) \(lockText(reading))")
                         .font(.body.weight(.semibold))
+                        // The line below names the protection; VoiceOver would read it twice, or the lock as a verb.
+                        .accessibilityLabel(([effectiveName, weight?.label] + (network.wasInLastScan ? [] : [reading.auth.name])).compactMap { $0 }.joined(separator: ", "))
                     if isRevealed {
                         Image(systemName: "eye.fill")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     if isWatched {
                         Image(systemName: "star.fill")
@@ -659,6 +676,8 @@ struct NetworkRow: View {
                                             .imageScale(.small)
                                         Text("\(network.clients.count)")
                                     }
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel("\(network.clients.count) clients")
                                 }
                                 if let traffic = network.traffic {
                                     HStack(spacing: 2) {
@@ -666,6 +685,9 @@ struct NetworkRow: View {
                                             .imageScale(.small)
                                         Text(traffic.formattedBytes)
                                     }
+                                    .accessibilityElement(children: .ignore)
+                                    // Not as a value: the row would read it last, after the signal.
+                                    .accessibilityLabel(Text(verbatim: "\(String(localized: "Traffic")) \(traffic.formattedBytes)"))
                                 }
                             }
                         }
@@ -676,7 +698,7 @@ struct NetworkRow: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .monospacedDigit()
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -685,12 +707,10 @@ struct NetworkRow: View {
             // Level over its recent trend, in one narrow column, so the name
             // keeps most of the row.
             VStack(alignment: .trailing, spacing: 4) {
-                Text("\(reading.rssi)")
-                    .font(.body.monospacedDigit().weight(.semibold))
+                SignalLevel(rssi: reading.rssi, font: .body.monospacedDigit().weight(.semibold))
                     .foregroundStyle(network.isInRange ? .primary : .tertiary)
-                    .accessibilityLabel("\(reading.rssi) dBm")
                 if network.isInRange {
-                    Sparkline(values: network.samples.suffix(24).map(\.rssi), color: .secondary)
+                    Sparkline(values: network.samples.suffix(24).map(\.rssi), color: SpectraStyle.secondaryText)
                         .frame(width: 40, height: 14)
                         .accessibilityHidden(true)
                 }
@@ -728,16 +748,16 @@ struct NetworkRow: View {
         }
         return Text(reading.displayName)
             .italic(reading.ssid == nil)
-            .foregroundStyle(reading.ssid == nil ? .secondary : .primary)
+            .foregroundStyle(reading.ssid == nil ? SpectraStyle.secondaryText : Color.primary)
     }
 
+    /// A lock, or the sign of the level when the protection asks for something; the line below names the protection.
+    /// Red only for the person's own network: a neighbour's cannot be fixed.
     private func lockText(_ reading: AccessPointReading) -> Text {
-        Text(Image(systemName: reading.securitySymbol))
+        let level = weight.flatMap { $0 >= .soon ? $0 : nil }
+        return Text(Image(systemName: level?.sign.symbol ?? reading.securitySymbol))
             .font(.caption)
-            // Red only for a network anyone can listen in on.
-            .foregroundStyle(reading.auth.strength <= .weak ? AnyShapeStyle(SpectraStyle.alertText) : AnyShapeStyle(.secondary))
-            // Without it VoiceOver reads the symbol as the verb "Lock".
-            .accessibilityLabel(Text(verbatim: reading.auth.name))
+            .foregroundStyle((level ?? .tip).color)
     }
 }
 
@@ -780,7 +800,7 @@ struct FilterChip: View {
                 if let count {
                     Text(verbatim: "\(count)")
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             .padding(.horizontal, 12)

@@ -3,6 +3,7 @@ package cattivole.spectra.assistant
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.DomainOutcome
 import cattivole.spectra.core.LinkInspection
 import cattivole.spectra.core.LinkInspector
@@ -100,23 +101,24 @@ object InternetCards {
 
     /** What the connection check says: whether it works, DNS, the router, HTTPS, open ports, the provider, access. */
     private fun connectionFindings(link: AssistantSnapshot.Link, found: MutableList<CardFinding>) {
+        // What does not work is a breakdown, not a danger: red is kept for that.
         when (link.status) {
             "online" -> found += CardFinding(
                 CardRisk.OK,
                 link.webMs?.let { tr("The internet works: a page answers in %d ms.", it) } ?: tr("The internet works."),
             )
             "captive" -> found += CardFinding(CardRisk.WARNING, tr("The network asks for a sign-in page before it lets traffic out."))
-            "lan" -> found += CardFinding(CardRisk.CRITICAL, tr("The router answers, but the internet does not."))
-            "no_network" -> found += CardFinding(CardRisk.CRITICAL, tr("The phone is not connected to any network."))
-            else -> found += CardFinding(CardRisk.CRITICAL, tr("No internet on this connection."))
+            "lan" -> found += CardFinding(CardRisk.WARNING, tr("The router answers, but the internet does not."))
+            "no_network" -> found += CardFinding(CardRisk.WARNING, tr("The phone is not connected to any network."))
+            else -> found += CardFinding(CardRisk.WARNING, tr("No internet on this connection."))
         }
-        if (link.intercepted == true) found += CardFinding(CardRisk.CRITICAL, tr("HTTPS certificates look re-signed on this connection: possible interception."))
-        if (link.exposedPorts.isNotEmpty()) {
-            found += CardFinding(CardRisk.CRITICAL, tr("Ports reachable from the internet: %s.", link.exposedPorts.take(6).joinToString(", ")))
+        if (link.intercepted == true) found += CardFinding(CardRisk.of(DangerScale.intercepted), tr("HTTPS certificates look re-signed on this connection: possible interception."))
+        DangerScale.openPorts(link.exposedPorts)?.let { weight ->
+            found += CardFinding(CardRisk.of(weight), tr("Ports reachable from the internet: %s.", link.exposedPorts.take(6).joinToString(", ")))
         }
         when (link.access) {
-            "whitelist_only" -> found += CardFinding(CardRisk.CRITICAL, tr("Only allow-listed sites open: the rest of the internet is cut off."))
-            "none" -> if (link.status == "online") found += CardFinding(CardRisk.CRITICAL, tr("None of the reference sites answered."))
+            "whitelist_only" -> found += CardFinding(CardRisk.WARNING, tr("Only allow-listed sites open: the rest of the internet is cut off."))
+            "none" -> if (link.status == "online") found += CardFinding(CardRisk.WARNING, tr("None of the reference sites answered."))
             "filtered" -> found += CardFinding(
                 CardRisk.WARNING,
                 if (link.blocked.isEmpty()) tr("Some often-blocked services do not open.")
@@ -125,11 +127,11 @@ object InternetCards {
             "full" -> found += CardFinding(CardRisk.OK, tr("Foreign sites and often-blocked services open."))
         }
         if (link.dnsOk == false && link.status == "online") {
-            found += CardFinding(CardRisk.CRITICAL, tr("Name lookups (DNS) fail: sites open only by their address."))
+            found += CardFinding(CardRisk.WARNING, tr("Name lookups (DNS) fail: sites open only by their address."))
         } else if (link.dnsMs != null && link.dnsMs >= SLOW_DNS_MS) {
             found += CardFinding(CardRisk.WARNING, tr("Name lookups are slow: %d ms.", link.dnsMs))
         }
-        if (link.resolverLies == true) found += CardFinding(CardRisk.WARNING, tr("The DNS resolver answers for names that do not exist."))
+        if (link.resolverLies == true) found += CardFinding(CardRisk.of(DangerScale.inventedNames), tr("The DNS resolver answers for names that do not exist."))
         found += dnsFindings(link)
         if (link.gatewayMs != null && link.gatewayMs >= SLOW_GATEWAY_MS) {
             found += CardFinding(CardRisk.WARNING, tr("The router answers slowly (%d ms): weak Wi‑Fi signal or a busy router.", link.gatewayMs))
@@ -251,10 +253,10 @@ object InternetCards {
         }
         return link.dnsSubstituted.map { item ->
             if (item.local) {
-                CardFinding(CardRisk.WARNING, tr("The DNS resolver answers %s with a local address (%s): a filter or a redirect on the router or the phone.", item.name, item.got))
+                CardFinding(CardRisk.of(DangerScale.substituted(local = true)), tr("The DNS resolver answers %s with a local address (%s): a filter or a redirect on the router or the phone.", item.name, item.got))
             } else {
                 CardFinding(
-                    CardRisk.CRITICAL,
+                    CardRisk.of(DangerScale.substituted(local = false)),
                     tr("Name lookups are being redirected: %s gets the address %s, which an independent resolver does not give and which does not prove to be that site.", item.name, item.got),
                 )
             }
@@ -408,11 +410,7 @@ object InternetCards {
 
     private fun call(name: AssistantActions.Name, link: String) = "{\"tool\": \"${name.raw}\", \"text\": ${JSONObject.quote(link)}}"
 
-    private fun LinkInspection.Severity.risk(): CardRisk = when (this) {
-        LinkInspection.Severity.DANGER -> CardRisk.CRITICAL
-        LinkInspection.Severity.CAUTION -> CardRisk.WARNING
-        LinkInspection.Severity.INFO -> CardRisk.INFO
-    }
+    private fun LinkInspection.Severity.risk(): CardRisk = CardRisk.of(DangerScale.link(this))
 
     private fun LinkInspection.Finding.card() = CardFinding(severity.risk(), shown())
 

@@ -1,8 +1,6 @@
 package cattivole.spectra.ui
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,7 +21,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Hotel
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -33,7 +30,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -75,15 +71,15 @@ import cattivole.spectra.core.StayRecord
 import cattivole.spectra.core.StayRoom
 import cattivole.spectra.core.StayRules
 import cattivole.spectra.core.StaySign
-import cattivole.spectra.core.StayVerdict
 import cattivole.spectra.core.StayWeight
 import cattivole.spectra.core.sentences
+import cattivole.spectra.core.sign
 import cattivole.spectra.platform.CheckupLink
 import cattivole.spectra.platform.Permissions
 import cattivole.spectra.platform.isWifi
 import kotlinx.coroutines.delay
 
-/** The way to the hotel check, under the checkup at the top of the Assistant tab. */
+/** The way to the hotel check, under the checkup at the top of the Checkup tab. */
 fun LazyListScope.stayRow(model: SpectraModel, nav: AssistantNav) = card(
     key = "stay",
     dividerInset = 58.dp,
@@ -178,8 +174,11 @@ private fun Choice(isWifi: Boolean, hasSensor: Boolean, enabled: Boolean, onChoo
         } else {
             Hint(StayAdvice.JOIN)
         }
-        FilledTonalButton(onClick = { onChoose(false) }, wide.padding(top = 8.dp), enabled = enabled) {
-            Text(tr(if (hasSensor) StayAdvice.ONLY_SENSOR else StayAdvice.ONLY))
+        val only = @Composable { Text(tr(if (hasSensor) StayAdvice.ONLY_SENSOR else StayAdvice.ONLY)) }
+        if (isWifi) {
+            FilledTonalButton(onClick = { onChoose(false) }, wide.padding(top = 8.dp), enabled = enabled) { only() }
+        } else {
+            Button(onClick = { onChoose(false) }, wide.padding(top = 8.dp), enabled = enabled) { only() }
         }
         if (hasSensor) Hint(StayAdvice.SENSOR)
     }
@@ -269,14 +268,6 @@ fun StayScreen(model: SpectraModel, nav: Navigator) {
     }
 }
 
-/** A triangle, a question or a magnifier; never a tick, and nothing red or green: a phone cannot tell that a room is safe. */
-private val StayVerdict.icon: ImageVector
-    get() = when (this) {
-        StayVerdict.LOOK, StayVerdict.CHECK -> Icons.Rounded.Warning
-        StayVerdict.PARTIAL -> Icons.AutoMirrored.Rounded.Help
-        StayVerdict.QUIET -> Icons.Rounded.Search
-    }
-
 private fun LazyListScope.verdict(record: StayRecord) = card(
     key = "verdict",
     rows = listOf {
@@ -286,7 +277,8 @@ private fun LazyListScope.verdict(record: StayRecord) = card(
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(verdict.icon, null, Modifier.size(30.dp), tint = if (verdict.foundNothing) quiet else Spectra.colors.warning)
+            // Without a sign a magnifier: never a tick, and nothing red, since a phone cannot tell that a room is safe.
+            verdict.sign?.let { FindingMark(it, size = 30.dp) } ?: Icon(Icons.Rounded.Search, null, Modifier.size(30.dp), tint = quiet)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tr(verdict.text), style = MaterialTheme.typography.titleLarge)
                 Text(dayTime(record.finishedAt), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = quiet)
@@ -323,7 +315,7 @@ private fun FindingCell(check: String, finding: StayFinding, onExplain: (Boolean
     val weight = StayWeight.of(finding.weight) ?: return
     var open by rememberSaveable(check, finding.id) { mutableStateOf(StayAdvice.opensSteps(finding)) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val tint = if (weight == StayWeight.NOTE || finding.explained) quiet else Spectra.colors.warning
+    val tint = finding.sign.color()
     val title = finding.title()
     val label = tr(weight.text)
     val where = listOfNotNull(
@@ -339,7 +331,7 @@ private fun FindingCell(check: String, finding: StayFinding, onExplain: (Boolean
             if (art != null) DeviceArtView(art)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Icon(if (weight == StayWeight.NOTE) Icons.Rounded.Info else Icons.Rounded.Warning, null, Modifier.size(16.dp), tint = tint)
+                    FindingMark(finding.sign, size = 16.dp)
                     Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = tint)
                 }
                 Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -444,9 +436,7 @@ private fun LazyListScope.missed(record: StayRecord, context: Context) = card(
             )
         }
         if (record.missed.any { record.reason(it) == StayReason.NO_PERMISSION }) add {
-            ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-            })
+            ActionRow(tr("Open Settings"), Icons.Rounded.Settings, onClick = { Permissions.openSettings(context) })
         }
     },
 )

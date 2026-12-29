@@ -32,22 +32,22 @@ struct LANSceneTests {
 
     @Test func riskyHostsComeBeforeNewAndUnknownOnes() {
         var hosts = plain(20)
-        hosts.append(Host(ip: "medium", art: .storage, risk: .medium))
+        hosts.append(Host(ip: "medium", art: .storage, weight: .soon))
         hosts.append(Host(ip: "new", art: .unknown, isNew: true))
-        hosts.append(Host(ip: "high", art: .camera, risk: .high))
+        hosts.append(Host(ip: "high", art: .camera, weight: .now))
         let order = LANSceneLayout(hosts: hosts).places.map(\.host.ip)
         #expect(Array(order.prefix(3)) == ["high", "medium", "new"])
     }
 
-    @Test func lowRiskIsNotAProblem() {
-        let layout = LANSceneLayout(hosts: [Host(ip: "a", art: .printer, risk: .low), Host(ip: "b", art: .camera, risk: .medium)])
+    @Test func whatIsGoodToKnowIsNotAProblem() {
+        let layout = LANSceneLayout(hosts: [Host(ip: "a", art: .printer, weight: .tip), Host(ip: "b", art: .camera, weight: .soon)])
         #expect(layout.places.filter(\.needsAttention).map(\.host.ip) == ["b"])
     }
 
     @Test func thisPhoneStaysOnItsSpotWhateverTheNetwork() {
         let phone = Host(ip: "me", art: .phone, isLocal: true)
         let alone = LANSceneLayout(hosts: [phone]).places.first { $0.host.isLocal }
-        let risky = (0..<12).map { Host(ip: "r\($0)", art: .camera, risk: .high) }
+        let risky = (0..<12).map { Host(ip: "r\($0)", art: .camera, weight: .now) }
         let crowded = LANSceneLayout(hosts: risky + [phone])
         #expect(crowded.places.count == LANSceneLayout.capacity)
         #expect(alone != nil)

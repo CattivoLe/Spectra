@@ -21,7 +21,7 @@ struct RadarView: View {
                 VStack(spacing: 4) {
                     Image(systemName: device.systemImage)
                         .font(.title)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                     Text(device.displayName)
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.center)
@@ -39,7 +39,7 @@ struct RadarView: View {
                         Text("\(rssi)")
                             .font(.system(size: 54, weight: .bold, design: .rounded).monospacedDigit())
                             .contentTransition(.numericText())
-                        Text("dBm").font(.headline).foregroundStyle(.secondary)
+                        Text("dBm").font(.headline).foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 .frame(width: 240, height: 240)
@@ -54,17 +54,17 @@ struct RadarView: View {
                         .contentTransition(.symbolEffect(.replace))
                     Text(distanceLabel(DistanceEstimate.metres(rssi: rssi)))
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 } else {
                     Text("Signal lost — it may be out of range.")
                         .font(.headline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .multilineTextAlignment(.center)
                 }
 
                 Text("Move around. The ring fills and reads “Warmer” as you get closer.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
             }
@@ -100,7 +100,7 @@ struct RadarView: View {
         switch trend {
         case .warmer: SpectraStyle.caution
         case .colder: SpectraStyle.accentText
-        case .steady: .secondary
+        case .steady: SpectraStyle.secondaryText
         }
     }
 }

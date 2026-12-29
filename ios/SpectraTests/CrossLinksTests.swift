@@ -135,11 +135,11 @@ struct CrossLinksTests {
         #expect(texts(CrossLinks.bluetooth(s, heard, now: now)) == [String(localized: "Probably the same device as \("Momentum-3 (192.168.1.30)") on your local network.")])
         #expect(AssistantCards.bluetooth(s, id: "B1", now: now).data.contains("probably the same device as Momentum-3 (192.168.1.30)"))
 
-        // A risky port on the LAN side is worth a warning on the Bluetooth card.
+        // A risky port on the LAN side is as urgent on the Bluetooth card.
         var risky = speaker
         risky.portRisks = [.init(title: "Telnet: clear-text login", high: true)]
         let warned = CrossLinks.bluetooth(snapshot(hosts: [risky], bluetooth: [heard]), heard, now: now)
-        #expect(warned.first?.finding?.risk == .warning && warned.first?.finding?.text.contains("Telnet") == true)
+        #expect(warned.first?.finding?.risk == .critical && warned.first?.finding?.text.contains("Telnet") == true)
     }
 
     @Test func aNameIsNoTieWhenItIsNotTheDevicesOwnOrNotTheOnlyOne() {
@@ -191,7 +191,7 @@ struct CrossLinksTests {
             String(localized: "Devices of your network on it: \("IPC-Yard (192.168.1.64)")."),
         ])
         let facts = AssistantCards.wifi(s, bssid: s.wifi[0].bssid, now: now)
-        #expect(facts.findings.contains { $0.risk == .warning && $0.text.contains("IPC-Yard") })
+        #expect(facts.findings.contains { $0.risk == .critical && $0.text.contains("IPC-Yard") })
         #expect(facts.data.contains("Telnet: clear-text login"))
         // The deep analysis reads the connection check made through this network.
         #expect(facts.deepData.contains("Latest connection check"))

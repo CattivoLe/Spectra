@@ -49,6 +49,9 @@ final class Edition {
         pro.start()
     }
 
+    /// Saved scans carry no place here.
+    func askForPlace() {}
+
     // MARK: Access
 
     func allows(_ feature: Feature) -> Bool { pro.isPro }
@@ -63,7 +66,7 @@ final class Edition {
         var body: some View { PaywallView(feature: feature) }
     }
 
-    /// Under the checkup on the Assistant tab without Pro: what the assistant does and the way to it.
+    /// Under the checkup on the Checkup tab without Pro: what the assistant does and the way to it.
     struct AssistantIntro: View {
         @State private var locked: Feature?
 
@@ -72,13 +75,17 @@ final class Edition {
                 ContentUnavailableView {
                     Label("Assistant", systemImage: "sparkles")
                 } description: {
-                    VStack(spacing: 10) {
-                        Text("Tap ✨ on the network list, a device, a Bluetooth device, an internet check or a link: the findings show at once, and a language model on this iPhone explains them in plain words. Nothing you check leaves the phone.")
-                        AssistantDeviceNote(font: .body)
+                    Group {
+                        VStack(spacing: 10) {
+                            Text("Tap ✨ on the network list, a device, a Bluetooth device, an internet check or a link: the findings show at once, and a language model on this iPhone explains them in plain words. Nothing you check leaves the phone.")
+                            AssistantDeviceNote(font: .body)
+                        }
                     }
+                    .footerText()
                 } actions: {
                     Button { locked = .assistant } label: {
-                        Label("Part of Spectra Pro", systemImage: "lock.open")
+                        // The unavailable view lays a label out as a narrow column with the icon alone.
+                        Label("Part of Spectra Pro", systemImage: "lock.open").labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.spectraPill)
                 }

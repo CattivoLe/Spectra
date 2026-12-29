@@ -24,8 +24,8 @@ nonisolated struct InternetPath: Equatable {
     /// From the router, or from the phone when there is none, to the internet.
     var far: Stretch
 
-    /// The traffic light. Nil while there is nothing to judge by: no lamp is lit.
-    var light: InternetAccess?
+    /// What the connection lets through. Nil while there is nothing to judge by.
+    var access: InternetAccess?
 
     var hasProblem: Bool { near.isProblem || far.isProblem }
 
@@ -64,7 +64,7 @@ nonisolated struct InternetPath: Equatable {
             if near == .broken { far = .broken }
             near = far
         }
-        // Without a network, or behind a sign-in page, the sites are never asked: that is red too.
-        light = report?.access?.verdict ?? (near == .broken || far == .broken ? InternetAccess.none : nil)
+        // Without a network, or behind a sign-in page, the sites are never asked: that is no access either.
+        access = report?.access?.verdict ?? (near == .broken || far == .broken ? InternetAccess.none : nil)
     }
 }

@@ -80,16 +80,20 @@ struct CheckupReportSheet: View {
                         .disabled(maker.isMaking)
                 } footer: {
                     Text("Without names you can send the report to a technician or your provider")
+                        .footerText()
                 }
                 Section {
                     Button { maker.start() } label: {
                         Text("Create report").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.spectraPill)
+                    .buttonStyle(.spectraMain)
                     .disabled(maker.isMaking)
                     .listRowBackground(Color.clear)
                 } footer: {
-                    if maker.hasFailed { Text("Could not create the report").foregroundStyle(SpectraStyle.alertText) }
+                    Group {
+                        if maker.hasFailed { Text("Could not create the report").foregroundStyle(SpectraStyle.alertText) }
+                    }
+                    .footerText()
                 }
             }
             .navigationTitle("Checkup report")

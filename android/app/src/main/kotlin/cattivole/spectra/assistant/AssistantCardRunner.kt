@@ -73,7 +73,7 @@ class AssistantCard(val id: UUID, val subject: CardSubject?, facts: CardFacts, v
 /**
  * Runs summary cards: opens one for a ✨ button, puts each model action through the engine as a fresh short
  * generation with its own prompt, runs the step buttons' checks, and keeps every card as a chat in the Summaries
- * folder so the Assistant tab lists them.
+ * folder so the Checkup tab lists them.
  */
 class AssistantCardRunner(
     private val assistant: AssistantModel,
@@ -93,7 +93,7 @@ class AssistantCardRunner(
 
     fun takeContinue(id: UUID): Boolean = resumeOnOpen.remove(id)
 
-    /** A card in memory whose last text was stopped: the Assistant tab offers to continue it. */
+    /** A card in memory whose last text was stopped: the Checkup tab offers to continue it. */
     fun isStopped(id: UUID): Boolean = cards[id]?.stopped != null
     private var job: Job? = null
     private var running: CardEntry? = null
@@ -232,7 +232,7 @@ class AssistantCardRunner(
         entry.state = CardEntry.State.WAITING
         if (assistant.assistantModelFile == null) {
             entry.state = CardEntry.State.FAILED
-            entry.text = tr("The assistant's model is not downloaded yet: Assistant tab → ⋮ → Model.")
+            entry.text = tr("The assistant's model is not downloaded yet: Checkup tab → ⋮ → Model.")
             return
         }
         assistant.ensureStarted()
@@ -342,7 +342,7 @@ class AssistantCardRunner(
         val research = try {
             web.makeResearch(light = action == CardAction.DETAILS)
         } catch (error: WebSearchException) {
-            entry.webStatus = tr("The web search is not set up: Assistant tab → ⋮ → Internet.")
+            entry.webStatus = tr("The web search is not set up: Checkup tab → ⋮ → Internet.")
             return null
         }
         val provider = research.provider

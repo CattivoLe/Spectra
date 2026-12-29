@@ -116,8 +116,11 @@ enum LinkHTTP {
 
     /// The network the phone itself is on, whatever a VPN does on top: Wi-Fi first, then the cable, then mobile data.
     static func joinedInterface() async -> NWInterface.InterfaceType? {
-        let path = await currentPath()
-        return [.wifi, .wiredEthernet, .cellular].first { type in path.availableInterfaces.contains { $0.type == type } }
+        joinedInterface(await currentPath())
+    }
+
+    nonisolated static func joinedInterface(_ path: NWPath) -> NWInterface.InterfaceType? {
+        [.wifi, .wiredEthernet, .cellular].first { type in path.availableInterfaces.contains { $0.type == type } }
     }
 
     static func probeInterface(viaVpn: Bool) async -> ProbeInterface {

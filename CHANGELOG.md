@@ -5,6 +5,78 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+- The Internet tab no longer switches to the mobile network while the phone is on Wi-Fi: it did so
+  whenever iOS kept back the name of the network, and the check, the speed test and the traceroute
+  then used mobile data. The mobile network saved this way is dropped once; choose it again if you
+  want it. (iOS)
+- LAN search finds a device by its kind: "camera", "gateway", in the language of the app.
+- A tag without a name of its own is titled by its kind on its page too, and the page first says
+  whether to worry. Tile, SmartTag and Chipolo are no longer said to be away from their owner: they
+  do not tell.
+- A deauth event is shown once, under Threats or below, and is called an attack only when there are
+  enough frames for one.
+- "Resources" on the Internet tab is now "Site availability".
+- Names on the channel chart no longer cover each other, and screen readers read the charts as a
+  phrase.
+- The LAN tab keeps its title: History moved into its menu. LAN and Internet have different icons (iOS)
+- Small grey text is darker in the light theme, and the buttons of the room list no longer look
+  switched off (iOS)
+- The Assistant tab is now the Checkup tab and stands first. The ✨ summaries stay on their screens
+  and are kept under the checkup, as before. That there is no model yet is said in the settings of
+  the summaries, not on the first screen.
+- Nothing is asked for at the first start. The checkup says what each access is for before the
+  system asks, and the Wi-Fi tab asks when it is opened. (iOS: location in the Full edition;
+  Android: location and nearby devices)
+- An access that was refused has a button to the app's settings next to it, and a network without a
+  name says why it has none.
+- The answers to "Is this your network?" look like buttons, and a switched off Continue no longer
+  flashes by (iOS)
+- The main button of a screen is filled with the accent: Start, Continue, Check, Create report, Scan.
+  The others are quiet, and the two answers to "Is this your network?" look the same.
+- One scale of urgency on every screen: red is Now, amber is Soon, grey is Good to know. The same finding
+  has the same color and word in the checkup, on the LAN, Wi-Fi, Bluetooth and Internet tabs and in the
+  ✨ summaries. Before, everything but trifles was red on the LAN tab. Red is kept for what someone can
+  use right now, such as Telnet, folders open without a password or a tag that follows you. An open
+  network is red only when you said it is yours, a device marked Trusted is judged a step milder, and
+  no internet is amber: it is a breakdown, not a danger. Screen readers say the level where only the
+  color showed it.
+- One set of signs next to it, so a level is told by its shape too: an octagon for Now, a triangle for
+  Soon, an “i” for Good to know, a tick when all is well and a question mark for what was not checked.
+  They replace the colored dots, the traffic light of the Internet tab, and the shields, seals and
+  bulbs that used to say the same in different ways.
+- The first checkup of a network no longer has an empty "Since the last checkup", and what was not
+  checked is named in one place, with the reasons.
+- The page of a Wi-Fi network is laid out like the page of a device: the picture, the name once, whether
+  its protection is fine and what to do about it, then the buttons to watch it and to copy its name.
+- Without a sensor the Wi-Fi tab says what one adds, which boards fit and what they cost, about. Find
+  sensor starts the search at once instead of leading to a second button.
+- Bluetooth that is still starting is shown as waiting, not as a fault.
+- Plainer words on the Wi-Fi tab: "Devices are being forced off Wi‑Fi" instead of "Deauth attack",
+  "looking for a network" instead of "probing". Signal levels in the lists have their unit, dBm, with a
+  word on how to read it, and the band is no longer written twice above the channel chart.
+- The status at the top of the LAN, Wi-Fi and Bluetooth tabs is no longer cut: it says the network and
+  how long ago it was scanned, in words short enough for the largest text of the bar. (iOS) A long
+  status wraps instead of running off the screen. (Android)
+- With large text, names in the lists wrap instead of being cut, from a smaller text size than before.
+  On the Wi-Fi tab History then moves into the menu, so that the title stays whole. (iOS)
+- Check again on a finding of the last checkup looks only at what it is about, one device or one
+  setting, instead of the whole network, and takes up to half a minute. What was put right moves to
+  "Fixed", also in the report. No answer does not count as fixed, and an open port with a password
+  behind it is said to be still reachable: the password cannot be seen from outside. Tracking tags
+  have no such button: half a minute of silence does not prove that a tag is gone.
+- Folders open to guests, a video stream or a page of a device are no longer warned about after they
+  were closed: the app remembered them until it was started again.
+- The checkup of your own network shows how far you have come: "Problems: 5 before, 2 left", counted
+  over the kept checkups of this network. It appears once something is put right. A device that is
+  away or a block that was not checked is counted apart as "not checked", never as fixed.
+- "Since the last checkup" no longer says that the question about a folder's password was put right
+  when the folder had in fact become open to guests.
+- The Spectra Pro screen starts with the price and the button; what Pro adds comes below, the checkup
+  report and the reminders first. While the price is loading, it no longer says that the App Store is
+  not reachable. (App Store edition)
+
 ## 2.4.0 (2026-12-29)
 
 A sensor can now be a trap: left on your own network, it tells who tries to get in. The checkup

@@ -70,6 +70,9 @@ final class CheckupStore {
         index(of: network).map { networks[$0] }
     }
 
+    /// Whether the person said the network of this name is theirs. Until asked, it is taken for someone else's.
+    func isOwn(ssid: String?) -> Bool { ssid.map { known(CheckupNetwork(ssid: $0))?.own == true } ?? false }
+
     private func index(of network: CheckupNetwork?) -> Int? {
         guard let network, network.isRecognisable else { return nil }
         // One that was met without its name may have the same router; the one of this name is the closer match.
@@ -143,6 +146,15 @@ final class CheckupStore {
             return CheckupRules.compare(checkup, with: checkups, isSeen: isSeen(during: checkup))
         }
         return CheckupRules.compare(checkup, with: checkups) { !unseen.contains($0) }
+    }
+
+    /// How far the person has come with their network. Nil when there is nothing to praise, and on an old checkup.
+    func progress(of checkup: Checkup) -> CheckupProgress? {
+        guard checkup.knownPlace == .own, checkup.isWorthSaving, isCurrent(checkup) else { return nil }
+        let progress = CheckupProgress(checkup, among: checkups) { checkup, prints in
+            checkup.unseen.map { !$0.contains(prints) } ?? isSeen(during: checkup)(prints)
+        }
+        return progress.isWorthShowing ? progress : nil
     }
 
     /// By when the network last saw each device, which is true only until the next checkup.
@@ -230,6 +242,18 @@ final class CheckupStore {
             }
         }
         if unsaved?.id == checkup.id { change(&unsaved!) } else if checkups.first?.id == checkup.id { change(&checkups[0]) }
+    }
+
+    // MARK: Looking again
+
+    /// Puts what another look at one finding has found into the checkup it is of. Older ones are only read.
+    func settle(_ look: CheckupRecheck.Look, in id: String, at now: Date = .now) {
+        guard let checkup = checkup(id), isCurrent(checkup) else { return }
+        let settled = CheckupRecheck.settle(look, in: checkup, known: known(checkup.network), at: now.milliseconds) {
+            CheckupRules.isCovered($0, on: checkup.network, by: hidden, among: look.facts.hosts)
+        }
+        if unsaved?.id == id { unsaved = settled } else if checkups.first?.id == id { checkups[0] = settled }
+        save { $0.settle(look, in: id, at: now) }
     }
 
     // MARK: Checklist

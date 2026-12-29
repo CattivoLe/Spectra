@@ -85,6 +85,22 @@ class ThreatsTest {
         assertEquals(Threats.Severity.CRITICAL, findings.first().severity)
     }
 
+    /** The words are as sure as the mark on the row, and a finding is not listed a second time. */
+    @Test
+    fun aFewDeauthFramesAreNotCalledAnAttack() {
+        fun severity(count: Int, target: Int, auth: AuthMode = AuthMode.WPA2_PSK): Threats.Severity {
+            val network = net(byteArrayOf(0xAA.toByte(), 0, 0, 0, 0, 1), "Example", auth)
+            val event = DeauthEvent(network.id, MacAddress(ByteArray(6) { target.toByte() }), network.id, 7, -60, 6, count)
+            assertTrue(event.severity >= Threats.LEAST_DEAUTH)
+            return Threats.assess(listOf(network), listOf(event)).first().severity
+        }
+        assertEquals(Threats.Severity.WARNING, severity(1, 0xFF))
+        assertEquals(Threats.Severity.CRITICAL, severity(30, 0xFF))
+        assertEquals(Threats.Severity.CRITICAL, severity(12, 0x22))
+        // WPA3 devices ignore the frames: not an attack that works.
+        assertEquals(Threats.Severity.WARNING, severity(30, 0xFF, AuthMode.WPA3_PSK))
+    }
+
     /** A camera at about a megabit: 31 KB in a quarter of a second. */
     @Test
     fun aCameraIsFlaggedOnceItKeepsGoing() {

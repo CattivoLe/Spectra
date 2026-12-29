@@ -42,6 +42,11 @@ nonisolated enum CrossLinks {
         links.isEmpty ? "" : "\n\n" + text(links)
     }
 
+    /// How urgent a rule of the router is. Without the device behind it, only the numbers of the ports are known.
+    private static func weight(_ target: AssistantSnapshot.ForwardTarget) -> CheckupWeight {
+        target.weight ?? max(DangerScale.openPort(target.internalPort), DangerScale.openPort(target.externalPort))
+    }
+
     // MARK: - One device of the local network
 
     static func host(_ s: AssistantSnapshot, _ host: AssistantSnapshot.Host, now: Date = .now) -> [CrossLink] {
@@ -63,13 +68,13 @@ nonisolated enum CrossLinks {
         if !targets.isEmpty {
             let list = targets.prefix(4).map { "\($0.proto) \($0.externalPort) → \($0.internalPort)" }.joined(separator: ", ")
             links.append(.init(
-                finding: .init(risk: .critical, text: String(localized: "The router forwards ports from the internet to this device: \(list).")),
+                finding: .init(risk: .init(targets.map(weight).max() ?? .soon), text: String(localized: "The router forwards ports from the internet to this device: \(list).")),
                 line: "Router: forwards from the internet to this device (outside port → its port): \(list)"))
             let open = exposed(s).filter { port in targets.contains { $0.externalPort == port } }
             if !open.isEmpty {
                 let ports = open.map(String.init).joined(separator: ", ")
                 links.append(.init(
-                    finding: .init(risk: .critical, text: String(localized: "Open from the internet right now: \(ports) — the router forwards it to this device.")),
+                    finding: .init(risk: .init(targets.filter { open.contains($0.externalPort) }.map(weight).max() ?? .soon), text: String(localized: "Open from the internet right now: \(ports) — the router forwards it to this device.")),
                     line: "Connection check: port \(ports) of the public address answered from the internet, and the router forwards it to this device"))
             }
         }
@@ -107,7 +112,7 @@ nonisolated enum CrossLinks {
             let note = answers ? "; the connection check found this port answering from the internet" : ""
             if let host = s.hosts.first(where: { $0.ip == target.client }) {
                 links.append(.init(
-                    finding: answers ? .init(risk: .critical, text: String(localized: "\(who(host)): open from the internet right now on port \(String(target.externalPort)).")) : nil,
+                    finding: answers ? .init(risk: .init(weight(target)), text: String(localized: "\(who(host)): open from the internet right now on port \(String(target.externalPort)).")) : nil,
                     line: "Router: forwards \(rule) from the internet to \(who(host)), its port \(target.internalPort)\(note)"))
             } else {
                 links.append(.init(
@@ -164,7 +169,8 @@ nonisolated enum CrossLinks {
                     return "\(who(host)) — \(why.joined(separator: "; "))"
                 }.joined(separator: " | ")
                 links.append(.init(
-                    finding: .init(risk: .warning, text: String(localized: "Devices on it that need attention: \(names).")),
+                    finding: .init(risk: risky.contains { $0.trust == "suspicious" || $0.portRisks.contains(where: \.high) } ? .critical : .warning,
+                                   text: String(localized: "Devices on it that need attention: \(names).")),
                     line: "Local network: devices on this network with risky open ports or marked suspicious: \(detail)"))
             }
             if let link = s.link, onWifi(link) { links += connection(link) }
@@ -205,19 +211,19 @@ nonisolated enum CrossLinks {
                                line: "Connection check on this network: it asks for a sign-in page before it lets traffic out"))
         }
         if link.intercepted == true {
-            links.append(.init(finding: .init(risk: .critical, text: String(localized: "HTTPS certificates look re-signed on this connection: possible interception.")),
+            links.append(.init(finding: .init(risk: .init(DangerScale.intercepted), text: String(localized: "HTTPS certificates look re-signed on this connection: possible interception.")),
                                line: "Connection check on this network: HTTPS certificates are re-signed on the way (possible interception)"))
         }
         if link.resolverLies == true {
-            links.append(.init(finding: .init(risk: .warning, text: String(localized: "The DNS resolver answers for names that do not exist.")),
+            links.append(.init(finding: .init(risk: .init(DangerScale.inventedNames), text: String(localized: "The DNS resolver answers for names that do not exist.")),
                                line: "Connection check on this network: the DNS resolver answers for names that do not exist"))
         }
         for (finding, line) in zip(InternetCards.dnsFindings(link, quiet: true), AssistantDigest.dnsLines(link)) {
             links.append(.init(finding: finding, line: "Connection check on this network: " + String(line.dropFirst(2))))
         }
-        if !link.exposedPorts.isEmpty {
+        if let weight = DangerScale.openPorts(link.exposedPorts) {
             let ports = link.exposedPorts.prefix(6).map(String.init).joined(separator: ", ")
-            links.append(.init(finding: .init(risk: .critical, text: String(localized: "Ports reachable from the internet: \(ports).")),
+            links.append(.init(finding: .init(risk: .init(weight), text: String(localized: "Ports reachable from the internet: \(ports).")),
                                line: "Connection check on this network: ports of its public address reachable from the internet: \(ports)"))
         }
         if link.status == "online", link.intercepted == false, link.resolverLies != true, link.dnsSubstituted.isEmpty, link.exposedPorts.isEmpty {
@@ -236,7 +242,7 @@ nonisolated enum CrossLinks {
             if let risk = host.portRisks.first {
                 let title = AssistantDigest.clean(risk.title, limit: 60)
                 links.append(.init(
-                    finding: .init(risk: .warning, text: String(localized: "Probably the same device as \(who(host)) on your local network, and it has a risky open port there: \(title).")),
+                    finding: .init(risk: risk.high ? .critical : .warning, text: String(localized: "Probably the same device as \(who(host)) on your local network, and it has a risky open port there: \(title).")),
                     line: "Local network: probably the same device as \(who(host))\(ports); risky there: \(title)"))
             } else {
                 links.append(.init(
@@ -266,7 +272,7 @@ nonisolated enum CrossLinks {
             if let target = targets.first(where: { $0.externalPort == port }) {
                 let name = s.hosts.first { $0.ip == target.client }.map(who) ?? target.client
                 links.append(.init(
-                    finding: .init(risk: .critical, text: String(localized: "Port \(String(port)) open from the internet leads to \(name).")),
+                    finding: .init(risk: .init(weight(target)), text: String(localized: "Port \(String(port)) open from the internet leads to \(name).")),
                     line: "Router: port \(port) that answers from the internet is forwarded to \(name), its port \(target.internalPort)"))
             } else if tableRead {
                 links.append(.init(

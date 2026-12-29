@@ -17,7 +17,7 @@ struct TraceRouteView: View {
         SpectraList {
             Section {
                 HStack(spacing: 10) {
-                    Image(systemName: "scope").foregroundStyle(.secondary)
+                    Image(systemName: "scope").foregroundStyle(SpectraStyle.secondaryText)
                     TextField("Site or IP address", text: $target)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -38,14 +38,16 @@ struct TraceRouteView: View {
                 if tracer.running {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text(tracer.phase).foregroundStyle(.secondary)
+                        Text(tracer.phase).foregroundStyle(SpectraStyle.secondaryText)
                         Spacer()
                         Button("Stop", action: tracer.stop).buttonStyle(.borderless)
                     }
                 } else {
                     Button(action: start) {
                         Label(tracer.trace == nil ? "Trace" : "Trace again", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(SpectraPillStyle(isMain: tracer.trace == nil))
                     .disabled(RouteTrace.target(from: target) == nil)
                 }
                 if let failure = tracer.failure {
@@ -55,7 +57,10 @@ struct TraceRouteView: View {
             } header: {
                 Text("Target")
             } footer: {
-                VpnRouteNote()
+                Group {
+                    VpnRouteNote()
+                }
+                .footerText()
             }
 
             if let trace = tracer.trace, !trace.hops.isEmpty {
@@ -78,6 +83,7 @@ struct TraceRouteView: View {
                             .listRowInsets(EdgeInsets())
                     } footer: {
                         Text("Hops are placed by ipwho.is from their addresses, which it sees. A router's registered place can be far from where it stands, so the map is a rough picture.")
+                            .footerText()
                     }
                 }
                 Section {
@@ -87,11 +93,14 @@ struct TraceRouteView: View {
                 } header: {
                     Text("Path to \(tracer.target ?? trace.target)")
                 } footer: {
-                    if let address = tracer.address, address != tracer.target {
-                        Text("\(tracer.target ?? "") is \(address). One probe per hop; a hop that does not answer shows as an asterisk.")
-                    } else {
-                        Text("One probe per hop; a hop that does not answer shows as an asterisk.")
+                    Group {
+                        if let address = tracer.address, address != tracer.target {
+                            Text("\(tracer.target ?? "") is \(address). One probe per hop; a hop that does not answer shows as an asterisk.")
+                        } else {
+                            Text("One probe per hop; a hop that does not answer shows as an asterisk.")
+                        }
                     }
+                    .footerText()
                 }
             }
         }
@@ -146,24 +155,24 @@ private struct HopRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("\(ttl)")
                 .font(.callout.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .frame(width: 24, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
                 Text(hop.address ?? "*")
                     .font(.callout.monospaced())
                     .textSelection(.enabled)
                 if let name = hop.name {
-                    Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(name).font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(1).truncationMode(.middle)
                 }
                 if let place {
-                    Text(placeText(place)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(placeText(place)).font(.caption).foregroundStyle(SpectraStyle.secondaryText).lineLimit(2)
                 } else if let address = hop.address, !RouteTrace.isPublic(address) {
-                    Text("Private network").font(.caption).foregroundStyle(.secondary)
+                    Text("Private network").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             Spacer(minLength: 8)
             if let ms = hop.millis {
-                Text(millis(ms)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(millis(ms)).font(.callout.monospacedDigit()).foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }

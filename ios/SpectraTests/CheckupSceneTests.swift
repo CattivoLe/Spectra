@@ -87,10 +87,10 @@ struct FirstTabTests {
     }
 
     @Test func newInstallOpensOnTheCheckup() throws {
-        #expect(open(showsWiFi: true) == .assistant)
+        #expect(open(showsWiFi: true) == .checkup)
         // The app leaves its files; the next start keeps the tab.
         try Data("{}".utf8).write(to: support.appending(path: Edition.storage.history))
-        #expect(open(showsWiFi: true) == .assistant)
+        #expect(open(showsWiFi: true) == .checkup)
         RootView.Tab.bluetooth.remember(in: defaults)
         #expect(open() == .bluetooth)
     }
@@ -107,6 +107,15 @@ struct FirstTabTests {
         try FileManager.default.removeItem(at: support.appending(path: Edition.storage.assistant))
         defaults.set(Data("{}".utf8), forKey: KnownHosts.storageKey)
         #expect(open() == .lan)
+    }
+
+    /// Up to 2.3.0 the checkup's tab was the Assistant and stood last. Phones have it saved under that name.
+    @Test func tabSavedAsTheAssistantOpensTheCheckup() {
+        defaults.set("assistant", forKey: "lastTab")
+        #expect(open(showsWiFi: true) == .checkup)
+        #expect(open(showsWiFi: false) == .checkup)
+        RootView.Tab.checkup.remember(in: defaults)
+        #expect(defaults.string(forKey: "lastTab") == "assistant")
     }
 
     @Test func savedTabStays() {

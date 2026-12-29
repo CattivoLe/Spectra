@@ -74,7 +74,7 @@ private fun DrawScope.checkupScene(layout: CheckupSceneLayout, phone: DeviceArt,
                 for (width in listOf(7f, 4f)) drawLine(red.copy(alpha = 0.12f), Phone, end, width, StrokeCap.Round)
                 drawLine(red.copy(alpha = 0.9f), Phone, end, 1.3f, StrokeCap.Round)
             }
-            Line.SOON -> drawLine(red.copy(alpha = 0.5f), Phone, end, 1f, StrokeCap.Round)
+            Line.SOON -> drawLine(StageLight.amber(dark).copy(alpha = 0.7f), Phone, end, 1f, StrokeCap.Round)
             Line.RUNNING, Line.UNCHECKED ->
                 drawLine(quiet.copy(alpha = 0.45f), Phone, end, 1f, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(2f, 5f)))
             Line.CLEAN -> glowing(Phone, end, worksLine(dark))
@@ -83,12 +83,13 @@ private fun DrawScope.checkupScene(layout: CheckupSceneLayout, phone: DeviceArt,
 
     val figures = things.map { (thing, line) ->
         val light = when (line) {
-            Line.NOW, Line.SOON -> StageLight.warm
+            Line.NOW -> StageLight.warm
+            Line.SOON -> StageLight.amber
             Line.RUNNING, Line.CLEAN -> StageLight.cool
             Line.UNCHECKED -> null
         }
         Figure(thing.art, thing.x, thing.y, thing.scale, light)
-    } + Figure(phone, Phone.x, Phone.y, CheckupSceneLayout.PHONE_SCALE, if (layout.phoneNeedsAttention) StageLight.warm else StageLight.cool)
+    } + Figure(phone, Phone.x, Phone.y, CheckupSceneLayout.PHONE_SCALE, layout.phone.light ?: StageLight.cool)
     // Far ones first, so a nearer thing covers them.
     for (figure in figures.sortedBy { it.y }) standing(figure.art, Offset(figure.x, figure.y), figure.scale, figure.light, dark)
 }

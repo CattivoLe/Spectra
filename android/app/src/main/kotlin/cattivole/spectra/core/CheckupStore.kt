@@ -71,10 +71,7 @@ object CheckupCodec {
                 CheckupAction(
                     rule = action.getString("rule"),
                     weight = action.getString("weight"),
-                    subjects = action.items("subjects") {
-                        val ports = it.optJSONArray("ports")?.let { all -> (0 until all.length()).map(all::getInt) }
-                        CheckupSubject(it.text("name"), it.text("ip"), it.text("kind"), ports, it.strings("prints"), it.getString("weight"))
-                    },
+                    subjects = subjects(action),
                     hidden = action.optBoolean("hidden", false),
                     value = action.text("value"),
                 )
@@ -82,7 +79,21 @@ object CheckupCodec {
             unseen = if (json.isNull("unseen")) null else json.getJSONArray("unseen").let { all ->
                 (0 until all.length()).map { all.getJSONArray(it).strings() }
             },
+            fixed = if (json.isNull("fixed")) emptyList() else json.items("fixed") {
+                CheckupFix(it.getString("rule"), it.getString("weight"), subjects(it), it.text("value"), it.getLong("at"))
+            },
         )
+    }
+
+    private fun subjects(json: JSONObject): List<CheckupSubject> = json.items("subjects") {
+        val ports = it.optJSONArray("ports")?.let { all -> (0 until all.length()).map(all::getInt) }
+        CheckupSubject(it.text("name"), it.text("ip"), it.text("kind"), ports, it.strings("prints"), it.getString("weight"))
+    }
+
+    private fun json(subjects: List<CheckupSubject>): JSONArray = subjects.array {
+        JSONObject().putOpt("name", it.name).putOpt("ip", it.ip).putOpt("kind", it.kind)
+            .putOpt("ports", it.ports?.let(::JSONArray))
+            .put("prints", JSONArray(it.prints)).put("weight", it.weight)
     }
 
     private fun json(record: CheckupRecord): JSONObject = JSONObject()
@@ -100,13 +111,12 @@ object CheckupCodec {
             JSONObject()
                 .put("rule", action.rule)
                 .put("weight", action.weight)
-                .put("subjects", action.subjects.array {
-                    JSONObject().putOpt("name", it.name).putOpt("ip", it.ip).putOpt("kind", it.kind)
-                        .putOpt("ports", it.ports?.let(::JSONArray))
-                        .put("prints", JSONArray(it.prints)).put("weight", it.weight)
-                })
+                .put("subjects", json(action.subjects))
                 .putOpt("hidden", true.takeIf { action.hidden })
                 .putOpt("value", action.value)
+        })
+        .putOpt("fixed", record.fixed.takeIf { it.isNotEmpty() }?.array {
+            JSONObject().put("rule", it.rule).put("weight", it.weight).put("subjects", json(it.subjects)).putOpt("value", it.value).put("at", it.at)
         })
 
     private fun network(json: JSONObject) = CheckupNetwork(json.text("ssid"), json.text("gateway"), json.text("subnet"))
@@ -303,6 +313,9 @@ class CheckupStore(
             ?: document.networks.firstOrNull { it.network.isSame(network) }
     }
 
+    /** Whether the person said the network of this name is theirs. Until asked, it is taken for someone else's. */
+    fun isOwn(ssid: String?): Boolean = ssid != null && known(CheckupNetwork(ssid = ssid))?.own == true
+
     private fun setKnown(old: CheckupKnownNetwork?, new: CheckupKnownNetwork) {
         val rest = document.networks
         document = document.copy(networks = if (old == null) rest + new else rest.map { if (it === old) new else it })
@@ -358,6 +371,14 @@ class CheckupStore(
         return CheckupRules.compare(record, document.checkups, seenDuring(record))
     }
 
+    /** How far the person has come with their network. Null when there is nothing to praise, and on an old checkup. */
+    fun progress(record: CheckupRecord): CheckupProgress? {
+        if (record.place != CheckupPlace.OWN.code || !record.isWorthSaving || !isCurrent(record.id)) return null
+        return CheckupProgress.of(record, document.checkups) { checkup, prints ->
+            checkup.unseen?.let { prints !in it } ?: seenDuring(checkup)(prints)
+        }.takeIf { it.isWorthShowing }
+    }
+
     /** Whether a device was on the network during [record], as far as is known now: later checkups move its last time on. */
     private fun seenDuring(record: CheckupRecord): (List<String>) -> Boolean {
         val devices = known(record.network)?.devices.orEmpty()
@@ -393,10 +414,23 @@ class CheckupStore(
         )
     }
 
-    private fun setHidden(record: CheckupRecord, rule: CheckupRule, hidden: Boolean) {
-        val changed = record.copy(actions = record.actions.map { if (it.rule == rule.code) it.copy(hidden = hidden) else it })
-        if (record.id == passing?.id) passing = changed
-        else document = document.copy(checkups = document.checkups.map { if (it.id == record.id) changed else it })
+    /** Puts what another look at one finding has found into the checkup it is of. Older ones are only read. */
+    fun settle(look: CheckupRecheck.Look, id: String, at: Long = clock()) = change {
+        val record = current(id) ?: return@change
+        replace(
+            CheckupRecheck.settle(look, record, known(record.network), at) {
+                CheckupRules.isCovered(it, record.network, document.hidden, look.facts.hosts)
+            },
+        )
+    }
+
+    private fun setHidden(record: CheckupRecord, rule: CheckupRule, hidden: Boolean) =
+        replace(record.copy(actions = record.actions.map { if (it.rule == rule.code) it.copy(hidden = hidden) else it }))
+
+    /** The checkup of the same id becomes [changed]. */
+    private fun replace(changed: CheckupRecord) {
+        if (changed.id == passing?.id) passing = changed
+        else document = document.copy(checkups = document.checkups.map { if (it.id == changed.id) changed else it })
     }
 
     /** Sets or, with null, removes a mark of the checklist. */

@@ -15,7 +15,8 @@ class LanSceneLayout(hosts: List<Host>) {
     data class Host(
         val ip: String,
         val art: DeviceArt,
-        val risk: RiskLevel? = null,
+        /** How urgent the worst about it is. */
+        val weight: CheckupWeight? = null,
         val isLocal: Boolean = false,
         val isNew: Boolean = false,
     )
@@ -24,7 +25,7 @@ class LanSceneLayout(hosts: List<Host>) {
     data class Slot(val x: Float, val y: Float, val scale: Float)
 
     data class Place(val host: Host, val slot: Slot) {
-        val needsAttention: Boolean get() = (host.risk ?: RiskLevel.INFO) >= RiskLevel.MEDIUM
+        val needsAttention: Boolean get() = host.weight.asksForAction
     }
 
     val places: List<Place>
@@ -70,7 +71,8 @@ class LanSceneLayout(hosts: List<Host>) {
 
         /** Riskier hosts come first, then new ones, then those recognised. */
         private fun rank(host: Host): Int = when {
-            host.risk != null && host.risk >= RiskLevel.MEDIUM -> 10 + host.risk.ordinal
+            host.weight == CheckupWeight.NOW -> 11
+            host.weight == CheckupWeight.SOON -> 10
             host.isNew -> 5
             host.art == DeviceArt.UNKNOWN -> 0
             else -> 1

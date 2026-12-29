@@ -137,16 +137,21 @@ class LanScanner(
         try {
             val now = System.currentTimeMillis()
             val table = withContext(Dispatchers.IO) { portForwarding(router.ipAddress, now) }
-            router.profile = router.profile.copy(portForwarding = table ?: cattivole.spectra.core.PortForwarding(now, supported = false))
-            val rules = router.profile.portForwarding?.mappings.orEmpty().filter { it.enabled }
-            for (device in devices) {
-                if (device.isGateway) continue
-                val mine = rules.filter { it.internalClient == device.ipAddress }
-                if (device.profile.inbound != mine) device.profile = device.profile.copy(inbound = mine)
-            }
+            keep(table ?: cattivole.spectra.core.PortForwarding(now, supported = false), router)
         } finally {
             checkingForwarding = false
             publish()
+        }
+    }
+
+    /** Notes the table on the router, and on every host the rules that lead to it. */
+    private fun keep(table: cattivole.spectra.core.PortForwarding, router: LanDevice) {
+        router.profile = router.profile.copy(portForwarding = table)
+        val rules = table.mappings.filter { it.enabled }
+        for (device in devices) {
+            if (device.isGateway) continue
+            val mine = rules.filter { it.internalClient == device.ipAddress }
+            if (device.profile.inbound != mine) device.profile = device.profile.copy(inbound = mine)
         }
     }
 
@@ -497,13 +502,89 @@ class LanScanner(
                 if (ip in miio && device.services.none { it.type.contains("miio") }) {
                     device.services = device.services + ServiceAdvertisement(Miio.SERVICE_TYPE, "Mi Home")
                 }
-                device.profile = profile.filled(device.profile)
+                // Names are kept when a probe misses them. What a closed port had behind it is gone.
+                device.profile = profile.filled(device.profile.kept(withUdp.ports()))
                 profile.windows?.hardwareAddress?.let { device.macAddress = it }
             } finally {
                 device.portScanFraction = null
                 publish()
             }
         }
+    }
+
+    private fun List<DiscoveredPort>.ports(): Set<Int> = map { it.number }.toSet()
+
+    // Looking at a few hosts
+
+    /** Whether probes reach the local network: a VPN may hold it. */
+    suspend fun reachesLan(): Boolean = lanRoute()?.let { aim(it) } != false
+
+    /**
+     * Looks at these hosts alone and gives those that answered. When the list is of the network the phone is on
+     * ([isListed]), what is found goes into it too; a host that is not there is not added.
+     */
+    suspend fun look(ips: Set<String>, isListed: Boolean): Map<String, LanDevice> {
+        if (demoHosts != null) return emptyMap()
+        val info = lanRoute()?.subnet ?: return emptyMap()
+        val listed = if (isListed) known.filterKeys { it in ips } else emptyMap()
+
+        /** What is asked of a host: the usual ports, and those that were open. */
+        val names = ips.associateWith { ip ->
+            listed[ip]?.openPorts.orEmpty().filter { it.number != Miio.PORT }.associate { it.number to it.service } + DiscoveredPort.commonPorts
+        }
+        val found = withContext(Dispatchers.IO) {
+            primeArp(ips.toList())
+            // The ports of a scan's first pass tell more often that a host is there at all.
+            val targets = ips.flatMap { ip -> (names.getValue(ip).keys + discoveryPorts.toList()).sorted().map { ip to it } }
+            fun probe(targets: List<Pair<String, Int>>) = targets.chunked(probeBatch).flatMap { probeTcp(it, LOOK_TIMEOUT_MS) }
+            val outcomes = probe(targets).toMutableList()
+            // A packet may have been lost, and a host asleep takes a moment: silence is asked once more.
+            val silent = outcomes.indices.filter { outcomes[it] == HostProbe.SILENT }
+            probe(silent.map(targets::get)).forEachIndexed { index, outcome -> outcomes[silent[index]] = outcome }
+            val miio = miioHello(ips.toList(), null)
+            coroutineScope {
+                ips.map { ip ->
+                    async {
+                        val answers = targets.indices.filter { targets[it].first == ip && outcomes[it] != HostProbe.SILENT }
+                        if (answers.isEmpty() && ip !in miio) return@async null
+                        val open = answers.filter { outcomes[it] == HostProbe.OPEN }.mapNotNull { index ->
+                            names.getValue(ip)[targets[index].second]?.let { DiscoveredPort(targets[index].second, it) }
+                        } + listOfNotNull(if (ip in miio) DiscoveredPort(Miio.PORT, Miio.PORT_NAME) else null)
+                        val profile = identify(ip, open)
+                        Looked(ip, open.sortedBy { it.number }, profile, hardwareAddress(ip) ?: profile.windows?.hardwareAddress)
+                    }
+                }.awaitAll().filterNotNull()
+            }
+        }
+        val result = found.associate { (ip, ports, profile, mac) ->
+            // One that is not listed is told by its hardware address from another that has its address now.
+            val device = listed[ip] ?: LanDevice(ip, mac, isGateway = ip == info.gateway, isLocalDevice = ip == info.localIp)
+            device.openPorts = ports
+            device.portsScanned = true
+            device.lastSeen = System.currentTimeMillis()
+            device.profile = profile.filled(device.profile.kept(ports.ports()))
+            ip to device
+        }
+        publish()
+        return result
+    }
+
+    /** What a look has found of one host. */
+    private data class Looked(val ip: String, val ports: List<DiscoveredPort>, val profile: LanProfile, val mac: MacAddress?)
+
+    /** The router's forwardings as they are now. Null when it does not tell them, twice in a row. */
+    suspend fun forwardingsNow(isListed: Boolean): List<cattivole.spectra.core.PortMapping>? {
+        val router = if (isListed) devices.firstOrNull { it.isGateway } else null
+        val ip = router?.ipAddress ?: lanRoute()?.subnet?.gateway ?: return null
+        repeat(2) {
+            val table = withContext(Dispatchers.IO) { portForwarding(ip, System.currentTimeMillis()) }?.takeIf { it.supported } ?: return@repeat
+            if (router != null && known[ip] === router) {
+                keep(table, router)
+                publish()
+            }
+            return table.mappings.filter { it.enabled }
+        }
+        return null
     }
 
     /**
@@ -755,7 +836,7 @@ class LanScanner(
                 portsScanned = true,
                 isGateway = ip == info.gateway,
                 isLocalDevice = ip == info.localIp,
-                profile = if (previous != null) mergedProfile.filled(previous.profile) else mergedProfile,
+                profile = if (previous != null) mergedProfile.filled(previous.profile.kept(ports.ports())) else mergedProfile,
                 firstSeen = previous?.firstSeen ?: System.currentTimeMillis(),
                 lastSeen = System.currentTimeMillis(),
             )
@@ -1141,6 +1222,7 @@ class LanScanner(
         }
         var shares = emptyList<String>()
         var guest = false
+        var certain = false
         if (smb) {
             val session = readSmb(ip)
             if (session != null) {
@@ -1148,13 +1230,21 @@ class LanScanner(
                 domain = session.domain ?: domain
                 shares = session.shares
                 guest = session.guest
+                certain = session.certain
             }
         }
-        if (computer == null && domain == null && shares.isEmpty() && !guest && address == null) return null
-        return WindowsHost(computer, domain, shares, guest, address)
+        if (computer == null && domain == null && shares.isEmpty() && !guest && address == null && !certain) return null
+        return WindowsHost(computer, domain, shares, guest, address, certain)
     }
 
-    private data class SmbResult(val computer: String?, val domain: String?, val shares: List<String>, val guest: Boolean)
+    /** [certain]: the talk went to its end, so that guests or shares it does not name are not there. */
+    private data class SmbResult(
+        val computer: String?,
+        val domain: String?,
+        val shares: List<String>,
+        val guest: Boolean,
+        val certain: Boolean = true,
+    )
 
     private fun readSmb(ip: String): SmbResult? {
         val socket = connect(ip, 445, 2000) ?: return null
@@ -1177,14 +1267,18 @@ class LanScanner(
             if (!established) return SmbResult(names?.computer, names?.domain, emptyList(), false)
             val shares = mutableListOf<String>()
             var message = 3L
+            var whole = true
             for (share in listOf("Users", "Public", "share", "Shared", "media", "video", "photos", "backup", "homes")) {
                 val request = LanIdentity.smbTreeConnect(share, ip, message, session)
                 message += 1
-                if (!writeAll(raw, request)) break
-                val response = readFrame(raw, 2000) ?: break
+                val response = if (writeAll(raw, request)) readFrame(raw, 2000) else null
+                if (response == null) {
+                    whole = false
+                    break
+                }
                 if (LanIdentity.smbStatus(LanIdentity.smbPayload(response)) == LanIdentity.SMB_SUCCESS) shares.add(share)
             }
-            return SmbResult(names?.computer, names?.domain, shares, true)
+            return SmbResult(names?.computer, names?.domain, shares, true, whole)
         }
     }
 
@@ -1564,6 +1658,9 @@ class LanScanner(
         private val discoveryPorts = intArrayOf(80, 443, 22, 445, 62078, 7000, 554, 8080, 9100)
         private const val discoveryTimeoutMs = 1200
         private const val probeBatch = 256
+
+        /** For a look at a few hosts: longer than in a scan, there are few of them. */
+        private const val LOOK_TIMEOUT_MS = 1500
 
         private fun ipv4(text: String): Long? {
             val parts = text.split(".")

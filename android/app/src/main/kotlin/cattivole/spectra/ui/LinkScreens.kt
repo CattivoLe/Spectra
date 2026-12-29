@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.AbroadView
 import cattivole.spectra.core.ExternalAddress
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.InternetAccess
 import cattivole.spectra.core.InternetPath
 import cattivole.spectra.core.LinkParse
@@ -45,6 +46,7 @@ import cattivole.spectra.core.RegionReach
 import cattivole.spectra.core.RemoteNote
 import cattivole.spectra.core.RemoteTrace
 import cattivole.spectra.core.TraceHop
+import cattivole.spectra.core.sign
 import cattivole.spectra.platform.LinkProbe
 import java.util.Locale
 
@@ -57,7 +59,7 @@ fun LazyListScope.connectionEntry(model: SpectraModel, nav: Navigator) {
         footer = tr("The check contacts Cloudflare, ipwho.is and check-host.net. They see your public IP address."),
         key = "connection",
         rows = buildList {
-            add { VerdictRow(link, path.light, onOpen = { nav.connection() }) }
+            add { VerdictRow(link, path.access, onOpen = { nav.connection() }) }
             val down = model.speed.result?.downBps ?: link.report?.speed?.downBps
             val up = model.speed.result?.upBps ?: link.report?.speed?.upBps
             if (link.running) {
@@ -79,7 +81,7 @@ private fun routerName(model: SpectraModel): String? {
 
 /** What the last check found, which opens the whole report, and the button that checks. */
 @Composable
-private fun VerdictRow(link: LinkProbe, light: InternetAccess?, onOpen: () -> Unit) {
+private fun VerdictRow(link: LinkProbe, access: InternetAccess?, onOpen: () -> Unit) {
     val report = link.report
     val words = @Composable { modifier: Modifier ->
         Column(modifier.then(if (report != null) Modifier.clickable(onClick = onOpen) else Modifier).padding(vertical = 4.dp)) {
@@ -99,10 +101,10 @@ private fun VerdictRow(link: LinkProbe, light: InternetAccess?, onOpen: () -> Un
         }
     }
     val button = @Composable {
-        if (link.running || report == null) {
-            FilledTonalButton(onClick = { if (link.running) link.stop() else link.check() }) {
-                Text(if (link.running) tr("Stop") else tr("Check"), maxLines = 1, softWrap = false)
-            }
+        if (link.running) {
+            FilledTonalButton(onClick = link::stop) { Text(tr("Stop"), maxLines = 1, softWrap = false) }
+        } else if (report == null) {
+            Button(onClick = link::check) { Text(tr("Check"), maxLines = 1, softWrap = false) }
         } else {
             // An arrow leaves the verdict its room: "Check again" is long in Russian.
             FilledTonalIconButton(onClick = { link.check() }) {
@@ -114,14 +116,14 @@ private fun VerdictRow(link: LinkProbe, light: InternetAccess?, onOpen: () -> Un
     if (LocalDensity.current.fontScale > 1.3f) {
         Column(outer, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrafficLight(light)
+                FindingMark(access?.sign ?: FindingSign.UNKNOWN, size = 30.dp)
                 words(Modifier.weight(1f))
             }
             button()
         }
     } else {
         Row(outer, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TrafficLight(light)
+            FindingMark(access?.sign ?: FindingSign.UNKNOWN, size = 30.dp)
             words(Modifier.weight(1f))
             button()
         }
@@ -185,11 +187,12 @@ fun LinkScreen(model: SpectraModel, nav: Navigator) {
             card(key = "progress", rows = listOf { ProgressRow(tr(link.phase.ifEmpty { "Checking…" }), link.fraction) })
         }
         if (report == null && !link.running) {
-            card(
+            freeCard(
                 key = "start",
                 footer = tr("Run a check to see whether this network reaches the internet, how fast it is, which countries answer, and the path out."),
-                rows = listOf { ActionRow(tr("Check connection"), Icons.Rounded.NetworkCheck, onClick = link::check) },
-            )
+            ) {
+                Button(onClick = link::check, Modifier.fillMaxWidth()) { Text(tr("Check connection")) }
+            }
         }
         report?.access?.let { accessCard(it) }
         if (report != null && report.status != null) {
@@ -465,8 +468,8 @@ internal fun statusLabel(status: LinkStatus?): String = when (status) {
 @Composable
 internal fun statusColor(status: LinkStatus?): Color = when (status) {
     LinkStatus.ONLINE -> Spectra.colors.success
-    LinkStatus.CAPTIVE, LinkStatus.LAN, LinkStatus.VPN_ONLY -> Spectra.colors.warning
-    LinkStatus.OFFLINE, LinkStatus.NO_NETWORK -> Spectra.colors.danger
+    // Something does not work; nobody is in danger. Red is for that.
+    LinkStatus.CAPTIVE, LinkStatus.LAN, LinkStatus.VPN_ONLY, LinkStatus.OFFLINE, LinkStatus.NO_NETWORK -> Spectra.colors.warning
     null -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 

@@ -24,7 +24,7 @@ struct HistoryEntry: Identifiable, Codable, Equatable {
         var systemImage: String {
             switch self {
             case .networks: "wifi"
-            case .lan: "network"
+            case .lan: "point.3.connected.trianglepath.dotted"
             case .bluetooth: "wave.3.right"
             case .lora: "antenna.radiowaves.left.and.right"
             }

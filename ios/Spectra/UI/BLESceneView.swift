@@ -9,11 +9,12 @@ nonisolated struct BLESceneLayout: Equatable {
         var art: DeviceArt
         var rssi: Int
         var hasName = false
-        var tracker: TrackerAssessment.Level?
+        /// How urgent it is, for a tag.
+        var tracker: CheckupWeight?
 
         /// Which devices get a drawing first, or nil for one that stays a dot.
         var rank: Int? {
-            if let tracker, tracker > .info { return 10 + tracker.rawValue }
+            if let tracker, tracker > .tip { return tracker == .now ? 12 : 11 }
             if art != .unknown { return hasName ? 3 : 2 }
             return hasName ? 1 : nil
         }
@@ -176,15 +177,16 @@ struct BLESceneView: View {
             context.fill(floor.ellipse(CGPoint(x: dot.x, y: dot.y), 2.6, 1.5), with: .color(ink.opacity(0.6)))
         }
 
-        for place in layout.places where place.device.tracker == .alert {
+        for place in layout.places {
+            guard let ink = floor.ink(place.device.tracker) else { continue }
             var line = Path()
             line.move(to: center)
             line.addLine(to: CGPoint(x: place.x, y: place.y))
-            context.stroke(line, with: .color(Color(hex: floor.dark ? 0xFF6A70 : 0xE0303A).opacity(0.9)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+            context.stroke(line, with: .color(ink.opacity(0.9)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
         }
 
         var figures = layout.places.map { place in
-            (art: place.device.art, x: place.x, y: place.y, scale: place.scale, glow: place.device.tracker == .alert ? StageFloor.warm : nil)
+            (art: place.device.art, x: place.x, y: place.y, scale: place.scale, glow: StageFloor.light(place.device.tracker))
         }
         figures.append((.phone, center.x, center.y + 6, 1.1, StageFloor.cool))
         for figure in figures.sorted(by: { $0.y < $1.y }) {

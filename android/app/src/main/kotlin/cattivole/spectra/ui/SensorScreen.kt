@@ -37,7 +37,7 @@ import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,6 +69,7 @@ import cattivole.spectra.core.RememberedSensor
 import cattivole.spectra.core.SensorBoard
 import cattivole.spectra.core.SensorHandshake
 import cattivole.spectra.core.SensorInfo
+import cattivole.spectra.core.SensorOffer
 import cattivole.spectra.core.SensorProtocol
 import cattivole.spectra.platform.SensorLink
 import kotlinx.coroutines.delay
@@ -100,7 +101,7 @@ internal fun sensorDetail(model: SpectraModel, showCharging: Boolean = true): St
     return when (link.state) {
         is SensorLink.State.Connected, SensorLink.State.Demo -> tr("Connected")
         is SensorLink.State.Connecting -> tr("Connecting…")
-        SensorLink.State.Searching -> tr("Looking for a Cardputer")
+        SensorLink.State.Searching -> tr("Looking for a sensor")
         else -> tr("Tap to connect")
     }
 }
@@ -174,7 +175,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                 Text(tr("%s (%s). The Cardputer reboots when the transfer finishes. Keep it powered and nearby.", firmware.name, byteSize(firmware.data.size.toLong())))
             },
             confirmButton = {
-                FilledTonalButton(onClick = {
+                Button(onClick = {
                     link.installFirmware(firmware.data)
                     pending = null
                 }) { Text(tr("Install firmware")) }
@@ -217,7 +218,9 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
         }
     }
     val included = remember(model.usb.bundles) { bundledFirmware(model.usb.bundles) }
-    var boardsOpen by rememberSaveable { mutableStateOf(false) }
+    /** Null until the reader folds or unfolds the list: before the first sensor it is what the screen is for. */
+    var boardsAsked by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val boardsOpen = boardsAsked ?: !link.isConnected
     var menu by remember { mutableStateOf(false) }
     SpectraScreen(
         tr("Sensor"),
@@ -275,7 +278,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Text(tr("Looking for Cardputers running Spectra…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Looking for sensors nearby…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 })
             }
@@ -504,16 +507,16 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
 //        )
         freeCard("about", header = tr("About the sensor")) {
             Text(
-                tr("Android lists nearby networks by itself, including 5 and 6 GHz. A sensor adds what a phone cannot hear: clients, probe requests, deauth frames, hidden names and traffic. A Cardputer, an ESP32-S3 and a WROOM-32 hear 2.4 GHz only. An ESP32-C5 also hears 5 GHz. A blank board is flashed from this screen over USB."),
+                tr("Android lists nearby networks by itself, including 5 and 6 GHz. A sensor adds what a phone cannot hear: the devices connected to a network, the networks that devices look for, hidden names, traffic, and attempts to force devices off Wi‑Fi. A blank board is flashed from this screen over USB."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // The board list is reference: folded into one row until asked for.
+        // With a sensor connected the list is reference: folded into one row until asked for.
         item(key = "header-boards") {
             SectionHeader(
-                tr("Supported boards"),
-                Modifier.clickable { boardsOpen = !boardsOpen },
+                tr("Which board to buy"),
+                Modifier.clickable { boardsAsked = !boardsOpen },
                 trailing = {
                     Icon(
                         if (boardsOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -528,54 +531,31 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
             item(key = "boards-folded") {
                 CardCell(CardPosition.ONLY) {
                     ListRow(
-                        title = tr("5 boards"),
-                        subtitle = "Cardputer · Cardputer-Adv · ESP32-S3 · ESP32-C5 · WROOM-32",
+                        title = tr("%d boards", SensorOffer.all.size),
+                        subtitle = "ESP32-C5 · Cardputer · ESP32-S3 · WROOM-32",
                         leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         trailing = { Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        onClick = { boardsOpen = true },
+                        onClick = { boardsAsked = true },
                     )
                 }
             }
         } else {
             card(
                 key = "boards",
-                rows = listOf(
+                footer = tr("One is enough. The prices are approximate, as of December 2026, without delivery."),
+                rows = SensorOffer.all.map { offer ->
                     {
                         ListRow(
-                            title = "M5Stack Cardputer",
-                            subtitle = tr("ESP32-S3 with a screen and keyboard. 2.4 GHz, plus clients, probes and deauth frames a phone scan never includes."),
+                            title = offer.name,
+                            titleLines = 2,
+                            subtitle = tr("about $%d", offer.dollars),
                             leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
+                            detailContent = {
+                                Text(tr(offer.gives), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            },
                         )
-                    },
-                    {
-                        ListRow(
-                            title = "M5Stack Cardputer-Adv",
-                            subtitle = tr("The same ESP32-S3. The LoRa cap with GPS fits this board."),
-                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
-                        )
-                    },
-                    {
-                        ListRow(
-                            title = "ESP32-S3 N8",
-                            subtitle = tr("No screen. 2.4 GHz, with the same client and deauth detail as the Cardputer. A faint green light shows that it has power."),
-                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
-                        )
-                    },
-                    {
-                        ListRow(
-                            title = "ESP32-C5 N4",
-                            subtitle = tr("No screen. Hears 2.4 and 5 GHz, so 5 GHz networks and their clients show up. The phone is the display."),
-                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
-                        )
-                    },
-                    {
-                        ListRow(
-                            title = "ESP32-WROOM-32",
-                            subtitle = tr("No screen. 2.4 GHz, with the same client and deauth detail as the Cardputer. The phone flashes it through the CH340 port."),
-                            leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
-                        )
-                    },
-                ),
+                    }
+                },
             )
         }
     }
@@ -632,17 +612,12 @@ private fun SensorStatus(model: SpectraModel) {
             is SensorLink.State.Connected -> OutlinedButton(onClick = link::disconnect) { Text(tr("Disconnect")) }
             SensorLink.State.Searching -> OutlinedButton(onClick = link::stopSearching) { Text(tr("Stop")) }
             is SensorLink.State.Connecting -> OutlinedButton(onClick = link::disconnect) { Text(tr("Cancel")) }
-            SensorLink.State.Unauthorized -> FilledTonalButton(onClick = {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }) { Text(tr("Open Settings")) }
-            SensorLink.State.PoweredOff -> FilledTonalButton(onClick = {
+            SensorLink.State.Unauthorized -> Button(onClick = LocalRequestPermissions.current) { Text(tr("Allow access")) }
+            SensorLink.State.PoweredOff -> Button(onClick = {
                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) { Text(tr("Bluetooth settings")) }
             SensorLink.State.Demo, SensorLink.State.Unsupported -> Unit
-            SensorLink.State.Idle, SensorLink.State.Starting -> FilledTonalButton(onClick = link::startSearching) { Text(tr("Find sensor")) }
+            SensorLink.State.Idle, SensorLink.State.Starting -> Button(onClick = link::startSearching) { Text(tr("Find sensor")) }
         }
     }
 }

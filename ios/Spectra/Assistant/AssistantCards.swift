@@ -34,6 +34,15 @@ nonisolated enum CardRisk: Int, CaseIterable, Comparable, Sendable {
         }
     }
 
+    /// The finding's place on the app's one scale.
+    init(_ weight: CheckupWeight) {
+        switch weight {
+        case .now: self = .critical
+        case .soon: self = .warning
+        case .tip: self = .info
+        }
+    }
+
     static func of(mark text: String) -> CardRisk? { allCases.first { text.hasPrefix($0.mark) } }
 }
 
@@ -294,7 +303,7 @@ nonisolated enum AssistantCards {
             )
         }
         var found = hostRisks(host, withName: false)
-        if host.isNew { found.append(.init(risk: .warning, text: String(localized: "New on this network: not seen in earlier scans."))) }
+        if host.isNew { found.append(.init(risk: .init(CheckupRule.newDevice.weight), text: String(localized: "New on this network: not seen in earlier scans."))) }
         if host.isGateway {
             found.append(.init(risk: .info, text: String(localized: "This is the router: everything else reaches the internet through it.")))
             linkFindings(s, into: &found)
@@ -335,6 +344,7 @@ nonisolated enum AssistantCards {
     /// runs may already have the fix, so it is a warning at most.
     static func vulnerabilityFindings(_ answers: [VulnAnswer]) -> [CardFinding] {
         answers.map { answer in
+            let risk = CardRisk(answer.weight ?? .tip)
             let label = AssistantDigest.clean(answer.query.label, limit: 60)
             let model = answer.query.kind == .model
             guard answer.total > 0, let worst = answer.worst else {
@@ -343,16 +353,16 @@ nonisolated enum AssistantCards {
             let attacked = answer.items.filter(\.exploited).prefix(2).map(\.id).joined(separator: ", ")
             let rated = worst.score.map { String(format: "%.1f", $0) } ?? "?"
             if answer.exploited > 0 {
-                return CardFinding(risk: model ? .warning : .critical, text: model
+                return CardFinding(risk: risk, text: model
                     ? String(localized: "Known vulnerabilities that name \(label): \(answer.total), used in real attacks: \(attacked). Whether this device is affected depends on its firmware: update it.")
                     : String(localized: "\(label) has known vulnerabilities: \(answer.total), used in real attacks: \(attacked)."))
             }
             if answer.serious > 0 {
-                return CardFinding(risk: .warning, text: model
+                return CardFinding(risk: risk, text: model
                     ? String(localized: "Known vulnerabilities that name \(label): \(answer.total), the worst is rated \(rated) of 10 (\(worst.id)). Whether this device is affected depends on its firmware: update it.")
                     : String(localized: "\(label) has known vulnerabilities: \(answer.total), the worst is rated \(rated) of 10 (\(worst.id))."))
             }
-            return CardFinding(risk: .info, text: model
+            return CardFinding(risk: risk, text: model
                 ? String(localized: "Known vulnerabilities that name \(label): \(answer.total), none rated high.")
                 : String(localized: "\(label) has known vulnerabilities: \(answer.total), none rated high."))
         }
@@ -382,14 +392,14 @@ nonisolated enum AssistantCards {
         let who = withName ? "\(AssistantDigest.clean(host.name, limit: 30)) (\(host.ip)): " : ""
         var found: [CardFinding] = []
         if host.trust == "suspicious" {
-            found.append(.init(risk: .critical, text: withName ? who + String(localized: "you marked it as suspicious.")
+            found.append(.init(risk: .init(CheckupRule.suspiciousDevice.weight), text: withName ? who + String(localized: "you marked it as suspicious.")
                                                                 : String(localized: "You marked it as suspicious.")))
         }
         for risk in host.portRisks {
             found.append(.init(risk: risk.high ? .critical : .warning, text: who + AssistantDigest.clean(risk.title, limit: 80)))
         }
         if withName && host.isNew && host.portRisks.isEmpty && host.trust != "suspicious" {
-            found.append(.init(risk: .warning, text: who + String(localized: "new on this network.")))
+            found.append(.init(risk: .init(CheckupRule.newDevice.weight), text: who + String(localized: "new on this network.")))
         }
         return found
     }
@@ -398,15 +408,15 @@ nonisolated enum AssistantCards {
     private static func linkFindings(_ s: AssistantSnapshot, into found: inout [CardFinding]) {
         guard let link = s.link else { return }
         if link.intercepted == true {
-            found.append(.init(risk: .critical, text: String(localized: "HTTPS certificates look re-signed on this connection: possible interception.")))
+            found.append(.init(risk: .init(DangerScale.intercepted), text: String(localized: "HTTPS certificates look re-signed on this connection: possible interception.")))
         }
         if link.resolverLies == true {
-            found.append(.init(risk: .warning, text: String(localized: "The DNS resolver answers for names that do not exist.")))
+            found.append(.init(risk: .init(DangerScale.inventedNames), text: String(localized: "The DNS resolver answers for names that do not exist.")))
         }
         found += InternetCards.dnsFindings(link, quiet: true)
-        if !link.exposedPorts.isEmpty {
+        if let weight = DangerScale.openPorts(link.exposedPorts) {
             let ports = link.exposedPorts.prefix(6).map(String.init).joined(separator: ", ")
-            found.append(.init(risk: .critical, text: String(localized: "Ports reachable from the internet: \(ports).")))
+            found.append(.init(risk: .init(weight), text: String(localized: "Ports reachable from the internet: \(ports).")))
         }
     }
 
@@ -421,7 +431,8 @@ nonisolated enum AssistantCards {
             let rules = forwarding.rules.prefix(4).joined(separator: ", ")
             var text = String(localized: "The router forwards from the internet: \(rules).")
             if forwarding.rules.count > 4 { text += " " + String(localized: "And \(forwarding.rules.count - 4) more.") }
-            found.append(.init(risk: .critical, text: text))
+            // Each device behind a rule has a finding of its own, as urgent as what is open there.
+            found.append(.init(risk: .init(DangerScale.weight(of: .forwardingOn)), text: text))
         }
     }
 
@@ -451,7 +462,10 @@ nonisolated enum AssistantCards {
             case "alert":
                 found.append(.init(risk: .critical, text: String(localized: "\(name) nearby for \(minutes) min, away from its owner: it may be following you.")))
             case "watch":
-                found.append(.init(risk: .warning, text: String(localized: "\(name) away from its owner, nearby for \(minutes) min.")))
+                let weight = DangerScale.tracker(.watch, separated: device.away)
+                found.append(.init(risk: .init(weight), text: device.away == true
+                                   ? String(localized: "\(name) away from its owner, nearby for \(minutes) min.")
+                                   : String(localized: "\(name) nearby for \(minutes) min; it cannot say whether its owner is near.")))
             default:
                 found.append(.init(risk: .info, text: String(localized: "\(name) near its owner: an ordinary tag.")))
             }
@@ -537,15 +551,13 @@ nonisolated enum AssistantCards {
             found.append(.init(risk: threat.severity == "critical" ? .critical : .warning,
                                text: "\(AssistantDigest.clean(threat.title)): \(AssistantDigest.clean(threat.detail, limit: 120))"))
         }
-        switch securityLevel(ap.security) {
-        case .critical:
-            found.append(.init(risk: .critical, text: ap.security == "Open"
-                               ? String(localized: "Open network: anyone nearby can read unencrypted traffic.")
-                               : String(localized: "\(ap.security) encryption is broken: it is cracked in minutes.")))
-        case .warning: found.append(.init(risk: .warning, text: String(localized: "\(ap.security) is outdated: WPA2 or WPA3 is safer.")))
-        case .ok: found.append(.init(risk: .ok, text: String(localized: "Encryption: \(ap.security).")))
-        case .info: found.append(.init(risk: .info, text: String(localized: "Encryption: \(ap.security).")))
+        let encryption = switch ap.security {
+        case "Open": String(localized: "Open network: anyone nearby can read unencrypted traffic.")
+        case "WEP": String(localized: "\(ap.security) encryption is broken: it is cracked in minutes.")
+        case "WPA": String(localized: "\(ap.security) is outdated: WPA2 or WPA3 is safer.")
+        default: String(localized: "Encryption: \(ap.security).")
         }
+        found.append(.init(risk: securityLevel(ap.security, isOwn: ap.isOwn), text: encryption))
         let knocked = threats.contains { $0.kind == Threats.Kind.deauthAttack.rawValue }
         if let finding = protectionFinding(ap, knocked: knocked) { found.append(finding) }
         if ap.streaming && threats.isEmpty {
@@ -559,7 +571,7 @@ nonisolated enum AssistantCards {
         }
         if ap.clients > 0 { found.append(.init(risk: .info, text: String(localized: "\(ap.clients) devices connected to it."))) }
         if !s.sensorConnected {
-            found.append(.init(risk: .info, text: String(localized: "Without the sensor: no clients or deauth frames are seen.")))
+            found.append(.init(risk: .info, text: String(localized: "Without the sensor: connected devices and disconnect commands are not seen.")))
         }
         var steps: [CardStep] = []
         if s.sensorConnected, let quoted = jsonString(ap.bssid) {
@@ -610,13 +622,15 @@ nonisolated enum AssistantCards {
     }
 
     /// How the security name the snapshot carries ranks: Open and WEP are broken, WPA is old, the rest is fine.
-    static func securityLevel(_ security: String) -> CardRisk {
-        switch security {
-        case "Open", "WEP": .critical
-        case "WPA", "WPA/WPA2": .warning
-        case "Other", "WAPI", "Unknown": .info
-        default: .ok
+    static func securityLevel(_ security: String, isOwn: Bool) -> CardRisk {
+        let mode: AuthMode? = switch security {
+        case "Open": .open
+        case "WEP": .wep
+        case "WPA": AuthMode(rawValue: 2)
+        default: nil
         }
+        if let weight = mode.flatMap({ DangerScale.wifi($0, isOwn: isOwn) }) { return CardRisk(weight) }
+        return ["WPA/WPA2", "Other", "WAPI", "Unknown"].contains(security) ? .info : .ok
     }
 
     // MARK: - Captures

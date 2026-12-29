@@ -120,29 +120,29 @@ private fun DrawScope.way(stops: List<Stop>, path: InternetPath, quiet: Color, d
     }
     stops.zipWithNext().forEachIndexed { index, (from, to) -> stretch(if (index == 0) path.near else path.far, from, to, quiet, dark) }
     stops.forEachIndexed { index, stop ->
-        // The light turns red under what cannot be reached.
+        // No internet is a breakdown, not a danger: the light turns amber, not red, under what cannot be reached.
         val reached = if (index == 0) null else if (index == 1) path.near else path.far
-        standing(stop.art, stop.point, stop.scale, if (reached == Stretch.BROKEN) StageLight.warm else StageLight.cool, dark)
+        standing(stop.art, stop.point, stop.scale, if (reached == Stretch.BROKEN) StageLight.amber else StageLight.cool, dark)
     }
 }
 
 private fun DrawScope.stretch(state: Stretch, from: Stop, to: Stop, quiet: Color, dark: Boolean) {
-    val red = StageLight.red(dark)
+    val amber = StageLight.amber(dark)
     when (state) {
         Stretch.IDLE, Stretch.RUNNING ->
             drawLine(quiet.copy(alpha = 0.45f), from.point, to.point, 1f, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(2f, 5f)))
         Stretch.WORKS -> glowing(from.point, to.point, worksLine(dark))
         Stretch.PARTIAL ->
-            drawLine(red.copy(alpha = 0.85f), from.point, to.point, 1.3f, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(7f, 5f)))
+            drawLine(amber.copy(alpha = 0.85f), from.point, to.point, 1.3f, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(7f, 5f)))
         Stretch.BROKEN -> {
             // Halfway between the drawings, not between their feet: the globe is wide.
             val left = from.x + 27 * from.scale
             val right = to.x - (if (to.art == DeviceArt.GLOBE) 26 else 28) * to.scale
             val middle = (left + right) / 2
-            drawLine(red.copy(alpha = 0.55f), from.point, Offset(middle - 9, FLOOR), 1.3f, StrokeCap.Round)
-            drawLine(red.copy(alpha = 0.55f), Offset(middle + 9, FLOOR), to.point, 1.3f, StrokeCap.Round)
+            drawLine(amber.copy(alpha = 0.55f), from.point, Offset(middle - 9, FLOOR), 1.3f, StrokeCap.Round)
+            drawLine(amber.copy(alpha = 0.55f), Offset(middle + 9, FLOOR), to.point, 1.3f, StrokeCap.Round)
             for (side in listOf(1, -1)) {
-                drawLine(red, Offset(middle - 4, FLOOR - 4 * side), Offset(middle + 4, FLOOR + 4 * side), 1.8f, StrokeCap.Round)
+                drawLine(amber, Offset(middle - 4, FLOOR - 4 * side), Offset(middle + 4, FLOOR + 4 * side), 1.8f, StrokeCap.Round)
             }
         }
     }

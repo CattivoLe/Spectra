@@ -83,7 +83,7 @@ final class AssistantCard: Identifiable {
 
 /// Runs summary cards: opens one for a ✨ button, puts each model action through the engine as a fresh short
 /// generation with its own prompt, runs the step buttons' checks, and keeps every card as a chat in a folder so the
-/// Assistant tab lists them. Mirrors AssistantCardRunner.kt.
+/// Checkup tab lists them. Mirrors AssistantCardRunner.kt.
 @MainActor
 @Observable
 final class AssistantCardRunner {
@@ -115,7 +115,7 @@ final class AssistantCardRunner {
 
     func takeContinue(_ id: UUID) -> Bool { resumeOnOpen.remove(id) != nil }
 
-    /// A card in memory whose last text was stopped: the Assistant tab offers to continue it.
+    /// A card in memory whose last text was stopped: the Checkup tab offers to continue it.
     func isStopped(_ id: UUID) -> Bool { cards[id]?.stopped != nil }
 
     /// A new card about `subject`, its summary started at once. `nil` when there is nothing to summarize.
@@ -258,7 +258,7 @@ final class AssistantCardRunner {
             if case .blocked(let blocker) = assistant.selection {
                 entry.text = blocker.message
             } else {
-                entry.text = String(localized: "The assistant's model is not downloaded yet: Assistant tab → ⋯ → Engine and model.")
+                entry.text = String(localized: "The assistant's model is not downloaded yet: Checkup tab → ⋯ → Engine and model.")
             }
             return
         }
@@ -363,7 +363,7 @@ final class AssistantCardRunner {
         do {
             research = try web.makeResearch(light: action == .details)
         } catch {
-            entry.webStatus = String(localized: "The web search is not set up: Assistant tab → ⋯ → Internet.")
+            entry.webStatus = String(localized: "The web search is not set up: Checkup tab → ⋯ → Internet.")
             return nil
         }
         let provider = research.provider

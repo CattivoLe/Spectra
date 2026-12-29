@@ -20,7 +20,7 @@ import cattivole.spectra.core.PortRisk
 import cattivole.spectra.core.QrPayload
 import cattivole.spectra.core.RdapServers
 import cattivole.spectra.core.RemoteNote
-import cattivole.spectra.core.RiskLevel
+import cattivole.spectra.core.CheckupWeight
 import cattivole.spectra.core.SavedConnection
 import cattivole.spectra.core.SiteCertificate
 import cattivole.spectra.core.SiteReport
@@ -98,7 +98,8 @@ class NetworkChecksTest {
         )
         val reachable = PortRisk.findings(camera).first()
         assertEquals("Reachable from the internet", reachable.title)
-        assertEquals(RiskLevel.HIGH, reachable.level)
+        // The port the rule leads to does not answer: worth a look, not an alarm.
+        assertEquals(CheckupWeight.SOON, reachable.weight)
         assertEquals("TCP 8080", reachable.detailArg)
 
         val router = LanDevice(

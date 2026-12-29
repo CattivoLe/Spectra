@@ -1,10 +1,15 @@
 package cattivole.spectra.assistant
 
+import cattivole.spectra.core.AuthMode
+import cattivole.spectra.core.CheckupRule
+import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.FrameProtection
 import alexcattivo.localchat.kit.web.SearchPayload
 import cattivole.spectra.core.CaptureAnalysis
 import cattivole.spectra.core.EndpointGroup
 import cattivole.spectra.core.RequestHit
+import cattivole.spectra.core.TrackerAssessment
 import cattivole.spectra.core.TrafficFlow
 import cattivole.spectra.core.TrafficKind
 import cattivole.spectra.core.kind
@@ -32,6 +37,13 @@ enum class CardRisk { CRITICAL, WARNING, INFO, OK;
         }
 
     companion object {
+        /** The finding's place on the app's one scale. */
+        fun of(weight: CheckupWeight): CardRisk = when (weight) {
+            CheckupWeight.NOW -> CRITICAL
+            CheckupWeight.SOON -> WARNING
+            CheckupWeight.TIP -> INFO
+        }
+
         fun ofMark(text: String): CardRisk? = entries.firstOrNull { text.startsWith(it.mark) }
     }
 }
@@ -277,7 +289,7 @@ object AssistantCards {
             )
         }
         val found = hostRisks(host, withName = false).toMutableList()
-        if (host.isNew) found += CardFinding(CardRisk.WARNING, tr("New on this network: not seen in earlier scans."))
+        if (host.isNew) found += CardFinding(CardRisk.of(CheckupRule.NEW_DEVICE.weight), tr("New on this network: not seen in earlier scans."))
         if (host.isGateway) {
             found += CardFinding(CardRisk.INFO, tr("This is the router: everything else reaches the internet through it."))
             linkFindings(s, found)
@@ -324,6 +336,7 @@ object AssistantCards {
      * runs may already have the fix, so it is a warning at most.
      */
     fun vulnerabilityFindings(answers: List<cattivole.spectra.core.VulnAnswer>): List<CardFinding> = answers.map { answer ->
+        val risk = CardRisk.of(answer.weight ?: CheckupWeight.TIP)
         val label = AssistantDigest.clean(answer.query.label, 60)
         val model = answer.query.kind == cattivole.spectra.core.VulnQuery.Kind.MODEL
         val worst = answer.worst
@@ -334,7 +347,7 @@ object AssistantCards {
         val rated = worst.rated ?: "?"
         when {
             answer.exploited > 0 -> CardFinding(
-                if (model) CardRisk.WARNING else CardRisk.CRITICAL,
+                risk,
                 if (model) {
                     tr("Known vulnerabilities that name %s: %d, used in real attacks: %s. Whether this device is affected depends on its firmware: update it.", label, answer.total, attacked)
                 } else {
@@ -342,7 +355,7 @@ object AssistantCards {
                 },
             )
             answer.serious > 0 -> CardFinding(
-                CardRisk.WARNING,
+                risk,
                 if (model) {
                     tr("Known vulnerabilities that name %s: %d, the worst is rated %s of 10 (%s). Whether this device is affected depends on its firmware: update it.", label, answer.total, rated, worst.id)
                 } else {
@@ -350,7 +363,7 @@ object AssistantCards {
                 },
             )
             else -> CardFinding(
-                CardRisk.INFO,
+                risk,
                 if (model) tr("Known vulnerabilities that name %s: %d, none rated high.", label, answer.total)
                 else tr("%s has known vulnerabilities: %d, none rated high.", label, answer.total),
             )
@@ -375,13 +388,13 @@ object AssistantCards {
         val who = if (withName) "${AssistantDigest.clean(host.name, 30)} (${host.ip}): " else ""
         val found = mutableListOf<CardFinding>()
         if (host.trust == "suspicious") {
-            found += CardFinding(CardRisk.CRITICAL, if (withName) who + tr("you marked it as suspicious.") else tr("You marked it as suspicious."))
+            found += CardFinding(CardRisk.of(CheckupRule.SUSPICIOUS_DEVICE.weight), if (withName) who + tr("you marked it as suspicious.") else tr("You marked it as suspicious."))
         }
         for (risk in host.portRisks) {
             found += CardFinding(if (risk.high) CardRisk.CRITICAL else CardRisk.WARNING, who + AssistantDigest.clean(risk.title, 80))
         }
         if (withName && host.isNew && host.portRisks.isEmpty() && host.trust != "suspicious") {
-            found += CardFinding(CardRisk.WARNING, who + tr("new on this network."))
+            found += CardFinding(CardRisk.of(CheckupRule.NEW_DEVICE.weight), who + tr("new on this network."))
         }
         return found
     }
@@ -389,11 +402,11 @@ object AssistantCards {
     /** What the last connection check says about the internet side: interception, a lying resolver, open ports. */
     private fun linkFindings(s: AssistantSnapshot, found: MutableList<CardFinding>) {
         val link = s.link ?: return
-        if (link.intercepted == true) found += CardFinding(CardRisk.CRITICAL, tr("HTTPS certificates look re-signed on this connection: possible interception."))
-        if (link.resolverLies == true) found += CardFinding(CardRisk.WARNING, tr("The DNS resolver answers for names that do not exist."))
+        if (link.intercepted == true) found += CardFinding(CardRisk.of(DangerScale.intercepted), tr("HTTPS certificates look re-signed on this connection: possible interception."))
+        if (link.resolverLies == true) found += CardFinding(CardRisk.of(DangerScale.inventedNames), tr("The DNS resolver answers for names that do not exist."))
         found += InternetCards.dnsFindings(link, quiet = true)
-        if (link.exposedPorts.isNotEmpty()) {
-            found += CardFinding(CardRisk.CRITICAL, tr("Ports reachable from the internet: %s.", link.exposedPorts.take(6).joinToString(", ")))
+        DangerScale.openPorts(link.exposedPorts)?.let { weight ->
+            found += CardFinding(CardRisk.of(weight), tr("Ports reachable from the internet: %s.", link.exposedPorts.take(6).joinToString(", ")))
         }
     }
 
@@ -403,8 +416,9 @@ object AssistantCards {
         found += when {
             !forwarding.supported -> CardFinding(CardRisk.OK, tr("The router does not let devices open ports over UPnP: the safer setting."))
             forwarding.rules.isEmpty() -> CardFinding(CardRisk.OK, tr("The router forwards no ports from the internet."))
+            // Each device behind a rule has a finding of its own, as urgent as what is open there.
             else -> CardFinding(
-                CardRisk.CRITICAL,
+                CardRisk.of(CheckupRule.PORT_FORWARDS.weight),
                 tr("The router forwards from the internet: %s.", forwarding.rules.take(4).joinToString(", ")) +
                     if (forwarding.rules.size > 4) " " + tr("And %d more.", forwarding.rules.size - 4) else "",
             )
@@ -435,7 +449,11 @@ object AssistantCards {
             val name = AssistantDigest.clean(tr(tracker))
             when (device.trackerLevel) {
                 "alert" -> found += CardFinding(CardRisk.CRITICAL, tr("%s nearby for %d min, away from its owner: it may be following you.", name, device.minutesNearby))
-                "watch" -> found += CardFinding(CardRisk.WARNING, tr("%s away from its owner, nearby for %d min.", name, device.minutesNearby))
+                "watch" -> found += CardFinding(
+                    CardRisk.of(DangerScale.tracker(TrackerAssessment.Level.WATCH, device.away)),
+                    if (device.away == true) tr("%s away from its owner, nearby for %d min.", name, device.minutesNearby)
+                    else tr("%s nearby for %d min; it cannot say whether its owner is near.", name, device.minutesNearby),
+                )
                 else -> found += CardFinding(CardRisk.INFO, tr("%s near its owner: an ordinary tag.", name))
             }
         }
@@ -513,15 +531,15 @@ object AssistantCards {
                 "${AssistantDigest.clean(threat.title)}: ${AssistantDigest.clean(threat.detail, 120)}",
             )
         }
-        when (securityLevel(ap.security)) {
-            CardRisk.CRITICAL -> found += CardFinding(
-                CardRisk.CRITICAL,
-                if (ap.security == "Open") tr("Open network: anyone nearby can read unencrypted traffic.") else tr("%s encryption is broken: it is cracked in minutes.", ap.security),
-            )
-            CardRisk.WARNING -> found += CardFinding(CardRisk.WARNING, tr("%s is outdated: WPA2 or WPA3 is safer.", ap.security))
-            CardRisk.OK -> found += CardFinding(CardRisk.OK, tr("Encryption: %s.", ap.security))
-            CardRisk.INFO -> found += CardFinding(CardRisk.INFO, tr("Encryption: %s.", ap.security))
-        }
+        found += CardFinding(
+            securityLevel(ap.security, ap.isOwn),
+            when (ap.security) {
+                "Open" -> tr("Open network: anyone nearby can read unencrypted traffic.")
+                "WEP" -> tr("%s encryption is broken: it is cracked in minutes.", ap.security)
+                "WPA" -> tr("%s is outdated: WPA2 or WPA3 is safer.", ap.security)
+                else -> tr("Encryption: %s.", ap.security)
+            },
+        )
         val knocked = s.findings.any { it.kind == "deauthAttack" && it.bssids.any { b -> b.equals(bssid, ignoreCase = true) } }
         protectionFinding(ap, knocked)?.let { found += it }
         if (ap.streaming && found.none { it.text.contains("stream", ignoreCase = true) }) {
@@ -532,7 +550,7 @@ object AssistantCards {
         val sameChannel = s.wifi.count { it.inRange && it.channel == ap.channel }
         if (sameChannel >= 4) found += CardFinding(CardRisk.INFO, tr("Channel %d is crowded: %d networks share it.", ap.channel, sameChannel))
         if (ap.clients > 0) found += CardFinding(CardRisk.INFO, tr("%d devices connected to it.", ap.clients))
-        if (!s.sensorConnected) found += CardFinding(CardRisk.INFO, tr("Without the sensor: no clients or deauth frames are seen."))
+        if (!s.sensorConnected) found += CardFinding(CardRisk.INFO, tr("Without the sensor: connected devices and disconnect commands are not seen."))
         val steps = mutableListOf<CardStep>()
         if (s.sensorConnected) {
             steps += CardStep(
@@ -587,11 +605,15 @@ object AssistantCards {
     }
 
     /** How the security name the snapshot carries ranks: Open and WEP are broken, WPA is old, the rest is fine. */
-    fun securityLevel(security: String): CardRisk = when (security) {
-        "Open", "WEP" -> CardRisk.CRITICAL
-        "WPA", "WPA/WPA2" -> CardRisk.WARNING
-        "Other", "WAPI" -> CardRisk.INFO
-        else -> CardRisk.OK
+    fun securityLevel(security: String, isOwn: Boolean): CardRisk {
+        val mode = when (security) {
+            "Open" -> AuthMode(0)
+            "WEP" -> AuthMode(1)
+            "WPA" -> AuthMode(2)
+            else -> null
+        }
+        mode?.let { DangerScale.wifi(it, isOwn) }?.let { return CardRisk.of(it) }
+        return if (security in setOf("WPA/WPA2", "Other", "WAPI", "Unknown")) CardRisk.INFO else CardRisk.OK
     }
 
     // MARK: - Recorded traffic and captures

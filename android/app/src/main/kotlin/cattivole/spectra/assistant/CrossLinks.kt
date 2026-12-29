@@ -1,8 +1,11 @@
 package cattivole.spectra.assistant
 
+import cattivole.spectra.core.CheckupWeight
+import cattivole.spectra.core.DangerScale
 import cattivole.spectra.core.TrafficFlow
 import cattivole.spectra.core.TrafficKind
 import cattivole.spectra.core.kind
+import cattivole.spectra.core.worst
 import cattivole.spectra.ui.bitrate
 import cattivole.spectra.ui.tr
 import java.text.DateFormat
@@ -42,6 +45,10 @@ object CrossLinks {
     /** The same, ready to follow a card's own data. */
     fun block(links: List<CrossLink>): String = if (links.isEmpty()) "" else "\n\n" + text(links)
 
+    /** How urgent a rule of the router is. Without the device behind it, only the numbers of the ports are known. */
+    private fun weight(target: AssistantSnapshot.ForwardTarget): CheckupWeight =
+        target.weight ?: DangerScale.openPorts(listOf(target.internalPort, target.externalPort)) ?: CheckupWeight.SOON
+
     // MARK: - One device of the local network
 
     fun host(s: AssistantSnapshot, host: AssistantSnapshot.Host, now: Long = System.currentTimeMillis()): List<CrossLink> {
@@ -66,14 +73,15 @@ object CrossLinks {
         if (targets.isNotEmpty()) {
             val list = targets.take(4).joinToString(", ") { "${it.proto} ${it.externalPort} → ${it.internalPort}" }
             links += CrossLink(
-                CardFinding(CardRisk.CRITICAL, tr("The router forwards ports from the internet to this device: %s.", list)),
+                CardFinding(CardRisk.of(targets.map(::weight).worst() ?: CheckupWeight.SOON), tr("The router forwards ports from the internet to this device: %s.", list)),
                 "Router: forwards from the internet to this device (outside port → its port): $list",
             )
             val open = exposed(s).filter { port -> targets.any { it.externalPort == port } }
             if (open.isNotEmpty()) {
                 val ports = open.joinToString(", ")
+                val worst = targets.filter { it.externalPort in open }.map(::weight).worst() ?: CheckupWeight.SOON
                 links += CrossLink(
-                    CardFinding(CardRisk.CRITICAL, tr("Open from the internet right now: %s — the router forwards it to this device.", ports)),
+                    CardFinding(CardRisk.of(worst), tr("Open from the internet right now: %s — the router forwards it to this device.", ports)),
                     "Connection check: port $ports of the public address answered from the internet, and the router forwards it to this device",
                 )
             }
@@ -118,7 +126,7 @@ object CrossLinks {
             val host = s.hosts.firstOrNull { it.ip == target.client }
             links += if (host != null) {
                 CrossLink(
-                    if (answers) CardFinding(CardRisk.CRITICAL, tr("%s: open from the internet right now on port %d.", who(host), target.externalPort)) else null,
+                    if (answers) CardFinding(CardRisk.of(weight(target)), tr("%s: open from the internet right now on port %d.", who(host), target.externalPort)) else null,
                     "Router: forwards $rule from the internet to ${who(host)}, its port ${target.internalPort}$note",
                 )
             } else {
@@ -182,7 +190,7 @@ object CrossLinks {
                     "${who(host)} — ${why.joinToString("; ")}"
                 }
                 links += CrossLink(
-                    CardFinding(CardRisk.WARNING, tr("Devices on it that need attention: %s.", names)),
+                    CardFinding(if (risky.any { host -> host.trust == "suspicious" || host.portRisks.any { it.high } }) CardRisk.CRITICAL else CardRisk.WARNING, tr("Devices on it that need attention: %s.", names)),
                     "Local network: devices on this network with risky open ports or marked suspicious: $detail",
                 )
             }
@@ -232,13 +240,13 @@ object CrossLinks {
         }
         if (link.intercepted == true) {
             links += CrossLink(
-                CardFinding(CardRisk.CRITICAL, tr("HTTPS certificates look re-signed on this connection: possible interception.")),
+                CardFinding(CardRisk.of(DangerScale.intercepted), tr("HTTPS certificates look re-signed on this connection: possible interception.")),
                 "Connection check on this network: HTTPS certificates are re-signed on the way (possible interception)",
             )
         }
         if (link.resolverLies == true) {
             links += CrossLink(
-                CardFinding(CardRisk.WARNING, tr("The DNS resolver answers for names that do not exist.")),
+                CardFinding(CardRisk.of(DangerScale.inventedNames), tr("The DNS resolver answers for names that do not exist.")),
                 "Connection check on this network: the DNS resolver answers for names that do not exist",
             )
         }
@@ -248,7 +256,7 @@ object CrossLinks {
         if (link.exposedPorts.isNotEmpty()) {
             val ports = link.exposedPorts.take(6).joinToString(", ")
             links += CrossLink(
-                CardFinding(CardRisk.CRITICAL, tr("Ports reachable from the internet: %s.", ports)),
+                CardFinding(CardRisk.of(DangerScale.openPorts(link.exposedPorts) ?: CheckupWeight.SOON), tr("Ports reachable from the internet: %s.", ports)),
                 "Connection check on this network: ports of its public address reachable from the internet: $ports",
             )
         }
@@ -275,7 +283,7 @@ object CrossLinks {
             links += if (risk != null) {
                 val title = AssistantDigest.clean(risk.title, 60)
                 CrossLink(
-                    CardFinding(CardRisk.WARNING, tr("Probably the same device as %s on your local network, and it has a risky open port there: %s.", who(host), title)),
+                    CardFinding(if (risk.high) CardRisk.CRITICAL else CardRisk.WARNING, tr("Probably the same device as %s on your local network, and it has a risky open port there: %s.", who(host), title)),
                     "Local network: probably the same device as ${who(host)}$ports; risky there: $title",
                 )
             } else {
@@ -309,7 +317,7 @@ object CrossLinks {
                 target != null -> {
                     val name = s.hosts.firstOrNull { it.ip == target.client }?.let(::who) ?: target.client
                     CrossLink(
-                        CardFinding(CardRisk.CRITICAL, tr("Port %d open from the internet leads to %s.", port, name)),
+                        CardFinding(CardRisk.of(weight(target)), tr("Port %d open from the internet leads to %s.", port, name)),
                         "Router: port $port that answers from the internet is forwarded to $name, its port ${target.internalPort}",
                     )
                 }

@@ -28,6 +28,8 @@ import cattivole.spectra.ui.AwaitedResult
 import cattivole.spectra.ui.Preparation
 import cattivole.spectra.ui.awaitedResult
 import cattivole.spectra.ui.goesOn
+import cattivole.spectra.ui.isRefused
+import cattivole.spectra.ui.nameless
 import cattivole.spectra.ui.preparation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -730,6 +732,22 @@ class CheckupRunnerTest {
         assertEquals(CheckupReason.BLUETOOTH_OFF, silence(DeviceBleScanner.Availability.POWERED_OFF, allowed = true, hears = false))
         val (record, _) = checkup { trouble = silence(null, allowed = true, hears = false) }
         assertEquals(mapOf("trackers" to "noAnswer"), reasons(record))
+    }
+
+    @Test
+    fun namelessNetworkSaysWhy() {
+        val refused = nameless(hasLocation = false, isLocationOn = true)
+        assertTrue("precise location" in refused)
+        assertEquals(refused, nameless(hasLocation = false, isLocationOn = false))
+        assertTrue("turned off on the phone" in nameless(hasLocation = true, isLocationOn = false))
+        assertEquals("The system did not name this network, so Spectra will ask again next time.", nameless(hasLocation = true, isLocationOn = true))
+    }
+
+    @Test
+    fun missingAccessIsCalledRefusedOnlyAfterTheQuestion() {
+        assertFalse(isRefused(askedBefore = false, mayAskAgain = false))
+        assertTrue(isRefused(askedBefore = false, mayAskAgain = true))
+        assertTrue(isRefused(askedBefore = true, mayAskAgain = false))
     }
 
     @Test

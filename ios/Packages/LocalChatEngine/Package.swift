@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// On-device inference engine (llama.cpp) behind a small Swift API. Used by the Assistant tab.
+// On-device inference engine (llama.cpp) behind a small Swift API. Used by the Checkup tab.
 let package = Package(
     name: "LocalChatEngine",
     platforms: [.iOS("18.0")],

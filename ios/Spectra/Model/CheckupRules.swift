@@ -21,6 +21,8 @@ nonisolated struct CheckupHost: Equatable, Sendable {
     var port5000: Port5000 = .web
     /// The router's rules that are on and lead here.
     var inbound: [PortMapping] = []
+    /// It shares folders, but the talk about guests broke off: what is known of them is not of this look.
+    var guestsUnknown = false
 }
 
 /// A Bluetooth tag nearby.
@@ -162,17 +164,23 @@ nonisolated enum CheckupRules {
         let subjects = hosts.compactMap { host -> (host: CheckupHost, weight: CheckupWeight)? in
             let weight = host.trust == .trusted ? rule.weight.lowered : rule.weight
             return weight.map { (host, $0) }
-        }.sorted { a, b in
-            if a.weight != b.weight { return a.weight > b.weight }
-            let (left, right) = ((a.host.name ?? a.host.ip).lowercased(), (b.host.name ?? b.host.ip).lowercased())
-            if left != right { return left < right }
-            return (parseIP(a.host.ip) ?? 0) < (parseIP(b.host.ip) ?? 0)
-        }
-        guard let worst = subjects.first?.weight else { return nil }
-        return CheckupAction(rule: rule.rawValue, weight: worst.rawValue, subjects: subjects.map { host, weight in
+        }.map { host, weight in
             CheckupSubject(name: host.name, ip: host.ip, kind: host.kind == .unknown ? nil : host.kind.rawValue.lowercased(),
                            ports: ports(host)?.sorted(), prints: host.prints, weight: weight.rawValue)
-        })
+        }
+        let sorted = ordered(subjects)
+        return sorted.first.map { CheckupAction(rule: rule.rawValue, weight: $0.weight, subjects: sorted) }
+    }
+
+    /// The devices of one action: the most urgent first, then by name.
+    static func ordered(_ subjects: [CheckupSubject]) -> [CheckupSubject] {
+        subjects.sorted { a, b in
+            let (urgent, other) = (CheckupWeight(rawValue: a.weight) ?? .tip, CheckupWeight(rawValue: b.weight) ?? .tip)
+            if urgent != other { return urgent > other }
+            let (left, right) = (a.title.lowercased(), b.title.lowercased())
+            if left != right { return left < right }
+            return (a.ip.flatMap(parseIP) ?? 0) < (b.ip.flatMap(parseIP) ?? 0)
+        }
     }
 
     private static func tagActions(_ tags: [CheckupTag]) -> [CheckupAction] {
@@ -193,7 +201,7 @@ nonisolated enum CheckupRules {
         ].compactMap { $0 }
     }
 
-    private static func goesFirst(_ a: CheckupAction, _ b: CheckupAction) -> Bool {
+    static func goesFirst(_ a: CheckupAction, _ b: CheckupAction) -> Bool {
         let (left, right) = (a.knownWeight ?? .tip, b.knownWeight ?? .tip)
         if left != right { return left > right }
         return (a.knownRule?.order ?? .max) < (b.knownRule?.order ?? .max)
@@ -506,7 +514,7 @@ nonisolated enum CheckupRules {
         for pair in then where !pair.isHidden && !now.contains(where: pair.isSame) {
             if let subject = pair.subject, !isSeen(subject.prints) {
                 result.gone.append(pair.change)
-            } else if pair.rule == .internetOpen, now.contains(where: { $0.rule == .internetDanger && pair.isSameDevice(as: $0) }) {
+            } else if now.contains(where: pair.isMilder) {
                 continue // It got worse: only new.
             } else {
                 result.fixed.append(pair.change)
@@ -514,8 +522,18 @@ nonisolated enum CheckupRules {
         }
         for pair in now where !pair.isHidden && pair.rule.since <= base.rules && !then.contains(where: pair.isSame) {
             // A dangerous port gave way to an ordinary one: only fixed.
-            if pair.rule == .internetOpen, then.contains(where: { $0.rule == .internetDanger && pair.isSameDevice(as: $0) }) { continue }
+            if then.contains(where: pair.isMilder) { continue }
             result.new.append(pair.change)
+        }
+    }
+
+    /// What a finding becomes when it gets worse: the milder one is then not named beside it. A folder open to guests
+    /// hides the question about the password of the same port, and of no other.
+    static func worse(_ rule: CheckupRule, _ subject: CheckupSubject?) -> CheckupRule? {
+        switch rule {
+        case .internetOpen: .internetDanger
+        case .dataServices where (subject?.ports ?? []).allSatisfy([139, 445].contains): .guestShares
+        default: nil
         }
     }
 
@@ -535,6 +553,9 @@ nonisolated enum CheckupRules {
         func isSameDevice(as other: Pair) -> Bool { device == other.device }
 
         func isSame(_ other: Pair) -> Bool { rule == other.rule && isSameDevice(as: other) }
+
+        /// Than the other one, which hides it.
+        func isMilder(than other: Pair) -> Bool { CheckupRules.worse(rule, subject) == other.rule && isSameDevice(as: other) }
     }
 
     private static func pairs(_ block: CheckupBlock, _ checkup: Checkup, then: ([String]) -> [String]) -> [Pair] {
@@ -559,4 +580,8 @@ nonisolated struct CheckupComparison: Equatable, Sendable {
     var new: [CheckupChange] = []
     /// Devices with a problem that are not on the network any more: not fixed, just away.
     var gone: [CheckupChange] = []
+
+    var hasNoChanges: Bool { fixed.isEmpty && new.isEmpty && gone.isEmpty }
+    /// The first checkup of a network has nothing to be compared with, and says nothing about it.
+    var isWorthShowing: Bool { since != nil || !hasNoChanges }
 }

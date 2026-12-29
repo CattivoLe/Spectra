@@ -18,14 +18,17 @@ struct LicensesView: View {
                                     Text(component.name)
                                     Text([component.license, component.version].filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(SpectraStyle.secondaryText)
                                 }
                             }
                         }
                     } header: {
                         Text(group.title)
                     } footer: {
-                        if let footer = group.footer { Text(footer) }
+                        Group {
+                            if let footer = group.footer { Text(footer) }
+                        }
+                        .footerText()
                     }
                 }
             }

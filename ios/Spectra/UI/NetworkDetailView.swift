@@ -17,7 +17,11 @@ struct NetworkDetailView: View {
     @Environment(NetworkStore.self) private var store
     @Environment(SensorLink.self) private var link
     @Environment(CurrentWiFi.self) private var wifi
+    @Environment(CheckupStore.self) private var checkups
+    @Environment(WatchList.self) private var watchList
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var decoding: PcapView.Capture?
+    @State private var copied = false
 
     var body: some View {
         if let network = snapshot ?? lookup.flatMap({ store.networks[$0] }) {
@@ -30,57 +34,62 @@ struct NetworkDetailView: View {
     private func content(_ network: TrackedNetwork) -> some View {
         let reading = network.latest
         let quality = SignalQuality(rssi: reading.rssi)
+        let verdict = NetworkVerdict(reading, isOwn: checkups.isOwn(ssid: network.revealedSSID ?? reading.ssid))
 
         return SpectraList {
             Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 6) {
-                        Text(network.revealedSSID ?? reading.displayName)
-                            .font(.title2.weight(.semibold))
-                            .italic(reading.ssid == nil && network.revealedSSID == nil)
-                        if network.revealedSSID != nil {
-                            Image(systemName: "eye.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(SpectraStyle.accentText)
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("\(reading.rssi)")
-                            .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
-                            .contentTransition(.numericText())
-                        Text("dBm").font(.title3).foregroundStyle(.secondary)
-                        Spacer()
-                        Text(network.isInRange ? quality.label : "Out of range")
-                            .font(.headline)
-                            .foregroundStyle(network.isInRange ? quality.color : .secondary)
-                    }
-                    Text("avg \(network.averageRSSI) · min \(network.weakestRSSI) · max \(network.strongestRSSI)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    SignalHistoryChart(samples: network.samples, color: quality.color)
-                        .frame(height: 140)
-                }
-                .padding(.vertical, 6)
-                .animation(.default, value: reading.rssi)
+                header(network, verdict)
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+
+            if let ssid = network.revealedSSID ?? reading.ssid {
+                Edition.NetworkConnection(ssid: ssid, hidden: reading.ssid == nil, method: reading.auth.joinMethod)
             }
 
-            if !notes(for: network).isEmpty {
+            let notes = notes(for: network)
+            if !notes.isEmpty {
                 Section("Notes") {
-                    ForEach(notes(for: network), id: \.text) { note in
+                    ForEach(notes, id: \.text) { note in
                         Label {
                             Text(note.text)
+                                .accessibilityLabel(Text(verbatim: "\(note.weight.label): \(note.text)"))
                         } icon: {
-                            Image(systemName: note.isWarning ? "exclamationmark.triangle.fill" : "info.circle.fill")
-                                .foregroundStyle(note.isWarning ? SpectraStyle.caution : SpectraStyle.accentText)
+                            FindingMark(note.weight.sign)
                         }
                         .font(.subheadline)
                     }
                 }
             }
 
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("\(reading.rssi)")
+                            .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
+                            .contentTransition(.numericText())
+                        Text("dBm").font(.title3).foregroundStyle(SpectraStyle.secondaryText)
+                        Spacer()
+                        Text(network.isInRange ? quality.label : "Out of range")
+                            .font(.headline)
+                            .foregroundStyle(network.isInRange ? quality.color : SpectraStyle.secondaryText)
+                    }
+                    Text("avg \(network.averageRSSI) · min \(network.weakestRSSI) · max \(network.strongestRSSI) dBm")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(SpectraStyle.secondaryText)
+                    SignalHistoryChart(samples: network.samples, color: quality.color)
+                        .frame(height: 140)
+                }
+                .padding(.vertical, 6)
+                .animation(.default, value: reading.rssi)
+            } header: {
+                Text("Signal")
+            } footer: {
+                SignalFootnote()
+            }
+
             Section("Identity") {
-                InfoRow("Name", value: network.revealedSSID ?? reading.displayName)
                 if network.revealedSSID != nil {
                     InfoRow("Broadcast name", value: String(localized: "Hidden"))
                 }
@@ -143,10 +152,6 @@ struct NetworkDetailView: View {
                 InfoRow("WPS", value: reading.capabilities.contains(.wps) ? String(localized: "On") : String(localized: "Off"))
             }
 
-            if let ssid = network.revealedSSID ?? reading.ssid {
-                Edition.NetworkConnection(ssid: ssid, hidden: reading.ssid == nil, method: reading.auth.joinMethod)
-            }
-
             // Clients (stations associated with this AP).
             if !network.clients.isEmpty {
                 Section {
@@ -160,7 +165,8 @@ struct NetworkDetailView: View {
                 } header: {
                     Text("\(network.clients.count) clients")
                 } footer: {
-                    Text("Devices connected to this network, found through promiscuous-mode frame capture on the sensor.")
+                    Text("Devices connected to this network. The sensor finds them by listening to the air.")
+                        .footerText()
                 }
             }
 
@@ -172,7 +178,8 @@ struct NetworkDetailView: View {
                 } header: {
                     Text("Traffic")
                 } footer: {
-                    Text("Data frames seen during the promiscuous-mode capture window. A high bitrate may indicate streaming (cameras, microphones).")
+                    Text("How much data the sensor heard while it listened. A high rate may mean that a camera or a microphone is streaming.")
+                        .footerText()
                 }
             }
 
@@ -185,7 +192,8 @@ struct NetworkDetailView: View {
                 }
             }
         }
-        .navigationTitle(network.revealedSSID ?? reading.displayName)
+        // The name is under the stage.
+        .navigationTitle(reading.bssid.description)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $decoding) { capture in
             PcapView(capture: capture)
@@ -194,6 +202,84 @@ struct NetworkDetailView: View {
         .summaryButton(isShown: lookup != nil, subject: { .wifi(bssid: network.latest.bssid.description) })
         .onDisappear { link.stopRawCapture() }
         .task { await wifi.refresh() }
+    }
+
+    // MARK: Header
+
+    /// The picture, what the network is, what to think of it and what to do: enough without scrolling.
+    private func header(_ network: TrackedNetwork, _ verdict: NetworkVerdict) -> some View {
+        let reading = network.latest
+        let vendor = network.vendorInfo
+        let maker = [vendor?.deviceName, vendor?.manufacturer, OUIDatabase.lookup(bytes: reading.bssid.bytes)].compactMap(\.self).first { !$0.isEmpty }
+        let about = [maker, reading.capabilities.generation].compactMap(\.self).filter { $0 != "—" }.joined(separator: " · ")
+        var marks: [(Text, CheckupWeight?)] = [
+            (Text(verbatim: Units.gigahertz(reading.band.gigahertz)), nil),
+            (Text(verbatim: reading.auth.name), verdict.kind == .settings ? nil : verdict.weight),
+        ]
+        if network.revealedSSID != nil { marks.append((Text("Hidden name"), nil)) }
+        return VStack(spacing: 0) {
+            DeviceStage(art: .router, weight: verdict.weight, scanning: false)
+            Text(network.revealedSSID ?? reading.displayName)
+                .font(.title.weight(.bold))
+                .italic(reading.ssid == nil && network.revealedSSID == nil)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                // Over the last of the reflection, which has all but faded by then.
+                .padding(.top, -10)
+            if !about.isEmpty {
+                Text(about)
+                    .font(.subheadline)
+                    .foregroundStyle(SpectraStyle.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
+            StageMarks(words: marks)
+            VStack(spacing: 4) {
+                Text("\(Text(Image(systemName: verdict.sign.symbol)).foregroundStyle(verdict.sign.color)) \(verdict.title)")
+                    .font(.headline)
+                if let advice = verdict.advice {
+                    Text(advice)
+                        .font(.subheadline)
+                        .foregroundStyle(SpectraStyle.secondaryText)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 8)
+            .padding(.top, 14)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: [verdict.weight?.label, verdict.title, verdict.advice].compactMap(\.self).joined(separator: ". ")))
+            actions(network)
+                .padding(.top, 16)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func actions(_ network: TrackedNetwork) -> some View {
+        let bssid = network.latest.bssid.description
+        let name = network.revealedSSID ?? network.latest.ssid
+        let isWatched = watchList.isWatched(bssid)
+        // Side by side, or one under another when the text is too large for a half of the width.
+        let row = typeSize.needsRoom ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return row {
+            // A saved network is not on the air to be noticed.
+            if snapshot == nil {
+                StageAction(title: isWatched ? "Stop watching" : "Watch network", symbol: isWatched ? "star.fill" : "star") {
+                    watchList.toggle(bssid)
+                }
+            }
+            StageAction(title: copied ? "Copied" : name == nil ? "Copy BSSID" : "Copy name", symbol: copied ? "checkmark" : "doc.on.doc") {
+                UIPasteboard.general.string = name ?? bssid
+                copied = true
+            }
+            .task(id: copied) {
+                guard copied else { return }
+                try? await Task.sleep(for: .seconds(2))
+                copied = false
+            }
+        }
     }
 
     /// What the ✨ button asks: this one network by name and BSSID, so the assistant's Wi‑Fi list puts it first,
@@ -214,7 +300,7 @@ struct NetworkDetailView: View {
                         Text("Capturing on channel \(channel)…")
                         Text("\(link.rawFrameCount) frames · \(captureBytes(link.rawByteCount))")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                 }
                 Button(role: .destructive) {
@@ -263,6 +349,7 @@ struct NetworkDetailView: View {
                     Text("Some frames were dropped on the way over Bluetooth, so there are gaps.")
                 }
             }
+            .footerText()
         }
     }
 
@@ -291,36 +378,29 @@ struct NetworkDetailView: View {
 
     private struct Note {
         var text: String
-        var isWarning = true
+        var weight = CheckupWeight.soon
     }
 
+    /// What the verdict does not say: which settings weaken the protection, and what is good to know.
     private func notes(for network: TrackedNetwork) -> [Note] {
         let reading = network.latest
         var notes: [Note] = []
-        switch reading.auth.strength {
-        case .none:
-            notes.append(Note(text: String(localized: "Open network: traffic is not encrypted, anyone nearby can read it.")))
-        case .weak:
-            notes.append(Note(text: String(localized: "\(reading.auth.name) is obsolete and can be broken in minutes.")))
-        default:
-            break
-        }
-        if reading.capabilities.contains(.wps) {
+        if NetworkVerdict.hasWPS(reading) {
             notes.append(Note(text: String(localized: "WPS is on. Its PIN method is a known weak point; turn it off if this is your router.")))
         }
-        if reading.groupCipher == .tkip || reading.pairwiseCipher == .tkip {
+        if NetworkVerdict.hasTKIP(reading) {
             notes.append(Note(text: String(localized: "TKIP is enabled for old devices and weakens the whole network.")))
         }
         if reading.bssid.isLocallyAdministered {
             notes.append(Note(
                 text: String(localized: "Randomised address: usually a phone hotspot, a guest network or a mesh node."),
-                isWarning: false
+                weight: .tip
             ))
         }
         if network.revealedSSID != nil {
             notes.append(Note(
-                text: String(localized: "Hidden SSID revealed from a probe response or association frame — the AP hides its name from beacons."),
-                isWarning: false
+                text: String(localized: "This network hides its name. The sensor heard it when a device was connecting."),
+                weight: .tip
             ))
         }
         return notes
@@ -350,23 +430,46 @@ struct SignalHistoryChart: View {
         }
         .chartYScale(domain: -100 ... -20)
         .chartYAxis {
-            AxisMarks(position: .leading, values: [-90, -70, -50, -30])
+            AxisMarks(position: .leading, values: [-90, -70, -50, -30]) { _ in
+                AxisGridLine()
+                AxisValueLabel().foregroundStyle(SpectraStyle.secondaryText)
+            }
         }
+        .spokenSignal(samples.map(\.rssi))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine()
                 // Anchored at the trailing edge so the newest label, right
                 // at the end of the plot, is not clipped.
                 AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute().second(), anchor: .topTrailing)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .overlay {
             if samples.count < 2 {
                 Text("The graph fills in as scans come in")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
+    }
+}
+
+/// What the numbers of a signal mean, for those who never met them.
+struct SignalFootnote: View {
+    var body: some View {
+        Text("dBm is how strong the signal is. The closer to zero, the better: −50 is strong, −80 is weak.")
+            .footerText()
+    }
+}
+
+extension View {
+    /// The chart as one phrase: VoiceOver would read each stretch of it as numbers without a meaning.
+    func spokenSignal(_ values: [Int]) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Signal"))
+            .accessibilityValue(Text("Now \(values.last ?? 0) dBm, from \(values.min() ?? 0) to \(values.max() ?? 0)"))
+            .accessibilityHidden(values.count < 2)
     }
 }
 
@@ -386,7 +489,7 @@ private struct CaptureHandshakeRow: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(on ? SpectraStyle.accentText.opacity(0.18) : Color.secondary.opacity(0.12), in: Capsule())
-                    .foregroundStyle(on ? SpectraStyle.accentText : Color.secondary)
+                    .foregroundStyle(on ? SpectraStyle.accentText : SpectraStyle.secondaryText)
             }
         }
     }

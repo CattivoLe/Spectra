@@ -20,7 +20,7 @@ struct ChannelsView: View {
                     ContentUnavailableView(
                         "Nothing on the air yet",
                         systemImage: "waveform.path",
-                        description: Text("Channel use is drawn from the networks the sensor finds.")
+                        description: Text("Channel use is drawn from the networks the sensor finds.").foregroundStyle(SpectraStyle.secondaryText)
                     )
                     .listRowBackground(Color.clear)
                 }
@@ -32,7 +32,8 @@ struct ChannelsView: View {
                     } header: {
                         Text(Units.gigahertz(2.4))
                     } footer: {
-                        Text("Each hump is one network: its width is the channels it covers, its height how loud it is here.")
+                        Text("Each hump is one network: its width is the channels it covers, its height how strong the signal is here, in dBm.")
+                            .footerText()
                     }
 
                     recommendation
@@ -63,6 +64,7 @@ struct ChannelsView: View {
             Text(Units.gigahertz(5))
         } footer: {
             Text("Heard by an ESP32-C5 sensor. The Cardputer and the WROOM-32 hear 2.4 GHz only.")
+                .footerText()
         }
         let best = ChannelAdvisor.recommendationFiveGHz(from: five)
         Section {
@@ -87,7 +89,7 @@ struct ChannelsView: View {
                 Text("Quietest channel here").font(.headline)
                 Text(detail)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .padding(.vertical, 4)
@@ -106,7 +108,7 @@ struct ChannelsView: View {
                     Text("Quietest channel here").font(.headline)
                     Text("Of the non-overlapping channels 1, 6 and 11, this one meets the least interference. Set it on your router if you control one.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
             .padding(.vertical, 4)
@@ -132,7 +134,7 @@ private struct ChannelRow: View {
                 .tint(level < 0.6 ? SpectraStyle.accentText : SpectraStyle.caution)
             Text(onChannel.isEmpty ? "—" : "\(onChannel.count)")
                 .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SpectraStyle.secondaryText)
                 .frame(width: 24, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
@@ -146,6 +148,8 @@ struct ChannelSpectrumChart: View {
     var band: Band = .twoPointFourGHz
 
     @Environment(\.colorScheme) private var scheme
+    /// Of the whole chart; until it is laid out, about that of a phone.
+    @State private var size = CGSize(width: 330, height: 240)
 
     private static let floor = -100.0
 
@@ -179,24 +183,35 @@ struct ChannelSpectrumChart: View {
         }
     }
 
+    private static let nameWidth: CGFloat = 150
+
     /// Names on the loudest few humps, skipping any that would land on a
     /// label already placed; labelling them all is unreadable.
     private var peaks: [Peak] {
-        var placed: [Peak] = []
-        for reading in readings where placed.count < 6 {
+        let all = readings.map { reading in
             let span = reading.occupiedChannels
-            let peak = Peak(
+            return Peak(
                 key: reading.bssid.description,
                 name: reading.displayName,
                 x: (span.lowerBound + span.upperBound) / 2,
                 y: Double(reading.rssi)
             )
-            let crowded = placed.contains { abs($0.x - peak.x) < 2.5 && abs($0.y - peak.y) < 8 }
-            if !crowded {
-                placed.append(peak)
-            }
         }
-        return placed
+        // Without the numbers on the two axes.
+        let plot = CGSize(width: max(1, size.width - 30), height: max(1, size.height - 20))
+        let domain = channelDomain
+        let font = UIFont.preferredFont(forTextStyle: .caption2)
+        let boxes = all.map { peak in
+            let text = (peak.name as NSString).size(withAttributes: [.font: font])
+            let width = min(text.width, Self.nameWidth) + 8
+            let height = text.height * (text.width > Self.nameWidth ? 2 : 1)
+            let x = (peak.x - domain.lowerBound) / (domain.upperBound - domain.lowerBound) * plot.width
+            let y = (ceiling - peak.y) / (ceiling - Self.floor) * plot.height
+            // A name near the edge is moved inside the plot.
+            let left = max(0, min(x - width / 2, plot.width - width))
+            return CGRect(x: left, y: y - height, width: width, height: height)
+        }
+        return LabelBoxes.kept(boxes, limit: 6, gap: 3).map { all[$0] }
     }
 
     /// Top of the signal axis: just above the loudest network, leaving room
@@ -256,13 +271,13 @@ struct ChannelSpectrumChart: View {
             ForEach(peaks) { peak in
                 PointMark(x: .value("Channel", peak.x), y: .value("Signal", peak.y))
                     .symbolSize(0)
-                    .annotation(position: .top, spacing: 2) {
+                    .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .plot), y: .automatic)) {
                         Text(peak.name)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
-                            .frame(maxWidth: 150)
+                            .frame(maxWidth: Self.nameWidth)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4)
                             .background(.background.opacity(0.7), in: .rect(cornerRadius: 4))
@@ -281,11 +296,19 @@ struct ChannelSpectrumChart: View {
             AxisMarks(values: channelMarks) { _ in
                 AxisGridLine()
                 // Under its line: by default the number starts at it, and the last one is cut.
-                AxisValueLabel(anchor: .top)
+                AxisValueLabel(anchor: .top).foregroundStyle(SpectraStyle.secondaryText)
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading, values: signalMarks)
+            AxisMarks(position: .leading, values: signalMarks) { _ in
+                AxisGridLine()
+                AxisValueLabel().foregroundStyle(SpectraStyle.secondaryText)
+            }
         }
+        .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
+        // VoiceOver would read every point of every hump.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Channels"))
+        .accessibilityValue(readings.prefix(6).map { "\($0.displayName), \(String(localized: "Channel \($0.channel)")), \(String(localized: "\($0.rssi) dBm"))" }.joined(separator: "; "))
     }
 }

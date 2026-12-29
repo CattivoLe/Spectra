@@ -1,19 +1,22 @@
 #!/bin/zsh
-# App Store screenshots of the Store edition, Russian and English, dark mode, one after the other.
+# App Store screenshots of the Store edition, Russian and English, dark mode. Built once; the two sizes are shot at the
+# same time.
 #   6.3 — iPhone 17 Pro, 1206x2622: the required "iPhone with Dynamic Island
 #         (medium display)" slot in App Store Connect.
 #   6.9 — iPhone 17 Pro Max, 1320x2868: the optional large-display slot.
 # Usage: Tools/screenshots.sh [6.3|6.9|all]   (default: all)
 # Output: fastlane/screenshots/{ru,en-US}/<size>-<n>-<name>.png, and the review
 # screenshot of the Pro purchase in fastlane/iap/{ru,en-US}/review-<size>.png.
-# What the app shows is made up (ScreenshotDemo); the speed test and certificates are real.
-# The assistant's text is written anew each time: read 4-assistant before using it.
+# What the app shows is made up (ScreenshotDemo); the map and the price of Pro come from Apple.
+# The App Store takes ten pictures a size, in the order of the file names: Hotel or rental comes first.
 set -e
 cd "$(dirname "$0")/.."
 xcodegen generate >/dev/null
 OUT="$PWD/fastlane/screenshots"
 IAP="$PWD/fastlane/iap"
 mkdir -p "$OUT"
+xcodebuild build-for-testing -quiet -project Spectra.xcodeproj -scheme SpectraScreenshots \
+  -destination "generic/platform=iOS Simulator" -derivedDataPath build/screenshots ARCHS="$(uname -m)"
 
 shoot() {
   local SIZE=$1 TYPE=$2
@@ -32,7 +35,7 @@ shoot() {
     xcrun simctl uninstall "$UDID" cattivole.probelab 2>/dev/null || true
     echo "== $SIZE $LANG"
     TEST_RUNNER_SHOT_DIR="$OUT" TEST_RUNNER_SHOT_LANG="$LANG" TEST_RUNNER_SHOT_PREFIX="$SIZE-" \
-      xcodebuild test -project Spectra.xcodeproj -scheme SpectraScreenshots -destination "id=$UDID" \
+      xcodebuild test-without-building -project Spectra.xcodeproj -scheme SpectraScreenshots -destination "id=$UDID" \
       -derivedDataPath build/screenshots \
       | grep -E "error:|Test Suite .* (passed|failed)|TEST (SUCCEEDED|FAILED)" || true
     # The Pro sheet goes to the purchase, not to the app's page.
@@ -46,7 +49,7 @@ shoot() {
 case ${1:-all} in
   6.3) shoot 6.3 iPhone-17-Pro ;;
   6.9) shoot 6.9 iPhone-17-Pro-Max ;;
-  all) shoot 6.3 iPhone-17-Pro; shoot 6.9 iPhone-17-Pro-Max ;;
+  all) shoot 6.3 iPhone-17-Pro & shoot 6.9 iPhone-17-Pro-Max & wait ;;
   *) echo "usage: $0 [6.3|6.9|all]"; exit 1 ;;
 esac
 ls -1 "$OUT"/*/

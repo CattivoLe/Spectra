@@ -14,18 +14,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.GppBad
-import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +39,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -51,10 +46,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import cattivole.spectra.core.DangerScale
+import cattivole.spectra.core.FindingSign
 import cattivole.spectra.core.LinkInspection
 import cattivole.spectra.core.LinkInspector
 import cattivole.spectra.core.QrPayload
 import cattivole.spectra.core.SiteReport
+import cattivole.spectra.core.sign
 import cattivole.spectra.platform.SiteProbe
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -127,28 +125,6 @@ private fun LinkInspection.Verdict.advice(): String = when (this) {
     LinkInspection.Verdict.CAUTION -> "One thing about this address deserves a second look before you open it."
     LinkInspection.Verdict.SUSPICIOUS -> "Several things about this address are typical of phishing. Do not enter passwords or card numbers."
     LinkInspection.Verdict.DANGEROUS -> "Do not open this link and do not enter anything on it."
-}
-
-private fun LinkInspection.Verdict.icon(): ImageVector = when (this) {
-    LinkInspection.Verdict.NO_FLAGS -> Icons.Rounded.VerifiedUser
-    LinkInspection.Verdict.CAUTION -> Icons.Rounded.Info
-    LinkInspection.Verdict.SUSPICIOUS -> Icons.Rounded.GppMaybe
-    LinkInspection.Verdict.DANGEROUS -> Icons.Rounded.GppBad
-}
-
-@Composable
-private fun LinkInspection.Verdict.color(): Color = when (this) {
-    LinkInspection.Verdict.NO_FLAGS -> Spectra.colors.success
-    LinkInspection.Verdict.CAUTION -> Spectra.colors.warning
-    LinkInspection.Verdict.SUSPICIOUS -> Spectra.colors.warning
-    LinkInspection.Verdict.DANGEROUS -> Spectra.colors.danger
-}
-
-@Composable
-private fun LinkInspection.Severity.color(): Color = when (this) {
-    LinkInspection.Severity.INFO -> MaterialTheme.colorScheme.outline
-    LinkInspection.Severity.CAUTION -> Spectra.colors.warning
-    LinkInspection.Severity.DANGER -> Spectra.colors.danger
 }
 
 /** The finding in the reader's words. Brand names are translated on their own. */
@@ -276,7 +252,7 @@ fun LinkCheckScreen(model: cattivole.spectra.SpectraModel, nav: Navigator) {
                     if (!narrow) Text(tr("Paste"), modifier = Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.weight(1f))
-                FilledTonalButton(
+                Button(
                     onClick = {
                         checked = text
                         focus.clearFocus()
@@ -356,7 +332,7 @@ fun LinkCheckScreen(model: cattivole.spectra.SpectraModel, nav: Navigator) {
                                         ListRow(
                                             title = tr("Final address"),
                                             subtitle = final.site.ifEmpty { final.link },
-                                            leading = { IconTile(final.verdict.icon(), final.verdict.color(), size = 32.dp) },
+                                            leading = { FindingMark(final.verdict.sign, size = 22.dp) },
                                         )
                                     }
                                 }
@@ -394,16 +370,7 @@ private fun FindingLine(finding: LinkInspection.Finding) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            when (finding.severity) {
-                LinkInspection.Severity.DANGER -> Icons.Rounded.GppBad
-                LinkInspection.Severity.CAUTION -> Icons.Rounded.Warning
-                LinkInspection.Severity.INFO -> Icons.Rounded.Info
-            },
-            contentDescription = null,
-            tint = finding.severity.color(),
-            modifier = Modifier.size(20.dp),
-        )
+        FindingMark(finding.sign, label = DangerScale.link(finding.severity).title().takeIf { finding.sign != FindingSign.FINE })
         Text(finding.shown(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }
@@ -412,7 +379,7 @@ private fun LazyListScope.inspectionCards(inspection: LinkInspection, key: Strin
     val verdict = inspection.verdict
     freeCard("verdict-$key") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            RingMark(verdict.icon(), verdict.color(), size = 52.dp)
+            FindingMark(verdict.sign, size = 40.dp)
             Column(Modifier.weight(1f)) {
                 Text(tr(verdict.title()), style = MaterialTheme.typography.titleLarge)
                 Text(tr(verdict.advice()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

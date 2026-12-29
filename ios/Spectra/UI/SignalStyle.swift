@@ -27,7 +27,7 @@ enum SignalQuality {
     var color: Color {
         switch self {
         case .excellent, .good, .fair: SpectraStyle.accentText
-        case .weak, .poor: .secondary
+        case .weak, .poor: SpectraStyle.secondaryText
         }
     }
 
@@ -44,7 +44,7 @@ struct SignalGlyph: View {
 
     var body: some View {
         Image(systemName: "wifi", variableValue: inRange ? SignalQuality.fraction(rssi: rssi) : 0)
-            .foregroundStyle(inRange ? SignalQuality(rssi: rssi).color : .secondary)
+            .foregroundStyle(inRange ? SignalQuality(rssi: rssi).color : SpectraStyle.secondaryText)
             .symbolRenderingMode(.hierarchical)
     }
 }
@@ -94,15 +94,6 @@ extension AccessPointReading {
         case .fair, .strong: "lock.fill"
         }
     }
-
-    var securityColor: Color {
-        switch auth.strength {
-        case .none: SpectraStyle.caution
-        case .weak: SpectraStyle.alertText
-        case .fair: .secondary
-        case .strong: SpectraStyle.accentText
-        }
-    }
 }
 
 /// Frequencies in the reader's own notation ("2,4 ГГц" in Russian).
@@ -118,24 +109,18 @@ nonisolated enum Units {
     }
 }
 
-// MARK: - Risk
+/// A level in a row of a list: a bare number would not say what it measures.
+struct SignalLevel: View {
+    var rssi: Int
+    var font = Font.callout.monospacedDigit()
 
-extension RiskLevel {
-    var color: Color {
-        switch self {
-        case .high: SpectraStyle.alertText
-        case .medium: SpectraStyle.caution
-        case .low: .secondary
-        case .info: .gray
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text("\(rssi)").font(font)
+            Text("dBm").font(.caption2).foregroundStyle(SpectraStyle.secondaryText)
         }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .high: "exclamationmark.shield.fill"
-        case .medium: "exclamationmark.triangle.fill"
-        case .low: "info.circle.fill"
-        case .info: "info.circle"
-        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(rssi) dBm")
     }
 }

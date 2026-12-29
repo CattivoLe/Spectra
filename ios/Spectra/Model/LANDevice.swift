@@ -178,6 +178,17 @@ final class LANDevice: Identifiable {
         )
     }
 
+    /// What the screens call this kind of device, in the reader's language.
+    var kinds: [String] {
+        [isGateway ? String(localized: "Gateway") : nil, notable?.title].compactMap { $0 }
+    }
+
+    /// The search of the LAN tab. Every word a row shows has to be found.
+    func matches(_ query: String) -> Bool {
+        ([ipAddress, displayName, macAddress?.description, manufacturer, identity.label].compactMap { $0 } + kinds)
+            .contains { $0.localizedStandardContains(query) }
+    }
+
     var manufacturer: String? {
         guard let mac = macAddress, !mac.isRandomized else { return nil }
         return mac.manufacturer ?? SuspiciousOUI.names[mac.oui.uppercased()]

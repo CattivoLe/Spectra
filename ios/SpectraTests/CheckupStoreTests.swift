@@ -287,6 +287,15 @@ struct CheckupStoreTests {
         #expect(store.known(CheckupNetwork(ssid: "Example Guest", gateway: router))?.own == false)
     }
 
+    @Test func aNetworkIsOwnOnlyAfterThePersonSaidSo() {
+        let store = CheckupStore(file: file)
+        #expect(!store.isOwn(ssid: "Example Home"))
+        store.answer(own: true, for: CheckupNetwork(ssid: "Example Home", gateway: "AA:BB:CC:00:00:01"))
+        store.answer(own: false, for: CheckupNetwork(ssid: "Example Cafe", gateway: "AA:BB:CC:00:00:02"))
+        #expect(store.isOwn(ssid: "Example Home"))
+        #expect(!store.isOwn(ssid: "Example Cafe") && !store.isOwn(ssid: "Example") && !store.isOwn(ssid: nil))
+    }
+
     @Test func networkKnownBySubnetAloneIsNotRemembered() {
         let store = CheckupStore(file: file)
         var facts = Sample.facts([Sample.host(trust: .unknown)])

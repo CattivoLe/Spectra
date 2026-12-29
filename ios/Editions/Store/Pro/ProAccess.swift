@@ -64,6 +64,8 @@ final class ProAccess {
 
     private(set) var status: ProStatus = .free
     private(set) var product: Product?
+    /// The price is on its way: not yet a reason to say that the App Store is not reachable.
+    private(set) var isAskingPrice = false
     private(set) var purchasing = false
     private(set) var restoring = false
     /// The last purchase or restore went wrong; the paywall shows it.
@@ -117,7 +119,10 @@ final class ProAccess {
     /// Asks the App Store again: the product, the entitlements and the original purchase.
     func refresh() async {
         if product == nil {
-            product = try? await Product.products(for: [Self.productID]).first
+            isAskingPrice = true
+            // Another question may have been answered meanwhile.
+            if let answer = try? await Product.products(for: [Self.productID]).first { product = answer }
+            isAskingPrice = false
         }
         var owned = false
         var family = false

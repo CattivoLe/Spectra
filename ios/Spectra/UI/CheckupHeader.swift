@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Where the checkup leads from the Assistant tab. A type of its own: a checkup's id is a UUID, and so is a summary's.
+/// Where the checkup leads from the Checkup tab. A type of its own: a checkup's id is a UUID, and so is a summary's.
 enum CheckupRoute: Hashable {
     /// `result` is the last checkup, whichever that is by then.
     case preparation, result, history
@@ -36,7 +36,7 @@ nonisolated enum AwaitedResult {
     }
 }
 
-/// What a tapped reminder does on the Assistant tab.
+/// What a tapped reminder does on the Checkup tab.
 nonisolated enum ReminderLanding {
     /// The last result, with only the tab behind it.
     case result
@@ -62,11 +62,11 @@ nonisolated enum ReminderLanding {
 
     /// The window is closed: whether the tab itself is still wanted. Whoever has opened something else meanwhile stays there.
     static func isStillWanted(from opened: NavigationPath, now path: NavigationPath, on tab: RootView.Tab?) -> Bool {
-        path == opened && tab == .assistant
+        path == opened && tab == .checkup
     }
 }
 
-/// The checkup at the top of the Assistant tab: the scene and the card under it, as the first sections of the list.
+/// The checkup at the top of the Checkup tab: the scene and the card under it, as the first sections of the list.
 struct CheckupHeader: View {
     @Binding var path: NavigationPath
 
@@ -108,7 +108,7 @@ struct CheckupHeader: View {
                         .tint(SpectraStyle.accentText)
                     Text(CheckupTexts.step(runner.step))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 .padding(.vertical, 4)
             } else if let checkup = store.latest, let line = lastLine(checkup) {
@@ -173,12 +173,18 @@ struct CheckupHeader: View {
                             .multilineTextAlignment(.leading)
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(SpectraStyle.secondaryText)
                     }
                     Text(detail(checkup))
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(SpectraStyle.secondaryText)
                         .multilineTextAlignment(.leading)
+                    if let progress = store.progress(of: checkup) {
+                        Text(CheckupTexts.progress(progress))
+                            .font(.footnote)
+                            .foregroundStyle(SpectraStyle.secondaryText)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
                 .contentShape(.rect)
             }
@@ -188,7 +194,7 @@ struct CheckupHeader: View {
                 Text("No checkup yet").font(.body.weight(.semibold))
                 Text("Your network, connection, Bluetooth and this phone in one go")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -197,6 +203,8 @@ struct CheckupHeader: View {
         let time = CheckupTexts.time(checkup)
         switch CheckupRules.verdict(checkup) {
         case .act, .improve:
+            // The progress says how many are left.
+            if store.progress(of: checkup) != nil { return time }
             return String(localized: "\(time) · to fix: \(CheckupRules.fixes(checkup).count)")
         case .incomplete, .clear:
             return String(localized: "\(time) · checked \(checkup.checkedCount) of \(CheckupBlock.allCases.count)")
@@ -235,9 +243,8 @@ struct CheckupHeader: View {
                 }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(SpectraStyle.accentText)
             .frame(minHeight: 44)
-            .background(.fill.tertiary, in: .capsule)
+            .spectraCapsule(isMain: !runner.isRunning && store.latest == nil)
         }
         // Borderless: in a List row any other style fires together with the words next to it.
         .buttonStyle(.borderless)
@@ -261,11 +268,6 @@ struct CheckupVerdictSign: View {
     var verdict: CheckupVerdict
 
     var body: some View {
-        switch verdict {
-        case .act: Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(SpectraStyle.alertText)
-        case .improve: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SpectraStyle.caution)
-        case .incomplete: Image(systemName: "questionmark.circle.fill").foregroundStyle(.secondary)
-        case .clear: Image(systemName: "checkmark.circle.fill").foregroundStyle(SpectraStyle.accentText)
-        }
+        FindingMark(verdict.sign)
     }
 }

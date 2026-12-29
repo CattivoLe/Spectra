@@ -13,8 +13,7 @@ struct CheckupChecklistView: View {
                 Label {
                     if hasScreenLock { Text("Screen lock is on") } else { Text("Screen lock is off") }
                 } icon: {
-                    Image(systemName: hasScreenLock ? "checkmark" : "exclamationmark.octagon.fill")
-                        .foregroundStyle(hasScreenLock ? SpectraStyle.accentText : SpectraStyle.alertText)
+                    FindingMark(hasScreenLock ? .fine : CheckupRule.screenLockOff.weight.sign)
                 }
             }
         }
@@ -24,6 +23,7 @@ struct CheckupChecklistView: View {
             Text("Check for yourself")
         } footer: {
             Text("The app cannot see these. You set the marks yourself.")
+                .footerText()
         }
     }
 
@@ -37,11 +37,11 @@ struct CheckupChecklistView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: state == .done ? "checkmark.circle.fill" : state == .skip ? "minus.circle" : "circle")
-                    .foregroundStyle(state == .done ? AnyShapeStyle(SpectraStyle.accentText) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(state == .done ? AnyShapeStyle(SpectraStyle.accentText) : AnyShapeStyle(SpectraStyle.secondaryText))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).foregroundStyle(Color.primary)
-                    Text(item.path).font(.footnote).foregroundStyle(Color.secondary)
+                    Text(item.path).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                     Group {
                         switch state {
                         case .done: Text("Done · \((mark?.date ?? .now).formatted(date: .abbreviated, time: .omitted))")
@@ -50,7 +50,7 @@ struct CheckupChecklistView: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(SpectraStyle.secondaryText)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)

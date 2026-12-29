@@ -18,7 +18,7 @@ struct SpotLabel: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(Color.primary.opacity(0.07), in: .rect(cornerRadius: 6))
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(SpectraStyle.secondaryText)
     }
 }
 
@@ -30,7 +30,7 @@ struct FieldRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(field.name).font(.caption).foregroundStyle(.secondary)
+            Text(field.name).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
             Text(field.value).font(.callout).textSelection(.enabled)
             if !spots.isEmpty {
                 FlowLayout(spacing: 8) {
@@ -59,7 +59,7 @@ struct BodySpots: View {
             DisclosureGroup {
                 SpotLinks(spots: spots)
             } label: {
-                Text("Encoded values: \(spots.count)").foregroundStyle(.secondary)
+                Text("Encoded values: \(spots.count)").foregroundStyle(SpectraStyle.secondaryText)
             }
         }
     }
@@ -162,7 +162,7 @@ struct DecodeTextView: View {
                 if let decoded = loaded.decoded {
                     DecodedSections(loaded: loaded, decoded: decoded, prior: [])
                 } else {
-                    Text("There is nothing to open in this text.").foregroundStyle(.secondary)
+                    Text("There is nothing to open in this text.").foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         }
@@ -203,6 +203,7 @@ private struct DecodedSections: View {
             if case .jwt(let token) = decoded.content { TokenRows(token: token) }
         } footer: {
             Text("Decoded on this phone. Nothing is saved or sent.")
+                .footerText()
         }
         switch decoded.content {
         case .jwt(let token):
@@ -221,7 +222,7 @@ private struct DecodedSections: View {
                 Text("Binary data, \(byteCount(bytes.count)).")
                 Text(BodyPreview.hexDump(bytes)).font(.caption2.monospaced()).textSelection(.enabled)
                 if bytes.count > BodyPreview.hexLimit {
-                    Text("The first \(byteCount(BodyPreview.hexLimit)) are shown.").font(.caption).foregroundStyle(.secondary)
+                    Text("The first \(byteCount(BodyPreview.hexLimit)) are shown.").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                 }
             }
         }
@@ -238,7 +239,7 @@ private struct DecodedSections: View {
     private func picture(size: Int64) -> some View {
         if let picture = loaded.picture {
             Image(decorative: picture, scale: 1).resizable().scaledToFit().frame(maxHeight: 480)
-            Text("Image, \(loaded.width) × \(loaded.height), \(byteCount(Int(size)))").font(.caption).foregroundStyle(.secondary)
+            Text("Image, \(loaded.width) × \(loaded.height), \(byteCount(Int(size)))").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
         } else {
             Text("Image, \(byteCount(Int(size))). This phone cannot draw this format.")
         }
@@ -255,11 +256,11 @@ private struct TokenRows: View {
         let validity = token.validity(at: Int64(Date.now.timeIntervalSince1970))
         InfoRow(validity == .expired ? "Expired" : "Valid until") {
             Text(token.expires.map(date) ?? String(localized: "no end date"))
-                .foregroundStyle(validity == .expired ? SpectraStyle.caution : Color.secondary)
+                .foregroundStyle(validity == .expired ? SpectraStyle.caution : SpectraStyle.secondaryText)
         }
         if let notBefore = token.notBefore {
             InfoRow("Not valid before") {
-                Text(date(notBefore)).foregroundStyle(validity == .notYet ? SpectraStyle.caution : Color.secondary)
+                Text(date(notBefore)).foregroundStyle(validity == .notYet ? SpectraStyle.caution : SpectraStyle.secondaryText)
             }
         }
         if let issued = token.issued { InfoRow("Issued", value: date(issued)) }
@@ -268,7 +269,7 @@ private struct TokenRows: View {
         case .missing: warning("This token has no signature.")
         case .unchecked: EmptyView()
         }
-        Text("The signature was not checked: anyone could have written what is inside.").font(.footnote).foregroundStyle(.secondary)
+        Text("The signature was not checked: anyone could have written what is inside.").font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
     }
 
     private func warning(_ text: LocalizedStringKey) -> some View {

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import Spectra
 
@@ -72,5 +73,39 @@ struct InternetAccessTests {
         #expect(ProbeRoute.current(defaults) == .cellular)
         defaults.set(true, forKey: ProbeRoute.vpnKey)
         #expect(ProbeRoute.current(defaults) == .vpn)
+    }
+
+    /// The route after the phone joined these networks in turn, starting from what is saved.
+    private func route(after joined: [NWInterface.InterfaceType?], saved: [String: Bool] = [:]) throws -> ProbeRoute {
+        let suite = "route-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for (key, value) in saved { defaults.set(value, forKey: key) }
+        for type in joined { ProbeRoute.follow(type, defaults: defaults) }
+        return ProbeRoute.current(defaults)
+    }
+
+    @Test func theRouteFollowsTheNetwork() throws {
+        #expect(try route(after: [.wifi]) == .wifi)
+        #expect(try route(after: [.wiredEthernet]) == .wifi)
+        #expect(try route(after: [.cellular]) == .cellular)
+        #expect(try route(after: [.cellular, .wifi]) == .wifi)
+        #expect(try route(after: [.cellular, nil, .wiredEthernet]) == .wifi)
+        // In a lift nothing is known yet.
+        #expect(try route(after: [nil]) == .wifi)
+        #expect(try route(after: [.cellular, nil]) == .cellular)
+    }
+
+    /// Up to 2.3 a Wi-Fi whose name iOS kept back left the mobile network saved, with nothing to tell who chose it.
+    @Test func theMobileNetworkSavedByMistakeIsLeft() throws {
+        #expect(try route(after: [.wifi], saved: [ProbeRoute.cellularKey: true]) == .wifi)
+        #expect(try route(after: [.cellular], saved: [ProbeRoute.cellularKey: true]) == .cellular)
+    }
+
+    @Test func theChosenRouteStays() throws {
+        let mobile = [ProbeRoute.cellularKey: true, ProbeRoute.cellularIsAutomaticKey: false]
+        #expect(try route(after: [.wifi], saved: mobile) == .cellular)
+        #expect(try route(after: [.cellular, .wifi], saved: mobile) == .cellular)
+        #expect(try route(after: [.cellular, .wifi], saved: [ProbeRoute.vpnKey: true]) == .vpn)
     }
 }

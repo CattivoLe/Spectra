@@ -18,7 +18,7 @@ enum CheckupTexts {
         switch weight {
         case .now: String(localized: "Now")
         case .soon: String(localized: "Soon")
-        case .tip: String(localized: "Tip")
+        case .tip: String(localized: "checkup.weight.tip", defaultValue: "Good to know", comment: "How urgent a finding is: nothing has to be done")
         }
     }
 
@@ -84,6 +84,23 @@ enum CheckupTexts {
         }
     }
 
+    /// What another look at one finding came to.
+    static func recheck(_ outcome: CheckupRecheck.Outcome, of rule: CheckupRule) -> String {
+        switch outcome {
+        case .fixed: String(localized: "Fixed")
+        case .partly(let fixed, let all): String(localized: "Fixed on \(fixed) of \(all)")
+        case .still where CheckupRecheck.byMark.contains(rule): String(localized: "Still on the network. If you know this device, mark it as Trusted.")
+        case .still where CheckupRecheck.hidesPassword.contains(rule):
+            String(localized: "Still reachable. Spectra cannot see whether there is a password: if you have set one, hide this action.")
+        case .still: String(localized: "Still there")
+        case .silent: String(localized: "No answer. The device may be off, asleep or no longer on the network.")
+        case .otherNetwork: String(localized: "The phone is on another network now")
+        case .unchecked(let why): String(localized: "Could not check: \(reason(why))")
+        }
+    }
+
+    static func title(_ fix: CheckupFix) -> String { title(fix.action) }
+
     /// Which access to allow, for a block without one.
     static func hint(_ block: CheckupBlock) -> String? {
         switch block {
@@ -91,6 +108,15 @@ enum CheckupTexts {
         case .devices, .forwarding: String(localized: "Allow Local Network in the app's settings: without it devices cannot be found.")
         case .trackers: String(localized: "Allow Bluetooth in the app's settings: without it tags cannot be heard.")
         default: nil
+        }
+    }
+
+    /// Why the network has no name and what follows. In step with nameless in CheckupWords.kt.
+    static func nameless(_ location: CheckupAccess) -> String {
+        switch location {
+        case .denied, .notAsked: String(localized: "iOS names the network only to apps with precise location, and Spectra does not have it. So Spectra will ask about this network again next time.")
+        case .nameOff: String(localized: "The network name is turned off in the app, so Spectra will ask about this network again next time.")
+        case .allowed: String(localized: "The system did not name this network, so Spectra will ask again next time.")
         }
     }
 
@@ -412,6 +438,18 @@ enum CheckupTexts {
         let date = write(Date(milliseconds: since))
         if comparison.fixed.isEmpty, comparison.new.isEmpty, comparison.gone.isEmpty { return String(localized: "No changes since \(date)") }
         return String(localized: "Since the last checkup (\(date)): \(comparison.fixed.count) fixed, \(comparison.new.count) new")
+    }
+
+    /// "Problems: 5 before, 2 left". What cannot be told now is named, so that it is not taken for fixed.
+    static func progress(_ progress: CheckupProgress) -> String {
+        progress.unknown == 0
+            ? String(localized: "Problems: \(progress.found) before, \(progress.left) left")
+            : String(localized: "Problems: \(progress.found) before, \(progress.left) left, \(progress.unknown) not checked")
+    }
+
+    /// Since when it is counted; nil when all of it is of one checkup.
+    static func since(_ progress: CheckupProgress) -> String? {
+        progress.since.map { String(localized: "By the checkups of this network since \(shortDay(Date(milliseconds: $0)))") }
     }
 
     private static func shortDay(_ day: Date) -> String {

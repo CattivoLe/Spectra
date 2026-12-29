@@ -18,6 +18,17 @@ struct AssistantModelsView: View {
     var body: some View {
         NavigationStack {
             SpectraList {
+                if case .blocked(let blocker) = model.selection {
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(blocker.title).font(.headline)
+                            Text(blocker.message).font(.subheadline).foregroundStyle(SpectraStyle.secondaryText)
+                        }
+                        .padding(.vertical, 2)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+
                 AssistantEngineSection()
 
                 if let chat = model.assistantCatalogModel {
@@ -36,6 +47,7 @@ struct AssistantModelsView: View {
                                 Text(AssistantSupport.memoryNote).foregroundStyle(SpectraStyle.caution)
                             }
                         }
+                        .footerText()
                     }
                 }
 
@@ -55,7 +67,7 @@ struct AssistantModelsView: View {
                             HStack {
                                 Text(item.displayName)
                                 Spacer()
-                                Text(Self.size(item.sizeBytes)).font(.footnote).foregroundStyle(.secondary)
+                                Text(Self.size(item.sizeBytes)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                                 Button("Delete", systemImage: "trash", role: .destructive) { remove(item) }
                                     .labelStyle(.iconOnly).buttonStyle(.borderless)
                             }
@@ -65,6 +77,7 @@ struct AssistantModelsView: View {
                         Text("Other models on this phone")
                     } footer: {
                         Text("The assistant no longer uses them. Delete them to free up space.")
+                            .footerText()
                     }
                 }
 
@@ -72,6 +85,7 @@ struct AssistantModelsView: View {
                     Toggle("Download over Wi‑Fi only", isOn: Binding(get: { library.wifiOnly }, set: { model.setWifiOnly($0) }))
                 } footer: {
                     Text("The model is \(Self.size(model.assistantCatalogModel?.sizeBytes ?? 0)). Over mobile data that much may cost money or use up your plan.")
+                        .footerText()
                 }
             }
             .navigationTitle("Engine and model")
@@ -101,9 +115,9 @@ struct AssistantModelsView: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(SpectraStyle.accentText)
                 Text(item.displayName).font(.headline)
                 Spacer()
-                Text(Self.size(item.sizeBytes)).font(.footnote).foregroundStyle(.secondary)
+                Text(Self.size(item.sizeBytes)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
             }
-            Text(LocalizedStringKey(summary)).font(.footnote).foregroundStyle(.secondary)
+            Text(LocalizedStringKey(summary)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
         }
         .swipeActions { Button("Delete", role: .destructive) { remove(item) } }
     }
@@ -156,7 +170,7 @@ private struct AssistantCatalogRow: View {
                             .font(.caption).foregroundStyle(fit == .tooBig ? SpectraStyle.alertText : SpectraStyle.caution)
                     }
                     Spacer(minLength: 4)
-                    Text(AssistantModelsView.size(item.sizeBytes)).font(.footnote).foregroundStyle(.secondary)
+                    Text(AssistantModelsView.size(item.sizeBytes)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
@@ -167,7 +181,7 @@ private struct AssistantCatalogRow: View {
             .accessibilityHint(expanded ? "Hides the details" : "Shows the details")
 
             if expanded {
-                Text(LocalizedStringKey(item.summary)).font(.footnote).foregroundStyle(.secondary)
+                Text(LocalizedStringKey(item.summary)).font(.footnote).foregroundStyle(SpectraStyle.secondaryText)
                 switch fit {
                 case .comfortable: EmptyView()
                 case .tight: Label("This phone will be tight on memory: crashes are possible", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(SpectraStyle.caution)
@@ -196,7 +210,7 @@ private struct AssistantCatalogRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 ProgressView(value: Double(received), total: Double(max(total, 1)))
                 HStack {
-                    Text("\(AssistantModelsView.size(received)) of \(AssistantModelsView.size(total))").font(.caption).foregroundStyle(.secondary)
+                    Text("\(AssistantModelsView.size(received)) of \(AssistantModelsView.size(total))").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                     Spacer()
                     Button("Pause", systemImage: "pause.circle") { library.pause(item) }.labelStyle(.iconOnly)
                     Button("Cancel", systemImage: "xmark.circle") { library.cancel(item) }.labelStyle(.iconOnly)
@@ -206,7 +220,7 @@ private struct AssistantCatalogRow: View {
 
         case .paused:
             HStack {
-                Text("Paused").font(.caption).foregroundStyle(.secondary)
+                Text("Paused").font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                 Spacer()
                 Button("Resume", systemImage: "play.circle") { library.download(item) }
                 Button("Cancel", systemImage: "xmark.circle") { library.cancel(item) }.labelStyle(.iconOnly)
@@ -214,7 +228,7 @@ private struct AssistantCatalogRow: View {
             .buttonStyle(.borderless)
 
         case .verifying:
-            HStack { ProgressView(); Text("Checking the file…").font(.caption).foregroundStyle(.secondary) }
+            HStack { ProgressView(); Text("Checking the file…").font(.caption).foregroundStyle(SpectraStyle.secondaryText) }
 
         case .failed(let message):
             VStack(alignment: .leading, spacing: 4) {
@@ -239,7 +253,7 @@ private struct AssistantEngineSection: View {
                 ForEach(AssistantEngineChoice.allCases, id: \.self) { choice in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title(choice))
-                        Text(detail(choice)).font(.caption).foregroundStyle(.secondary)
+                        Text(detail(choice)).font(.caption).foregroundStyle(SpectraStyle.secondaryText)
                     }
                     .tag(choice)
                 }
@@ -250,14 +264,10 @@ private struct AssistantEngineSection: View {
             Text("Engine")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                switch model.selection {
-                case .ready(let kind):
-                    Text("Summaries are written by \(kind.title).")
-                case .blocked(let blocker):
-                    Text(blocker.message).foregroundStyle(SpectraStyle.caution)
-                }
+                if let engine = model.selection.engine { Text("Summaries are written by \(engine.title).") }
                 Text("Both run on this iPhone: the findings and data never leave it. Apple's model needs no download but reads less data at once and does not support every language.")
             }
+            .footerText()
         }
         .task { model.refreshEngines() }
     }
