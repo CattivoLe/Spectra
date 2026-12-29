@@ -4686,6 +4686,336 @@
         }
       }
     },
+    "This is your own phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это ваш собственный телефон."
+          }
+        }
+      }
+    },
+    "It tried the password from your bait “%@”: somebody has read that file. Find out who could open it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гость пробовал пароль из приманки «%@»: этот файл кто-то прочитал. Проверьте, кто мог его открыть."
+          }
+        }
+      }
+    },
+    "It knows the password of your network “%@”. Change it on the router and everywhere else you use it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гость знает пароль вашей сети «%@». Смените его в роутере и везде, где он ещё используется."
+          }
+        }
+      }
+    },
+    "Tried to sign in. Attempts: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробовал войти. Попыток: %lld."
+          }
+        }
+      }
+    },
+    "Tried to sign in. Attempts: %lld, names: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробовал войти. Попыток: %1$lld, логины: %2$@."
+          }
+        }
+      }
+    },
+    "The trap lets nobody in: there is nothing behind it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка никого не пускает: за ней ничего нет."
+          }
+        }
+      }
+    },
+    "It did not try to sign in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти не пробовал."
+          }
+        }
+      }
+    },
+    "Went through ports within %lld s: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обошёл порты за %1$lld с: %2$@."
+          }
+        }
+      }
+    },
+    "Knocked at ports: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стучался в порты: %@."
+          }
+        }
+      }
+    },
+    "Programs that look for a way in go through ports like that. So do some TVs, routers and home apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Так обходят порты программы, которые ищут, куда войти. Так же делают некоторые телевизоры, роутеры и домашние приложения."
+          }
+        }
+      }
+    },
+    "Passwords it tried: %lld. None is from your baits or saved networks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробовал паролей: %lld. Паролей приманок и сохранённых сетей среди них нет."
+          }
+        }
+      }
+    },
+    "This is your router. Some of them look around the network by themselves.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это ваш роутер. Некоторые роутеры сами осматривают сеть."
+          }
+        }
+      }
+    },
+    "This phone does not know the device. If it is neither yours nor your visitors', change the Wi‑Fi password.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон не знает это устройство. Если оно не ваше и не ваших гостей, смените пароль Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Look for it on the local network": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поискать его в локальной сети"
+          }
+        }
+      }
+    },
+    "Ask the device itself for its name": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить имя у самого устройства"
+          }
+        }
+      }
+    },
+    "question about the name": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вопрос об имени"
+          }
+        }
+      }
+    },
+    "Asking the device for its name…": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваю имя у устройства…"
+          }
+        }
+      }
+    },
+    "The password from your bait “%@” was tried by: %@. Somebody has read that file: find out who could open it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль из приманки «%1$@» пробовали: %2$@. Этот файл кто-то прочитал: проверьте, кто мог его открыть."
+          }
+        }
+      }
+    },
+    "The password of your network “%@” is known to: %@. Change it on the router and everywhere else you use it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль вашей сети «%1$@» знают: %2$@. Смените его в роутере и везде, где он ещё используется."
+          }
+        }
+      }
+    },
+    "Tried to sign in: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробовали войти: %@."
+          }
+        }
+      }
+    },
+    "Nobody tried to sign in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти никто не пробовал."
+          }
+        }
+      }
+    },
+    "Went through the ports: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обходили порты: %@."
+          }
+        }
+      }
+    },
+    "Different guests tried the same password: %@. It can be one person with several devices, or the same program.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Один и тот же пароль пробовали разные гости: %@. Это может быть один человек с несколькими устройствами или одинаковая программа."
+          }
+        }
+      }
+    },
+    "This phone does not know: %@. If they are neither yours nor your visitors', change the Wi‑Fi password.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон не знает: %@. Если это не ваши устройства и не ваших гостей, смените пароль Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Guests: %lld, in the last 24 hours: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гостей: %1$lld, за последние сутки: %2$lld."
+          }
+        }
+      }
+    },
+    "Came back on different days: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приходили в разные дни: %@."
+          }
+        }
+      }
+    },
+    "Came within a minute of each other: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пришли почти одновременно, в пределах минуты: %@."
+          }
+        }
+      }
+    },
+    "The trap is not in range: this is what it told before.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ловушка не рядом: здесь то, что она рассказала раньше."
+          }
+        }
+      }
+    },
+    "Open the guest: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть гостя: %@"
+          }
+        }
+      }
+    },
+    "A sensor set as a trap does not listen for networks. To see them here, connect another one or switch it back to scanning.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сенсор-ловушка не слушает сети. Чтобы видеть их здесь, подключите ещё один сенсор или верните этот к сканированию."
+          }
+        }
+      }
+    },
     "This is a scanner": {
       "localizations": {
         "ru": {

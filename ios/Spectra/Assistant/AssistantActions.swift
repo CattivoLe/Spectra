@@ -37,13 +37,16 @@ struct AssistantActions {
         /// The NVD is asked about the model of the device at "host" and the programs it names. Only those words
         /// go out, never an address. Card steps only.
         case lookUpVulnerabilities = "look_up_vulnerabilities"
-        /// These three run nothing: their button opens a screen of the sniffer, filled in, where the user decides.
+        /// The device itself is asked for its name, so its owner may notice. Card steps only.
+        case askName = "ask_name"
+        /// These run nothing: their button opens a screen, the sniffer's filled in, where the user decides.
         case openRepeat = "open_repeat"
+        case openGuest = "open_guest"
         case openMapLocal = "open_map_local"
         case openTLSHosts = "open_tls_hosts"
 
         /// The step opens a screen instead of running a check.
-        var opensScreen: Bool { [.openRepeat, .openMapLocal, .openTLSHosts].contains(self) }
+        var opensScreen: Bool { [.openRepeat, .openMapLocal, .openTLSHosts, .openGuest].contains(self) }
     }
 
     /// Runs a summary card's step: a bare tool name or a whole call (`{"tool": "scan_ports", "host": …}`), as the
@@ -93,7 +96,8 @@ struct AssistantActions {
         case .expandRedirects: String(localized: "redirects")
         case .repeatRequest: String(localized: "repeated request")
         case .lookUpVulnerabilities: String(localized: "vulnerability lookup")
-        case .openRepeat, .openMapLocal, .openTLSHosts, nil: name
+        case .askName: String(localized: "question about the name")
+        case .openRepeat, .openMapLocal, .openTLSHosts, .openGuest, nil: name
         }
     }
 
@@ -114,7 +118,8 @@ struct AssistantActions {
         case .expandRedirects: String(localized: "Following redirects…")
         case .repeatRequest: String(localized: "Sending the request again…")
         case .lookUpVulnerabilities: String(localized: "Asking the vulnerability database…")
-        case .openRepeat, .openMapLocal, .openTLSHosts, nil: String(localized: "Running \(name)…")
+        case .askName: String(localized: "Asking the device for its name…")
+        case .openRepeat, .openMapLocal, .openTLSHosts, .openGuest, nil: String(localized: "Running \(name)…")
         }
     }
 
@@ -190,7 +195,11 @@ struct AssistantActions {
         case .repeatRequest:
             return await sources.traffic.repeatRequest(decodeArg(argsJSON, keys: ["text"]).flatMap(TrafficRef.init))
 
-        case .openRepeat, .openMapLocal, .openTLSHosts:
+        case .askName:
+            guard case .guest(let sensor, let visitor)? = CardSubjects.decode(decodeArg(argsJSON, keys: ["text"])) else { return "Missing \"text\"." }
+            return await sources.guests.askName(sensor, visitor)
+
+        case .openRepeat, .openMapLocal, .openTLSHosts, .openGuest:
             return "This step opens a screen."
 
         case .scanPorts:

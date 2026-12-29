@@ -32,6 +32,9 @@ final class Edition {
     nonisolated static let absentLicenseGroups: Set<ThirdPartyLicenses.Group> = [.firmware]
 
     let traffic = RecordedTraffic()
+    /// No sensor stands guard here, so nobody comes to one.
+    let guests = GuestSource()
+    nonisolated static let guestBrief = "", guestsBrief = ""
     @ObservationIgnored let pro = ProAccess()
 
     init(wifi: CurrentWiFi) {}
@@ -127,6 +130,7 @@ final class Edition {
     struct SensorModules: View { var body: some View { EmptyView() } }
 
     /// No sensor is a trap here: that takes the network's password.
+    var guardSummary: GuardSummary? { nil }
     struct TrapRow: View {
         var id: String
         var body: some View { EmptyView() }

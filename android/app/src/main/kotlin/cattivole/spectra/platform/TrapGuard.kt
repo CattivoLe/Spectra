@@ -109,6 +109,9 @@ class TrapGuard private constructor(private val app: Context) {
     /** Guests that are asked for their names, by visitor. */
     private val asking = HashMap<String, Boolean>()
 
+    /** The questions still out, so that a card can wait for the answer. */
+    private val questions = HashMap<String, Job>()
+
     /** When the router was asked about a guest: one that does not know is not asked at every knock. */
     private val askedRouter = HashMap<String, Long>()
     private val notices = TrapNotices(app, scope)
@@ -256,17 +259,18 @@ class TrapGuard private constructor(private val app: Context) {
     /** True while a guest is asked for its name, false when nobody answered. */
     fun isAsking(visitor: String): Boolean? = asking[visitor]
 
-    /** Asks the guest itself, too, so it may notice. */
-    fun askName(visitor: TrapVisitor) {
-        if (asking[visitor.id] == true) return
+    /** Asks the guest itself, too, so it may notice. The job ends with the answer kept. */
+    fun askName(visitor: TrapVisitor): Job? {
+        if (asking[visitor.id] == true) return questions[visitor.id]
         asking[visitor.id] = true
         publish()
-        scope.launch {
+        return scope.launch {
             val name = HostNames.ask(app, visitor.ip, directly = true)
             if (name != null) journal.setName(visitor.id, name)
             if (name != null) asking.remove(visitor.id) else asking[visitor.id] = false
+            questions.remove(visitor.id)
             publish()
-        }
+        }.also { if (it.isActive) questions[visitor.id] = it }
     }
 
     fun forgetAsking(visitor: String) {

@@ -33,10 +33,32 @@ struct TrapSensorRow: View {
 }
 
 /// What to say about a trap now.
-private struct TrapState {
+struct TrapState {
     var short: String
     var isGood = false
     var isBad = false
+
+    init(short: String, isGood: Bool = false, isBad: Bool = false) {
+        self.short = short
+        self.isGood = isGood
+        self.isBad = isBad
+    }
+
+    /// All traps in two lines: the one that needs a look speaks for the rest, then one on guard. Nil without traps.
+    static func summary(_ traps: [(state: TrapState, name: String)], guests: Int) -> GuardSummary? {
+        guard let shown = traps.first(where: \.state.isBad) ?? traps.first(where: \.state.isGood) ?? traps.first else { return nil }
+        return GuardSummary(
+            title: shown.state.short, detail: guests > 0 ? String(localized: "Guests: \(guests)") : shown.name,
+            symbol: shown.state.isBad ? "exclamationmark.triangle.fill" : "shield.lefthalf.filled",
+            note: String(localized: "A sensor set as a trap does not listen for networks. To see them here, connect another one or switch it back to scanning.")
+        )
+    }
+
+    static func summary(_ traps: TrapGuard) -> GuardSummary? {
+        let ids = traps.roster.traps.map(\.id)
+        return summary(ids.map { (TrapState(traps, $0), traps.roster.name(of: $0)) },
+                       guests: ids.reduce(0) { $0 + traps.journal.visitors(of: $1).filter { !$0.isOwn }.count })
+    }
 
     init(_ traps: TrapGuard, _ id: String) {
         let status = traps.journal.status(of: id)
@@ -287,6 +309,8 @@ struct TrapView: View {
         .navigationDestination(item: $freshBait) { bait in
             if let status { TrapBaitView(bait: bait, status: status) }
         }
+        // One guest has a card of its own that says as much.
+        .summaryButton(isShown: visitors.filter { !$0.isOwn }.count > 1, subject: { .guests(sensor: id) })
         // An old result of the check says nothing about today.
         .onDisappear { traps.forgetCheck(id) }
         .confirmationDialog("Switch the trap off?", isPresented: $confirmScan, titleVisibility: .visible) {
@@ -346,7 +370,7 @@ private struct TrapVisitorRow: View {
     }
 }
 
-private extension TrapVisitor {
+extension TrapVisitor {
     /// The device of the last scan of the network, when it is that one.
     @MainActor func device(_ lan: LANScanner) -> LANDevice? {
         if let mac, let same = lan.devices.values.first(where: { $0.macAddress?.description == mac }) { return same }
@@ -361,15 +385,24 @@ private extension TrapVisitor {
 
     /// Nil when only its maker or address is known.
     @MainActor func ownName(_ lan: LANScanner, _ names: TrapNames, _ journal: TrapJournal) -> String? {
-        let device = device(lan), kept = journal.name(of: id)
-        if let name = device?.customName ?? names.label(ip: ip, mac: mac, kept: kept) { return name }
-        if let device, ![ip, device.identity.manufacturer, device.manufacturer].contains(device.displayName) { return device.displayName }
-        return kept ?? names.host(ip: ip, mac: mac)
+        knownName(lan, names, journal) ?? journal.name(of: id) ?? names.host(ip: ip, mac: mac)
+    }
+
+    /// The person named it, or a scan of the network has seen it. What it answered when asked for its name does not count.
+    @MainActor func isKnown(_ lan: LANScanner, _ names: TrapNames, _ journal: TrapJournal) -> Bool {
+        knownName(lan, names, journal) != nil || names.host(ip: ip, mac: mac) != nil
+    }
+
+    @MainActor private func knownName(_ lan: LANScanner, _ names: TrapNames, _ journal: TrapJournal) -> String? {
+        let device = device(lan)
+        if let name = device?.customName ?? names.label(ip: ip, mac: mac, kept: journal.name(of: id)) { return name }
+        guard let device, ![ip, device.identity.manufacturer, device.manufacturer].contains(device.displayName) else { return nil }
+        return device.displayName
     }
 }
 
 /// One guest: what it is and all it did.
-private struct TrapVisitorView: View {
+struct TrapVisitorView: View {
     var sensor: String
     var visitor: String
     @Environment(TrapGuard.self) private var traps
@@ -453,6 +486,7 @@ private struct TrapVisitorView: View {
         }
         .navigationTitle(guest.map { $0.isOwn ? String(localized: "This iPhone") : $0.name(lan, names, traps.journal) } ?? visitor)
         .onDisappear { traps.forgetAsking(visitor) }
+        .summaryButton(isShown: guest?.isOwn == false, subject: { .guest(sensor: sensor, visitor: visitor) })
         .navigationBarTitleDisplayMode(.inline)
     }
 }

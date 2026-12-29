@@ -43,7 +43,7 @@ sealed class CardSubject {
     /** Which narrow prompt the model gets for it. */
     abstract val kind: Kind
 
-    enum class Kind { LAN, HOST, BLUETOOTH, WIFI, TRAFFIC, CAPTURE, INTERNET, LINK, REQUEST, ENDPOINT, CONNECTION }
+    enum class Kind { LAN, HOST, BLUETOOTH, WIFI, TRAFFIC, CAPTURE, INTERNET, LINK, REQUEST, ENDPOINT, CONNECTION, GUEST, GUESTS }
 
     data object Lan : CardSubject() {
         override val kind get() = Kind.LAN
@@ -95,6 +95,16 @@ sealed class CardSubject {
     data class Connection(val ref: TrafficRef) : CardSubject() {
         override val kind get() = Kind.CONNECTION
     }
+
+    /** Who came to a sensor that stands guard, by the sensor's id and the visitor's. */
+    data class Guest(val sensor: String, val visitor: String) : CardSubject() {
+        override val kind get() = Kind.GUEST
+    }
+
+    /** Everybody who came to that sensor. */
+    data class Guests(val sensor: String) : CardSubject() {
+        override val kind get() = Kind.GUESTS
+    }
 }
 
 /** How a saved card remembers its subject (in the chat's system-prompt field), so the journal can refresh it. */
@@ -113,6 +123,8 @@ object CardSubjects {
         is CardSubject.Request -> "request:" + subject.ref.text
         is CardSubject.Endpoint -> "endpoint:${subject.session.orEmpty()}|${subject.key}"
         is CardSubject.Connection -> "connection:" + subject.ref.text
+        is CardSubject.Guest -> "guest:${subject.sensor}|${subject.visitor}"
+        is CardSubject.Guests -> "guests:" + subject.sensor
     }
 
     fun decode(text: String): CardSubject? {
@@ -132,6 +144,8 @@ object CardSubjects {
             "request" -> TrafficRef.of(value)?.takeIf { it.index != null }?.let { CardSubject.Request(it) }
             "connection" -> TrafficRef.of(value)?.let { CardSubject.Connection(it) }
             "endpoint" -> value.substringAfter('|', "").takeIf { it.isNotEmpty() }?.let { CardSubject.Endpoint(value.substringBefore('|').ifEmpty { null }, it) }
+            "guest" -> value.split('|').takeIf { it.size == 2 && "" !in it }?.let { CardSubject.Guest(it[0], it[1]) }
+            "guests" -> value.takeIf { it.isNotEmpty() }?.let { CardSubject.Guests(it) }
             else -> null
         }
     }
@@ -205,7 +219,7 @@ object AssistantCards {
         // Recorded traffic, captures and links come from their shelves, not the snapshot: see [traffic],
         // [capture] and [InternetCards.link].
         CardSubject.Traffic, CardSubject.Capture, is CardSubject.Link,
-        is CardSubject.Request, is CardSubject.Endpoint, is CardSubject.Connection,
+        is CardSubject.Request, is CardSubject.Endpoint, is CardSubject.Connection, is CardSubject.Guest, is CardSubject.Guests,
         -> null
     }
 
@@ -269,14 +283,7 @@ object AssistantCards {
             linkFindings(s, found)
             forwardingFindings(host, found)
         }
-        when {
-            !host.portsScanned -> found += CardFinding(CardRisk.INFO, tr("Ports have not been checked yet."))
-            host.allPortsScanned && host.ports.isEmpty() -> found += CardFinding(CardRisk.OK, tr("All 65535 ports checked: none is open."))
-            host.allPortsScanned && host.portRisks.isEmpty() ->
-                found += CardFinding(CardRisk.OK, tr("All 65535 ports checked. Open: %s — nothing risky among them.", host.ports.take(5).joinToString(", ")))
-            host.ports.isEmpty() -> found += CardFinding(CardRisk.OK, tr("No open ports among the usual ones."))
-            host.portRisks.isEmpty() -> found += CardFinding(CardRisk.OK, tr("Open ports: %s — nothing risky among them.", host.ports.take(5).joinToString(", ")))
-        }
+        portFinding(host)?.let { found += it }
         when (host.trust) {
             "trusted" -> found += CardFinding(CardRisk.OK, tr("You marked it as yours."))
             "suspicious" -> Unit // Already first, from hostRisks.
@@ -350,8 +357,21 @@ object AssistantCards {
         }
     }
 
+    /** What the check of its ports came to; null when there are risky ones, which [hostRisks] names. */
+    internal fun portFinding(host: AssistantSnapshot.Host): CardFinding? {
+        val shown = host.ports.take(5).joinToString(", ")
+        return when {
+            !host.portsScanned -> CardFinding(CardRisk.INFO, tr("Ports have not been checked yet."))
+            host.allPortsScanned && host.ports.isEmpty() -> CardFinding(CardRisk.OK, tr("All 65535 ports checked: none is open."))
+            host.allPortsScanned && host.portRisks.isEmpty() -> CardFinding(CardRisk.OK, tr("All 65535 ports checked. Open: %s — nothing risky among them.", shown))
+            host.ports.isEmpty() -> CardFinding(CardRisk.OK, tr("No open ports among the usual ones."))
+            host.portRisks.isEmpty() -> CardFinding(CardRisk.OK, tr("Open ports: %s — nothing risky among them.", shown))
+            else -> null
+        }
+    }
+
     /** What a host's own ports and the user's mark say, most serious first. */
-    private fun hostRisks(host: AssistantSnapshot.Host, withName: Boolean): List<CardFinding> {
+    internal fun hostRisks(host: AssistantSnapshot.Host, withName: Boolean): List<CardFinding> {
         val who = if (withName) "${AssistantDigest.clean(host.name, 30)} (${host.ip}): " else ""
         val found = mutableListOf<CardFinding>()
         if (host.trust == "suspicious") {
@@ -682,7 +702,7 @@ object AssistantCards {
     internal fun step(name: AssistantActions.Name, label: String? = null): CardStep =
         CardStep(name.raw, label ?: AssistantActions.button(name.raw)?.trimEnd('?') ?: name.raw)
 
-    private fun portScan(ip: String, all: Boolean): CardStep =
+    internal fun portScan(ip: String, all: Boolean): CardStep =
         if (all) {
             CardStep("{\"tool\": \"${AssistantActions.Name.SCAN_PORTS.raw}\", \"host\": ${JSONObject.quote(ip)}, \"text\": \"all\"}", tr("Scan every port of %s", ip))
         } else {
@@ -738,6 +758,8 @@ You are the security assistant inside Spectra, an app that inspects the user's o
         CardSubject.Kind.ENDPOINT -> "The subject is one endpoint (a method, a server and a path) an app on the user's phone calls: what it is probably for, how often it is called, how often it fails, how fast it is, and what is wrong, if anything. The app sends it, not the user: never tell the user they pass or expose something. Values are hidden from you on purpose: never guess them. Signing in through headers over an encrypted connection is normal, not a leak."
         CardSubject.Kind.CONNECTION -> "The subject is one network connection an app on the user's phone opened: which service it goes to, whether it is encrypted, what is known about what went through it, and what is wrong, if anything. An app that refuses Spectra's certificate protects itself: that is not a fault. When nothing was read, say the content is unknown; do not guess it."
         CardSubject.Kind.LINK -> "The subject is one link the user may open: whether the address looks like phishing (look-alike names, a brand in the wrong place, free hosting, a link hidden inside a link), what its certificate and the domain's age say, and where its redirects lead. A young domain or certificate is a warning sign, not proof; a clean address does not prove the page is safe."
+        CardSubject.Kind.GUEST -> TrapCards.BRIEF
+        CardSubject.Kind.GUESTS -> TrapOverviewCard.BRIEF
     }
 
     private fun task(action: CardAction): String = when (action) {
@@ -780,6 +802,7 @@ The <web> block holds results of a web search about the subject (its maker and m
         AssistantActions.Name.CHECK_SITE -> "This check read the site's certificate and asked the domain's registry: say what it found about the certificate (who issued it and when, only if the result names them) and how old the domain is, and whether that is a warning sign (phishing sites are usually only days or weeks old). When no certificate was received or the registry has no record, say exactly that: it matters in itself. Never name an issuer, a registrar or a date that is not in the result."
         AssistantActions.Name.EXPAND_REDIRECTS -> "This check followed the link's redirects without opening the page: say where the link really leads and whether the final site differs from the one in the link."
         AssistantActions.Name.REPEAT_REQUEST -> "This check sent the recorded request once more: say whether the answer is the same as the recorded one (status, time, size) and whether the problem is still there. A status of 401 or 403 now can simply mean that the recorded sign-in has expired."
+        AssistantActions.Name.ASK_NAME -> "This check asked the router and the device itself for the device's name: say what it is called and what kind of device that name suggests. The device chooses the name, so it can be made up. When nobody told a name, say only that."
         AssistantActions.Name.SCAN_LAN, AssistantActions.Name.SCAN_WIFI, AssistantActions.Name.SCAN_BLUETOOTH -> "This check scanned again: say only what changed or what is new."
         else -> null
     }

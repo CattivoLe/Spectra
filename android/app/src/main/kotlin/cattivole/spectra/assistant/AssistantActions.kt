@@ -49,13 +49,16 @@ class AssistantActions(val sources: AssistantSources) {
          * out, never an address.
          */
         LOOK_UP_VULNERABILITIES("look_up_vulnerabilities"),
-        /** These three run nothing: their button opens a screen of the sniffer, filled in, where the user decides. */
+        /** The guest of a trap in "text" is asked for its name, so its owner may notice. */
+        ASK_NAME("ask_name"),
+        /** These run nothing: their button opens a screen, the sniffer's filled in, where the user decides. */
         OPEN_REPEAT("open_repeat"),
         OPEN_MAP_LOCAL("open_map_local"),
-        OPEN_TLS_HOSTS("open_tls_hosts");
+        OPEN_TLS_HOSTS("open_tls_hosts"),
+        OPEN_GUEST("open_guest");
 
         /** The step opens a screen instead of running a check. */
-        val opensScreen: Boolean get() = this == OPEN_REPEAT || this == OPEN_MAP_LOCAL || this == OPEN_TLS_HOSTS
+        val opensScreen: Boolean get() = this == OPEN_REPEAT || this == OPEN_MAP_LOCAL || this == OPEN_TLS_HOSTS || this == OPEN_GUEST
 
         companion object {
             fun of(raw: String): Name? = entries.firstOrNull { it.raw == raw }
@@ -152,7 +155,11 @@ class AssistantActions(val sources: AssistantSources) {
                 }
                 lines.joinToString("\n")
             }
-            Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS -> "This step opens a screen."
+            Name.ASK_NAME -> {
+                val guest = argument(argsJson, "text")?.let(CardSubjects::decode) as? CardSubject.Guest ?: return "Missing \"text\"."
+                sources.askName(guest)
+            }
+            Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, Name.OPEN_GUEST -> "This step opens a screen."
             Name.SCAN_PORTS -> {
                 val host = argument(argsJson, "host", "bssid")
                     ?: return "Missing or invalid \"host\". Name an IP address already seen in the LAN hosts list."
@@ -347,7 +354,8 @@ class AssistantActions(val sources: AssistantSources) {
             Name.EXPAND_REDIRECTS -> tr("redirects")
             Name.REPEAT_REQUEST -> tr("repeated request")
             Name.LOOK_UP_VULNERABILITIES -> tr("vulnerability lookup")
-            Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, null -> name
+            Name.ASK_NAME -> tr("question about the name")
+            Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, Name.OPEN_GUEST, null -> name
         }
 
         fun runningLabel(name: String): String = when (Name.of(name)) {
@@ -366,7 +374,8 @@ class AssistantActions(val sources: AssistantSources) {
             Name.EXPAND_REDIRECTS -> tr("Following redirects…")
             Name.REPEAT_REQUEST -> tr("Sending the request again…")
             Name.LOOK_UP_VULNERABILITIES -> tr("Asking the vulnerability database…")
-            Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, null -> tr("Running %s…", name)
+            Name.ASK_NAME -> tr("Asking the device for its name…")
+            Name.OPEN_REPEAT, Name.OPEN_MAP_LOCAL, Name.OPEN_TLS_HOSTS, Name.OPEN_GUEST, null -> tr("Running %s…", name)
         }
 
         private fun argument(argsJson: String, vararg keys: String): String? {

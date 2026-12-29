@@ -146,6 +146,8 @@ interface AssistantNav {
     fun trafficRepeat()
     fun trafficMapRule(id: String?)
     fun trafficHosts()
+    /** A guest of a trap. */
+    fun trapGuest(id: String, visitor: String)
 }
 
 /**

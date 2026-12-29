@@ -31,7 +31,8 @@ enum CardWeb {
         case .link(let text):
             return linkLookup(text, russian: russian)
         // Nothing of recorded traffic goes out, not even a server's name: which services a phone talks to is personal.
-        case .lan, .traffic, .capture, .internet, .request, .endpoint, .connection:
+        // Nor anything a guest says about itself.
+        case .lan, .traffic, .capture, .internet, .request, .endpoint, .connection, .guest, .guests:
             return nil
         }
     }

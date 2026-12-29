@@ -63,9 +63,13 @@ nonisolated enum CardSubject: Equatable, Hashable, Sendable {
     case endpoint(session: String?, key: String)
     /// One recorded connection.
     case connection(TrafficRef)
+    /// Who came to a sensor that stands guard, by the sensor's id and the visitor's.
+    case guest(sensor: String, visitor: String)
+    /// Everybody who came to that sensor.
+    case guests(sensor: String)
 
     /// Which narrow prompt the model gets for it.
-    enum Kind: String, Sendable { case lan, host, bluetooth, wifi, traffic, capture, internet, link, request, endpoint, connection }
+    enum Kind: String, Sendable { case lan, host, bluetooth, wifi, traffic, capture, internet, link, request, endpoint, connection, guest, guests }
 
     var kind: Kind {
         switch self {
@@ -80,6 +84,8 @@ nonisolated enum CardSubject: Equatable, Hashable, Sendable {
         case .request: .request
         case .endpoint: .endpoint
         case .connection: .connection
+        case .guest: .guest
+        case .guests: .guests
         }
     }
 }
@@ -102,6 +108,8 @@ nonisolated enum CardSubjects {
             case .request(let ref): "request:" + ref.text
             case .endpoint(let session, let key): "endpoint:\(session ?? "")|\(key)"
             case .connection(let ref): "connection:" + ref.text
+            case .guest(let sensor, let visitor): "guest:\(sensor)|\(visitor)"
+            case .guests(let sensor): "guests:" + sensor
             }
         }()
     }
@@ -126,6 +134,10 @@ nonisolated enum CardSubjects {
             guard let bar = value.firstIndex(of: "|") else { return nil }
             let key = String(value[value.index(after: bar)...])
             return key.isEmpty ? nil : .endpoint(session: bar == value.startIndex ? nil : String(value[..<bar]), key: key)
+        case "guest":
+            let parts = value.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            return parts.count == 2 && !parts.contains("") ? .guest(sensor: parts[0], visitor: parts[1]) : nil
+        case "guests": return value.isEmpty ? nil : .guests(sensor: value)
         default: return nil
         }
     }
@@ -224,8 +236,8 @@ nonisolated enum AssistantCards {
         case .wifi(let bssid): wifi(snapshot, bssid: bssid, now: now)
         case .internet: InternetCards.internet(snapshot, now: now)
         // Recorded traffic, captures and links come from their shelves, not the snapshot: see `traffic`,
-        // `capture`, `InternetCards.link` and `TrafficCards`.
-        case .traffic, .capture, .link, .request, .endpoint, .connection: nil
+        // `capture`, `InternetCards.link` and `TrafficCards`. Guests come from the edition: see `GuestSource`.
+        case .traffic, .capture, .link, .request, .endpoint, .connection, .guest, .guests: nil
         }
     }
 
@@ -288,18 +300,7 @@ nonisolated enum AssistantCards {
             linkFindings(s, into: &found)
             forwardingFindings(host, into: &found)
         }
-        let shown = host.ports.prefix(5).joined(separator: ", ")
-        if !host.portsScanned {
-            found.append(.init(risk: .info, text: String(localized: "Ports have not been checked yet.")))
-        } else if host.allPortsScanned && host.ports.isEmpty {
-            found.append(.init(risk: .ok, text: String(localized: "All 65535 ports checked: none is open.")))
-        } else if host.allPortsScanned && host.portRisks.isEmpty {
-            found.append(.init(risk: .ok, text: String(localized: "All 65535 ports checked. Open: \(shown) — nothing risky among them.")))
-        } else if host.ports.isEmpty {
-            found.append(.init(risk: .ok, text: String(localized: "No open ports among the usual ones.")))
-        } else if host.portRisks.isEmpty {
-            found.append(.init(risk: .ok, text: String(localized: "Open ports: \(shown) — nothing risky among them.")))
-        }
+        if let ports = portFinding(host) { found.append(ports) }
         if host.trust == "trusted" { found.append(.init(risk: .ok, text: String(localized: "You marked it as yours."))) }
         if let note = host.note, !note.trimmingCharacters(in: .whitespaces).isEmpty {
             found.append(.init(risk: .info, text: String(localized: "Your note: \(AssistantDigest.clean(note, limit: 80))")))
@@ -363,8 +364,21 @@ nonisolated enum AssistantCards {
         return CardStep(call: "{\"tool\": \"\(tool)\", \"host\": \(quoted)}", label: String(localized: "Look up known vulnerabilities"))
     }
 
+    /// What the check of its ports came to; nil when there are risky ones, which `hostRisks` names.
+    static func portFinding(_ host: AssistantSnapshot.Host) -> CardFinding? {
+        let shown = host.ports.prefix(5).joined(separator: ", ")
+        if !host.portsScanned { return .init(risk: .info, text: String(localized: "Ports have not been checked yet.")) }
+        if host.allPortsScanned && host.ports.isEmpty { return .init(risk: .ok, text: String(localized: "All 65535 ports checked: none is open.")) }
+        if host.allPortsScanned && host.portRisks.isEmpty {
+            return .init(risk: .ok, text: String(localized: "All 65535 ports checked. Open: \(shown) — nothing risky among them."))
+        }
+        if host.ports.isEmpty { return .init(risk: .ok, text: String(localized: "No open ports among the usual ones.")) }
+        if host.portRisks.isEmpty { return .init(risk: .ok, text: String(localized: "Open ports: \(shown) — nothing risky among them.")) }
+        return nil
+    }
+
     /// What a host's own ports and the user's mark say, most serious first.
-    private static func hostRisks(_ host: AssistantSnapshot.Host, withName: Bool) -> [CardFinding] {
+    static func hostRisks(_ host: AssistantSnapshot.Host, withName: Bool) -> [CardFinding] {
         let who = withName ? "\(AssistantDigest.clean(host.name, limit: 30)) (\(host.ip)): " : ""
         var found: [CardFinding] = []
         if host.trust == "suspicious" {
@@ -664,7 +678,7 @@ nonisolated enum AssistantCards {
         return CardStep(call: name.rawValue, label: label ?? button ?? name.rawValue)
     }
 
-    private static func portScan(_ ip: String, all: Bool) -> CardStep {
+    static func portScan(_ ip: String, all: Bool) -> CardStep {
         let quoted = jsonString(ip) ?? "\"\(ip)\""
         let tool = AssistantActions.Name.scanPorts.rawValue
         return all
@@ -731,6 +745,8 @@ nonisolated enum CardPrompts {
         case .endpoint: "The subject is one endpoint (a method, a server and a path) an app on the user's phone calls: what it is probably for, how often it is called, how often it fails, how fast it is, and what is wrong, if anything. The app sends it, not the user: never tell the user they pass or expose something. Values are hidden from you on purpose: never guess them. Signing in through headers over an encrypted connection is normal, not a leak."
         case .connection: "The subject is one network connection an app on the user's phone opened: which service it goes to, whether it is encrypted, what is known about what went through it, and what is wrong, if anything. An app that refuses Spectra's certificate protects itself: that is not a fault. When nothing was read, say the content is unknown; do not guess it."
         case .link: "The subject is one link the user may open: whether the address looks like phishing (look-alike names, a brand in the wrong place, free hosting, a link hidden inside a link), what its certificate and the domain's age say, and where its redirects lead. A young domain or certificate is a warning sign, not proof; a clean address does not prove the page is safe."
+        case .guest: Edition.guestBrief
+        case .guests: Edition.guestsBrief
         }
     }
 
@@ -779,6 +795,7 @@ nonisolated enum CardPrompts {
         case .expandRedirects: "This check followed the link's redirects without opening the page: say where the link really leads and whether the final site differs from the one in the link."
         case .repeatRequest: "This check sent the recorded request once more: say whether the answer is the same as the recorded one (status, time, size) and whether the problem is still there. A status of 401 or 403 now can simply mean that the recorded sign-in has expired."
         case .lookUpVulnerabilities: "This check asked the NVD, the public vulnerability database, about the device's model and the programs it names: say how many entries there are, which are used in real attacks, and what the worst ones let an attacker do, each with its CVE number. Entries found by a model's name may already be fixed in the firmware the device runs: say that the firmware should be updated, not that the device is broken into. No entries is not proof of safety. Never name a CVE that is not in the result."
+        case .askName: "This check asked the router and the device itself for the device's name: say what it is called and what kind of device that name suggests. The device chooses the name, so it can be made up. When nobody told a name, say only that."
         case .scanLAN, .scanWifi, .scanBluetooth: "This check scanned again: say only what changed or what is new."
         default: nil
         }

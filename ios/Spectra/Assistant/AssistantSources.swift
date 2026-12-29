@@ -16,6 +16,8 @@ struct AssistantSources {
     let captures: CaptureShelf
     /// The phone's own recorded traffic. Only the Full edition records any.
     var traffic = RecordedTraffic()
+    /// Who came to the sensors that stand guard. Only the Full edition has any.
+    var guests = GuestSource()
     /// The user's own sites (Internet → Resources) and their last answers.
     var resources = ResourceWatch()
     /// The Traceroute screen's last run.
@@ -31,6 +33,10 @@ struct AssistantSources {
         switch subject {
         case .traffic, .request, .endpoint, .connection:
             return traffic.facts(subject, local: localNames())
+        case .guest(let sensor, let visitor):
+            return guests.facts(sensor, visitor, self, now)
+        case .guests(let sensor):
+            return guests.all(sensor, self, now)
         case .capture:
             guard let entry = captures.latest else { return nil }
             return AssistantCards.capture(entry.analysis, name: entry.name,

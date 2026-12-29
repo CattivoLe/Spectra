@@ -1,5 +1,7 @@
 package cattivole.spectra.core
 
+import kotlin.math.roundToInt
+
 /** A guest that looks for open ports rather than for something at one of them. Mirrors TrapScan.swift. */
 data class TrapScan(
     /** The program, when it gives itself away. */
@@ -20,17 +22,27 @@ data class TrapScan(
         fun of(visits: List<TrapVisit>): TrapScan? {
             val words = visits.map { "${it.client}\n${it.request}".lowercase() }
             traces.firstOrNull { (trace, _) -> words.any { trace in it } }?.let { return TrapScan(it.second) }
-            if (visits.none { it.level == TrapLevel.SCAN } && !isSweep(visits)) return null
+            if (visits.none { it.level == TrapLevel.SCAN } && sweep(visits) == null) return null
             // This app on another phone. It asks single devices too, so its name alone says nothing.
             return TrapScan("Spectra".takeIf { name -> visits.any { it.client.startsWith(name) } })
         }
 
-        /** A guest that goes on to sign in is not told as a scan any more, but the times stay. */
-        private fun isSweep(visits: List<TrapVisit>): Boolean {
+        /**
+         * The most ports it went through at once, and how long that took. A guest that goes on to sign in is not told as a
+         * scan any more, but the times stay.
+         */
+        fun sweep(visits: List<TrapVisit>): Sweep? {
             val knocks = visits.mapNotNull { visit -> visit.first?.let { it to visit.port } }
-            return knocks.any { (start, _) ->
-                knocks.filter { it.first - start in 0..WINDOW_MS }.distinctBy { it.second }.size >= PORTS
+            var best: Sweep? = null
+            for ((start, _) in knocks) {
+                val near = knocks.filter { it.first - start in 0..WINDOW_MS }
+                val found = near.map { it.second }.distinct().sorted()
+                if (found.size < maxOf(PORTS, (best?.ports?.size ?: 0) + 1)) continue
+                best = Sweep(found, maxOf(1, (near.maxOf { it.first - start } / 1000.0).roundToInt()))
             }
+            return best
         }
     }
+
+    data class Sweep(val ports: List<Int>, val seconds: Int)
 }

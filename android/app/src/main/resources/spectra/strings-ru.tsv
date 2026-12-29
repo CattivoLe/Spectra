@@ -2530,6 +2530,37 @@ None of them is a bait or the password of a saved network. If you know one as yo
 Asked for something the service does not know	Спросил то, чего служба не знает
 Asked for: %s	Запросил: %s
 Calls itself: %s	Называет себя: %s
+This is your own phone.	Это ваш собственный телефон.
+It tried the password from your bait “%s”: somebody has read that file. Find out who could open it.	Гость пробовал пароль из приманки «%s»: этот файл кто-то прочитал. Проверьте, кто мог его открыть.
+It knows the password of your network “%s”. Change it on the router and everywhere else you use it.	Гость знает пароль вашей сети «%s». Смените его в роутере и везде, где он ещё используется.
+Tried to sign in. Attempts: %d.	Пробовал войти. Попыток: %d.
+Tried to sign in. Attempts: %d, names: %s.	Пробовал войти. Попыток: %d, логины: %s.
+The trap lets nobody in: there is nothing behind it.	Ловушка никого не пускает: за ней ничего нет.
+It did not try to sign in.	Войти не пробовал.
+Went through ports within %d s: %s.	Обошёл порты за %d с: %s.
+Knocked at ports: %s.	Стучался в порты: %s.
+Programs that look for a way in go through ports like that. So do some TVs, routers and home apps.	Так обходят порты программы, которые ищут, куда войти. Так же делают некоторые телевизоры, роутеры и домашние приложения.
+Passwords it tried: %d. None is from your baits or saved networks.	Пробовал паролей: %d. Паролей приманок и сохранённых сетей среди них нет.
+This is your router. Some of them look around the network by themselves.	Это ваш роутер. Некоторые роутеры сами осматривают сеть.
+This phone does not know the device. If it is neither yours nor your visitors', change the Wi‑Fi password.	Телефон не знает это устройство. Если оно не ваше и не ваших гостей, смените пароль Wi‑Fi.
+Look for it on the local network	Поискать его в локальной сети
+Ask the device itself for its name	Спросить имя у самого устройства
+question about the name	вопрос об имени
+Asking the device for its name…	Спрашиваю имя у устройства…
+The password from your bait “%s” was tried by: %s. Somebody has read that file: find out who could open it.	Пароль из приманки «%s» пробовали: %s. Этот файл кто-то прочитал: проверьте, кто мог его открыть.
+The password of your network “%s” is known to: %s. Change it on the router and everywhere else you use it.	Пароль вашей сети «%s» знают: %s. Смените его в роутере и везде, где он ещё используется.
+Tried to sign in: %s.	Пробовали войти: %s.
+Nobody tried to sign in.	Войти никто не пробовал.
+Went through the ports: %s.	Обходили порты: %s.
+Different guests tried the same password: %s. It can be one person with several devices, or the same program.	Один и тот же пароль пробовали разные гости: %s. Это может быть один человек с несколькими устройствами или одинаковая программа.
+This phone does not know: %s. If they are neither yours nor your visitors', change the Wi‑Fi password.	Телефон не знает: %s. Если это не ваши устройства и не ваших гостей, смените пароль Wi‑Fi.
+Guests: %d, in the last 24 hours: %d.	Гостей: %d, за последние сутки: %d.
+Came back on different days: %s.	Приходили в разные дни: %s.
+Came within a minute of each other: %s.	Пришли почти одновременно, в пределах минуты: %s.
+The trap is not in range: this is what it told before.	Ловушка не рядом: здесь то, что она рассказала раньше.
+Open the guest: %s	Открыть гостя: %s
+%s and %d more	%s и ещё %d
+The guest is not on the list any more.	Этого гостя больше нет в списке.
 This is a scanner	Это сканер
 This is a scanner: %s	Это сканер: %s
 %s is a program that looks for devices, their open ports and what answers there. Somebody runs it on this device.	%s — программа, которая ищет устройства, их открытые порты и то, что за ними отвечает. Кто-то запустил её на этом устройстве.
