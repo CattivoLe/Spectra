@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WaterfallChart
@@ -423,12 +425,21 @@ private fun WifiStatusChips(model: SpectraModel, nav: Navigator) {
     val link = model.link
     val now = rememberNow()
     val scanStart = rememberStart(store.isScanning)
+    // Nobody scans, but a sensor stands guard: the chip tells about that one.
+    val guarding = when (link.state) {
+        cattivole.spectra.platform.SensorLink.State.Idle, cattivole.spectra.platform.SensorLink.State.Starting -> TrapState.summary(model.traps)
+        else -> null
+    }
     ChipRow(Modifier.padding(bottom = 4.dp)) {
         StatusChip(
-            icon = Icons.Rounded.SettingsInputAntenna,
-            title = sensorHeadline(model),
-            detail = sensorDetail(model, showCharging = false),
-            tint = if (link.isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            icon = when {
+                guarding == null -> Icons.Rounded.SettingsInputAntenna
+                guarding.isBad -> Icons.Rounded.Warning
+                else -> Icons.Rounded.Shield
+            },
+            title = guarding?.title ?: sensorHeadline(model),
+            detail = guarding?.detail ?: sensorDetail(model, showCharging = false),
+            tint = if (guarding != null && guarding.isBad) Spectra.colors.warning else if (link.isConnected || guarding != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             busy = store.isScanning || link.state is cattivole.spectra.platform.SensorLink.State.Searching ||
                 link.state is cattivole.spectra.platform.SensorLink.State.Connecting,
             indicator = if (link.isCharging == true && link.batteryLevel != null) Spectra.colors.success else null,

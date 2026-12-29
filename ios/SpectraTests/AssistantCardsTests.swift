@@ -337,7 +337,10 @@ struct AssistantCardsTests {
 
     @Test func everyActionAndSubjectGetsItsOwnShortPrompt() {
         let english = Locale(identifier: "en")
-        let kinds: [CardSubject.Kind] = [.lan, .host, .bluetooth, .wifi, .traffic, .capture, .internet, .link, .request, .endpoint, .connection, .guest]
+        var kinds: [CardSubject.Kind] = [.lan, .host, .bluetooth, .wifi, .traffic, .capture, .internet, .link, .request, .endpoint, .connection]
+        // An edition without guests has no brief for them and no such cards.
+        if !Edition.guestBrief.isEmpty { kinds.append(.guest) }
+        if !Edition.guestsBrief.isEmpty { kinds.append(.guests) }
         let prompts = CardAction.allCases.filter { $0 != .check }.flatMap { action in kinds.map { CardPrompts.system(action, kind: $0, locale: english) } }
         #expect(Set(prompts).count == prompts.count)
         // After a check the prompt follows the check, not the subject: each kind of check gets its own.

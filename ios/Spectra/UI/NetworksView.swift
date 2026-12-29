@@ -3,6 +3,7 @@ import SwiftUI
 struct NetworksView: View {
     var openSensor: () -> Void
 
+    @Environment(Edition.self) private var edition
     @Environment(NetworkStore.self) private var store
     @Environment(SensorLink.self) private var link
     @Environment(WatchList.self) private var watchList
@@ -308,10 +309,15 @@ struct NetworksView: View {
             .background { SpectraBackground() }
             .overlay {
                 if store.networks.isEmpty, !link.isConnected {
+                    let guarding = edition.guardSummary
                     ContentUnavailableView {
-                        Label("No sensor", systemImage: "antenna.radiowaves.left.and.right.slash")
+                        if let guarding {
+                            Label("No sensor scans now", systemImage: guarding.symbol)
+                        } else {
+                            Label("No sensor", systemImage: "antenna.radiowaves.left.and.right.slash")
+                        }
                     } description: {
-                        Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.")
+                        if let guarding { Text(guarding.note) } else { Text("iPhone cannot list nearby Wi-Fi networks by itself. Spectra hears them through a sensor board.") }
                     } actions: {
                         Button("Find sensor", action: openSensor)
                             .buttonStyle(.spectraPill)
@@ -410,6 +416,7 @@ struct NetworksView: View {
 struct SensorBar: View {
     var openSensor: () -> Void
 
+    @Environment(Edition.self) private var edition
     @Environment(NetworkStore.self) private var store
     @Environment(SensorLink.self) private var link
     @State private var scanStarted: Date?
@@ -456,8 +463,17 @@ struct SensorBar: View {
         openSensor()
     }
 
+    /// Nobody scans, but a sensor stands guard: the capsule tells about that one.
+    private var guarding: GuardSummary? {
+        switch link.state {
+        case .idle, .bluetoothUnavailable(.starting): edition.guardSummary
+        default: nil
+        }
+    }
+
     private var symbol: String {
-        link.isConnected
+        if let guarding { return guarding.symbol }
+        return link.isConnected
             ? "antenna.radiowaves.left.and.right"
             : "antenna.radiowaves.left.and.right.slash"
     }
@@ -470,7 +486,7 @@ struct SensorBar: View {
         case .bluetoothUnavailable(.poweredOff): String(localized: "Bluetooth is off")
         case .bluetoothUnavailable(.unauthorized): String(localized: "Bluetooth permission")
         case .bluetoothUnavailable(.unsupported): String(localized: "No Bluetooth")
-        case .idle, .bluetoothUnavailable(.starting): String(localized: "No sensor")
+        case .idle, .bluetoothUnavailable(.starting): guarding?.title ?? String(localized: "No sensor")
         }
     }
 
@@ -493,7 +509,7 @@ struct SensorBar: View {
             switch link.state {
             case .connecting: return String(localized: "Connecting…")
             case .searching: return String(localized: "Looking for a sensor")
-            default: return String(localized: "Tap to connect")
+            default: return guarding?.detail ?? String(localized: "Tap to connect")
             }
         }
         var parts: [String] = []
@@ -507,6 +523,7 @@ struct SensorBar: View {
     }
 
     private var spokenDetail: String {
+        if let guarding { return guarding.detail }
         var parts: [String] = []
         if let anchor = store.isScanning ? scanStarted : store.lastScanFinished {
             let span = Duration.seconds(max(0, Int(Date.now.timeIntervalSince(anchor))))

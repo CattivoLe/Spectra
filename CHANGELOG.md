@@ -21,7 +21,9 @@ notes name.
   itself. Guests that go through the ports are marked as scanners, with the program when it gives
   itself away: Nmap, masscan and others. ✨ on a guest's page opens a summary: what it did, how
   fast and with which program, what to do about it, and buttons to check the guest's ports or ask
-  it for its name.
+  it for its name. With two or more guests the trap's own page has ✨ too: who matters most, who
+  tried the same password, came together or came back, and buttons to those guests. While no sensor
+  scans, the Wi‑Fi tab shows the trap and its guests instead of "No sensor".
 - iPhone: the Sensor screen opens the flasher page instead of offering to send its address.
 - Several sensors: the Sensor screen lists all of them, each with a name of your own. One scans at
   a time, and any number can be traps.

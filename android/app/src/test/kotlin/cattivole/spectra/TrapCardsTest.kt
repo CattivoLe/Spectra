@@ -1,5 +1,6 @@
 package cattivole.spectra
 
+import cattivole.spectra.assistant.AssistantActions
 import cattivole.spectra.assistant.AssistantCards
 import cattivole.spectra.assistant.AssistantSnapshot
 import cattivole.spectra.assistant.CardAction
@@ -9,14 +10,17 @@ import cattivole.spectra.assistant.CardRisk
 import cattivole.spectra.assistant.CardSubject
 import cattivole.spectra.assistant.CardSubjects
 import cattivole.spectra.assistant.TrapCards
+import cattivole.spectra.assistant.TrapOverviewCard
 import cattivole.spectra.core.TrapBait
 import cattivole.spectra.core.TrapLevel
 import cattivole.spectra.core.TrapMask
 import cattivole.spectra.core.TrapSecrets
 import cattivole.spectra.core.TrapServiceKind
+import cattivole.spectra.core.TrapStatus
 import cattivole.spectra.core.TrapTry
 import cattivole.spectra.core.TrapVisit
 import cattivole.spectra.core.TrapVisitor
+import cattivole.spectra.ui.TrapState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -200,5 +204,113 @@ class TrapCardsTest {
     fun theAnswerAboutTheNameIsPlain() {
         assertTrue(TrapCards.nameAnswer(null).startsWith("Neither the router"))
         assertEquals("The device says it is called \"Office-PC\".", TrapCards.nameAnswer("Office-PC\n"))
+    }
+
+    // The whole trap
+
+    private fun person(ip: String, vararg visits: TrapVisit, name: String? = null) =
+        context(visits.map { it.copy(ip = ip, mac = null) }, name).copy(title = name ?: ip)
+
+    private val status = TrapStatus(true, TrapMask.CAMERA, TrapStatus.State.ON_GUARD, "192.0.2.77", listOf(23, 80), 0, "cam", "HomeNet")
+
+    private fun overview(guests: List<TrapCards.Context>, status: TrapStatus = this.status, isNear: Boolean = true, now: Long = this.now) =
+        TrapOverviewCard.overview(TrapOverviewCard.Overview(sensor, "Hallway", status, isNear, guests), AssistantSnapshot(), now)
+
+    private fun tried(password: String, at: Int = 0) = visit(80, at = at, level = TrapLevel.LOGIN, logins = 1, tries = listOf(TrapTry("a", password)))
+
+    @Test
+    fun theWorstGuestComesFirst() {
+        val facts = overview(
+            listOf(
+                person("192.0.2.1", visit(554, level = TrapLevel.TALK), name = "Router"),
+                person("192.0.2.64", visit(80, at = 5000, level = TrapLevel.SCAN)),
+                person("192.0.2.70", tried("MARK-GUEST-9", at = 9000)),
+                person("192.0.2.50", *burglar.toTypedArray()),
+            ),
+        )!!
+        assertEquals("Hallway", facts.title)
+        assertEquals(listOf("Open the guest: 192.0.2.50", "Open the guest: 192.0.2.70", "Open the guest: 192.0.2.64"), facts.steps.map { it.label })
+        assertTrue(facts.steps.all { AssistantActions.Name.of(it.tool)?.opensScreen == true })
+        assertEquals(CardSubject.Guest(sensor, "192.0.2.50"), CardSubjects.decode(facts.steps[0].text!!))
+        val critical = texts(facts, CardRisk.CRITICAL)
+        assertTrue(critical.any { it.startsWith("The password from your bait “Work laptop” was tried by: 192.0.2.50.") })
+        assertTrue(critical.any { it.startsWith("The password of your network “HomeNet” is known to: 192.0.2.50.") })
+        assertTrue("Tried to sign in: 192.0.2.70, 192.0.2.50." in critical)
+        assertTrue("Went through the ports: 192.0.2.64, 192.0.2.50." in texts(facts, CardRisk.WARNING))
+        assertTrue(facts.findings.size <= AssistantCards.MAX_FINDINGS)
+        assertFalse("MARK-" in everything(facts))
+    }
+
+    @Test
+    fun guestsWithOnePasswordAreTold() {
+        val one = person("192.0.2.50", tried("MARK-GUEST-1"))
+        val same = person("192.0.2.51", tried("MARK-GUEST-1", at = 500))
+        val other = person("192.0.2.52", tried("MARK-GUEST-2", at = 900))
+        val facts = overview(listOf(one, same, other))!!
+        assertTrue(texts(facts, CardRisk.WARNING).any { it.startsWith("Different guests tried the same password: 192.0.2.50, 192.0.2.51.") })
+        assertFalse("MARK-" in everything(facts))
+        assertTrue(TrapOverviewCard.sharingPassword(listOf(one, other)).isEmpty())
+        // One's own password has a finding of its own.
+        assertTrue(TrapOverviewCard.sharingPassword(listOf("192.0.2.60", "192.0.2.61").map { person(it, tried("MARK-HOME-1")) }).isEmpty())
+    }
+
+    @Test
+    fun guestsThatCameTogetherOrCameBackAreTold() {
+        val day = 24 * 3600
+        val first = person("192.0.2.50", visit(80))
+        val near = person("192.0.2.51", visit(80, at = 60))
+        val late = person("192.0.2.52", visit(80, at = 121))
+        assertEquals(listOf("192.0.2.50", "192.0.2.51"), TrapOverviewCard.together(listOf(first, near, late)).map { it.guest.ip })
+        assertTrue(TrapOverviewCard.together(listOf(first, late)).isEmpty())
+        assertFalse(TrapOverviewCard.cameBack(person("192.0.2.50", visit(80), visit(23, at = 3600))))
+        val returning = person("192.0.2.50", visit(80), visit(23, at = 2 * day))
+        assertTrue(TrapOverviewCard.cameBack(returning))
+        val info = texts(overview(listOf(returning, near), now = now + (2 * day + 60) * 1000L)!!, CardRisk.INFO)
+        assertTrue("Came back on different days: 192.0.2.50." in info)
+        assertTrue("Came within a minute of each other: 192.0.2.50, 192.0.2.51." in info)
+        assertTrue("Guests: 2, in the last 24 hours: 1." in info)
+    }
+
+    @Test
+    fun quietGuestsAreNoAlarm() {
+        val facts = overview(listOf(person("192.0.2.1", visit(80), name = "TV"), person("192.0.2.2", visit(80, at = 900), name = "TV")))!!
+        assertTrue(texts(facts, CardRisk.CRITICAL).isEmpty() && texts(facts, CardRisk.WARNING).isEmpty())
+        assertEquals(listOf("Nobody tried to sign in.", "Trap · On guard"), texts(facts, CardRisk.OK))
+        // Two of one name are told apart.
+        assertEquals(listOf("Open the guest: TV · 192.0.2.1", "Open the guest: TV · 192.0.2.2"), facts.steps.map { it.label })
+    }
+
+    @Test
+    fun theStateOfTheTrapIsTold() {
+        val guests = listOf(person("192.0.2.1", visit(80), name = "TV"))
+        val bad = overview(guests, status.copy(state = TrapStatus.State.BAD_PASSWORD, dropped = 3))!!
+        assertEquals(listOf("Trap · “HomeNet” does not accept the password"), texts(bad, CardRisk.WARNING))
+        assertTrue("Guests the sensor had no room to remember: 3." in texts(bad, CardRisk.INFO))
+        assertTrue("The trap is not in range: this is what it told before." in texts(overview(guests, isNear = false)!!, CardRisk.INFO))
+        assertNull(overview(emptyList()))
+    }
+
+    @Test
+    fun aLongListIsCutShort() {
+        val facts = overview((1..12).map { person("192.0.2.$it", visit(80, at = it * 300, level = TrapLevel.SCAN)) })!!
+        assertTrue("Went through the ports: 192.0.2.1, 192.0.2.2, 192.0.2.3 and 9 more." in texts(facts, CardRisk.WARNING))
+        assertTrue("(8 of 12)" in facts.data)
+        assertEquals(9, facts.data.split("\n- ").size)
+        assertEquals(CardSubject.Guests(sensor), CardSubjects.decode(CardSubjects.encode(facts.subject)))
+        assertNull(CardSubjects.decode("spectra-card:guests:"))
+        assertTrue(TrapOverviewCard.BRIEF in CardPrompts.system(CardAction.DETAILS, CardSubject.Kind.GUESTS, Locale.ENGLISH))
+    }
+
+    // The chip of the Wi‑Fi tab
+
+    @Test
+    fun theChipTellsAboutTheTrapThatNeedsALook() {
+        val good = TrapState("Trap · On guard", isGood = true) to "Hallway"
+        val away = TrapState("Trap · Not in range") to "Attic"
+        val bad = TrapState("Trap · no network", isBad = true) to "Cellar"
+        assertNull(TrapState.summary(emptyList(), 0))
+        assertEquals(TrapState.Summary("Trap · On guard", "Hallway", false), TrapState.summary(listOf(away, good), 0))
+        assertEquals("Guests: 2", TrapState.summary(listOf(away), 2)?.detail)
+        assertEquals(TrapState.Summary("Trap · no network", "Guests: 2", true), TrapState.summary(listOf(good, bad), 2))
     }
 }

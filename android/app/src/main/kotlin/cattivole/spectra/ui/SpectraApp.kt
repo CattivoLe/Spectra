@@ -294,7 +294,7 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     /** A sensor that stands guard, the page of its settings and one of its guests. */
     fun trap(id: String) = nav.navigate("trap/${Uri.encode(id)}") { launchSingleTop = true }
     fun trapSetup(id: String) = nav.navigate("trap/${Uri.encode(id)}/setup") { launchSingleTop = true }
-    fun trapGuest(id: String, visitor: String) = nav.navigate("trap/${Uri.encode(id)}/guest/${Uri.encode(visitor)}") { launchSingleTop = true }
+    override fun trapGuest(id: String, visitor: String) = nav.navigate("trap/${Uri.encode(id)}/guest/${Uri.encode(visitor)}") { launchSingleTop = true }
 
     fun trapBait(id: String, bait: String) = nav.navigate("trap/${Uri.encode(id)}/bait/${Uri.encode(bait)}") { launchSingleTop = true }
 

@@ -127,7 +127,7 @@ object TrapCards {
         when {
             c.host?.isGateway == true -> found += CardFinding(CardRisk.INFO, tr("This is your router. Some of them look around the network by themselves."))
             c.host?.trust == "trusted" -> found += CardFinding(CardRisk.OK, tr("You marked it as yours."))
-            !c.isKnown -> found += CardFinding(
+            isStranger(c) -> found += CardFinding(
                 if (c.guest.level >= TrapLevel.SCAN) CardRisk.WARNING else CardRisk.INFO,
                 tr("This phone does not know the device. If it is neither yours nor your visitors', change the Wi‑Fi password."),
             )
@@ -141,6 +141,9 @@ object TrapCards {
         }
         return found
     }
+
+    /** Neither the person nor a scan of the network can tell what it is. */
+    internal fun isStranger(c: Context): Boolean = !c.isKnown && c.host?.isGateway != true && c.host?.trust != "trusted"
 
     // Next steps
 
@@ -161,9 +164,12 @@ object TrapCards {
 
     // What the model reads
 
-    private fun lines(c: Context): List<String> {
+    internal fun trapLine(name: String, mask: TrapMask?): String =
+        "Trap: \"${AssistantDigest.clean(name)}\"${mask?.let { ", pretends to be ${pretence(it)}" }.orEmpty()}. It answers whoever connects and lets nobody in."
+
+    internal fun lines(c: Context): List<String> {
         val guest = c.guest
-        val lines = mutableListOf("Trap: \"${AssistantDigest.clean(c.trap)}\"${c.mask?.let { ", pretends to be ${pretence(it)}" }.orEmpty()}. It answers whoever connects and lets nobody in.")
+        val lines = mutableListOf(trapLine(c.trap, c.mask))
         lines += listOfNotNull(
             "Guest: ${c.name?.let { "\"${AssistantDigest.clean(it)}\"" } ?: "name not known"}",
             guest.ip,
@@ -172,31 +178,37 @@ object TrapCards {
         ).joinToString(", ")
         TrapScan.sweep(guest.visits)?.let { lines += "Went through ${it.ports.size} ports within ${it.seconds} s: ${TrapTexts.ports(it.ports)}" }
         TrapScan.of(guest.visits)?.tool?.let { lines += "Program, by its traces: $it" }
-        if (guest.tries.isNotEmpty()) {
-            val own = c.secrets.finds(guest.tries).map { find ->
-                when (find) {
-                    is TrapFind.Bait -> "one is from the user's bait file \"${AssistantDigest.clean(find.place)}\", which nobody should have read"
-                    is TrapFind.Network -> "one is the password of the user's own saved network \"${AssistantDigest.clean(find.ssid)}\""
-                }
-            }
-            lines += "Passwords tried: ${guest.tries.size}, hidden; " + own.joinToString("; ").ifEmpty { "none is from a bait or a saved network" }
-        }
+        passwords(c)?.let { lines += it }
         // Oldest first: the order is half of what there is to tell.
         val left = if (guest.visits.size > VISIT_LIMIT) " (the latest $VISIT_LIMIT of ${guest.visits.size})" else ""
         lines += "What it did, oldest first$left:"
         return lines + guest.visits.take(VISIT_LIMIT).reversed().map { "- " + line(it, c) }
     }
 
+    /** How many it tried and whose they are, never what they are. */
+    internal fun passwords(c: Context): String? {
+        if (c.guest.tries.isEmpty()) return null
+        val own = c.secrets.finds(c.guest.tries).map { find ->
+            when (find) {
+                is TrapFind.Bait -> "one is from the user's bait file \"${AssistantDigest.clean(find.place)}\", which nobody should have read"
+                is TrapFind.Network -> "one is the password of the user's own saved network \"${AssistantDigest.clean(find.ssid)}\""
+            }
+        }
+        return "Passwords tried: ${c.guest.tries.size}, hidden; " + own.joinToString("; ").ifEmpty { "none is from a bait or a saved network" }
+    }
+
+    internal fun deed(level: TrapLevel): String = when (level) {
+        TrapLevel.TOUCH -> "only connected"
+        TrapLevel.TALK -> "talked to the service"
+        TrapLevel.SCAN -> "scanned the ports"
+        TrapLevel.LOGIN -> "tried to sign in"
+    }
+
     private fun line(visit: TrapVisit, c: Context): String {
         val names = names(c, listOf(visit))
         return listOfNotNull(
             "${visit.first?.let(AssistantDigest::clock) ?: "time not known"}, ${TrapServiceKind.of(visit.service)?.title ?: "TCP"} port ${visit.port}",
-            when (visit.level) {
-                TrapLevel.TOUCH -> "only connected"
-                TrapLevel.TALK -> "talked to the service"
-                TrapLevel.SCAN -> "scanned the ports"
-                TrapLevel.LOGIN -> "tried to sign in"
-            },
+            deed(visit.level),
             if (visit.knocks > 1) "${visit.knocks} connections" else null,
             if (visit.logins > 0) "${visit.logins} sign-in attempts" else null,
             if (names.isNotEmpty()) "names tried: ${names.joinToString(", ")}" else null,
@@ -212,7 +224,7 @@ object TrapCards {
     }
 
     /** The names it tried to sign in under, the latest first. One that is a password typed into the wrong field stays out. */
-    private fun names(c: Context, visits: List<TrapVisit> = c.guest.visits): List<String> =
+    internal fun names(c: Context, visits: List<TrapVisit> = c.guest.visits): List<String> =
         visits.flatMap { visit -> visit.tries.map { it.user } + visit.users.split(',').map { it.trim() } }
             .filter { it.isNotEmpty() && c.secrets.find(it) == null }
             .distinct().take(NAME_LIMIT).map { AssistantDigest.clean(it, 24) }

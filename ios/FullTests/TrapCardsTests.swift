@@ -161,9 +161,125 @@ struct TrapCardsTests {
         #expect(!texts(card(told), .warning).contains { $0.hasPrefix("This phone does not know the device.") })
     }
 
+    // MARK: The capsule of the Wi‑Fi tab
+
+    @Test func theCapsuleTellsAboutTheTrapThatNeedsALook() {
+        let good = (state: TrapState(short: "Trap · On guard", isGood: true), name: "Hallway")
+        let away = (state: TrapState(short: "Trap · Not in range"), name: "Attic")
+        let bad = (state: TrapState(short: "Trap · no network", isBad: true), name: "Cellar")
+        #expect(TrapState.summary([], guests: 0) == nil)
+        #expect(TrapState.summary([away, good], guests: 0)?.title == "Trap · On guard")
+        #expect(TrapState.summary([away, good], guests: 0)?.detail == "Hallway")
+        #expect(TrapState.summary([away], guests: 2)?.detail == "Guests: 2")
+        #expect(TrapState.summary([good, bad], guests: 2)?.title == "Trap · no network")
+        #expect(TrapState.summary([good, bad], guests: 2)?.symbol != TrapState.summary([good], guests: 2)?.symbol)
+    }
+
+    // MARK: The whole trap
+
+    private func person(_ ip: String, _ visits: [TrapVisit], name: String? = nil) -> TrapCards.Context {
+        let visits = visits.map { visit in
+            var visit = visit
+            visit.ip = ip
+            visit.mac = nil
+            return visit
+        }
+        var context = context(visits, name: name)
+        context.title = name ?? ip
+        return context
+    }
+
+    private var status: TrapStatus {
+        TrapStatus(isTrap: true, mask: .camera, state: .onGuard, ip: "192.0.2.77", ports: [23, 80], dropped: 0, name: "cam", ssid: "HomeNet")
+    }
+
+    private func overview(_ guests: [TrapCards.Context], status: TrapStatus? = nil, isNear: Bool = true, now: Date? = nil) -> CardFacts? {
+        TrapCards.overview(.init(sensor: sensor, trap: "Hallway", status: status ?? self.status, isNear: isNear, guests: guests), snapshot: AssistantSnapshot(), now: now ?? self.now)
+    }
+
+    @Test func theWorstGuestComesFirst() throws {
+        let guests = [
+            person("192.0.2.1", [visit(554, level: .talk)], name: "Router"),
+            person("192.0.2.64", [visit(80, at: 5000, level: .scan)]),
+            person("192.0.2.70", [visit(80, at: 9000, level: .login, logins: 1, tries: [TrapTry(user: "a", password: "MARK-GUEST-9")])]),
+            person("192.0.2.50", burglar),
+        ]
+        let facts = try #require(overview(guests))
+        #expect(facts.title == "Hallway")
+        #expect(facts.steps.map(\.label) == ["Open the guest: 192.0.2.50", "Open the guest: 192.0.2.70", "Open the guest: 192.0.2.64"])
+        #expect(facts.steps.allSatisfy { AssistantActions.Name(rawValue: $0.tool)?.opensScreen == true })
+        #expect(CardSubjects.decode(facts.steps[0].text) == .guest(sensor: sensor, visitor: "192.0.2.50"))
+        let critical = texts(facts, .critical)
+        #expect(critical.contains { $0.hasPrefix("The password from your bait “Work laptop” was tried by: 192.0.2.50.") })
+        #expect(critical.contains { $0.hasPrefix("The password of your network “HomeNet” is known to: 192.0.2.50.") })
+        #expect(critical.contains("Tried to sign in: 192.0.2.70, 192.0.2.50."))
+        #expect(texts(facts, .warning).contains("Went through the ports: 192.0.2.64, 192.0.2.50."))
+        #expect(facts.findings.count <= AssistantCards.maxFindings)
+        #expect(!everything(facts).contains("MARK-"))
+    }
+
+    @Test func guestsWithOnePasswordAreTold() throws {
+        let one = person("192.0.2.50", [visit(80, level: .login, logins: 1, tries: [TrapTry(user: "a", password: "MARK-GUEST-1")])])
+        let same = person("192.0.2.51", [visit(80, at: 500, level: .login, logins: 1, tries: [TrapTry(user: "b", password: "MARK-GUEST-1")])])
+        let other = person("192.0.2.52", [visit(80, at: 900, level: .login, logins: 1, tries: [TrapTry(user: "a", password: "MARK-GUEST-2")])])
+        let facts = try #require(overview([one, same, other]))
+        #expect(texts(facts, .warning).contains { $0.hasPrefix("Different guests tried the same password: 192.0.2.50, 192.0.2.51.") })
+        #expect(!everything(facts).contains("MARK-"))
+        #expect(TrapCards.sharingPassword([one, other]).isEmpty)
+        // One's own password has a finding of its own.
+        let known = ["192.0.2.60", "192.0.2.61"].map { person($0, [visit(80, level: .login, tries: [TrapTry(user: "a", password: "MARK-HOME-1")])]) }
+        #expect(TrapCards.sharingPassword(known).isEmpty)
+    }
+
+    @Test func guestsThatCameTogetherOrCameBackAreTold() throws {
+        let day: TimeInterval = 24 * 3600
+        let first = person("192.0.2.50", [visit(80)]), near = person("192.0.2.51", [visit(80, at: 60)]), late = person("192.0.2.52", [visit(80, at: 121)])
+        #expect(TrapCards.together([first, near, late]).map(\.guest.ip) == ["192.0.2.50", "192.0.2.51"])
+        #expect(TrapCards.together([first, late]).isEmpty)
+        #expect(!TrapCards.cameBack(person("192.0.2.50", [visit(80), visit(23, at: 3600)])))
+        let returning = person("192.0.2.50", [visit(80), visit(23, at: 2 * day)])
+        #expect(TrapCards.cameBack(returning))
+        let facts = try #require(overview([returning, near], now: now.addingTimeInterval(2 * day + 60)))
+        #expect(texts(facts, .info).contains("Came back on different days: 192.0.2.50."))
+        #expect(texts(facts, .info).contains("Came within a minute of each other: 192.0.2.50, 192.0.2.51."))
+        #expect(texts(facts, .info).contains("Guests: 2, in the last 24 hours: 1."))
+    }
+
+    @Test func quietGuestsAreNoAlarm() throws {
+        let facts = try #require(overview([person("192.0.2.1", [visit(80)], name: "TV"), person("192.0.2.2", [visit(80, at: 900)], name: "TV")]))
+        #expect(texts(facts, .critical).isEmpty && texts(facts, .warning).isEmpty)
+        #expect(texts(facts, .ok) == ["Nobody tried to sign in.", "Trap · On guard"])
+        // Two of one name are told apart.
+        #expect(facts.steps.map(\.label) == ["Open the guest: TV · 192.0.2.1", "Open the guest: TV · 192.0.2.2"])
+    }
+
+    @Test func theStateOfTheTrapIsTold() throws {
+        let guests = [person("192.0.2.1", [visit(80)], name: "TV")]
+        var status = status
+        status.state = .badPassword
+        status.dropped = 3
+        let bad = try #require(overview(guests, status: status))
+        #expect(texts(bad, .warning) == ["Trap · “HomeNet” does not accept the password"])
+        #expect(texts(bad, .info).contains("Guests the sensor had no room to remember: 3."))
+        let far = try #require(overview(guests, isNear: false))
+        #expect(texts(far, .info).contains("The trap is not in range: this is what it told before."))
+        #expect(overview([]) == nil)
+    }
+
+    @Test func aLongListIsCutShort() throws {
+        let guests = (1...12).map { person("192.0.2.\($0)", [visit(80, at: Double($0) * 300, level: .scan)]) }
+        let facts = try #require(overview(guests))
+        #expect(texts(facts, .warning).contains("Went through the ports: 192.0.2.1, 192.0.2.2, 192.0.2.3 and 9 more."))
+        #expect(facts.data.contains("(8 of 12)"))
+        #expect(facts.data.components(separatedBy: "\n- ").count == 9)
+        #expect(CardSubjects.decode(CardSubjects.encode(facts.subject)) == .guests(sensor: sensor))
+        #expect(CardSubjects.decode(CardSubjects.prefix + "guests:") == nil)
+    }
+
     @Test func theBriefIsShort() {
         #expect(!Edition.guestBrief.isEmpty)
         #expect(CardPrompts.system(.details, kind: .guest).contains(Edition.guestBrief))
+        #expect(CardPrompts.system(.details, kind: .guests).contains(Edition.guestsBrief))
     }
 
     @MainActor @Test func theButtonAsksTheGuestAndTellsWhatItSaid() async {

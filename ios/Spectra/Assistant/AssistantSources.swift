@@ -35,6 +35,8 @@ struct AssistantSources {
             return traffic.facts(subject, local: localNames())
         case .guest(let sensor, let visitor):
             return guests.facts(sensor, visitor, self, now)
+        case .guests(let sensor):
+            return guests.all(sensor, self, now)
         case .capture:
             guard let entry = captures.latest else { return nil }
             return AssistantCards.capture(entry.analysis, name: entry.name,

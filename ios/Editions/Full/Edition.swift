@@ -46,8 +46,9 @@ final class Edition {
     }
 
     /// What the assistant is told about a guest of a trap.
-    nonisolated static let guestBrief = TrapCards.brief
+    nonisolated static let guestBrief = TrapCards.brief, guestsBrief = TrapCards.overviewBrief
     var guests: GuestSource { traps.cards }
+    var guardSummary: GuardSummary? { TrapState.summary(traps) }
 
     /// Hands the edition's own services to its screens.
     func provide(to content: some View) -> some View {
@@ -127,24 +128,31 @@ final class Edition {
     typealias TrapOffer = TrapOfferSection
     typealias TrapSetupSheet = TrapSetupView
 
-    /// A sniffer screen a card's step opens, filled in with the recorded request.
+    /// A screen a card's step opens: the sniffer's filled in with the recorded request, or a guest of a trap.
     enum StepScreen: Hashable {
         case repeatRequest(RepeatRequest)
         case mapLocal(MapRule)
         case tlsHosts
+        case guest(sensor: String, visitor: String)
 
         @ViewBuilder var destination: some View {
             switch self {
             case .repeatRequest(let draft): RepeatView(draft: draft)
             case .mapLocal(let rule): MapRuleView(rule: rule, isNew: true)
             case .tlsHosts: TLSHostsView()
+            case .guest(let sensor, let visitor): TrapVisitorView(sensor: sensor, visitor: visitor)
             }
         }
     }
 
-    /// Nil when the recorded request is no longer there.
+    /// Nil when the recorded request or the guest is no longer there.
     func screen(for name: AssistantActions.Name, _ step: CardStep) -> StepScreen? {
         if name == .openTLSHosts { return .tlsHosts }
+        if name == .openGuest {
+            guard case .guest(let sensor, let visitor)? = step.text.flatMap(CardSubjects.decode),
+                  traps.journal.visitors(of: sensor).contains(where: { $0.id == visitor }) else { return nil }
+            return .guest(sensor: sensor, visitor: visitor)
+        }
         guard let ref = step.text.flatMap(TrafficRef.init), let index = ref.index, let (session, flow) = traffic.library.find(ref),
               flow.exchanges.indices.contains(index) else { return nil }
         if name == .openMapLocal { return .mapLocal(sniffer.localRule(flow, index, sessionID: session)) }

@@ -79,8 +79,22 @@ import cattivole.spectra.platform.TrapGuard
 import cattivole.spectra.platform.TrapService
 
 /** What to say about a trap now. */
-internal class TrapState private constructor(val short: String, val isGood: Boolean = false, val isBad: Boolean = false) {
+internal class TrapState(val short: String, val isGood: Boolean = false, val isBad: Boolean = false) {
+    /** What the Wi‑Fi tab says of the traps while no sensor scans. */
+    data class Summary(val title: String, val detail: String, val isBad: Boolean)
+
     companion object {
+        /** All traps in two lines: the one that needs a look speaks for the rest, then one on guard. Null without traps. */
+        fun summary(traps: List<Pair<TrapState, String>>, guests: Int): Summary? {
+            val (state, name) = traps.firstOrNull { it.first.isBad } ?: traps.firstOrNull { it.first.isGood } ?: traps.firstOrNull() ?: return null
+            return Summary(state.short, if (guests > 0) tr("Guests: %d", guests) else name, state.isBad)
+        }
+
+        fun summary(traps: TrapGuard): Summary? {
+            val ids = traps.roster.traps.map { it.id }
+            return summary(ids.map { of(traps, it) to traps.roster.name(it) }, ids.sumOf { id -> traps.journal.visitors(id).count { !it.isOwn } })
+        }
+
         fun of(traps: TrapGuard, id: String): TrapState = when (traps.reach(id)) {
             TrapGuard.Reach.BLUETOOTH_OFF -> TrapState(tr("Bluetooth is off"))
             TrapGuard.Reach.NO_PERMISSION -> TrapState(tr("Bluetooth permission is off"), isBad = true)
@@ -289,7 +303,14 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
     // An old result of the check says nothing about today.
     DisposableEffect(id) { onDispose { traps.forgetCheck(id) } }
     val now = rememberNow(30_000)
-    SpectraScreen(title = traps.roster.name(id), onBack = nav::back) {
+    SpectraScreen(
+        title = traps.roster.name(id),
+        onBack = nav::back,
+        actions = {
+            // One guest has a card of its own that says as much.
+            if (visitors.count { !it.isOwn } > 1) AskAssistantButton(model, nav, subject = { CardSubject.Guests(id) })
+        },
+    ) {
         card(
             key = "state",
             footer = when {

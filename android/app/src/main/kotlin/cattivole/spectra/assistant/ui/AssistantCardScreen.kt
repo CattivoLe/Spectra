@@ -40,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
+import cattivole.spectra.assistant.CardSubject
+import cattivole.spectra.assistant.CardSubjects
 import cattivole.spectra.assistant.TrafficRef
 import cattivole.spectra.assistant.AssistantActions
 import cattivole.spectra.assistant.AssistantCard
@@ -125,7 +127,7 @@ fun AssistantCardScreen(model: SpectraModel, nav: AssistantNav, id: UUID) {
                                         assistant.cards.runStep(current, step)
                                     } else {
                                         scope.launch {
-                                            if (!openTrafficStep(model, nav, opens, step.text)) notify(tr("This connection is no longer in the list."))
+                                            if (!openStep(model, nav, opens, step.text)) notify(if (opens == AssistantActions.Name.OPEN_GUEST) tr("The guest is not on the list any more.") else tr("This connection is no longer in the list."))
                                         }
                                     }
                                 },
@@ -193,9 +195,15 @@ fun AssistantCardScreen(model: SpectraModel, nav: AssistantNav, id: UUID) {
  * Opens a sniffer screen filled in with the recorded request the step points to; what happens there is the user's
  * doing. False when the request is gone.
  */
-private suspend fun openTrafficStep(model: SpectraModel, nav: AssistantNav, step: AssistantActions.Name, text: String?): Boolean {
+private suspend fun openStep(model: SpectraModel, nav: AssistantNav, step: AssistantActions.Name, text: String?): Boolean {
     if (step == AssistantActions.Name.OPEN_TLS_HOSTS) {
         nav.trafficHosts()
+        return true
+    }
+    if (step == AssistantActions.Name.OPEN_GUEST) {
+        val guest = text?.let(CardSubjects::decode) as? CardSubject.Guest ?: return false
+        if (model.traps.journal.visitors(guest.sensor).none { it.id == guest.visitor }) return false
+        nav.trapGuest(guest.sensor, guest.visitor)
         return true
     }
     val ref = text?.let(TrafficRef::of) ?: return false

@@ -65,9 +65,11 @@ nonisolated enum CardSubject: Equatable, Hashable, Sendable {
     case connection(TrafficRef)
     /// Who came to a sensor that stands guard, by the sensor's id and the visitor's.
     case guest(sensor: String, visitor: String)
+    /// Everybody who came to that sensor.
+    case guests(sensor: String)
 
     /// Which narrow prompt the model gets for it.
-    enum Kind: String, Sendable { case lan, host, bluetooth, wifi, traffic, capture, internet, link, request, endpoint, connection, guest }
+    enum Kind: String, Sendable { case lan, host, bluetooth, wifi, traffic, capture, internet, link, request, endpoint, connection, guest, guests }
 
     var kind: Kind {
         switch self {
@@ -83,6 +85,7 @@ nonisolated enum CardSubject: Equatable, Hashable, Sendable {
         case .endpoint: .endpoint
         case .connection: .connection
         case .guest: .guest
+        case .guests: .guests
         }
     }
 }
@@ -106,6 +109,7 @@ nonisolated enum CardSubjects {
             case .endpoint(let session, let key): "endpoint:\(session ?? "")|\(key)"
             case .connection(let ref): "connection:" + ref.text
             case .guest(let sensor, let visitor): "guest:\(sensor)|\(visitor)"
+            case .guests(let sensor): "guests:" + sensor
             }
         }()
     }
@@ -133,6 +137,7 @@ nonisolated enum CardSubjects {
         case "guest":
             let parts = value.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
             return parts.count == 2 && !parts.contains("") ? .guest(sensor: parts[0], visitor: parts[1]) : nil
+        case "guests": return value.isEmpty ? nil : .guests(sensor: value)
         default: return nil
         }
     }
@@ -232,7 +237,7 @@ nonisolated enum AssistantCards {
         case .internet: InternetCards.internet(snapshot, now: now)
         // Recorded traffic, captures and links come from their shelves, not the snapshot: see `traffic`,
         // `capture`, `InternetCards.link` and `TrafficCards`. Guests come from the edition: see `GuestSource`.
-        case .traffic, .capture, .link, .request, .endpoint, .connection, .guest: nil
+        case .traffic, .capture, .link, .request, .endpoint, .connection, .guest, .guests: nil
         }
     }
 
@@ -741,6 +746,7 @@ nonisolated enum CardPrompts {
         case .connection: "The subject is one network connection an app on the user's phone opened: which service it goes to, whether it is encrypted, what is known about what went through it, and what is wrong, if anything. An app that refuses Spectra's certificate protects itself: that is not a fault. When nothing was read, say the content is unknown; do not guess it."
         case .link: "The subject is one link the user may open: whether the address looks like phishing (look-alike names, a brand in the wrong place, free hosting, a link hidden inside a link), what its certificate and the domain's age say, and where its redirects lead. A young domain or certificate is a warning sign, not proof; a clean address does not prove the page is safe."
         case .guest: Edition.guestBrief
+        case .guests: Edition.guestsBrief
         }
     }
 

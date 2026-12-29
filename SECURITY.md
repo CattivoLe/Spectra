@@ -54,7 +54,7 @@ or ones you have written permission to test. It is built to observe:
   is named from what the phone knows, and the home router is asked about its address; the
   guest itself is asked only when the owner presses a button for it. The summary of a guest
   tells the assistant's model how many passwords were tried and whether one is the owner's,
-  not the passwords themselves; what the guest says about itself is cleaned first, decides no
+  not the passwords themselves, and so does the summary of the whole trap; what the guest says about itself is cleaned first, decides no
   button and is not searched for on the web. The password of the trap's network lies in the sensor's flash without encryption, and the Bluetooth link
   is not paired: somebody next to the sensor can switch the trap off, or be told the guests
   and passwords that no phone has collected yet.

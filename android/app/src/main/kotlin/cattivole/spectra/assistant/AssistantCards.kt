@@ -43,7 +43,7 @@ sealed class CardSubject {
     /** Which narrow prompt the model gets for it. */
     abstract val kind: Kind
 
-    enum class Kind { LAN, HOST, BLUETOOTH, WIFI, TRAFFIC, CAPTURE, INTERNET, LINK, REQUEST, ENDPOINT, CONNECTION, GUEST }
+    enum class Kind { LAN, HOST, BLUETOOTH, WIFI, TRAFFIC, CAPTURE, INTERNET, LINK, REQUEST, ENDPOINT, CONNECTION, GUEST, GUESTS }
 
     data object Lan : CardSubject() {
         override val kind get() = Kind.LAN
@@ -100,6 +100,11 @@ sealed class CardSubject {
     data class Guest(val sensor: String, val visitor: String) : CardSubject() {
         override val kind get() = Kind.GUEST
     }
+
+    /** Everybody who came to that sensor. */
+    data class Guests(val sensor: String) : CardSubject() {
+        override val kind get() = Kind.GUESTS
+    }
 }
 
 /** How a saved card remembers its subject (in the chat's system-prompt field), so the journal can refresh it. */
@@ -119,6 +124,7 @@ object CardSubjects {
         is CardSubject.Endpoint -> "endpoint:${subject.session.orEmpty()}|${subject.key}"
         is CardSubject.Connection -> "connection:" + subject.ref.text
         is CardSubject.Guest -> "guest:${subject.sensor}|${subject.visitor}"
+        is CardSubject.Guests -> "guests:" + subject.sensor
     }
 
     fun decode(text: String): CardSubject? {
@@ -139,6 +145,7 @@ object CardSubjects {
             "connection" -> TrafficRef.of(value)?.let { CardSubject.Connection(it) }
             "endpoint" -> value.substringAfter('|', "").takeIf { it.isNotEmpty() }?.let { CardSubject.Endpoint(value.substringBefore('|').ifEmpty { null }, it) }
             "guest" -> value.split('|').takeIf { it.size == 2 && "" !in it }?.let { CardSubject.Guest(it[0], it[1]) }
+            "guests" -> value.takeIf { it.isNotEmpty() }?.let { CardSubject.Guests(it) }
             else -> null
         }
     }
@@ -212,7 +219,7 @@ object AssistantCards {
         // Recorded traffic, captures and links come from their shelves, not the snapshot: see [traffic],
         // [capture] and [InternetCards.link].
         CardSubject.Traffic, CardSubject.Capture, is CardSubject.Link,
-        is CardSubject.Request, is CardSubject.Endpoint, is CardSubject.Connection, is CardSubject.Guest,
+        is CardSubject.Request, is CardSubject.Endpoint, is CardSubject.Connection, is CardSubject.Guest, is CardSubject.Guests,
         -> null
     }
 
@@ -752,6 +759,7 @@ You are the security assistant inside Spectra, an app that inspects the user's o
         CardSubject.Kind.CONNECTION -> "The subject is one network connection an app on the user's phone opened: which service it goes to, whether it is encrypted, what is known about what went through it, and what is wrong, if anything. An app that refuses Spectra's certificate protects itself: that is not a fault. When nothing was read, say the content is unknown; do not guess it."
         CardSubject.Kind.LINK -> "The subject is one link the user may open: whether the address looks like phishing (look-alike names, a brand in the wrong place, free hosting, a link hidden inside a link), what its certificate and the domain's age say, and where its redirects lead. A young domain or certificate is a warning sign, not proof; a clean address does not prove the page is safe."
         CardSubject.Kind.GUEST -> TrapCards.BRIEF
+        CardSubject.Kind.GUESTS -> TrapOverviewCard.BRIEF
     }
 
     private fun task(action: CardAction): String = when (action) {

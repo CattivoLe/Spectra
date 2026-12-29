@@ -46,6 +46,7 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
             cattivole.spectra.core.LinkInspector.inspect(subject.link)?.let { CrossLinks.link(snapshot(now), it.host, it.site) }.orEmpty(),
         )
         is CardSubject.Guest -> guestCard(subject, now)
+        is CardSubject.Guests -> trapCard(subject, now)
         else -> AssistantCards.facts(subject, snapshot(now), now)
     }
 
@@ -54,27 +55,46 @@ class AssistantSources(val model: SpectraModel, val captures: CaptureShelf) {
 
     private fun guestCard(subject: CardSubject.Guest, now: Long): CardFacts? {
         val guest = visitor(subject) ?: return null
-        val traps = model.traps
-        val devices = model.lan.devices
-        val names = TrapNames(model.lan.labels, model.lan.knownHosts)
         val snapshot = snapshot(now)
-        val ip = guest.device(devices)?.ipAddress
-        return TrapCards.guest(
-            TrapCards.Context(
+        return TrapCards.guest(guests(listOf(guest), subject.sensor, snapshot)[0], snapshot, now)
+    }
+
+    private fun trapCard(subject: CardSubject.Guests, now: Long): CardFacts? {
+        val traps = model.traps
+        val snapshot = snapshot(now)
+        return TrapOverviewCard.overview(
+            TrapOverviewCard.Overview(
                 sensor = subject.sensor,
                 trap = traps.roster.name(subject.sensor),
-                mask = traps.journal.status(subject.sensor)?.mask,
-                guest = guest,
-                title = guest.name(devices, names, traps.journal),
-                name = guest.ownName(devices, names, traps.journal),
-                isKnown = guest.isKnown(devices, names, traps.journal),
-                secrets = traps.secrets(),
-                host = snapshot.hosts.firstOrNull { it.ip == ip },
+                status = traps.journal.status(subject.sensor),
                 isNear = traps.reach(subject.sensor) == TrapGuard.Reach.CONNECTED,
+                guests = guests(traps.journal.visitors(subject.sensor).filter { !it.isOwn }, subject.sensor, snapshot),
             ),
             snapshot,
             now,
         )
+    }
+
+    private fun guests(guests: List<TrapVisitor>, sensor: String, snapshot: AssistantSnapshot): List<TrapCards.Context> {
+        val traps = model.traps
+        val devices = model.lan.devices
+        val names = TrapNames(model.lan.labels, model.lan.knownHosts)
+        val secrets = traps.secrets()
+        return guests.map { guest ->
+            val ip = guest.device(devices)?.ipAddress
+            TrapCards.Context(
+                sensor = sensor,
+                trap = traps.roster.name(sensor),
+                mask = traps.journal.status(sensor)?.mask,
+                guest = guest,
+                title = guest.name(devices, names, traps.journal),
+                name = guest.ownName(devices, names, traps.journal),
+                isKnown = guest.isKnown(devices, names, traps.journal),
+                secrets = secrets,
+                host = snapshot.hosts.firstOrNull { it.ip == ip },
+                isNear = traps.reach(sensor) == TrapGuard.Reach.CONNECTED,
+            )
+        }
     }
 
     /** Asks the router and the guest itself what it is called, for the card's button. */
