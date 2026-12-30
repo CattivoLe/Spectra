@@ -641,12 +641,12 @@
         }
       }
     },
-    "Bought Probe Lab before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.": {
+    "Bought the app before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Купили Probe Lab до версии 1.2? Pro уже ваш навсегда. Если он не включился, нажмите «Восстановить покупки»."
+            "value": "Купили приложение до версии 1.2? Pro уже ваш навсегда. Если он не включился, нажмите «Восстановить покупки»."
           }
         }
       }
@@ -19577,12 +19577,12 @@
         }
       }
     },
-    "You bought Probe Lab when it was a paid app: Pro is yours for good.": {
+    "You bought the app when it was a paid one: Pro is yours for good.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вы купили Probe Lab, когда приложение было платным: Pro ваш навсегда."
+            "value": "Вы купили приложение, когда оно было платным: Pro ваш навсегда."
           }
         }
       }

@@ -6,6 +6,8 @@ Checkup: one button goes through your own network and the phone, and gives a sho
 • With Pro: a PDF report without names, reminders, and all past checkups.
 
 Also new:
+• A Home Screen widget with the devices that joined your network within a day. It shows the last scan and does not scan by itself.
+• On an unfolded iPhone Duo the list stays on the left and the open page on the right.
 • The Checkup tab comes first, and the app asks for an access only when it is needed, with the reason.
 • One scale everywhere: red is Now, amber is Soon, grey is Good to know. Each has its own sign.
 • The Internet tab no longer switches to mobile data while you are on Wi-Fi.

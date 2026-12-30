@@ -1,9 +1,11 @@
-Spectra (Probe Lab until version 2.0; same record, bundle id and purchase). No account is needed. The app is free with one non-consumable purchase, Spectra Pro (probelab.pro, Family Sharing on). Everyone who bought the app while it was paid keeps Pro: it reads AppTransaction.originalAppVersion and unlocks Pro for builds below 3. Price and Restore purchases: LAN tab > menu > Spectra Pro.
+No account is needed. The app is free with one non-consumable purchase, Spectra Pro (probelab.pro, Family Sharing on). Everyone who bought the app while it was paid keeps Pro: it reads AppTransaction.originalAppVersion and unlocks Pro for builds below 3. Price and Restore purchases: LAN tab > menu > Spectra Pro.
 
 Pro unlocks the PDF report and reminders of the checkup, history and past checkups older than 7 days, the on-device assistant, the traceroute map, JSON/CSV export, more than 3 sites in Site availability, the full port scan and the Face ID lock. All the rest is free, both checks below included.
 
 NEW: HOTEL OR RENTAL (Checkup tab > Hotel or rental). For a place the user stays at. It lists devices on the joined Wi-Fi that answer or call themselves like a camera, and tags nearby, and gives a list for looking around the room. It is no "hidden camera detector": before the start and in every result it says what it cannot find. Your network may have no camera, so the attached screenshot shows a finding.
 Consent: nothing goes into the network until "Check this network and Bluetooth" is tapped, each time. "Bluetooth only" is a smaller scope, not a denied permission. What is sent: TCP connects to ports 80, 443, 554, 7000, 8000, 8080, 8554, 62078; mDNS; UPnP discovery and descriptions; RTSP OPTIONS; the start page, for its title; before them a short Bonjour announcement that shows whether iOS allows the local network. No passwords, no video, no link from a finding to the device.
+
+NEW: WIDGET. Devices new on the network within a day, from the last scan; it makes no requests.
 
 NEW: CHECKUP (Checkup tab > Start). Checks the user's own network and phone and lists what to fix. It asks whose network it is; someone else's is not scanned for devices.
 

@@ -15,7 +15,7 @@ CHECKUP OF YOUR NETWORK — FREE
 NETWORK
 • Every device on your Wi-Fi: name, maker, model, open ports and when it first appeared.
 • What is risky: Telnet, folders open without a password, remote access, a camera's open stream, ports your router forwards.
-• A notification when a new device joins. Label your devices and mark them trusted.
+• A notification when a new device joins, and a Home Screen widget with the new ones. Label your devices and mark them trusted.
 • Known vulnerabilities from the public NVD database; you see the query before it goes.
 • Wakes computers (Wake-on-LAN) and Samsung TVs.
 
@@ -43,7 +43,7 @@ One purchase, no subscription, shared with your family:
 • all of History and past checkups instead of the last 7 days;
 • an assistant that explains findings with a language model on the iPhone itself (a 2.1 GB download, 6 GB of memory; or Apple's model where Apple Intelligence is on);
 • the traceroute map, JSON and CSV export, any number of sites, all 65535 ports, Face ID lock.
-Everyone who bought the app as Probe Lab before version 1.2 has Pro for good.
+Everyone who bought the app before version 1.2 has Pro for good.
 
 PRIVACY
 No accounts, ads or analytics. Results stay on your iPhone. The services contacted during checks are listed in the privacy policy and on the About screen.

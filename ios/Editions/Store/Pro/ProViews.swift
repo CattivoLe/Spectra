@@ -157,7 +157,7 @@ struct PaywallView: View {
                 Text(failure).font(.footnote).foregroundStyle(SpectraStyle.alertText)
             }
         } footer: {
-            Text("Bought Probe Lab before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.")
+            Text("Bought the app before version 1.2? Pro is already yours for good: if it does not show, tap Restore purchases.")
                 .footerText()
         }
     }
@@ -240,7 +240,7 @@ struct PaywallView: View {
         switch pro.status {
         case .purchased(familyShared: true): "Pro is shared with you through Family Sharing."
         case .purchased: "You bought Spectra Pro. Thank you!"
-        case .earlierPurchase: "You bought Probe Lab when it was a paid app: Pro is yours for good."
+        case .earlierPurchase: "You bought the app when it was a paid one: Pro is yours for good."
         case .testing: "Pro is on for testing."
         case .free: nil
         }
