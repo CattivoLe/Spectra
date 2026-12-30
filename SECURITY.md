@@ -45,7 +45,7 @@ or ones you have written permission to test. It is built to observe:
   trust a certificate authority that the app generates on the device.
 - A sensor set as a trap (firmware 1.15.0) stands on one network of the owner's and
   answers whoever connects to it: it greets like a storage, a camera or a server and
-  refuses every sign-in. It runs nothing it is sent and connects to nobody. The passwords
+  refuses every sign-in. It runs nothing it is sent and, unless its owner turns on the notices below, connects to nobody. The passwords
   guests try are shown to the owner, whose own may be among them: the sensor keeps them,
   not encrypted, until a phone confirms that it has them, and the phone keeps them in the
   app's own files, out of backups, until the guests are cleared. They are compared with the
@@ -57,6 +57,13 @@ or ones you have written permission to test. It is built to observe:
   not the passwords themselves, and so does the summary of the whole trap; what the guest says about itself is cleaned first, decides no
   button and is not searched for on the web. The password of the trap's network lies in the sensor's flash
   without encryption.
+- A trap with firmware 1.16.0 can tell about its guests through an [ntfy](https://ntfy.sh) server
+  while no phone of the owner is near. It is off until the owner turns it on. The server gets the
+  trap's made-up name, how far the guest went, its address on the home network and the ports, and
+  sees the home's public address, as any site does. It gets no passwords, no names tried, nothing the guest
+  sent and not the network's name. ntfy does not encrypt end to end, and whoever knows the topic can
+  read it and write to it: the app makes up a random one of 24 characters. The topic and the access
+  token of a server of one's own lie in the sensor's flash without encryption.
 - A sensor with firmware 1.15.0 obeys only the phones it is paired with, over an encrypted
   Bluetooth link (LE Secure Connections). The first phone that pairs with a new or erased sensor
   owns it, and others are taken only for the two minutes after its owner taps **Add a phone**. At

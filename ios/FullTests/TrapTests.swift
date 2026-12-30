@@ -517,6 +517,72 @@ struct TrapTests {
         #expect(planner.note("h", level: .touch, port: 22, at: now.addingTimeInterval(10)).due == now.addingTimeInterval(12))
     }
 
+    // MARK: ntfy
+
+    private let ntfyState = "2E 05 04 AD01 3D000000 03 08 687474703A2F2F61 02 7431"
+
+    @Test func theStateOfNtfyIsRead() throws {
+        let whole = data(ntfyState)
+        let state = try #require(TrapNtfy(whole, at: now))
+        #expect(state == TrapNtfy(isOn: true, hasToken: true, result: .refused(http: 429), lastSent: now.addingTimeInterval(-61), waiting: 3, server: "http://a", topic: "t1"))
+        for length in 0..<whole.count { #expect(TrapNtfy(whole.prefix(length)) == nil) }
+        #expect(TrapNtfy(data("2E 00 00 0000 FFFFFFFF 00 00 00"), at: now) == TrapNtfy())
+    }
+
+    @Test func theSettingsOfNtfyAreWritten() throws {
+        var setup = TrapNtfy.Setup(TrapNtfy(isOn: true, isAlways: true, hasToken: true, server: "http://a", topic: "t1"))
+        // The sensor keeps its token.
+        #expect(setup.command == data("19 07 08 687474703A2F2F61 02 7431 00"))
+        setup.token = "tk"
+        #expect(setup.command == data("19 03 08 687474703A2F2F61 02 7431 02 746B"))
+        setup.token = String(repeating: "a", count: 65)
+        #expect(setup.command == nil)
+        let fresh = TrapNtfy.Setup(TrapNtfy())
+        #expect(fresh.server == "https://ntfy.sh")
+        #expect(fresh.topic.count == 32 && fresh.topic != TrapNtfy.Setup(TrapNtfy()).topic)
+        #expect(fresh.topic.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") })
+    }
+
+    @Test func anAddressOfAServerIsTidied() {
+        #expect(TrapNtfy.server(" ntfy.example.com/ ") == "https://ntfy.example.com")
+        #expect(TrapNtfy.server("http://192.168.1.5:8080") == "http://192.168.1.5:8080")
+        for wrong in ["", "https://", "ftp://a", "https://a?b", "https://u:p@a", "https://a b", "https://" + String(repeating: "a", count: 60)] {
+            #expect(TrapNtfy.server(wrong) == nil, "\(wrong)")
+        }
+    }
+
+    @Test func wordsAndQuietDevicesAreWritten() {
+        #expect(TrapNtfy.words(["a", "я"]) == data("1A 01 61 02 D18F"))
+        #expect(TrapNtfy.words([String(repeating: "я", count: 60)]).count == 82)
+        #expect(TrapNtfy.quiet(["3C:22:FB:11:22:33", "10.0.0.9", "?"]) == data("1B 02 00 0A000009 0000 01 3C22FB112233"))
+        #expect(TrapNtfy.quiet(Set((0..<40).map { "10.0.0.\($0)" })).count == 2 + 32 * 7)
+        // In any language they fit: the sensor takes 80 bytes of each.
+        for catalog in ["en", "ru"] {
+            let bundle = Bundle.main.path(forResource: catalog, ofType: "lproj").flatMap(Bundle.init(path:))
+            for key in ["Knocked at a port", "Talked to a service", "Scans the ports", "Tries to sign in", "Test: notices get here", "This was a while ago"] {
+                #expect((bundle?.localizedString(forKey: key, value: nil, table: nil) ?? key).utf8.count <= 80)
+            }
+        }
+    }
+
+    @Test func theSensorIsToldWordsAndQuietDevicesOncePerLink() throws {
+        let traps = try standingGuard()
+        var written: [UInt8] = []
+        traps.onWrite = { data, _ in written.append(data[data.startIndex]) }
+        traps.receive(data("2E 00 00 0000 FFFFFFFF 00 00 00"), from: "a")
+        #expect(written.isEmpty)
+        var setup = TrapNtfy.Setup(try #require(traps.ntfy["a"]))
+        setup.isOn = true
+        traps.setNtfy("a", setup)
+        #expect(traps.ntfy["a"]?.isOn == true)
+        traps.receive(data(ntfyState), from: "a")
+        traps.receive(data(ntfyState), from: "a")
+        #expect(written == [0x19, 0x1A, 0x1B])
+        traps.mute("10.0.0.9", true)
+        #expect(traps.journal.isMuted("10.0.0.9"))
+        #expect(written == [0x19, 0x1A, 0x1B, 0x1B])
+    }
+
     @Test func namesTriedAreSplit() {
         #expect(TrapTexts.names(in: "admin, root,,  pi") == ["admin", "root", "pi"])
         #expect(TrapTexts.names(in: "").isEmpty)

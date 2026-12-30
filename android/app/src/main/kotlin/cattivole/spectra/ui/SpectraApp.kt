@@ -292,6 +292,8 @@ class Navigator(private val nav: NavHostController) : cattivole.spectra.assistan
     fun trapSetup(id: String) = nav.navigate("trap/${Uri.encode(id)}/setup") { launchSingleTop = true }
     override fun trapGuest(id: String, visitor: String) = nav.navigate("trap/${Uri.encode(id)}/guest/${Uri.encode(visitor)}") { launchSingleTop = true }
 
+    fun trapNtfy(id: String) = nav.navigate("trap/${Uri.encode(id)}/ntfy") { launchSingleTop = true }
+
     fun trapBait(id: String, bait: String) = nav.navigate("trap/${Uri.encode(id)}/bait/${Uri.encode(bait)}") { launchSingleTop = true }
 
     /** A notice about a trap was tapped: the Sensor screen opens over any tab. A page of a trap that is open stays. */
@@ -440,6 +442,7 @@ fun SpectraApp(model: SpectraModel) {
                     composable("trap/{id}") { TrapScreen(model, navigator, it.text("id")) }
                     composable("trap/{id}/setup") { TrapSetupScreen(model, navigator, it.text("id")) }
                     composable("trap/{id}/guest/{visitor}") { TrapGuestScreen(model, navigator, it.text("id"), it.text("visitor")) }
+                    composable("trap/{id}/ntfy") { TrapNtfyScreen(model, navigator, it.text("id")) }
                     composable("trap/{id}/bait/{bait}") { TrapBaitScreen(model, navigator, it.text("id"), it.text("bait")) }
                     composable("flash") { FlashScreen(model) { nav.popBackStack() } }
                     composable("capture-pcap/{name}") {

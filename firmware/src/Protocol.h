@@ -8,7 +8,7 @@
 
 // 11 is taken by the movement watch on its own branch (feature/csi-motion),
 // together with controls 0x0E and 0x0F and message 0x26.
-inline constexpr uint8_t kProtocolVersion = 14;
+inline constexpr uint8_t kProtocolVersion = 15;
 
 // All UUIDs share one base; only the first group differs.
 inline constexpr char kServiceUuid[] = "53500001-8F2D-4B6A-9C1E-737065637472";
@@ -81,6 +81,21 @@ inline constexpr uint8_t kCmdProve = 0x17;
 // Give the key (v14); 0x2D brings it. For a phone that has just paired.
 inline constexpr uint8_t kCmdGiveKey = 0x18;
 inline constexpr uint8_t kSensorKeyLength = 16;
+
+// Notices of the trap through an ntfy server (v15): the settings, the texts in the phone's
+// language, whom not to report, and a test. Layout in Ntfy.h.
+inline constexpr uint8_t kCmdSetNtfy = 0x19;
+inline constexpr uint8_t kCmdSetNtfyWords = 0x1A;
+inline constexpr uint8_t kCmdSetNtfyQuiet = 0x1B;
+inline constexpr uint8_t kCmdTestNtfy = 0x1C;
+inline constexpr uint8_t kNtfyOn = 0x01;
+inline constexpr uint8_t kNtfyAlways = 0x02;     // also when a phone is near
+inline constexpr uint8_t kNtfyKeepToken = 0x04;  // in 0x19: keep yours; in 0x2E: there is one
+inline constexpr uint8_t kNtfyNever = 0;
+inline constexpr uint8_t kNtfySending = 1;
+inline constexpr uint8_t kNtfySent = 2;
+inline constexpr uint8_t kNtfyNoServer = 3;  // no answer
+inline constexpr uint8_t kNtfyRefused = 4;   // an answer that is not a yes
 
 // "own" in Info and in 0x2B (v14): whose the sensor is for the phone that reads it.
 inline constexpr uint8_t kOwnNobody = 0;  // the first phone to pair gets it
@@ -158,6 +173,8 @@ inline constexpr uint8_t kMsgTrapState = 0x2A;
 inline constexpr uint8_t kMsgOwner = 0x2B;
 inline constexpr uint8_t kMsgProof = 0x2C;
 inline constexpr uint8_t kMsgKey = 0x2D;
+// How the notices through ntfy are set and doing (v15).
+inline constexpr uint8_t kMsgNtfyState = 0x2E;
 inline constexpr uint8_t kMsgSavedLora = 0x20;
 inline constexpr uint8_t kMsgGps = 0x21;
 inline constexpr uint8_t kMsgUpdate = 0x30;

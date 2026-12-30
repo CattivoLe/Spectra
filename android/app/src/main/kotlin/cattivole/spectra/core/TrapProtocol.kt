@@ -165,9 +165,9 @@ data class TrapSetup(val mask: TrapMask, val name: String, val ssid: String, val
 
     companion object {
         /** The sensor keeps 24 bytes of the name; letters are not cut in half. */
-        fun fitted(name: String): String {
+        fun fitted(name: String, limit: Int = 24): String {
             var text = name.trim()
-            while (text.encodeToByteArray().size > 24) {
+            while (text.encodeToByteArray().size > limit) {
                 val letters = BreakIterator.getCharacterInstance().apply { setText(text) }
                 text = text.substring(0, letters.preceding(text.length))
             }
@@ -180,8 +180,13 @@ object TrapProtocol {
     const val SET_ROLE = 0x12
     const val ACK_GUEST = 0x13
     const val SET_CLOCK = 0x14
+    const val SET_NTFY = 0x19
+    const val SET_NTFY_WORDS = 0x1A
+    const val SET_NTFY_QUIET = 0x1B
+    const val TEST_NTFY = 0x1C
     const val GUEST = 0x29
     const val STATE = 0x2A
+    const val NTFY_STATE = 0x2E
 
     fun ack(guest: TrapGuest): ByteArray = ByteWriter().apply {
         u8(ACK_GUEST)

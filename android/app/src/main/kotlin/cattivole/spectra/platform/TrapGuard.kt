@@ -32,6 +32,7 @@ import cattivole.spectra.core.TrapFind
 import cattivole.spectra.core.TrapGuest
 import cattivole.spectra.core.TrapJournal
 import cattivole.spectra.core.TrapNames
+import cattivole.spectra.core.TrapNtfy
 import cattivole.spectra.core.TrapProtocol
 import cattivole.spectra.core.TrapScan
 import cattivole.spectra.core.TrapSecrets
@@ -83,6 +84,15 @@ class TrapGuard private constructor(private val app: Context) {
     private val refusals = HashMap<String, SensorHandshake.Refusal>()
     private val adding = HashMap<String, Long>()
     private val phones = HashMap<String, SensorPhones>()
+
+    /** The notices through ntfy, by connected sensor. The sensor keeps the settings. */
+    private val ntfy = HashMap<String, TrapNtfy>()
+
+    /** Connected sensors whose firmware sends none. */
+    private val tooOldForNtfy = HashSet<String>()
+
+    /** Those that have got this phone's words and quiet devices over this link. */
+    private val toldWords = HashSet<String>()
     private val keys = sensorKeysOf(app)
 
     /** Links in a row that broke before the sensor proved itself. */
@@ -320,7 +330,53 @@ class TrapGuard private constructor(private val app: Context) {
 
     fun mute(visitor: String, isMuted: Boolean) {
         journal.mute(visitor, isMuted)
+        ntfy.filterValues { it.isOn }.keys.forEach { write(it, TrapNtfy.quiet(journal.document.muted)) }
         publish()
+    }
+
+    // Notices through ntfy
+
+    /** Null while the sensor is not connected, or too old for them. */
+    fun ntfy(id: String): TrapNtfy? = ntfy[id]
+
+    fun isTooOldForNtfy(id: String): Boolean = id in tooOldForNtfy
+
+    /** Shown as set at once; the sensor's answer has the last word. */
+    fun setNtfy(id: String, setup: TrapNtfy.Setup) {
+        val shown = ntfy[id] ?: return
+        val command = setup.command ?: return
+        ntfy[id] = shown.copy(
+            isOn = setup.isOn, isAlways = setup.isAlways, server = setup.server, topic = setup.topic,
+            hasToken = setup.token?.isNotEmpty() ?: (shown.hasToken && shown.server == setup.server),
+        )
+        write(id, command)
+        publish()
+    }
+
+    fun testNtfy(id: String) {
+        ntfy[id] = ntfy[id]?.copy(result = TrapNtfy.Result.SENDING) ?: return
+        write(id, byteArrayOf(TrapProtocol.TEST_NTFY.toByte()))
+        publish()
+    }
+
+    private fun receive(id: String, state: TrapNtfy) {
+        ntfy[id] = state
+        if (state.isOn && toldWords.add(id)) {
+            write(id, TrapNtfy.words(TrapTexts.ntfyWords()))
+            write(id, TrapNtfy.quiet(journal.document.muted))
+        }
+        publish()
+    }
+
+    private fun forgetNtfy(id: String) {
+        ntfy.remove(id)
+        tooOldForNtfy.remove(id)
+        toldWords.remove(id)
+    }
+
+    private fun write(id: String, bytes: ByteArray) {
+        val link = links[id] ?: return
+        link.queue.add(Step.WRITE) { link.write(bytes) }
     }
 
     // Baits and passwords of the person's own
@@ -499,6 +555,7 @@ class TrapGuard private constructor(private val app: Context) {
         // The sensor may not have them: they go out again with the next link, unless there are newer ones.
         link.unconfirmed?.let { waiting.putIfAbsent(link.id, it) }
         phones.remove(link.id)
+        forgetNtfy(link.id)
         link.close()
     }
 
@@ -546,6 +603,7 @@ class TrapGuard private constructor(private val app: Context) {
         adding.remove(id)
         phones.remove(id)
         broken.remove(id)
+        forgetNtfy(id)
     }
 
     private fun give(link: Link, command: ByteArray) {
@@ -709,6 +767,7 @@ class TrapGuard private constructor(private val app: Context) {
             val hand = handshake ?: return
             if (!queue.finished(Step.INFO)) return
             val info = SensorInfo.decode(value.toString(Charsets.UTF_8))
+            if (info != null && info.proto < SensorProtocol.NTFY_VERSION) tooOldForNtfy.add(id)
             take(this, hand.read(info?.proto ?: 0, info?.own))
             if (links[id] !== this || !hand.isPairing) return
             if (wasBonded) {
@@ -755,6 +814,7 @@ class TrapGuard private constructor(private val app: Context) {
         if (data.isEmpty()) return
         when (data.u8(0)) {
             TrapProtocol.STATE -> TrapStatus.decode(data)?.let { receive(link, it) }
+            TrapProtocol.NTFY_STATE -> TrapNtfy.decode(data)?.let { receive(link.id, it) }
             TrapProtocol.GUEST -> {
                 val guest = TrapGuest.decode(data) ?: return
                 // Kept first, confirmed after: the sensor forgets confirmed guests before others.

@@ -181,6 +181,36 @@
         }
       }
     },
+    "Access token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен доступа"
+          }
+        }
+      }
+    },
+    "Access token, not needed on ntfy.sh": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен доступа, на ntfy.sh не нужен"
+          }
+        }
+      }
+    },
+    "Access token: unchanged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен доступа: прежний"
+          }
+        }
+      }
+    },
     "Add a phone?": {
       "localizations": {
         "ru": {
@@ -297,6 +327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Разрешено, но имя сети выключено в приложении"
+          }
+        }
+      }
+    },
+    "Also when a phone is near": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И когда телефон рядом"
           }
         }
       }
@@ -1097,6 +1137,16 @@
         }
       }
     },
+    "Copy the topic": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать тему"
+          }
+        }
+      }
+    },
     "Could not open the saved summaries: %@. New summaries will not be saved.": {
       "localizations": {
         "ru": {
@@ -1605,6 +1655,16 @@
         }
       }
     },
+    "For two phones: one stays at home and hears the sensor, the other is away. At home you will hear about a guest twice.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для двух телефонов: один лежит дома и слышит сенсор, а второй далеко. Дома о госте придёт два уведомления."
+          }
+        }
+      }
+    },
     "Forget the other phones": {
       "localizations": {
         "ru": {
@@ -1621,6 +1681,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Забыть другие телефоны?"
+          }
+        }
+      }
+    },
+    "Get the ntfy app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить приложение ntfy"
           }
         }
       }
@@ -1661,6 +1731,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Гостей, на которых у сенсора не хватило памяти: %lld."
+          }
+        }
+      }
+    },
+    "Guests waiting to be told about: %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гостей, о которых ещё не сообщено: %lld."
           }
         }
       }
@@ -2011,6 +2091,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "В своей сети осмотр ищет устройства и открытые порты. Чужие сети он не сканирует: для отеля и съёмного жилья есть отдельная проверка."
+          }
+        }
+      }
+    },
+    "Install ntfy, allow it notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установите ntfy, разрешите ему уведомления и подпишитесь на эту тему. Её имя — как пароль: кто его знает, может читать сообщения и отправлять свои."
           }
         }
       }
@@ -2450,6 +2540,16 @@
         }
       }
     },
+    "Needs firmware 1.16.0 or newer on the sensor.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужна прошивка сенсора 1.16.0 или новее."
+          }
+        }
+      }
+    },
     "Needs iOS 26 or later": {
       "localizations": {
         "ru": {
@@ -2506,6 +2606,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Новая бесплатная установка"
+          }
+        }
+      }
+    },
+    "New topic": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая тема"
+          }
+        }
+      }
+    },
+    "New topic…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая тема…"
           }
         }
       }
@@ -2820,6 +2940,16 @@
         }
       }
     },
+    "Notices away from home": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления вдали от дома"
+          }
+        }
+      }
+    },
     "Notices of this trap reach the phone.": {
       "localizations": {
         "ru": {
@@ -2830,12 +2960,42 @@
         }
       }
     },
+    "Notices through ntfy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления через ntfy"
+          }
+        }
+      }
+    },
     "Now": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Сейчас"
+          }
+        }
+      }
+    },
+    "ntfy does not encrypt messages end to end: its server can read them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сквозного шифрования у ntfy нет: сервер может прочитать сообщения."
+          }
+        }
+      }
+    },
+    "ntfy is a free open service. When somebody comes to the trap and no phone of yours is near, the sensor sends a message through the internet, and the ntfy app shows it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ntfy — бесплатный открытый сервис. Если к ловушке кто-то пришёл, а вашего телефона рядом нет, сенсор отправит сообщение через интернет, и его покажет приложение ntfy."
           }
         }
       }
@@ -2917,6 +3077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "На другом телефоне откройте Spectra, нажмите «Найти сенсор» и выберите этот. Когда он привяжется, отключите сенсор там: он держит связь с одним телефоном за раз."
+          }
+        }
+      }
+    },
+    "On the phone that should hear": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На телефоне, который узнает о госте"
           }
         }
       }
@@ -3371,6 +3541,26 @@
         }
       }
     },
+    "Send a test message": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить пробное сообщение"
+          }
+        }
+      }
+    },
+    "Sending…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправка…"
+          }
+        }
+      }
+    },
     "Sensor name": {
       "localizations": {
         "ru": {
@@ -3481,6 +3671,16 @@
         }
       }
     },
+    "Take a new topic?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить тему?"
+          }
+        }
+      }
+    },
     "Taken: %@": {
       "localizations": {
         "ru": {
@@ -3497,6 +3697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Говорил со службой"
+          }
+        }
+      }
+    },
+    "Test: notices get here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проба: уведомления доходят"
           }
         }
       }
@@ -3581,6 +3791,46 @@
         }
       }
     },
+    "The ntfy server asks for an access token or does not accept this one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер ntfy просит токен доступа или не принимает этот."
+          }
+        }
+      }
+    },
+    "The ntfy server refused the message: HTTP %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер ntfy не принял сообщение: HTTP %@."
+          }
+        }
+      }
+    },
+    "The ntfy server takes no more messages for now: its limit is used up. The sensor will try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер ntfy пока не принимает сообщения: лимит исчерпан. Сенсор попробует ещё раз."
+          }
+        }
+      }
+    },
+    "The old one hears nothing more. Subscribe to the new one in ntfy on every phone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В старую больше ничего не придёт. Подпишитесь на новую в ntfy на каждом телефоне."
+          }
+        }
+      }
+    },
     "The phone and the sensor did not pair. Try again and agree when the phone asks. If the sensor has a screen, type in the code it shows.": {
       "localizations": {
         "ru": {
@@ -3641,6 +3891,16 @@
         }
       }
     },
+    "The sensor got no answer from the ntfy server. Is there internet on the trap's network?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер ntfy не ответил сенсору. Есть ли интернет в сети, где стоит ловушка?"
+          }
+        }
+      }
+    },
     "The sensor leaves the network and scans again. Its guests stay here if you set the trap again.": {
       "localizations": {
         "ru": {
@@ -3677,6 +3937,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сенсор сообщает телефону по Bluetooth. Когда телефона нет рядом, он помнит последних 48 гостей и рассказывает о них позже."
+          }
+        }
+      }
+    },
+    "The server sees the trap's name on the network, what the guest did, its address on your network and the port. It gets no passwords, no names tried and not the name of your Wi‑Fi.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер видит имя ловушки в сети, что сделал гость, его адрес в вашей сети и порт. Пароли, введённые имена и название вашего Wi‑Fi туда не попадают."
+          }
+        }
+      }
+    },
+    "The server took the last message at %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последнее сообщение сервер принял в %@."
           }
         }
       }
@@ -5283,6 +5563,16 @@
         }
       }
     },
+    "This was a while ago": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это было раньше, не только что"
+          }
+        }
+      }
+    },
     "To find the devices on your network and ask the router which ports are open. Only on a network you call your own.": {
       "localizations": {
         "ru": {
@@ -5319,6 +5609,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Чтобы смотреть камеру не из дома, пользуйтесь приложением производителя со своим паролем, а не открытым портом."
+          }
+        }
+      }
+    },
+    "Topic": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тема"
           }
         }
       }
@@ -5574,6 +5874,16 @@
         }
       }
     },
+    "What goes out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что уходит в интернет"
+          }
+        }
+      }
+    },
     "What it did": {
       "localizations": {
         "ru": {
@@ -5590,6 +5900,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Куда вы её положите? По этому названию вы поймёте, какой файл прочитали."
+          }
+        }
+      }
+    },
+    "Without https anyone on the way can read the messages and the token.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без https сообщения и токен может прочитать любой, через кого они проходят."
           }
         }
       }
@@ -19764,6 +20084,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ваши данные"
+          }
+        }
+      }
+    },
+    "Your own ntfy server fits too. For an iPhone it needs the upstream-base-url setting, or notices come hours late. The sensor keeps the topic and the token in its memory, not encrypted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подойдёт и свой сервер ntfy. Для iPhone на нём нужна настройка upstream-base-url, иначе уведомления опаздывают на часы. Тему и токен сенсор хранит в памяти без шифрования."
           }
         }
       }

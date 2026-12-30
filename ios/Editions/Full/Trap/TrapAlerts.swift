@@ -65,6 +65,12 @@ enum TrapTexts {
         }
     }
 
+    /// What the sensor says through ntfy, in the order it wants them: a guest of each level, a test, and a guest it could
+    /// not tell about in time.
+    static var ntfyWords: [String] {
+        [TrapLevel.touch, .talk, .scan, .login].map { title($0) } + [String(localized: "Test: notices get here"), String(localized: "This was a while ago")]
+    }
+
     static func symbol(_ level: TrapLevel) -> String {
         switch level {
         case .touch: "hand.tap"

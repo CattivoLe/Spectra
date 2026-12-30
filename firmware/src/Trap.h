@@ -633,6 +633,10 @@ struct TrapVisit {
   bool sent = false;
   uint32_t sentMs = 0;
   uint32_t newsMs = 0;  // when the oldest change not yet sent happened
+  // For ntfy: a phone has confirmed this revision, the server has taken it, and since when neither was so.
+  bool confirmed = false;
+  bool relayed = false;
+  uint32_t changedMs = 0;
 };
 
 inline constexpr size_t kGuestHead = 33;
@@ -652,7 +656,7 @@ inline size_t putGuest(uint8_t *out, size_t cap, const TrapVisit &v, uint32_t fi
   putU16(out + 24, v.port);
   out[26] = v.kind;
   out[27] = v.level;
-  out[28] = v.password ? 0x01 : 0x00;
+  out[28] = static_cast<uint8_t>((v.password ? 0x01 : 0x00) | (v.relayed ? 0x02 : 0x00));
   putU16(out + 29, v.hits);
   putU16(out + 31, v.logins);
   size_t at = kGuestHead;
@@ -701,6 +705,7 @@ inline bool readGuest(const uint8_t *data, size_t length, TrapVisit &v) {
   v.kind = data[26];
   v.level = data[27];
   v.password = (data[28] & 0x01) != 0;
+  v.relayed = (data[28] & 0x02) != 0;
   v.hits = readU16(data + 29);
   v.logins = readU16(data + 31);
   size_t at = kGuestHead;
@@ -810,12 +815,28 @@ class TrapJournal {
       return;
     }
     v->delivered = true;
+    v->confirmed = true;
     // The phone has these passwords, so they do not stay here.
     const size_t had = std::min<size_t>(v->triesSent, v->tries.size());
     v->tries.erase(v->tries.begin(), v->tries.begin() + static_cast<std::ptrdiff_t>(had));
     v->triesSent = 0;
     if (had > 0 && !v->tries.empty()) {
       change(*v, v->sentMs);
+    }
+  }
+
+  // An ntfy server has taken this revision.
+  void relayed(uint32_t seq, uint8_t rev) {
+    TrapVisit *v = find(seq);
+    if (v != nullptr && v->rev == rev) {
+      v->relayed = true;
+    }
+  }
+
+  // Nobody asked to be told about those so far.
+  void relayedAll() {
+    for (TrapVisit &v : visits_) {
+      v.relayed = true;
     }
   }
 
@@ -920,9 +941,14 @@ class TrapJournal {
     if (v.rev == 0 || v.sent || v.delivered) {
       v.newsMs = nowMs;
     }
+    if (v.rev == 0 || v.confirmed || v.relayed) {
+      v.changedMs = nowMs;
+    }
     ++v.rev;
     v.delivered = false;
     v.sent = false;
+    v.confirmed = false;
+    v.relayed = false;
   }
 
   void raise(TrapVisit &v, uint8_t level) {

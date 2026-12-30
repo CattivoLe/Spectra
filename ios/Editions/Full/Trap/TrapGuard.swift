@@ -28,6 +28,14 @@ final class TrapGuard: NSObject {
     private(set) var hasOrder: Set<String> = []
     /// The phones each connected sensor knows.
     private(set) var phones: [String: SensorPhones] = [:]
+    /// The notices through ntfy, by connected sensor. The sensor keeps the settings.
+    private(set) var ntfy: [String: TrapNtfy] = [:]
+    /// Connected sensors whose firmware sends none.
+    private(set) var tooOldForNtfy: Set<String> = []
+    /// Those that have got this phone's words and quiet devices over this link.
+    @ObservationIgnored private var toldWords: Set<String> = []
+    /// Everything written goes past here: tests and the demo listen.
+    @ObservationIgnored var onWrite: (_ data: Data, _ id: String) -> Void = { _, _ in }
 
     /// Checks of the traps, by sensor: the phone knocks by itself.
     private(set) var checks: [String: TrapCheck] = [:]
@@ -191,6 +199,43 @@ final class TrapGuard: NSObject {
         TrapNotifier.remove(sensor: id)
     }
 
+    // MARK: Notices through ntfy
+
+    /// Shown as set at once; the sensor's answer has the last word.
+    func setNtfy(_ id: String, _ setup: TrapNtfy.Setup) {
+        guard var shown = ntfy[id], let command = setup.command else { return }
+        shown.hasToken = setup.token.map { !$0.isEmpty } ?? (shown.hasToken && shown.server == setup.server)
+        shown.isOn = setup.isOn
+        shown.isAlways = setup.isAlways
+        shown.server = setup.server
+        shown.topic = setup.topic
+        ntfy[id] = shown
+        write(command, to: id)
+    }
+
+    func testNtfy(_ id: String) {
+        ntfy[id]?.result = .sending
+        write(Data([TrapProtocol.testNtfy]), to: id)
+    }
+
+    func mute(_ visitor: String, _ isMuted: Bool) {
+        journal.mute(visitor, isMuted)
+        for (id, one) in ntfy where one.isOn { write(TrapNtfy.quiet(journal.document.muted), to: id) }
+    }
+
+    private func receive(_ state: TrapNtfy, from id: String) {
+        ntfy[id] = state
+        guard state.isOn, toldWords.insert(id).inserted else { return }
+        write(TrapNtfy.words(TrapTexts.ntfyWords), to: id)
+        write(TrapNtfy.quiet(journal.document.muted), to: id)
+    }
+
+    private func forgetNtfy(_ id: String) {
+        ntfy[id] = nil
+        tooOldForNtfy.remove(id)
+        toldWords.remove(id)
+    }
+
     // MARK: Names
 
     /// Asks the guest itself, too, so it may notice.
@@ -301,6 +346,7 @@ final class TrapGuard: NSObject {
         handshakes[id] = nil
         phones[id] = nil
         broken[id] = nil
+        forgetNtfy(id)
     }
 
     private func take(_ step: SensorHandshake.Step, of id: String) {
@@ -336,6 +382,7 @@ final class TrapGuard: NSObject {
     }
 
     private func write(_ data: Data, to id: String, isOrder: Bool = false) {
+        onWrite(data, id)
         guard let control = controls[id] else { return }
         writes[id, default: []].append(isOrder ? data : nil)
         peripherals[id]?.writeValue(data, for: control, type: .withResponse)
@@ -359,6 +406,8 @@ final class TrapGuard: NSObject {
         switch data.first {
         case TrapProtocol.state:
             if let status = TrapStatus(data) { receive(status, from: id) }
+        case TrapProtocol.ntfyState:
+            if let state = TrapNtfy(data) { receive(state, from: id) }
         case TrapProtocol.guest:
             guard let guest = TrapGuest(data) else { return }
             // Kept first, confirmed after: the sensor forgets confirmed guests before others.
@@ -443,6 +492,15 @@ final class TrapGuard: NSObject {
             roster.setTrap(id, true)
         }
         reach = [camera: .connected, server: .waiting]
+        ntfy[camera] = TrapNtfy()
+        onWrite = { [weak self] data, id in
+            guard id == camera, data.first == TrapProtocol.testNtfy else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                self?.ntfy[id]?.result = .sent
+                self?.ntfy[id]?.lastSent = .now
+            }
+        }
         let bait = journal.baits.first ?? journal.addBait("Work laptop")
         savedNetworks = { [SavedWiFiNetwork(ssid: "Attic", password: "Attic-2019")] }
         // The made-up address may be somebody's: nothing goes out to it.
@@ -485,6 +543,7 @@ extension TrapGuard: CBCentralManagerDelegate {
                 controls = [:]
                 handshakes = [:]
                 phones = [:]
+                for id in Array(ntfy.keys) + Array(tooOldForNtfy) { forgetNtfy(id) }
                 for sensor in roster.traps { reach[sensor.id] = .bluetoothOff }
             }
             return
@@ -530,6 +589,7 @@ extension TrapGuard: CBCentralManagerDelegate {
             }
         }
         phones[id] = nil
+        forgetNtfy(id)
         controls[id] = nil
         reach[id] = .waiting
         repeatOrder(id)
@@ -593,6 +653,7 @@ extension TrapGuard: CBPeripheralDelegate {
         guard let data = characteristic.value, peripherals[id] == peripheral else { return }
         if characteristic.uuid == SensorProtocol.info {
             let info = try? JSONDecoder().decode(SensorInfo.self, from: data)
+            if let proto = info?.proto, proto < SensorProtocol.ntfyVersion { tooOldForNtfy.insert(id) }
             if let step = handshakes[id]?.read(proto: info?.proto ?? 0, own: info?.own) { take(step, of: id) }
             return
         }

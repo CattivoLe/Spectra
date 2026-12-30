@@ -17,6 +17,12 @@ object TrapTexts {
         TrapLevel.LOGIN -> tr("Tries to sign in")
     }
 
+    /**
+     * What the sensor says through ntfy, in the order it wants them: a guest of each level, a test, and a guest it could
+     * not tell about in time.
+     */
+    fun ntfyWords(): List<String> = TrapLevel.entries.map(::title) + tr("Test: notices get here") + tr("This was a while ago")
+
     fun mask(mask: TrapMask): String = when (mask) {
         TrapMask.STORAGE -> tr("Network storage")
         TrapMask.CAMERA -> tr("Camera")

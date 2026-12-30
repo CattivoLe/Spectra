@@ -394,6 +394,7 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
         cardSection(visitors, header = tr("Guests"), footer = about, key = { "guest-${it.id}" }, sectionKey = "guests", dividerInset = 70.dp) { visitor ->
             TrapVisitorRow(visitor, visitor.name(model.lan.devices, names, traps.journal), TrapTexts.sorted(secrets.finds(visitor.tries)).firstOrNull(), now) { nav.trapGuest(id, visitor.id) }
         }
+        trapNtfy(traps.ntfy(id), traps.isTooOldForNtfy(id)) { nav.trapNtfy(id) }
         if (status != null) trapBaits(traps.journal.baits, onNew = { namesBait = true }) { nav.trapBait(id, it.id) }
         traps.phones(id)?.takeIf { connected }?.let { known -> phonesCard(known) { phonesAsk = it } }
         card(
@@ -583,7 +584,7 @@ fun TrapGuestScreen(model: SpectraModel, nav: Navigator, id: String, visitor: St
                 },
             )
         }
-        card(key = "mute", rows = listOf { MuteRow(journal.isMuted(visitor)) { model.traps.mute(visitor, it) } })
+        card(key = "mute", rows = listOf { SwitchRow(tr("Don't alert about this device"), journal.isMuted(visitor)) { model.traps.mute(visitor, it) } })
         cardSection(guest.visits, header = tr("What it did"), key = { it.id }, sectionKey = "visits") { TrapVisitRow(it) }
     }
 }
@@ -609,13 +610,13 @@ private fun TryRow(one: TrapTry, find: TrapFind?, shown: Boolean) {
 }
 
 @Composable
-private fun MuteRow(muted: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(muted, role = Role.Switch, onValueChange = onChange).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(tr("Don't alert about this device"), Modifier.weight(1f).padding(end = 16.dp), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = muted, onCheckedChange = null)
+        Text(text, Modifier.weight(1f).padding(end = 16.dp), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

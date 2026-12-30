@@ -7,6 +7,10 @@ notes name.
 
 ## Unreleased
 
+- Trap (Android, and iPhone except the App Store edition; sensor firmware 1.16.0): notices away from
+  home. When no phone of yours is near, the sensor sends a message about a guest through
+  [ntfy](https://ntfy.sh), a free open service, or through your own ntfy server. Off until you turn it
+  on. Passwords and the names tried stay at home.
 - iPhone Duo and iPad: on a wide screen every tab shows its list on the left and what you open on the
   right, on the two sides of the fold. Folding the phone keeps the open page. The iPhone app from the
   App Store runs on an iPad as before.

@@ -297,6 +297,8 @@ struct TrapView: View {
                 Text("Nothing on a home network has to go to the trap, so any guest is worth a look. A TV, a router or an app that scans the network can be one too.")
             }
 
+            TrapNtfySection(id: id)
+
             TrapBaitSection(id: id, fresh: $freshBait)
 
             if let phones = traps.phones[id], traps.reach[id] == .connected {
@@ -495,7 +497,7 @@ struct TrapVisitorView: View {
                 Section {
                     Toggle("Don't alert about this device", isOn: Binding(
                         get: { traps.journal.isMuted(visitor) },
-                        set: { traps.journal.mute(visitor, $0) }
+                        set: { traps.mute(visitor, $0) }
                     ))
                 }
                 Section("What it did") {

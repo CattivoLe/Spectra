@@ -17,6 +17,7 @@ import cattivole.spectra.core.TrapJournal
 import cattivole.spectra.core.TrapLevel
 import cattivole.spectra.core.TrapMask
 import cattivole.spectra.core.TrapNames
+import cattivole.spectra.core.TrapNtfy
 import cattivole.spectra.core.TrapProtocol
 import cattivole.spectra.core.TrapRequest
 import cattivole.spectra.core.TrapScan
@@ -35,6 +36,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.concurrent.thread
@@ -529,6 +531,63 @@ class TrapTest {
         val planner = TrapAlertPlanner()
         planner.note("g", TrapLevel.LOGIN, port = 22, now = now)
         assertEquals(now + 12_000, planner.note("h", TrapLevel.TOUCH, port = 22, now = now + 10_000).due)
+    }
+
+    // ntfy
+
+    private val ntfyState = "2E 05 04 AD01 3D000000 03 08 687474703A2F2F61 02 7431"
+
+    @Test
+    fun theStateOfNtfyIsRead() {
+        val whole = data(ntfyState)
+        assertEquals(
+            TrapNtfy(
+                isOn = true, hasToken = true, result = TrapNtfy.Result.REFUSED, http = 429, lastSent = now - 61_000, waiting = 3,
+                server = "http://a", topic = "t1",
+            ),
+            TrapNtfy.decode(whole, now),
+        )
+        for (length in whole.indices) assertNull(TrapNtfy.decode(whole.copyOf(length)))
+        assertEquals(TrapNtfy(), TrapNtfy.decode(data("2E 00 00 0000 FFFFFFFF 00 00 00"), now))
+    }
+
+    @Test
+    fun theSettingsOfNtfyAreWritten() {
+        val setup = TrapNtfy(isOn = true, isAlways = true, hasToken = true, server = "http://a", topic = "t1").setup()
+        // The sensor keeps its token.
+        assertArrayEquals(data("19 07 08 687474703A2F2F61 02 7431 00"), setup.command)
+        val changed = setup.copy(token = "tk")
+        assertArrayEquals(data("19 03 08 687474703A2F2F61 02 7431 02 746B"), changed.command)
+        assertFalse("tk" in changed.toString())
+        assertNull(setup.copy(token = "a".repeat(65)).command)
+        val fresh = TrapNtfy().setup()
+        assertEquals("https://ntfy.sh", fresh.server)
+        assertTrue(Regex("spectra-[a-z0-9]{24}").matches(fresh.topic))
+        assertFalse(fresh.topic == TrapNtfy().setup().topic)
+    }
+
+    @Test
+    fun anAddressOfAServerIsTidied() {
+        assertEquals("https://ntfy.example.com", TrapNtfy.server(" ntfy.example.com/ "))
+        assertEquals("http://192.168.1.5:8080", TrapNtfy.server("http://192.168.1.5:8080"))
+        for (wrong in listOf("", "https://", "ftp://a", "https://a?b", "https://u:p@a", "https://a b", "https://" + "a".repeat(60))) {
+            assertNull(wrong, TrapNtfy.server(wrong))
+        }
+        assertEquals("ntfy://ntfy.sh/t1", TrapNtfy(server = "https://ntfy.sh", topic = "t1").appLink)
+        assertEquals("ntfy://192.168.1.5:8080/t1?secure=false", TrapNtfy(server = "http://192.168.1.5:8080", topic = "t1").appLink)
+    }
+
+    @Test
+    fun wordsAndQuietDevicesAreWritten() {
+        assertArrayEquals(data("1A 01 61 02 D18F"), TrapNtfy.words(listOf("a", "я")))
+        assertEquals(82, TrapNtfy.words(listOf("я".repeat(60))).size)
+        assertArrayEquals(data("1B 02 00 0A000009 0000 01 3C22FB112233"), TrapNtfy.quiet(setOf("3C:22:FB:11:22:33", "10.0.0.9", "?")))
+        assertEquals(2 + 32 * 7, TrapNtfy.quiet((0 until 40).map { "10.0.0.$it" }.toSet()).size)
+        assertEquals(6, TrapTexts.ntfyWords().size)
+        // In Russian too they fit: the sensor takes 80 bytes of each.
+        val english = listOf("Knocked at a port", "Talked to a service", "Scans the ports", "Tries to sign in", "Test: notices get here", "This was a while ago")
+        val russian = File("src/main/resources/spectra/strings-ru.tsv").readLines().associate { it.substringBefore('\t') to it.substringAfter('\t') }
+        (english + english.map(russian::getValue)).forEach { assertTrue(it, it.encodeToByteArray().size <= 80) }
     }
 
     @Test
