@@ -1221,13 +1221,6 @@ static int guardedGapEvent(ble_gap_event *event, void *arg) {
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
     linkTrusted = false;
-    linkRefused = false;
-    linkPaired = false;
-    linkIsNew = false;
-    pairWanted = false;
-    pairAt = 0;
-    proofAsked = false;
-    keyAsked = false;
     linkHandle = info.getConnHandle();
     linkSince = millis();
     linkUp = true;
@@ -1237,7 +1230,11 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     // it: a stranger's phone does not even see a pairing request. A new phone is asked a
     // little later: the app may read Info and leave, when it knew this sensor before the
     // sensor was erased.
-    if (NimBLEDevice::isBonded(info.getIdAddress())) {
+    if (info.isEncrypted()) {
+      // A phone that comes back is often quicker than this call: NimBLE has told of the
+      // encryption already. What came before is kept until onDisconnect for that.
+      onAuthenticationComplete(info);
+    } else if (NimBLEDevice::isBonded(info.getIdAddress())) {
       NimBLEDevice::startSecurity(info.getConnHandle());
     } else {
       pairWanted = pairingAllowed();
@@ -1290,6 +1287,11 @@ class ServerCallbacks : public NimBLEServerCallbacks {
       infoChanged = true;
     }
     pairWanted = false;
+    pairAt = 0;
+    linkRefused = false;
+    linkPaired = false;
+    proofAsked = false;
+    keyAsked = false;
     linkUp = false;
     linkTrusted = false;
     pairingCode = 0;
