@@ -170,17 +170,14 @@ nonisolated struct TrapSetup: Equatable, Sendable {
     var command: Data? {
         guard ssid.utf8.count <= 32, password.utf8.count <= 64 else { return nil }
         var data = Data([TrapProtocol.setRole, 1, mask.rawValue])
-        for text in [Self.fitted(name), ssid, ssid.isEmpty ? "" : password] {
-            data.append(UInt8(text.utf8.count))
-            data.append(contentsOf: text.utf8)
-        }
+        for text in [Self.fitted(name), ssid, ssid.isEmpty ? "" : password] { data += TrapProtocol.bytes(text) }
         return data
     }
 
     /// The sensor keeps 24 bytes of the name; letters are not cut in half.
-    static func fitted(_ name: String) -> String {
+    static func fitted(_ name: String, _ limit: Int = 24) -> String {
         var name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        while name.utf8.count > 24 { name.removeLast() }
+        while name.utf8.count > limit { name.removeLast() }
         return name
     }
 }
@@ -189,8 +186,13 @@ nonisolated enum TrapProtocol {
     static let setRole: UInt8 = 0x12
     static let ackGuest: UInt8 = 0x13
     static let setClock: UInt8 = 0x14
+    static let setNtfy: UInt8 = 0x19
+    static let setNtfyWords: UInt8 = 0x1A
+    static let setNtfyQuiet: UInt8 = 0x1B
+    static let testNtfy: UInt8 = 0x1C
     static let guest: UInt8 = 0x29
     static let state: UInt8 = 0x2A
+    static let ntfyState: UInt8 = 0x2E
 
     static func ack(_ guest: TrapGuest) -> Data {
         Data([ackGuest]) + bytes(guest.seq) + [guest.revision]
@@ -204,6 +206,8 @@ nonisolated enum TrapProtocol {
     private static func bytes(_ value: UInt32) -> [UInt8] {
         [UInt8(value & 0xFF), UInt8(value >> 8 & 0xFF), UInt8(value >> 16 & 0xFF), UInt8(value >> 24)]
     }
+
+    static func bytes(_ text: String) -> Data { Data([UInt8(text.utf8.count)]) + Data(text.utf8) }
 
     /// A length and that many bytes.
     static func text(_ b: [UInt8], _ at: inout Int) -> String? {

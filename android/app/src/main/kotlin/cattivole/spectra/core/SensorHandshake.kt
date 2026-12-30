@@ -26,7 +26,10 @@ class SensorHandshake(private val key: ByteArray?, private val nonce: ByteArray 
         NOT_PAIRED,
 
         /** The sensor does not know this phone any more, and the phone's Bluetooth settings still hold it. */
-        FORGOTTEN,
+        FORGOTTEN;
+
+        /** The key this phone has is of no use any more, and trying again changes nothing. */
+        val asksToPairAnew: Boolean get() = this == CHANGED || this == FORGOTTEN
     }
 
     sealed class Step {

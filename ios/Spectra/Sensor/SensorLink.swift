@@ -351,6 +351,12 @@ final class SensorLink: NSObject {
         if let id { drop(id) }
     }
 
+    /// After a refusal: the person says that the sensor is theirs, so the old key goes and a new one comes.
+    func pairAnew(_ id: UUID) {
+        keys.forget(id.uuidString)
+        connect(to: id)
+    }
+
     private func drop(_ id: String) {
         roster.remove(id)
         keys.forget(id)

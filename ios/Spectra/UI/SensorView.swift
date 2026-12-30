@@ -39,9 +39,8 @@ struct SensorView: View {
                 }
 
                 if let refusal = link.refusal, link.state == .idle {
-                    SensorRefusalSection(name: link.roster[refusal.id.uuidString].map { link.roster.name(of: $0.id) } ?? refusal.name, reason: refusal.reason) {
-                        link.connect(to: refusal.id)
-                    }
+                    SensorRefusalSection(name: link.roster[refusal.id.uuidString].map { link.roster.name(of: $0.id) } ?? refusal.name, reason: refusal.reason,
+                                         retry: { link.connect(to: refusal.id) }, pairAnew: { link.pairAnew(refusal.id) })
                 }
 
                 if let adding = link.adding { SensorAddingSection(until: adding.until) { link.stopAdding() } }

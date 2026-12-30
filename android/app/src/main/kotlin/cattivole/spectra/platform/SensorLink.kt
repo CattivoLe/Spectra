@@ -430,6 +430,12 @@ class SensorLink(
         publish()
     }
 
+    /** After a refusal: the person says that the sensor is theirs, so the old key goes and a new one comes. */
+    fun pairAnew(address: String, name: String) {
+        keys.forget(address)
+        connect(address, name)
+    }
+
     // Phones of the sensor
 
     /** Leaves the sensor alone, for another phone to pair with it: it holds one link at a time. */

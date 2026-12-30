@@ -6,6 +6,7 @@
 #include "Bytes.h"
 #include "Crc32.h"
 #include "LanHelp.h"
+#include "Ntfy.h"
 #include "Owner.h"
 #include "Protocol.h"
 #include "Stream.h"
@@ -883,8 +884,226 @@ static void test_owner_hold_to_erase() {
   TEST_ASSERT_FALSE(holdFor(3000, 1000));  // a scan in the middle is not five seconds of holding
 }
 
+// ntfy
+
+static std::vector<uint8_t> ntfyCommand(std::vector<uint8_t> head, std::initializer_list<std::string> texts) {
+  for (const std::string &text : texts) {
+    head.push_back(static_cast<uint8_t>(text.size()));
+    head.insert(head.end(), text.begin(), text.end());
+  }
+  return head;
+}
+
+static bool setNtfy(NtfyConfig &config, uint8_t flags, const std::string &server, const std::string &topic, const std::string &token) {
+  const std::vector<uint8_t> command = ntfyCommand({kCmdSetNtfy, flags}, {server, topic, token});
+  return parseNtfyConfig(command.data(), command.size(), config);
+}
+
+static void test_ntfy_settings() {
+  NtfyConfig config;
+  TEST_ASSERT_TRUE(setNtfy(config, kNtfyOn, "https://ntfy.sh", "spectra-a1", "tk_1"));
+  TEST_ASSERT_TRUE(config.isOn);
+  TEST_ASSERT_FALSE(config.isAlways);
+  TEST_ASSERT_TRUE(setNtfy(config, kNtfyOn | kNtfyAlways | kNtfyKeepToken, "https://ntfy.sh", "spectra-a2", ""));
+  TEST_ASSERT_TRUE(config.isAlways);
+  TEST_ASSERT_EQUAL_STRING("tk_1", config.token.c_str());
+  // The token is for the server it was given for.
+  TEST_ASSERT_TRUE(setNtfy(config, kNtfyOn | kNtfyKeepToken, "https://other.example", "spectra-a2", ""));
+  TEST_ASSERT_EQUAL_STRING("", config.token.c_str());
+  for (const char *server : {"", "ntfy.sh", "ftp://ntfy.sh", "https://a b"}) {
+    TEST_ASSERT_FALSE(setNtfy(config, 0, server, "topic", ""));
+  }
+  TEST_ASSERT_FALSE(setNtfy(config, 0, "https://ntfy.sh", "", ""));
+  TEST_ASSERT_FALSE(setNtfy(config, 0, "https://ntfy.sh", "a/b", ""));
+  TEST_ASSERT_FALSE(setNtfy(config, 0, "https://ntfy.sh", "topic", "tk\r\nX: 1"));
+  TEST_ASSERT_FALSE(setNtfy(config, 0, "https://ntfy.sh", std::string(65, 'a'), ""));
+  TEST_ASSERT_EQUAL_STRING("https://other.example", config.server.c_str());
+  TEST_ASSERT_TRUE(config.isOn);
+  const std::vector<uint8_t> whole = ntfyCommand({kCmdSetNtfy, 1}, {"https://ntfy.sh", "t", "k"});
+  for (size_t cut = 0; cut < whole.size(); ++cut) {
+    TEST_ASSERT_FALSE(parseNtfyConfig(whole.data(), cut, config));
+  }
+
+  NtfyWords words;
+  const std::vector<uint8_t> said = ntfyCommand({kCmdSetNtfyWords}, {"a", "b", "c", "d", "e", "f"});
+  TEST_ASSERT_FALSE(parseNtfyWords(said.data(), said.size() - 1, words));
+  TEST_ASSERT_EQUAL_STRING("Tries to sign in", words.text[kWordLogin].c_str());
+  TEST_ASSERT_TRUE(parseNtfyWords(said.data(), said.size(), words));
+  TEST_ASSERT_EQUAL_STRING("f", words.text[kWordLate].c_str());
+}
+
+static const std::vector<NtfyQuiet> kNobody;
+
+static void test_ntfy_leaves_a_guest_to_the_phone() {
+  TrapJournal journal(1);
+  NtfyPlanner planner;
+  NtfyNews news;
+  const uint32_t seq = journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 10, 10000);
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, true, false, 24, 24000, news));
+  const uint8_t rev = journal.visits()[0].rev;
+  journal.ack(seq, rev);
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, true, false, 60, 60000, news));
+  // Another phone connects and is offered the guest again: still nothing to tell.
+  journal.offerAll();
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, false, false, 61, 61000, news));
+  // Unless it was asked for in any case.
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, true, true, 61, 61000, news));
+
+  // A phone that is here but does not answer.
+  TrapJournal other(1);
+  other.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 10, 10000);
+  TEST_ASSERT_TRUE(planner.next(other, kNobody, true, false, 25, 25000, news));
+}
+
+static void test_ntfy_tells_once_an_hour_unless_it_gets_worse() {
+  TrapJournal journal(1);
+  NtfyPlanner planner;
+  NtfyNews news;
+  journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 10, 10000);
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, false, false, 12, 12000, news));
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 13, 13000, news));
+  // It goes on while the notice is on its way: that is not told yet.
+  journal.knock(kGuestIp, kGuestMac, 80, TrapKind::Http, 13, 13500);
+  planner.done(journal, news, true, 14000);
+  TEST_ASSERT_EQUAL_size_t(1, NtfyPlanner::waiting(journal, false));
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, false, false, 100, 100000, news));
+  TrapNotes login;
+  login.level = kGuestLogin;
+  login.logins = 1;
+  journal.note(journal.knock(kGuestIp, kGuestMac, 80, TrapKind::Http, 200, 200000), login, 200, 200000);
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 204, 204000, news));
+  TEST_ASSERT_EQUAL_UINT8(kGuestLogin, news.level);
+  planner.done(journal, news, true, 204000);
+  TEST_ASSERT_EQUAL_size_t(0, NtfyPlanner::waiting(journal, false));
+  journal.knock(kGuestIp, kGuestMac, 80, TrapKind::Http, 1000, 1000000);
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, false, false, 1010, 1010000, news));
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 3805, 3805000, news));
+  TEST_ASSERT_TRUE(news.isLate);
+}
+
+static void test_ntfy_retries_and_keeps_to_the_limit() {
+  TrapJournal journal(1);
+  NtfyPlanner planner;
+  NtfyNews news;
+  journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 1, 1000);
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 5, 5000, news));
+  planner.done(journal, news, false, 5000);
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, false, false, 34, 34000, news));
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 35, 35000, news));
+  planner.done(journal, news, false, 35000);
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, false, false, 94, 94000, news));
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 95, 95000, news));
+  for (int i = 0; i < 20; ++i) planner.done(journal, news, false, 100000);
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 1901, 1901000, news));
+
+  // A crowd: ten at once, the next one ten minutes later.
+  TrapJournal crowd(1);
+  NtfyPlanner fresh;
+  int sent = 0;
+  for (uint8_t i = 1; i <= 30; ++i) {
+    const uint8_t ip[] = {192, 168, 1, i};
+    crowd.knock(ip, nullptr, 23, TrapKind::Telnet, 1, 1000);
+  }
+  for (uint32_t ms = 5000; ms < 500000; ms += 1000) {
+    if (fresh.next(crowd, kNobody, false, false, ms / 1000, ms, news)) {
+      fresh.done(crowd, news, true, ms);
+      ++sent;
+    }
+  }
+  TEST_ASSERT_EQUAL_INT(10, sent);
+  TEST_ASSERT_TRUE(fresh.next(crowd, kNobody, false, false, 601, 601000, news));
+}
+
+static void test_ntfy_quiet_devices() {
+  std::vector<uint8_t> command = {kCmdSetNtfyQuiet, 2, 1};
+  command.insert(command.end(), kGuestMac, kGuestMac + 6);
+  command.insert(command.end(), {0, 10, 0, 0, 9, 0, 0});
+  std::vector<NtfyQuiet> quiet;
+  TEST_ASSERT_FALSE(parseNtfyQuiet(command.data(), command.size() - 1, quiet));
+  TEST_ASSERT_TRUE(parseNtfyQuiet(command.data(), command.size(), quiet));
+  TrapJournal journal(1);
+  NtfyPlanner planner;
+  NtfyNews news;
+  const uint8_t behindRouter[] = {10, 0, 0, 9};
+  journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 1, 1000);
+  journal.knock(behindRouter, nullptr, 23, TrapKind::Telnet, 1, 1000);
+  TEST_ASSERT_FALSE(planner.next(journal, quiet, false, false, 9, 9000, news));
+  // Asked to hear of them again: from now on, not of what was.
+  TEST_ASSERT_FALSE(planner.next(journal, kNobody, false, false, 10, 10000, news));
+  journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 11, 11000);
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 15, 15000, news));
+}
+
+static void test_ntfy_message() {
+  NtfyConfig config;
+  setNtfy(config, kNtfyOn, "https://ntfy.sh", "spectra-a1", "");
+  NtfyWords words;
+  words.text[kWordLogin] = "Пробует \"войти\"";
+  TrapJournal journal(1);
+  TrapNotes notes;
+  notes.level = kGuestLogin;
+  notes.user = "admin";
+  notes.tries = {"admin\tsecret-1"};
+  notes.request = "GET /secret-2";
+  journal.note(journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 1, 1000), notes, 1, 1000);
+  NtfyPlanner planner;
+  NtfyNews news;
+  TEST_ASSERT_TRUE(planner.next(journal, kNobody, false, false, 5, 5000, news));
+  // Neither the name nor the password nor what it asked for.
+  char expected[200];
+  snprintf(expected, sizeof(expected),
+           "{\"topic\":\"spectra-a1\",\"title\":\"cam\\\\1: Пробует \\\"войти\\\"\",\"message\":\"%u.%u.%u.%u · Telnet, 23\",\"priority\":4}",
+           kGuestIp[0], kGuestIp[1], kGuestIp[2], kGuestIp[3]);
+  TEST_ASSERT_EQUAL_STRING(expected, ntfyNotice(config, words, "cam\\1", news).c_str());
+  news.ports = {23, 80};
+  news.isLate = true;
+  TEST_ASSERT_TRUE(ntfyNotice(config, words, "cam", news).find(" · 23, 80\\nThis was a while ago") != std::string::npos);
+  TEST_ASSERT_EQUAL_STRING("{\"topic\":\"spectra-a1\",\"title\":\"cam\",\"message\":\"Test: notices get here\",\"priority\":3}",
+                           ntfyTest(config, words, "cam").c_str());
+}
+
+static void test_ntfy_survives_a_restart() {
+  TrapJournal journal(1);
+  const uint8_t second[] = {192, 168, 1, 99};
+  const uint32_t told = journal.knock(kGuestIp, kGuestMac, 23, TrapKind::Telnet, 1, 1000);
+  journal.knock(second, nullptr, 23, TrapKind::Telnet, 1, 1000);
+  journal.relayed(told, journal.visits()[0].rev);
+  const std::vector<uint8_t> blob = journal.save(1900, 100, 1800000000);
+  TrapJournal back(500);
+  back.load(blob.data(), blob.size());
+  NtfyPlanner planner;
+  NtfyNews news;
+  TEST_ASSERT_TRUE(planner.next(back, kNobody, false, false, 20, 20000, news));
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(second, news.ip, 4);
+  TEST_ASSERT_TRUE(news.isLate);
+  planner.done(back, news, true, 20000);
+  TEST_ASSERT_FALSE(planner.next(back, kNobody, false, false, 30, 30000, news));
+}
+
+static void test_ntfy_state_layout() {
+  NtfyConfig config;
+  setNtfy(config, kNtfyOn, "http://a", "t1", "tk_1");
+  NtfyStatus status;
+  status.result = kNtfyRefused;
+  status.http = 429;
+  status.sentAge = 61;
+  status.waiting = 3;
+  uint8_t msg[kNtfyStateMax];
+  const uint8_t expected[] = {0x2E, kNtfyOn | kNtfyKeepToken, 4, 0xAD, 0x01, 61, 0, 0, 0, 3, 8, 'h', 't', 't', 'p', ':', '/', '/', 'a', 2, 't', '1'};
+  TEST_ASSERT_EQUAL_size_t(sizeof(expected), putNtfyState(msg, config, status));
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, msg, sizeof(expected));
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_ntfy_settings);
+  RUN_TEST(test_ntfy_leaves_a_guest_to_the_phone);
+  RUN_TEST(test_ntfy_tells_once_an_hour_unless_it_gets_worse);
+  RUN_TEST(test_ntfy_retries_and_keeps_to_the_limit);
+  RUN_TEST(test_ntfy_quiet_devices);
+  RUN_TEST(test_ntfy_message);
+  RUN_TEST(test_ntfy_survives_a_restart);
+  RUN_TEST(test_ntfy_state_layout);
   RUN_TEST(test_owner_who_may_pair);
   RUN_TEST(test_owner_trusted_link);
   RUN_TEST(test_owner_phones_of_other_firmware);

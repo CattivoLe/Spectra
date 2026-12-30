@@ -218,9 +218,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
         }
     }
     val included = remember(model.usb.bundles) { bundledFirmware(model.usb.bundles) }
-    /** Null until the reader folds or unfolds the list: before the first sensor it is what the screen is for. */
-    var boardsAsked by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val boardsOpen = boardsAsked ?: !link.isConnected
+    var boardsOpen by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     SpectraScreen(
         tr("Sensor"),
@@ -252,7 +250,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
         freeCard("status") { SensorStatus(model) }
         link.refusal?.takeIf { link.state is SensorLink.State.Idle }?.let { refused ->
             val name = if (link.roster[refused.address] != null) link.roster.name(refused.address) else refused.name
-            refusalCard(name, refused.reason) { link.connect(refused.address, refused.name) }
+            refusalCard(name, refused.reason, retry = { link.connect(refused.address, refused.name) }, pairAnew = { link.pairAnew(refused.address, refused.name) })
         }
         link.adding?.let { addingCard(it.until, link::stopAdding) }
         if (link.roster.sensors.isNotEmpty() && link.state !is SensorLink.State.Demo && link.state !is SensorLink.State.Searching) {
@@ -512,11 +510,11 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // With a sensor connected the list is reference: folded into one row until asked for.
+        // The list is long: folded into one row until asked for.
         item(key = "header-boards") {
             SectionHeader(
                 tr("Which board to buy"),
-                Modifier.clickable { boardsAsked = !boardsOpen },
+                Modifier.clickable { boardsOpen = !boardsOpen },
                 trailing = {
                     Icon(
                         if (boardsOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -535,7 +533,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
                         subtitle = "ESP32-C5 · Cardputer · ESP32-S3 · WROOM-32",
                         leading = { DeviceArtView(DeviceArt.BOARD, size = 40.dp) },
                         trailing = { Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        onClick = { boardsAsked = true },
+                        onClick = { boardsOpen = true },
                     )
                 }
             }

@@ -16,6 +16,8 @@
 #include "Stream.h"
 #include "Trap.h"
 #include "TrapNet.h"
+#include "Ntfy.h"
+#include "NtfyNet.h"
 
 #if SPECTRA_HAS_UI
 #include <M5Cardputer.h>
@@ -45,7 +47,7 @@
 
 // The phone app finds this tag in a firmware.bin to show which version it
 // carries. The version below points into it, so the linker keeps the tag.
-static constexpr char kFirmwareTag[] = "SPECTRA-FW:1.15.0";
+static constexpr char kFirmwareTag[] = "SPECTRA-FW:1.16.0";
 static constexpr const char* kFirmwareVersion = kFirmwareTag + 11;
 
 // Wire protocol constants (UUIDs, command/message/update bytes) live in
@@ -410,6 +412,39 @@ struct TrapAck {
 static TrapAck trapAcks[16];
 static uint8_t trapAckCount = 0;
 static uint32_t trapClockSet = 0;  // what 0x14 brought, until the loop takes it
+// What 0x19-0x1B brought, until the loop takes it. Under trapMux too.
+template <size_t kSize>
+struct NtfyOrder {
+  uint8_t data[kSize];
+  size_t length = 0;
+};
+static NtfyOrder<2 + 3 * (1 + kNtfyTextMax)> ntfyConfigOrder;
+static NtfyOrder<1 + kWordCount * (1 + kNtfyWordsMax)> ntfyWordsOrder;
+static NtfyOrder<2 + kNtfyQuietMax * 7> ntfyQuietOrder;
+static volatile bool ntfyTestAsked = false;
+
+template <size_t kSize>
+static void putOrder(NtfyOrder<kSize> &order, const uint8_t *data, size_t length) {
+  if (data == nullptr || length > kSize) {
+    return;
+  }
+  taskENTER_CRITICAL(&trapMux);
+  memcpy(order.data, data, length);
+  order.length = length;
+  taskEXIT_CRITICAL(&trapMux);
+}
+
+template <size_t kSize>
+static std::vector<uint8_t> takeOrder(NtfyOrder<kSize> &order) {
+  std::vector<uint8_t> data(kSize);
+  taskENTER_CRITICAL(&trapMux);
+  const size_t length = order.length;
+  memcpy(data.data(), order.data, length);
+  order.length = 0;
+  taskEXIT_CRITICAL(&trapMux);
+  data.resize(length);
+  return data;
+}
 
 // In this role the radio stays on the trap's network: nothing scans.
 static bool onTrapDuty() { return trapConfig.role == kRoleTrap; }
@@ -426,6 +461,10 @@ static volatile uint32_t linkSince = 0;
 static volatile bool linkRefused = false;   // it paired while pairing was closed
 static volatile bool linkPaired = false;    // its keys were let in; they are written in two steps
 static volatile bool ownerChanged = false;  // tell the phone with 0x2B
+static volatile bool linkIsNew = false;     // it paired over this link and has written nothing yet
+static volatile bool pairWanted = false;    // a phone that may pair is on the line
+static volatile uint32_t pairAt = 0;        // when to ask it to
+static volatile bool ownerForgot = false;   // a phone on the list asked to pair anew
 static volatile int phoneCount = 0;
 static volatile uint32_t acceptUntil = 0;   // 0: no other phone is taken
 static volatile uint32_t pairingCode = 0;   // on the screen while a phone pairs
@@ -978,7 +1017,9 @@ class InfoCallbacks : public NimBLECharacteristicCallbacks {
       ownerChanged = true;
     } else {
       // A phone it knows may read before the link is encrypted.
-      const bool isKnown = NimBLEDevice::isBonded(info.getIdAddress());
+      // One that has lost the pairing cannot come back by itself: it hears that the sensor
+      // is another's, which is where the app tells of the button.
+      const bool isKnown = !ownerForgot && NimBLEDevice::isBonded(info.getIdAddress());
       snprintf(text, sizeof(text),
                "{\"proto\":%u,\"fw\":\"%s\",\"name\":\"%s\",\"chip\":\"" SPECTRA_CHIP_NAME
                "\",\"bands\":[" SPECTRA_BANDS_JSON "],\"interval\":%u,\"own\":%u}",
@@ -1067,6 +1108,8 @@ static void phoneId(const NimBLEAddress &phone, uint8_t *out) {
   out[6] = phone.getType();
 }
 
+static void sensorKey(uint8_t *key, bool isNew = false);
+
 // Which phones are paired with this firmware; see isListedPhone.
 static void savePhones() {
   uint8_t list[kPhonesMax * kPhoneIdLength];
@@ -1083,6 +1126,11 @@ static void savePhones() {
     prefs.remove("phones");
   }
   prefs.end();
+  if (length > 0) {
+    // Apps older than the key never ask for it, and are kept all the same.
+    uint8_t key[kSensorKeyLength];
+    sensorKey(key);
+  }
 }
 
 // Before Bluetooth starts: with nobody paired here, whatever lies there is not ours.
@@ -1090,7 +1138,11 @@ static void savePhones() {
 static bool dropForeignPairings() {
   Preferences prefs;
   prefs.begin("spectra", false);
-  const bool isOwned = prefs.isKey("phones");
+  // savePhones makes a key; without one no phone has finished pairing (1.15.0 kept such).
+  const bool isOwned = prefs.isKey("phones") && prefs.isKey("key");
+  if (!isOwned && prefs.isKey("phones")) {
+    prefs.remove("phones");
+  }
   prefs.end();
   if (!isOwned && prefs.begin("nimble_bond", false)) {
     prefs.clear();
@@ -1160,6 +1212,7 @@ template struct LibraryGap<&NimBLEServer::handleGapEvent>;
 
 static int guardedGapEvent(ble_gap_event *event, void *arg) {
   if (event->type == BLE_GAP_EVENT_REPEAT_PAIRING && !pairingAllowed()) {
+    ownerForgot = true;
     return BLE_GAP_REPEAT_PAIRING_IGNORE;
   }
   return libraryGap()(event, arg);
@@ -1168,19 +1221,23 @@ static int guardedGapEvent(ble_gap_event *event, void *arg) {
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
     linkTrusted = false;
-    linkRefused = false;
-    linkPaired = false;
-    proofAsked = false;
-    keyAsked = false;
     linkHandle = info.getConnHandle();
     linkSince = millis();
     linkUp = true;
     linkChanged = true;
     ble_gap_set_event_cb(info.getConnHandle(), guardedGapEvent, nullptr);
     // The sensor asks for the encryption itself, and only where something can come of
-    // it: a stranger's phone does not even see a pairing request.
-    if (pairingAllowed() || NimBLEDevice::isBonded(info.getIdAddress())) {
+    // it: a stranger's phone does not even see a pairing request. A new phone is asked a
+    // little later: the app may read Info and leave, when it knew this sensor before the
+    // sensor was erased.
+    if (info.isEncrypted()) {
+      // A phone that comes back is often quicker than this call: NimBLE has told of the
+      // encryption already. What came before is kept until onDisconnect for that.
+      onAuthenticationComplete(info);
+    } else if (NimBLEDevice::isBonded(info.getIdAddress())) {
       NimBLEDevice::startSecurity(info.getConnHandle());
+    } else {
+      pairWanted = pairingAllowed();
     }
   }
 
@@ -1207,8 +1264,9 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     countPhones();
     if (phoneCount > before) {
       acceptUntil = 0;
-      phonesChanged = true;
+      linkIsNew = true;
     }
+    ownerForgot = false;
     infoChanged = true;
     ownerChanged = true;
     linkTrusted = true;
@@ -1220,7 +1278,20 @@ class ServerCallbacks : public NimBLEServerCallbacks {
 
   void onMTUChange(uint16_t mtu, NimBLEConnInfo &) override { attMtu = mtu; }
 
-  void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
+  void onDisconnect(NimBLEServer *, NimBLEConnInfo &info, int) override {
+    if (linkIsNew) {
+      // It left without a word: were it kept, nobody could pair with the sensor any more.
+      linkIsNew = false;
+      NimBLEDevice::deleteBond(info.getIdAddress());
+      countPhones();
+      infoChanged = true;
+    }
+    pairWanted = false;
+    pairAt = 0;
+    linkRefused = false;
+    linkPaired = false;
+    proofAsked = false;
+    keyAsked = false;
     linkUp = false;
     linkTrusted = false;
     pairingCode = 0;
@@ -1254,6 +1325,7 @@ class ResultsCallbacks : public NimBLECharacteristicCallbacks {
     if (resultsSubscribed) {
       ownerChanged = true;
       captureFlushPending = true;
+      pairAt = millis() + kPairDelayMs;
     }
   }
 };
@@ -1263,6 +1335,11 @@ class ControlCallbacks : public NimBLECharacteristicCallbacks {
     const NimBLEAttValue value = c->getValue();
     if (!linkTrusted || value.size() < 1 || otaActive) {
       return;
+    }
+    if (linkIsNew) {
+      // The app stays: one that does not take the sensor for its own leaves without a word.
+      linkIsNew = false;
+      phonesChanged = true;
     }
     switch (value[0]) {
       case kCmdScanOnce:
@@ -1447,6 +1524,18 @@ class ControlCallbacks : public NimBLECharacteristicCallbacks {
         if (value.size() >= 5) {
           trapClockSet = getU32(value.data() + 1);
         }
+        break;
+      case kCmdSetNtfy:
+        putOrder(ntfyConfigOrder, value.data(), value.size());
+        break;
+      case kCmdSetNtfyWords:
+        putOrder(ntfyWordsOrder, value.data(), value.size());
+        break;
+      case kCmdSetNtfyQuiet:
+        putOrder(ntfyQuietOrder, value.data(), value.size());
+        break;
+      case kCmdTestNtfy:
+        ntfyTestAsked = true;
         break;
       case kCmdAcceptPhone: {
         uint32_t seconds = 0;
@@ -4515,6 +4604,154 @@ static void keepTrapGuests() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Notices through ntfy (0x19-0x1C, 0x2E). What to tell and when is in Ntfy.h, the
+// request in NtfyNet.cpp.
+// ---------------------------------------------------------------------------
+
+static NtfyConfig ntfyConfig;
+static NtfyWords ntfyWords;
+static std::vector<NtfyQuiet> ntfyQuiet;
+static NtfyPlanner ntfyPlanner;
+static NtfyStatus ntfyStatus;
+static NtfyNews ntfyNews;  // the notice being sent
+static bool ntfyIsTest = false;
+static bool ntfyStateChanged = false;
+static uint32_t ntfySentAt = 0;  // uptime seconds, 0 when never
+
+static std::vector<uint8_t> loadBlob(Preferences &prefs, const char *key) {
+  std::vector<uint8_t> blob(prefs.isKey(key) ? prefs.getBytesLength(key) : 0);
+  if (!blob.empty()) {
+    prefs.getBytes(key, blob.data(), blob.size());
+  }
+  return blob;
+}
+
+// Every connection brings the texts and the quiet list again: flash is written only for news.
+static void saveBlob(const char *key, const std::vector<uint8_t> &blob) {
+  Preferences prefs;
+  prefs.begin("spectra", false);
+  if (loadBlob(prefs, key) != blob) {
+    prefs.putBytes(key, blob.data(), blob.size());
+  }
+  prefs.end();
+}
+
+// The blobs are the commands themselves, so one parser reads both.
+static void saveNtfyConfig() {
+  std::vector<uint8_t> blob = {kCmdSetNtfy, static_cast<uint8_t>((ntfyConfig.isOn ? kNtfyOn : 0) | (ntfyConfig.isAlways ? kNtfyAlways : 0))};
+  for (const std::string *text : {&ntfyConfig.server, &ntfyConfig.topic, &ntfyConfig.token}) {
+    blob.push_back(static_cast<uint8_t>(text->size()));
+    blob.insert(blob.end(), text->begin(), text->end());
+  }
+  saveBlob("ntfy", blob);
+}
+
+static void loadNtfy() {
+  Preferences prefs;
+  prefs.begin("spectra", true);
+  const std::vector<uint8_t> config = loadBlob(prefs, "ntfy");
+  const std::vector<uint8_t> words = loadBlob(prefs, "ntfyWords");
+  const std::vector<uint8_t> quiet = loadBlob(prefs, "ntfyQuiet");
+  prefs.end();
+  parseNtfyConfig(config.data(), config.size(), ntfyConfig);
+  parseNtfyWords(words.data(), words.size(), ntfyWords);
+  parseNtfyQuiet(quiet.data(), quiet.size(), ntfyQuiet);
+}
+
+static void applyNtfyOrders() {
+  const std::vector<uint8_t> config = takeOrder(ntfyConfigOrder);
+  if (!config.empty()) {
+    if (parseNtfyConfig(config.data(), config.size(), ntfyConfig)) {
+      saveNtfyConfig();
+      ntfyPlanner.reached();
+      ntfyStatus.result = kNtfyNever;
+      ntfyStatus.http = 0;
+      ntfySentAt = 0;
+    }
+    // Not taken: the phone sees the old settings.
+    ntfyStateChanged = true;
+  }
+  const std::vector<uint8_t> words = takeOrder(ntfyWordsOrder);
+  if (!words.empty() && parseNtfyWords(words.data(), words.size(), ntfyWords)) {
+    saveBlob("ntfyWords", words);
+  }
+  const std::vector<uint8_t> quiet = takeOrder(ntfyQuietOrder);
+  if (!quiet.empty() && parseNtfyQuiet(quiet.data(), quiet.size(), ntfyQuiet)) {
+    saveBlob("ntfyQuiet", quiet);
+  }
+}
+
+static void sendNtfyState() {
+  uint8_t msg[kNtfyStateMax];
+  ntfyStatus.sentAge = ntfySentAt == 0 ? 0xFFFFFFFFu : uptimeSec() - ntfySentAt;
+  ntfyStatus.waiting = trapJournal == nullptr || !ntfyConfig.isOn
+                           ? 0
+                           : static_cast<uint8_t>(NtfyPlanner::waiting(*trapJournal, ntfyConfig.isAlways));
+  sendLive(msg, putNtfyState(msg, ntfyConfig, ntfyStatus));
+}
+
+static void setNtfyResult(uint8_t result, uint16_t http) {
+  ntfyStatus.result = result;
+  ntfyStatus.http = http;
+  ntfyStateChanged = true;
+}
+
+static void endNtfyRequest(uint16_t http) {
+  const bool isSent = http >= 200 && http < 300;
+  if (isSent) {
+    ntfySentAt = std::max<uint32_t>(1, uptimeSec());
+  }
+  if (!ntfyIsTest && trapJournal != nullptr) {
+    ntfyPlanner.done(*trapJournal, ntfyNews, isSent, millis());
+    trapUnsaved = trapUnsaved || isSent;
+  } else if (isSent) {
+    ntfyPlanner.reached();
+  }
+  setNtfyResult(isSent ? kNtfySent : http == 0 ? kNtfyNoServer : kNtfyRefused, http);
+}
+
+static void startNtfyRequest(const std::string &body, bool isTest) {
+  ntfyIsTest = isTest;
+  if (ntfyNetSend(ntfyConfig.server, ntfyConfig.token, body)) {
+    setNtfyResult(kNtfySending, 0);
+  } else {
+    endNtfyRequest(0);
+  }
+}
+
+static void serviceNtfy() {
+  uint16_t http = 0;
+  if (ntfyNetEnded(http)) {
+    endNtfyRequest(http);
+  }
+  applyNtfyOrders();
+  if (!ntfyConfig.isOn || !onTrapDuty()) {
+    ntfyTestAsked = false;
+    if (trapJournal != nullptr) {
+      trapJournal->relayedAll();
+    }
+    return;
+  }
+  if (ntfyNetIsBusy()) {
+    return;
+  }
+  const bool isLinked = WiFi.status() == WL_CONNECTED;
+  if (ntfyTestAsked) {
+    ntfyTestAsked = false;
+    if (isLinked) {
+      startNtfyRequest(ntfyTest(ntfyConfig, ntfyWords, trapConfig.name), true);
+    } else {
+      setNtfyResult(kNtfyNoServer, 0);
+    }
+    return;
+  }
+  if (isLinked && trapJournal != nullptr &&
+      ntfyPlanner.next(*trapJournal, ntfyQuiet, trapPhone, ntfyConfig.isAlways, uptimeSec(), millis(), ntfyNews)) {
+    startNtfyRequest(ntfyNotice(ntfyConfig, ntfyWords, trapConfig.name, ntfyNews), false);
+  }
+}
+
 // Once a pass of the loop.
 static void serviceTrap() {
   if (otaActive || otaJobBusy) {
@@ -4534,6 +4771,7 @@ static void serviceTrap() {
     trapUnixBase = unix > uptimeSec() ? unix - uptimeSec() : 0;
     trapPhone = true;
     trapStateChanged = true;
+    ntfyStateChanged = true;
     if (trapJournal != nullptr) {
       trapJournal->offerAll();
     }
@@ -4556,9 +4794,14 @@ static void serviceTrap() {
     }
     keepTrapGuests();
   }
+  serviceNtfy();
   if (trapStateChanged && trapPhone && resultsSubscribed) {
     trapStateChanged = false;
     sendTrapState();
+  }
+  if (ntfyStateChanged && trapPhone && resultsSubscribed) {
+    ntfyStateChanged = false;
+    sendNtfyState();
   }
 }
 
@@ -5365,7 +5608,7 @@ static void forgetOtherPhones(const NimBLEAddress &current) {
 
 // The same for every phone of the owner. Made anew when phones are forgotten: with the
 // old one they could pose as this sensor.
-static void sensorKey(uint8_t *key, bool isNew = false) {
+static void sensorKey(uint8_t *key, bool isNew) {
   Preferences prefs;
   prefs.begin("spectra", false);
   if (isNew || !prefs.isKey("key") || prefs.getBytes("key", key, kSensorKeyLength) != kSensorKeyLength) {
@@ -5436,6 +5679,10 @@ static void serviceOwner() {
     savePhones();
   }
 
+  if (pairWanted && linkUp && resultsSubscribed && static_cast<int32_t>(millis() - pairAt) >= 0) {
+    pairWanted = false;
+    NimBLEDevice::startSecurity(linkHandle);
+  }
   if (linkUp && !linkTrusted && millis() - linkSince > (pairingAllowed() ? kPairingLinkMs : kStrangerLinkMs)) {
     linkSince = millis();
     server->disconnect(linkHandle);
@@ -5487,6 +5734,7 @@ void setup() {
   loadWifiCreds();
   loadAlertPrefs();
   loadTrap();
+  loadNtfy();
   WiFi.onEvent(
       [](arduino_event_id_t, arduino_event_info_t info) {
         // The core tries again by itself, and the reasons of the later tries say less than a refused password.

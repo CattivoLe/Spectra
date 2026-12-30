@@ -7,6 +7,10 @@ notes name.
 
 ## Unreleased
 
+- Trap (Android, and iPhone except the App Store edition; sensor firmware 1.16.0): notices away from
+  home. When no phone of yours is near, the sensor sends a message about a guest through
+  [ntfy](https://ntfy.sh), a free open service, or through your own ntfy server. Off until you turn it
+  on. Passwords and the names tried stay at home.
 - iPhone Duo and iPad: on a wide screen every tab shows its list on the left and what you open on the
   right, on the two sides of the fold. Folding the phone keeps the open page. The iPhone app from the
   App Store runs on an iPad as before.
@@ -15,6 +19,11 @@ notes name.
   sign in with and times, and no passwords.
 - Android: importing a history file leaves out records of kinds the app does not know. Before, such a
   record was counted as a new scan that no tab showed.
+- Sensor: pairing no longer gets stuck. Firmware 1.15.0 took a phone for the owner even when the
+  pairing broke off halfway, and then let nobody in until it was erased. The new firmware frees
+  itself from that. It also hung up on its own phone when that came back too quickly, for example
+  after the sensor was restarted. When a sensor was erased or flashed, the app has a "Pair anew" button.
+- "Which board to buy" is folded into one row.
 - App Store edition: after a checkup with good news the app may ask for a rating, at most once in a
   version and once in four months. "About" has a link to rate it at any time.
 

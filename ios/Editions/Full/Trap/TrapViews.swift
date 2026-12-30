@@ -275,7 +275,7 @@ struct TrapView: View {
             }
 
             switch traps.reach[id] {
-            case .refused(let reason): SensorRefusalSection(name: traps.roster.name(of: id), reason: reason) { traps.retry(id) }
+            case .refused(let reason): SensorRefusalSection(name: traps.roster.name(of: id), reason: reason, retry: { traps.retry(id) }, pairAnew: { traps.pairAnew(id) })
             case .addingPhone(let until): SensorAddingSection(until: until) { traps.retry(id) }
             default: EmptyView()
             }
@@ -298,6 +298,8 @@ struct TrapView: View {
             } footer: {
                 Text("Nothing on a home network has to go to the trap, so any guest is worth a look. A TV, a router or an app that scans the network can be one too.")
             }
+
+            TrapNtfySection(id: id)
 
             TrapBaitSection(id: id, fresh: $freshBait)
 
@@ -511,7 +513,7 @@ struct TrapVisitorView: View {
                 Section {
                     Toggle("Don't alert about this device", isOn: Binding(
                         get: { traps.journal.isMuted(visitor) },
-                        set: { traps.journal.mute(visitor, $0) }
+                        set: { traps.mute(visitor, $0) }
                     ))
                 }
                 Section("What it did") {

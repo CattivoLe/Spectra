@@ -1,7 +1,7 @@
 # Spectra BLE protocol
 
 The Cardputer runs a GATT server; the iPhone is the central. Everything is
-little-endian. Version 14.
+little-endian. Version 15.
 
 ## Service
 
@@ -28,7 +28,7 @@ keyboard or battery reading, so `bat` is omitted. Older firmware advertised
 UTF-8 JSON, for example:
 
 ```json
-{"proto":14,"fw":"1.15.0","name":"M5Cardputer","chip":"ESP32-S3","bands":["2.4"],"interval":5,"role":0,"own":3,"phones":1,"ota":true,"bat":85,"chg":false}
+{"proto":15,"fw":"1.16.0","name":"M5Cardputer","chip":"ESP32-S3","bands":["2.4"],"interval":5,"role":0,"own":3,"phones":1,"ota":true,"bat":85,"chg":false}
 ```
 
 `interval` is the current automatic scan interval in seconds, 0 when off.
@@ -85,6 +85,10 @@ Older apps still connect to a trap: their scan commands do nothing.
 Version 14 (firmware 1.15.0) gives the sensor an owner: controls `0x15`–`0x18`,
 messages `0x2B`–`0x2D`, and `own` and `phones` in Info.
 
+Version 15 (firmware 1.16.0) lets a trap send notices through an ntfy server:
+controls `0x19`–`0x1C`, message `0x2E`, and a flag in `0x29`. Older apps ignore
+all three.
+
 ## Whose the sensor is (v14)
 
 The sensor obeys only the phones it is paired with, over an encrypted link.
@@ -107,9 +111,13 @@ code (Just Works). A phone is taken only while the sensor has none, or for as
 long as `0x15` said. Otherwise no key is written, a known phone's key is not
 replaced, and a full list drops nobody. Pairings left in the flash by other
 firmware of the same board (Launcher keeps several on a Cardputer) do not count.
-The sensor asks for the encryption itself, but only when something can come of
-it. It hangs up on a phone it does not know after 10 seconds, or after 60 while
-it takes one.
+A new phone counts from its first command: one that pairs and leaves without a
+word is forgotten again, so the sensor does not end up with an owner that has no
+key. The sensor asks for the encryption itself, but only when something can come
+of it. A new phone is asked a second after it subscribed to Results, so that an
+app that finds `own` 0 where it expected its own sensor can leave first. It
+hangs up on a phone it does not know after 10 seconds, or after 60 while it
+takes one.
 
 **Connecting.** The phone reads Info and subscribes to Results. The first
 message of an encrypted link is `0x2B`, and the phone writes nothing before it.
@@ -128,7 +136,10 @@ one for all phones of the sensor.
 new key, which that phone gets in `0x2D` at once. `0x16` 1, or the button held
 for 5 to 15 seconds and let go (BOOT; G0 on a Cardputer), erases phones,
 passwords, captures, guests and settings, and restarts. A phone whose pairing
-the sensor has forgotten has to drop it in the system's Bluetooth settings.
+the sensor has forgotten has to drop it in the system's Bluetooth settings. The
+other way round, when the phone has lost the pairing, the sensor does not pair
+with it anew: anybody can call itself by its address. From then on it says `own`
+1 to it, until a phone it knows is back or the sensor is erased.
 
 An app that knows nothing of version 14 works too: the system pairs it when it
 first writes a command. It does not check the proof.
@@ -161,6 +172,10 @@ First byte is the command.
 | `0x16` | Forget phones (v14) | `u8` 0 all others, 1 all, with everything else the sensor keeps |
 | `0x17` | Prove yourself (v14) | 16 random bytes |
 | `0x18` | Give the key (v14) | — |
+| `0x19` | Set notices through ntfy (v15) | `u8` flags: bit0 = on, bit1 = also when a phone is near, bit2 = keep the token you have. Then server, topic and access token, each `u8` length (0–64) and ASCII bytes |
+| `0x1A` | Texts of the notices (v15) | six texts, each `u8` length (0–80) and UTF-8 bytes: a guest that connected, talked, scans ports, tried to sign in; a test; a guest told about late |
+| `0x1B` | Whom not to report through ntfy (v15) | `u8` count (0–32), then count × 7: `u8` kind (1 hardware address, 0 IPv4), `6` address, an IPv4 one padded with zeros |
+| `0x1C` | Send a test through ntfy (v15) | — |
 
 `0x05` adds one network to the list the sensor shows. Passwords are included
 so a known network can be joined from the picker. `0x09` clears that list;
@@ -280,6 +295,32 @@ The sensor remembers 48 guests. When there is no room, confirmed ones go
 first, then the least alarming. About ten unconfirmed ones, the most alarming
 first, survive a restart. The sensor also blinks and beeps by itself, as set
 with `0x0C`: red for a scan or a login attempt, yellow for others.
+
+**Notices through ntfy (v15).** A trap can post its guests to an
+[ntfy](https://ntfy.sh) server, for a phone that is away. Off until `0x19` turns
+it on. The server is an `http://` or `https://` address without a path to the
+topic; certificates are checked against the set that comes with the ESP32 core,
+without their dates, since the sensor may not know the time. The topic has
+letters, digits, `-` and `_`. The token is sent as `Authorization: Bearer`; it is
+never told back, and bit2 keeps it only while the server stays the same. A
+malformed command changes nothing. The sensor answers `0x19` with `0x2E`.
+
+The message is ntfy's JSON, posted to the root of the server: the name of the
+trap and how far the guest went in the title, its address, service and ports in
+the text. Names, passwords, what the guest asked for and the SSID stay out.
+
+- With a phone connected that has sent `0x14`, the sensor waits 15 seconds for
+  `0x13`, and a confirmed guest is not posted: the phone knows its own address and
+  whom not to report. With bit1, or without a phone, it is posted after 3 seconds.
+- Everything one address did goes into one message. The next one about it comes
+  in an hour, or at once when it goes further than before.
+- Ten messages in a row, then one in ten minutes.
+- When the server does not take a message, the sensor tries again after 30
+  seconds, a minute, and so on up to half an hour.
+- Guests from before `0x19` turned it on are not posted.
+
+The phone sends `0x1A` and `0x1B` when `0x2E` first says "on" in a connection, and
+`0x1B` whenever its list changes. The sensor keeps the last ones it was given.
 
 What the trap does not see: a half-open scan (`nmap -sS`), which never
 finishes a connection, and ports that are not in the table.
@@ -781,7 +822,7 @@ has.
 | 24 | 2 | port (`u16`) |
 | 26 | 1 | service: 0 SSH, 1 Telnet, 2 FTP, 3 HTTP, 4 SMB, 5 AFP, 6 RTSP, 7 MySQL, 8 VNC |
 | 27 | 1 | how far it went: 0 connected, 1 talked, 2 scans ports, 3 tried to sign in |
-| 28 | 1 | flags: bit0 = a password was sent |
+| 28 | 1 | flags: bit0 = a password was sent, bit1 = an ntfy server was told (v15) |
 | 29 | 2 | knocks (`u16`) |
 | 31 | 2 | sign-in attempts (`u16`) |
 | 33 | 1 + *n* | user names tried, length and text (at most 32), several with `, ` between |
@@ -832,6 +873,21 @@ whenever something in it changes.
 
 `0x2D`, then 16 bytes. Sent after `0x18`, and to the phone that had the others
 forgotten.
+
+### `0x2E` Notices through ntfy (v15)
+
+Sent after `0x14` and `0x19`, and whenever a message starts or ends.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | type = `0x2E` |
+| 1 | 1 | flags: bit0 = on, bit1 = also when a phone is near, bit2 = there is an access token |
+| 2 | 1 | the last message: 0 none yet, 1 on its way, 2 taken, 3 no answer from the server, 4 refused |
+| 3 | 2 | HTTP status of the answer (`u16`), 0 without one |
+| 5 | 4 | seconds since the server last took a message (`u32`), `0xFFFFFFFF` when never |
+| 9 | 1 | guests not posted yet |
+| 10 | 1 + *n* | server, length and text; empty when never set |
+| | 1 + *n* | topic, length and text |
 
 ### `0x20` Saved LoRa device (v7)
 

@@ -70,6 +70,7 @@ struct SensorRefusalSection: View {
     var name: String
     var reason: SensorHandshake.Refusal
     var retry: () -> Void
+    var pairAnew: () -> Void
 
     var body: some View {
         Section {
@@ -78,7 +79,11 @@ struct SensorRefusalSection: View {
             Text(reason.explanation)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Button("Try again", systemImage: "arrow.clockwise", action: retry)
+            if reason.asksToPairAnew {
+                Button("Pair anew", systemImage: "link", action: pairAnew)
+            } else {
+                Button("Try again", systemImage: "arrow.clockwise", action: retry)
+            }
         }
     }
 }
@@ -89,11 +94,11 @@ extension SensorHandshake.Refusal {
         case .foreign:
             String(localized: "This sensor belongs to another phone. On that phone open the sensor and tap Add a phone. If it is your sensor and that phone is gone, hold the BOOT button on the board (G0 on a Cardputer) for 5 seconds and let go: that erases the sensor.")
         case .changed:
-            String(localized: "This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, remove it from the list and add it again.")
+            String(localized: "This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, tap Pair anew.")
         case .notPaired:
             String(localized: "The phone and the sensor did not pair. Try again and agree when the phone asks. If the sensor has a screen, type in the code it shows.")
         case .forgotten:
-            String(localized: "The sensor does not know this phone any more. If you erased it yourself, forget it in Settings › Bluetooth, remove it from the list here and add it again.")
+            String(localized: "The sensor does not know this phone any more. If you erased it yourself, forget it in Settings › Bluetooth, then tap Pair anew.")
         }
     }
 }

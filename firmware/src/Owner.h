@@ -18,6 +18,9 @@ inline constexpr int kPhonesMax = 6;
 inline constexpr uint32_t kStrangerLinkMs = 10000;
 inline constexpr uint32_t kPairingLinkMs = 60000;
 
+// How long a new phone has to read Info and leave before it is asked to pair.
+inline constexpr uint32_t kPairDelayMs = 1000;
+
 // Whether a phone the sensor does not know may pair now.
 inline constexpr bool mayPair(int phones, bool isOpen) {
   return phones == 0 || (isOpen && phones < kPhonesMax);

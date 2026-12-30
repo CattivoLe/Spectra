@@ -43,16 +43,19 @@ data class LoraDevice(
 }
 
 object SensorProtocol {
-    const val VERSION = 14
+    const val VERSION = 15
 
     /** The first version that finds hardware addresses and wakes computers. 11 is not released. */
     const val LAN_HELP_VERSION = 12
 
     /**
-     * The first version with roles: a sensor scans, or it is a trap on one network. What a trap says, messages 0x29 and
-     * 0x2A, is read in TrapProtocol.kt. 13 had them too and was never released: it obeyed any phone nearby.
+     * The first version with roles: a sensor scans, or it is a trap on one network. What a trap says, messages 0x29,
+     * 0x2A and 0x2E, is read in TrapProtocol.kt and TrapNtfy.kt. 13 had them too and was never released: it obeyed any phone nearby.
      */
     const val ROLE_VERSION = 14
+
+    /** The first version whose trap sends notices through ntfy. */
+    const val NTFY_VERSION = 15
 
     /** The write that ends the watch and gives the radio back to the scans (v13). */
     val backToScanning: ByteArray get() = byteArrayOf(0x12, 0x00)

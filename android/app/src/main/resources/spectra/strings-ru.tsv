@@ -213,9 +213,10 @@ On the other phone open Spectra, tap Find sensor and choose this one. When it is
 Waiting for another phone	Жду другой телефон
 Stop waiting	Больше не ждать
 This sensor belongs to another phone. On that phone open the sensor and tap Add a phone. If it is your sensor and that phone is gone, hold the BOOT button on the board (G0 on a Cardputer) for 5 seconds and let go: that erases the sensor.	Этот сенсор привязан к другому телефону. Откройте его там и нажмите «Добавить телефон». Если сенсор ваш, а того телефона больше нет, подержите на плате кнопку BOOT (на Cardputer — G0) 5 секунд и отпустите: сенсор сотрётся.
-This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, remove it from the list and add it again.	Это не тот сенсор, к которому привязан телефон, или его с тех пор стёрли. Если вы сами стёрли или прошили его, удалите сенсор из списка и добавьте снова.
+This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, tap Pair anew.	Это не тот сенсор, к которому привязан телефон, или его с тех пор стёрли. Если вы сами стёрли или прошили его, нажмите «Привязать заново».
 The phone and the sensor did not pair. Try again and agree when the phone asks. If the sensor has a screen, type in the code it shows.	Телефон и сенсор не связались. Попробуйте ещё раз и согласитесь, когда телефон спросит. Если у сенсора есть экран, введите код с него.
-The sensor does not know this phone any more. If you erased it yourself, unpair it in the Bluetooth settings, remove it from the list here and add it again.	Сенсор больше не помнит этот телефон. Если вы сами его стёрли, удалите пару с ним в настройках Bluetooth, удалите его здесь из списка и добавьте снова.
+Pair anew	Привязать заново
+The sensor does not know this phone any more. If you erased it yourself, unpair it in the Bluetooth settings, then tap Pair anew.	Сенсор больше не помнит этот телефон. Если вы сами его стёрли, удалите пару с ним в настройках Bluetooth, затем нажмите «Привязать заново».
 Any phone nearby can connect to a sensor with this firmware. Newer firmware obeys only yours.	К сенсору с этой прошивкой может подключиться любой телефон рядом. С новой он слушается только вашего.
 Agree when the phone asks to pair. If the sensor has a screen, type in the code it shows.	Согласитесь, когда телефон предложит создать пару. Если у сенсора есть экран, введите код с него.
 Trap · Not connected	Ловушка · Нет связи
@@ -2647,3 +2648,35 @@ Fixed after the checkup	Исправлено после осмотра
 Problems: %d before, %d left	Было проблем: %d, осталось: %d
 Problems: %d before, %d left, %d not checked	Было проблем: %d, осталось: %d, не проверено: %d
 By the checkups of this network since %s	По осмотрам этой сети с %s
+Notices away from home	Уведомления вдали от дома
+Needs firmware 1.16.0 or newer on the sensor.	Нужна прошивка сенсора 1.16.0 или новее.
+The sensor got no answer from the ntfy server. Is there internet on the trap's network?	Сервер ntfy не ответил сенсору. Есть ли интернет в сети, где стоит ловушка?
+The ntfy server asks for an access token or does not accept this one.	Сервер ntfy просит токен доступа или не принимает этот.
+The ntfy server takes no more messages for now: its limit is used up. The sensor will try again.	Сервер ntfy пока не принимает сообщения: лимит исчерпан. Сенсор попробует ещё раз.
+The ntfy server refused the message: HTTP %d.	Сервер ntfy не принял сообщение: HTTP %d.
+Notices through ntfy	Уведомления через ntfy
+ntfy is a free open service. When somebody comes to the trap and no phone of yours is near, the sensor sends a message through the internet, and the ntfy app shows it.	ntfy — бесплатный открытый сервис. Если к ловушке кто-то пришёл, а вашего телефона рядом нет, сенсор отправит сообщение через интернет, и его покажет приложение ntfy.
+Also when a phone is near	И когда телефон рядом
+For two phones: one stays at home and hears the sensor, the other is away. At home you will hear about a guest twice.	Для двух телефонов: один лежит дома и слышит сенсор, а второй далеко. Дома о госте придёт два уведомления.
+The server sees the trap's name on the network, what the guest did, its address on your network and the port. It gets no passwords, no names tried and not the name of your Wi‑Fi.	Сервер видит имя ловушки в сети, что сделал гость, его адрес в вашей сети и порт. Пароли, введённые имена и название вашего Wi‑Fi туда не попадают.
+ntfy does not encrypt messages end to end: its server can read them.	Сквозного шифрования у ntfy нет: сервер может прочитать сообщения.
+What goes out	Что уходит в интернет
+Take a new topic?	Сменить тему?
+New topic	Новая тема
+New topic…	Новая тема…
+The old one hears nothing more. Subscribe to the new one in ntfy on every phone.	В старую больше ничего не придёт. Подпишитесь на новую в ntfy на каждом телефоне.
+Get the ntfy app	Установить приложение ntfy
+Topic	Тема
+Copied	Скопировано
+On the phone that should hear	На телефоне, который узнает о госте
+Install ntfy, allow it notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own.	Установите ntfy, разрешите ему уведомления и подпишитесь на эту тему. Её имя — как пароль: кто его знает, может читать сообщения и отправлять свои.
+Send a test message	Отправить пробное сообщение
+Guests waiting to be told about: %d.	Гостей, о которых ещё не сообщено: %d.
+Access token	Токен доступа
+Not needed on ntfy.sh	На ntfy.sh не нужен
+Your own ntfy server fits too. For an iPhone it needs the upstream-base-url setting, or notices come hours late. The sensor keeps the topic and the token in its memory, not encrypted.	Подойдёт и свой сервер ntfy. Для iPhone на нём нужна настройка upstream-base-url, иначе уведомления опаздывают на часы. Тему и токен сенсор хранит в памяти без шифрования.
+Without https anyone on the way can read the messages and the token.	Без https сообщения и токен может прочитать любой, через кого они проходят.
+Test: notices get here	Проба: уведомления доходят
+This was a while ago	Это было раньше, не только что
+The server took the last message: %s.	Последнее сообщение сервер принял: %s.
+Subscribe in ntfy on this phone	Подписаться в ntfy на этом телефоне

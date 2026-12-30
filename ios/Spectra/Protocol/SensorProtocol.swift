@@ -4,13 +4,15 @@ import Foundation
 /// The BLE contract with the Cardputer firmware. docs/protocol.md is the
 /// source of truth; keep the two in step.
 nonisolated enum SensorProtocol {
-    static let version = 14
+    static let version = 15
     /// The first version that finds hardware addresses and wakes computers. 11 is not released.
     static let lanHelpVersion = 12
     /// The first version with roles: a sensor scans, or it is a trap on one network. The trap itself is the Full
-    /// edition's (Editions/Full/Trap); messages 0x29 and 0x2A are decoded there.
+    /// edition's (Editions/Full/Trap); messages 0x29, 0x2A and 0x2E are decoded there.
     /// 13 had them too and was never released: it obeyed any phone nearby.
     static let roleVersion = 14
+    /// The first version whose trap sends notices through ntfy.
+    static let ntfyVersion = 15
     /// The write that ends the watch and gives the radio back to the scans (v13).
     static let backToScanning = Data([0x12, 0x00])
 
