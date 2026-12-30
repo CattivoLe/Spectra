@@ -1,38 +1,51 @@
 import SwiftUI
 
-/// Which board to buy: shown where there is no sensor yet.
+/// Which board to buy: shown where there is no sensor yet, folded into one row until asked for.
 struct SensorBoardsSection: View {
+    @State private var isOpen = false
+
     var body: some View {
         Section {
-            ForEach(SensorOffer.all) { offer in
-                HStack(alignment: .top, spacing: 12) {
-                    DeviceArtView(art: .board)
-                    VStack(alignment: .leading, spacing: 3) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                name(offer).lineLimit(1)
-                                Spacer(minLength: 0)
-                                price(offer)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                name(offer)
-                                price(offer)
-                            }
-                        }
-                        Text(offer.gives)
-                            .font(.footnote)
-                            .foregroundStyle(SpectraStyle.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup(isExpanded: $isOpen) {
+                ForEach(SensorOffer.all) { row($0) }
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Which board to buy")
+                    Text(verbatim: "ESP32-C5 · Cardputer · ESP32-S3 · WROOM-32")
+                        .font(.footnote)
+                        .foregroundStyle(SpectraStyle.secondaryText)
+                }
+            }
+        } footer: {
+            if isOpen {
+                Text("One is enough. The prices are approximate, as of December 2026, without delivery.")
+                    .footerText()
+            }
+        }
+    }
+
+    private func row(_ offer: SensorOffer) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            DeviceArtView(art: .board)
+            VStack(alignment: .leading, spacing: 3) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        name(offer).lineLimit(1)
+                        Spacer(minLength: 0)
+                        price(offer)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        name(offer)
+                        price(offer)
                     }
                 }
-                .accessibilityElement(children: .combine)
+                Text(offer.gives)
+                    .font(.footnote)
+                    .foregroundStyle(SpectraStyle.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        } header: {
-            Text("Which board to buy")
-        } footer: {
-            Text("One is enough. The prices are approximate, as of December 2026, without delivery.")
-                .footerText()
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func name(_ offer: SensorOffer) -> some View {
