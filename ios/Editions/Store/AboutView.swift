@@ -39,6 +39,9 @@ struct AboutView: View {
                     Link(destination: AppLinks.reportProblem) {
                         Label("Report a problem", systemImage: "exclamationmark.bubble")
                     }
+                    Link(destination: AppLinks.review) {
+                        Label("Rate in the App Store", systemImage: "star")
+                    }
                 }
 
                 Section {

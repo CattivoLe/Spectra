@@ -10,6 +10,8 @@ notes name.
 - iPhone Duo and iPad: on a wide screen every tab shows its list on the left and what you open on the
   right, on the two sides of the fold. Folding the phone keeps the open page. The iPhone app from the
   App Store runs on an iPad as before.
+- App Store edition: after a checkup with good news the app may ask for a rating, at most once in a
+  version and once in four months. "About" has a link to rate it at any time.
 
 ## 2.4.0 (2026-12-29)
 

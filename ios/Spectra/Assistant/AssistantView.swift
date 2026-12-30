@@ -9,6 +9,8 @@ struct AssistantView: View {
     @Environment(AssistantModel.self) private var model
     @Environment(Edition.self) private var edition
     @Environment(CheckupRunner.self) private var checkupRunner
+    @Environment(StayRunner.self) private var stayRunner
+    @Environment(CheckupRechecker.self) private var rechecker
     @Environment(CheckupStore.self) private var checkups
     @Environment(TabOpener.self) private var tabs
     /// Regular on an open iPhone Duo and an iPad: the list and what it opens stand side by side.
@@ -23,6 +25,8 @@ struct AssistantView: View {
     @State private var path = NavigationPath()
     /// Side by side the last result is always in sight. This tells whether the person has opened it, for when the phone is folded.
     @State private var readsResult = false
+    /// The checkup whose result the person has read and closed, or seen come beside the list.
+    @State private var readCheckup: String?
     /// The checkups there were when a new one was asked for from an old one: its result opens by itself.
     @State private var resultAwaitedAfter: Set<String>?
     /// Waits for a window over the app to close, after a reminder was tapped.
@@ -82,6 +86,24 @@ struct AssistantView: View {
                 path = CheckupColumns.folded(path, readsResult: readsResult && checkups.latest != nil)
             }
         }
+        .onChange(of: path.isEmpty) { _, isEmpty in
+            if isEmpty, readsResult { readCheckup = checkups.latest?.id }
+        }
+        // Side by side the result shows itself, but the one there was at launch is no news.
+        .onChange(of: checkups.latest?.id) { _, latest in
+            if sideBySide { readCheckup = latest }
+        }
+        .onChange(of: rechecker.fixes) {
+            if sideBySide { readCheckup = checkups.latest?.id }
+        }
+        .modifier(Edition.RatingRequest(read: checkupReadInPeace, isResultInSight: sideBySide))
+    }
+
+    /// The one whose result was read, while the tab is in front with nothing open on it and nothing is being checked.
+    private var checkupReadInPeace: String? {
+        guard tabs.shown == .checkup, path.isEmpty, !model.lock.isLocked, !checkupRunner.isRunning, !stayRunner.isRunning,
+              rechecker.running == nil else { return nil }
+        return readCheckup
     }
 
     private func page(_ route: CheckupRoute) -> CheckupDestination {
@@ -496,7 +518,7 @@ private struct MoveToFolderSheet: View {
     }
 }
 
-private extension UIApplication {
+extension UIApplication {
     /// A sheet, a question or an alert is open over the app. The cover of the lock is not one: it has a window of its own.
     var hasWindowOnTop: Bool {
         connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)

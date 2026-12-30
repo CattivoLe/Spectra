@@ -107,6 +107,13 @@ final class Edition {
         var screen: some View { EmptyView() }
     }
 
+    /// This edition is not in the App Store: there is nothing to rate.
+    struct RatingRequest: ViewModifier {
+        var read: String?
+        var isResultInSight: Bool
+        func body(content: Content) -> some View { content }
+    }
+
     struct InfoButtons: View {
         @Binding var page: InfoPage?
         var body: some View { EmptyView() }

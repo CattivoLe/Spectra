@@ -3321,6 +3321,16 @@
         }
       }
     },
+    "Rate in the App Store": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оценить в App Store"
+          }
+        }
+      }
+    },
     "Rename": {
       "localizations": {
         "ru": {

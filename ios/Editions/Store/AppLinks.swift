@@ -7,10 +7,13 @@ enum AppLinks {
     static let privacy = URL(string: "https://cattivole.github.io/spectra/privacy.html")!
     static let reportProblem = URL(string: "https://github.com/CattivoLe/CattivoLe.github.io/issues/new?title=%5BSpectra%5D%20")!
 
+    /// Opens the App Store at the form for a review.
+    static let review = URL(string: "https://apps.apple.com/app/id6832088075?action=write-review")!
+
+    static var shortVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0" }
+
     static var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = info?["CFBundleVersion"] as? String ?? "1"
-        return "\(short) (\(build))"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "\(shortVersion) (\(build))"
     }
 }
