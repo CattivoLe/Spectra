@@ -119,6 +119,7 @@ Cloudflare; the screen names them.
   ✨ on the trap's page sums up all guests and what ties them together.
   Away from home it can tell you through [ntfy](https://ntfy.sh) or your own ntfy server,
   if you turn that on.
+  The guests can be saved to a file for Plexis Graph, without the passwords they tried.
   It does not scan meanwhile: a board has one radio, so to have both, use two.
   Not in the App Store edition.
 - **Assistant.** A language model on the phone that explains a scan
@@ -134,14 +135,14 @@ Cloudflare; the screen names them.
   and "first seen" is the earliest date in all of History.
 
 iOS does not let apps list nearby networks, so on iPhone the Wi-Fi list comes
-from the sensor: an M5Stack Cardputer (ESP32-S3), an ESP32-C5 or an
+from the sensor: an M5Stack Cardputer, a bare ESP32-S3, an ESP32-C5 or an
 ESP32-WROOM-32 scans and sends every access point it hears to the app over
 Bluetooth LE. Android can also scan with the phone's own radio.
 
 ```
 android/    Android app (Kotlin, Jetpack Compose) and the llama.cpp engine module
 ios/        iPhone app in two editions and its extensions (XcodeGen project)
-firmware/   PlatformIO project for the sensor (Cardputer, ESP32-C5, WROOM-32)
+firmware/   PlatformIO project for the sensor (Cardputer, ESP32-S3, ESP32-C5, WROOM-32)
 docs/       BLE protocol between the apps and the sensor
 data/       Catalogs shared by both apps (MAC vendors, Bluetooth IDs, RDAP) and their build scripts
 ```
@@ -355,7 +356,8 @@ not touched for a sensor before that button is pressed for the first time, and
 **Remove sensor** goes back to that state once no sensor is left; saved scans stay in History.
 The first phone that pairs with a sensor owns it (firmware 1.15.0), and **Add a phone** on its page
 lets another one in; the BOOT button held for 5 seconds and let go erases the sensor
-([docs/protocol.md](docs/protocol.md), "Whose the sensor is"). **Add another sensor** puts more of them on the list: `SensorLink` talks to the one that
+([docs/protocol.md](docs/protocol.md), "Whose the sensor is"), and **Pair anew** takes such a
+sensor back. **Add another sensor** puts more of them on the list: `SensorLink` talks to the one that
 scans, `TrapGuard` (Editions/Full/Trap) to every one set as a trap, and the role each
 sensor reports decides which of the two has it. `-trapDemo` as a launch argument fills
 the trap's screens in the simulator. In the
