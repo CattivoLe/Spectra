@@ -639,6 +639,8 @@ Use the included firmware	Использовать встроенную прош
 USB devices	USB-устройства
 Nothing is plugged in.	Ничего не подключено.
 Flashing	Идёт прошивка
+Cancelled	Отменено
+Did not work	Не получилось
 Preparing the chip…	Подготовка чипа…
 Writing	Запись
 Restarting the chip…	Перезапуск чипа…

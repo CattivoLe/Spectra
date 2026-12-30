@@ -213,7 +213,7 @@ fun FlashScreen(model: SpectraModel, onBack: () -> Unit) {
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.flashProgress(update: EspFlashProgress, flasher: UsbEspFlasher) {
-    freeCard("flash-progress", header = tr("Flashing"), padding = PaddingValues(0.dp)) {
+    freeCard("flash-progress", header = tr(update.title), padding = PaddingValues(0.dp)) {
         when (val stage = update.stage) {
             EspFlashProgress.Stage.Preparing -> ProgressRow(tr("Preparing the chip…"), null)
             is EspFlashProgress.Stage.Choosing -> ProgressRow(tr("Waiting for the board to be chosen…"), null)

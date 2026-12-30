@@ -247,6 +247,21 @@ class EspFlashTest {
         assertEquals(0, rom.md5Checks)
     }
 
+    @Test
+    fun headingSaysHowItEnded() {
+        val titles = listOf(
+            EspFlashProgress.Stage.Preparing to "Flashing",
+            EspFlashProgress.Stage.Writing(1, 2) to "Flashing",
+            EspFlashProgress.Stage.Restarting to "Flashing",
+            EspFlashProgress.Stage.Done to "Done",
+            EspFlashProgress.Stage.Failed(EspFlashFailure.CANCELLED) to "Cancelled",
+            EspFlashProgress.Stage.Failed(EspFlashFailure.LINK_DROPPED) to "Did not work",
+        )
+        titles.forEach { (stage, title) -> assertEquals(title, EspFlashProgress(stage).title) }
+        val russian = javaClass.classLoader!!.getResourceAsStream("spectra/strings-ru.tsv")!!.bufferedReader().readLines()
+        titles.forEach { (_, title) -> assertTrue(title, russian.any { it.startsWith("$title\t") }) }
+    }
+
     private fun s3Image(mark: Byte) =
         FlashBundle.Image(EspChip.S3, FlashBundle.FLASH_8MB, listOf(FlashBundle.Segment(0, byteArrayOf(0xE9.toByte(), mark, 0, 0))))
 

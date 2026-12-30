@@ -221,6 +221,7 @@ fun SnifferScreen(model: SpectraModel, nav: Navigator) {
                     add {
                         ListRow(
                             title = tr("Hosts to decrypt"),
+                            titleLines = 2,
                             subtitle = hostFilterSummary(traffic.hostFilter),
                             leading = { IconTile(Icons.Rounded.Tune, MaterialTheme.colorScheme.onSurfaceVariant) },
                             onClick = nav::trafficHosts,

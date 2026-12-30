@@ -360,6 +360,7 @@ fun LanScreen(model: SpectraModel, nav: Navigator) {
             card(key = "risk", rows = listOf {
                 ListRow(
                     title = tr("No risky services found"),
+                    titleLines = 2,
                     subtitle = tr("Open ports were checked against known weak services."),
                     leading = { IconTile(FindingSign.FINE.icon, FindingSign.FINE.color()) },
                 )
@@ -917,6 +918,7 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                 } else {
                     ListRow(
                         title = if (device.openPorts.isEmpty()) tr("No open ports, nothing to assess.") else tr("No known risks on the open ports."),
+                        titleLines = 2,
                         leading = { FindingMark(FindingSign.FINE, size = 22.dp) },
                     )
                 }
@@ -935,6 +937,7 @@ fun LanDetail(model: SpectraModel, nav: Navigator, ip: String, entryId: String?)
                         table.mappings.isEmpty() -> add {
                             ListRow(
                                 title = tr("No forwarded ports"),
+                                titleLines = 2,
                                 leading = { FindingMark(FindingSign.FINE, size = 22.dp) },
                             )
                         }

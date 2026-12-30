@@ -788,6 +788,7 @@ fun DeauthRow(event: DeauthEvent, severity: Threats.Severity? = null) {
     ) { open ->
         ListRow(
             title = if (event.isBroadcast) tr("Disconnecting everyone") else tr("Disconnecting one device"),
+            titleLines = 2,
             subtitle = "${tr(event.reasonDescription)} → ${if (event.isBroadcast) tr("all devices") else event.target.text}",
             leading = { IconTile(sign.icon, tint) },
             // Under the words: beside the title it would leave no room for it.

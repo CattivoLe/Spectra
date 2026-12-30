@@ -5,6 +5,13 @@ Each `## X.Y.Z` section is the text of the GitHub release for tag `vX.Y.Z`
 `versionName`; the sensor firmware keeps its own version, which the release
 notes name.
 
+## Unreleased
+
+- Android: the heading of "Flash over USB" says when the flashing is done, cancelled or did not work,
+  instead of "Flashing" all along.
+- Android: "No risky services found" on the LAN tab and a few more headings take a second line instead
+  of being cut in Russian.
+
 ## 2.5.0 (2026-12-30)
 
 A trap can now tell about its guests when you are away from home. This release also mends the pairing

@@ -58,6 +58,15 @@ data class EspFlashProgress(val stage: Stage) {
     }
 
     val isRunning: Boolean get() = stage.isRunning
+
+    /** The heading of the card. It must not say that the flashing goes on once it is over. */
+    val title: String
+        get() = when {
+            isRunning -> "Flashing"
+            stage is Stage.Done -> "Done"
+            stage == Stage.Failed(EspFlashFailure.CANCELLED) -> "Cancelled"
+            else -> "Did not work"
+        }
 }
 
 /** Bytes the ROM bootloader exchanges, before SLIP framing. */
