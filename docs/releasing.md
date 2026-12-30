@@ -116,7 +116,7 @@ CI never asks for them: only `release.yml` signs.
    ```
 
 The workflow checks the tag against `versionName`, runs the tests, builds and
-signs, checks that the APK has all three firmware bundles and no x86 code,
+signs, checks that the APK has all four firmware bundles and no x86 code,
 verifies the signature and publishes. If a run fails after the tag is pushed,
 fix it, delete the tag (`git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`)
 and tag again.

@@ -21,28 +21,55 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screen-wifi.png" width="200" alt="Wi-Fi networks as humps over their channels, and a deauth attack">
+  <img src="docs/images/screen-checkup.png" width="200" alt="The checkup: what to fix first on the network and the phone">
   &nbsp;
-  <img src="docs/images/screen-lan.png" width="200" alt="Devices on the local network">
+  <img src="docs/images/screen-hotel.png" width="200" alt="Hotel or rental: something on the network looks like a camera">
   &nbsp;
-  <img src="docs/images/screen-lan-device.png" width="200" alt="A camera with Telnet and an open video stream">
+  <img src="docs/images/screen-lan.png" width="200" alt="Devices on the local network around the router, red lines to those that need attention">
   &nbsp;
-  <img src="docs/images/screen-bluetooth.png" width="200" alt="Bluetooth devices and a Find My tag away from its owner">
+  <img src="docs/images/screen-lan-device.png" width="200" alt="A router with ports open to the internet">
 </p>
 
-<p align="center"><sub>Screenshots use made-up demo data (<a href="docs/screenshots.md">how they are made</a>).</sub></p>
+<p align="center">
+  <img src="docs/images/screen-wifi.png" width="200" alt="Wi-Fi networks as humps over their channels">
+  &nbsp;
+  <img src="docs/images/screen-bluetooth.png" width="200" alt="Bluetooth devices around the phone and a tracker">
+  &nbsp;
+  <img src="docs/images/screen-internet.png" width="200" alt="The way out to the internet, speed and a link checker">
+  &nbsp;
+  <img src="docs/images/screen-trap.png" width="200" alt="A sensor set as a trap and the guests that tried to get in">
+</p>
+
+<p align="center"><sub>The iPhone app; Android has the same screens. All data is made up (<a href="docs/screenshots.md">how they are made</a>).</sub></p>
 
 Spectra shows what is around you and what it says about your security, in
 plain words. Nothing is sent to a server: scans, history and the on-device
-assistant (llama.cpp) all stay on the phone. Two things go out, and only when
+assistant (llama.cpp) all stay on the phone. Three things go out, and only when
 you ask: with web search turned on, the assistant sends a short query (a
 device's maker and model, never an address or a name) to the search service you
-pick; and the **Look up in the NVD database** button on a device's screen sends
+pick; the **Look up in the NVD database** button on a device's screen sends
 the device's model and the programs it names to the public vulnerability
-database.
+database; and a sensor left as a trap can post its guests to an ntfy server, once
+you turn that on. The checks of the connection contact a few public services, such as
+Cloudflare; the screen names them.
 
 ## What it does
 
+- **Checkup.** One button on the first tab goes through the network, the
+  connection, Bluetooth and the phone itself, and says what to fix first and how. It
+  names what it could not check and why, compares the result with the last checkup of
+  the same network and, once something is put right, counts how many problems there were
+  and how many are left. The first time on a network it asks whether the network is yours:
+  on someone else's it does not look for devices. It needs neither the assistant's model nor
+  a sensor. Past checkups are kept, any of them can be shared as a PDF report without names
+  or addresses unless you turn them on, and a reminder can call you for the next one once a
+  week, a month or three months.
+- **Hotel or rental.** The checkup's second mode, for a place you stay at: looks for
+  devices that answer or call themselves like a camera, for tags nearby and, with a sensor,
+  for devices that keep sending over Wi-Fi, and gives a list to look around the room with.
+  It looks at the network only after you agree, asks no passwords and opens no video. It
+  cannot find a camera that is off, records to a card or is on another network, and
+  says so in every result.
 - **Wi‑Fi.** Networks with channel, security, Wi‑Fi generation, signal over
   time and the clients on them, and whether the network protects its
   management frames (802.11w) against forged "disconnect" frames. With the
@@ -86,24 +113,12 @@ database.
 - **Bluetooth.** Nearby devices drawn around the phone, the louder the nearer,
   with their names, makers and signal, and trackers (Find My, Tile, SmartTag,
   Chipolo, Pebblebee) that may be following you.
-- **Checkup.** One button on top of the Checkup tab goes through the network, the
-  connection, Bluetooth and the phone itself, and says what to fix first and how. It
-  names what it could not check and why, and compares the result with the last checkup of
-  the same network. The first time on a network it asks whether the network is yours: on
-  someone else's it does not look for devices. It needs neither the assistant's model nor
-  a sensor. Past checkups are kept, any of them can be shared as a PDF report without names
-  or addresses unless you turn them on, and a reminder can call you for the next one once a
-  week, a month or three months.
-- **Hotel or rental.** The checkup's second mode, for a place you stay at: looks for
-  devices that answer or call themselves like a camera, for tags nearby and, with a sensor,
-  for devices that keep sending over Wi-Fi, and gives a list to look around the room with.
-  It looks at the network only after you agree, asks no passwords and opens no video. It
-  cannot find a camera that is off, records to a card or is on another network, and
-  says so in every result.
 - **Trap.** A sensor left on your network can pretend to be a storage, a camera or a Linux
   server and tell the phone over Bluetooth who tries to get in, and whether they know a
   password of yours. ✨ on a guest's page sums up what it did and what to do about it,
   ✨ on the trap's page sums up all guests and what ties them together.
+  Away from home it can tell you through [ntfy](https://ntfy.sh) or your own ntfy server,
+  if you turn that on.
   It does not scan meanwhile: a board has one radio, so to have both, use two.
   Not in the App Store edition.
 - **Assistant.** A language model on the phone that explains a scan
@@ -162,7 +177,7 @@ An APK with any other signature was not built by this project.
 | Part | Needs | Build |
 |------|-------|-------|
 | Android | Android Studio, JDK 17+, Android SDK 36, NDK 29 | `android/scripts/fetch-llama.sh`, then `cd android && ./gradlew :app:assembleDebug` |
-| iOS | Xcode 26, [XcodeGen](https://github.com/yonaskolb/XcodeGen), iOS 18 device or simulator | `ios/Tools/build-llama.sh` once (~15 min), copy `ios/Config/Signing.local.xcconfig.example` to `Signing.local.xcconfig`, `cd ios && xcodegen generate`, open `Spectra.xcodeproj` |
+| iOS | Xcode 27, [XcodeGen](https://github.com/yonaskolb/XcodeGen), iOS 18 device or simulator | `ios/Tools/build-llama.sh` once (~15 min), copy `ios/Config/Signing.local.xcconfig.example` to `Signing.local.xcconfig`, `cd ios && xcodegen generate`, open `Spectra.xcodeproj` |
 | Sensor | [PlatformIO](https://platformio.org) | `cd firmware && pio run -t upload` |
 
 `android/local.properties` (with `sdk.dir=...`) and
@@ -205,7 +220,7 @@ port. It has the Cardputer's chip, so the apps tell it apart by its name,
 The C5 dev board uses its USB-Serial/JTAG port. The WROOM-32 board uses the
 CH340 UART; if the upload never starts, set `upload_speed = 115200` for that
 environment. These builds report no battery and no LoRa cap. Rebuild the
-Android app after `pio run` and **Flash over USB** on the Sensor tab writes
+Android app after `pio run` and **Flash over USB** on the Sensor screen writes
 the image that matches the chip. A Cardputer and a bare ESP32-S3 have the same
 one, so the app asks which of them is plugged in. A blank
 chip is already in the ROM bootloader. Later images can also arrive over
@@ -225,7 +240,7 @@ in the clear; nothing connects until Enter confirms it. The credentials are
 remembered so the password comes back next time. A LAN scan walks the link
 only while it is already up.
 
-Firmware 0.6.0 and newer can also be installed from the Sensor tab: **Update
+Firmware 0.6.0 and newer can also be installed from the Sensor screen: **Update
 firmware**, then pick `firmware.bin` from `pio run` — the same app image
 Launcher takes, not a merged one. The phone sends it over Bluetooth; the
 sensor checks the image and reboots into it. An image the app offers by itself
@@ -233,7 +248,7 @@ is chosen by the chip and the fixed name the sensor reports: the Cardputer and a
 bare ESP32-S3 share a chip but not a firmware, so a sensor that does not tell
 which one it is gets no offer. A blank chip, or older
 firmware, has to be flashed once before that works. On Android, **Flash over
-USB** on the Sensor tab writes the bootloader, partition table and app from
+USB** on the Sensor screen writes the bootloader, partition table and app from
 the phone: a blank ESP32-S3 is already in the ROM bootloader, and a chip that
 is running something else needs G0 held while reset is tapped. A computer
 (`pio run -t upload`) or the SD-card launcher still work. The partition
@@ -281,6 +296,9 @@ editions have a Share extension that checks a link from Safari, Mail or Messages
 the phone, and a widget with the devices that are new on the network within a day. The
 widget shows the last scan and when it was made; it does not scan by itself.
 
+On a wide screen (an unfolded iPhone Duo, or an iPad in the Full edition) every tab shows its
+list on the left and the open page on the right (`ListAndPage`); folded, the page stays open.
+
 The shared code must build with both, so run both schemes' tests after changing it:
 
 | Folder | Runs in |
@@ -310,8 +328,8 @@ of what is sent into someone else's network, apart from the scan of the LAN tab,
 constant, `StayRules.streamWeight`: it stays "good to know" until it has been tried on real
 cameras. The last check is in `spectra-stays.json`.
 
-The iPhone app has the Android app's version and the same tabs: Wi‑Fi, LAN,
-Internet, Bluetooth and Assistant with its summary cards. What iOS does
+The iPhone app has the Android app's version and the same tabs: Checkup (with the
+assistant and its folders of summaries), Wi‑Fi, LAN, Internet and Bluetooth. What iOS does
 not allow is left out: the phone's own Wi-Fi scan, flashing the sensor over
 USB, and a broadcast miIO hello (the iPhone asks each address in turn). The
 assistant and the whole app can be locked with Face ID. If the matching
@@ -362,12 +380,12 @@ id is `cattivole.spectra`.
 
 The whole app can be locked behind the fingerprint, the face or the phone's
 screen lock: **App lock…** in the menu of the Sensor screen and of the
-Assistant.
+Checkup tab.
 
 If the matching `firmware/.pio/build/` directory is present, the Android build
 packs `bootloader.bin`, `partitions.bin`, `boot_app0.bin` and `firmware.bin`
 for the Cardputer, the bare ESP32-S3, the ESP32-C5 and the WROOM-32. **Flash
-over USB** on the Sensor tab asks the chip which it is and writes that image;
+over USB** on the Sensor screen asks the chip which it is and writes that image;
 where two boards share the chip it asks you. The bootloader
 sits at `0` on the S3, `0x2000` on the C5 and `0x1000` on the WROOM-32. The
 same zip can be picked by hand: `flash.json` names the chip and lists each
