@@ -11,6 +11,8 @@ notes name.
   home. When no phone of yours is near, the sensor sends a message about a guest through
   [ntfy](https://ntfy.sh), a free open service, or through your own ntfy server. Off until you turn it
   on. Passwords and the names tried stay at home.
+- Notices away from home: on Android the app no longer offers to install ntfy when it is already on
+  the phone. An iPhone does not let the app see that, so there the row leads to its App Store page.
 - iPhone Duo and iPad: on a wide screen every tab shows its list on the left and what you open on the
   right, on the two sides of the fold. Folding the phone keeps the open page. The iPhone app from the
   App Store runs on an iPad as before.

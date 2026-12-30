@@ -1715,12 +1715,12 @@
         }
       }
     },
-    "Get the ntfy app": {
+    "ntfy in the App Store": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Установить приложение ntfy"
+            "value": "ntfy в App Store"
           }
         }
       }
@@ -2125,12 +2125,12 @@
         }
       }
     },
-    "Install ntfy, allow it notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own.": {
+    "Allow ntfy notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Установите ntfy, разрешите ему уведомления и подпишитесь на эту тему. Её имя — как пароль: кто его знает, может читать сообщения и отправлять свои."
+            "value": "Разрешите ntfy уведомления и подпишитесь на эту тему. Её имя — как пароль: кто его знает, может читать сообщения и отправлять свои."
           }
         }
       }

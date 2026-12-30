@@ -5,6 +5,11 @@
     <!-- The assistant's engine and chat store target Android 12; on older phones its tab says so and stays off. -->
     <uses-sdk tools:overrideLibrary="alexcattivo.localchat.engine,alexcattivo.localchat.kit" />
 
+    <!-- Whether ntfy is on the phone: its page then offers to subscribe and not to install it. -->
+    <queries>
+        <package android:name="io.heckel.ntfy" />
+    </queries>
+
     <!-- Wi-Fi names. Nearby devices covers the scan on API 33+. Fine location
          is still required: without it the system returns an empty list, and
          the app never appears under Location because it never asked. -->

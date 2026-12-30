@@ -30,10 +30,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.core.TrapNtfy
 
-private const val NTFY_APP = "https://play.google.com/store/apps/details?id=io.heckel.ntfy"
+private const val NTFY_PACKAGE = "io.heckel.ntfy"
+private const val NTFY_APP = "https://play.google.com/store/apps/details?id=$NTFY_PACKAGE"
 
 /** The way to the notices through ntfy, on the page of a trap. */
 internal fun LazyListScope.trapNtfy(ntfy: TrapNtfy?, isTooOld: Boolean, onOpen: () -> Unit) {
@@ -58,6 +61,9 @@ private fun ntfyProblem(ntfy: TrapNtfy): String? = when (ntfy.result) {
 private fun open(context: Context, address: String): Boolean =
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 
+/** The manifest names the package under queries: without that the system says no about an app that is there. */
+private fun hasNtfy(context: Context): Boolean = runCatching { context.packageManager.getPackageInfo(NTFY_PACKAGE, 0) }.isSuccess
+
 /** Notices through ntfy: how they are set, and what to do on the phone that should hear them. */
 @Composable
 fun TrapNtfyScreen(model: SpectraModel, nav: Navigator, id: String) {
@@ -71,6 +77,9 @@ fun TrapNtfyScreen(model: SpectraModel, nav: Navigator, id: String) {
     var server by remember(ntfy.server) { mutableStateOf(ntfy.server) }
     var token by remember { mutableStateOf("") }
     var asked by remember { mutableStateOf(false) }
+    var isInstalled by remember { mutableStateOf(hasNtfy(context)) }
+    // Back from the store the app may be there.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isInstalled = hasNtfy(context) }
     if (asked) {
         AlertDialog(
             onDismissRequest = { asked = false },
@@ -96,16 +105,22 @@ fun TrapNtfyScreen(model: SpectraModel, nav: Navigator, id: String) {
             card(
                 header = tr("On the phone that should hear"),
                 key = "subscribe",
-                footer = tr("Install ntfy, allow it notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own."),
-                rows = listOf(
-                    { ActionRow(tr("Get the ntfy app"), Icons.Rounded.Download, onClick = { open(context, NTFY_APP) }) },
-                    { InfoRow(tr("Topic"), ntfy.topic, copyable = true) },
-                    {
-                        // Without the app there is nobody to open the link.
-                        ActionRow(tr("Subscribe in ntfy on this phone"), Icons.Rounded.NotificationsActive, onClick = { if (!open(context, ntfy.appLink)) open(context, NTFY_APP) })
-                    },
-                    { ActionRow(tr("New topic…"), Icons.Rounded.Autorenew, onClick = { asked = true }) },
-                ),
+                footer = if (isInstalled) {
+                    tr("Allow ntfy notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own.")
+                } else {
+                    tr("Install ntfy, allow it notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own.")
+                },
+                rows = buildList {
+                    if (!isInstalled) add { ActionRow(tr("Get the ntfy app"), Icons.Rounded.Download, onClick = { open(context, NTFY_APP) }) }
+                    add { InfoRow(tr("Topic"), ntfy.topic, copyable = true) }
+                    if (isInstalled) {
+                        add {
+                            // An app that is switched off in the settings does not open the link.
+                            ActionRow(tr("Subscribe in ntfy on this phone"), Icons.Rounded.NotificationsActive, onClick = { if (!open(context, ntfy.appLink)) open(context, NTFY_APP) })
+                        }
+                    }
+                    add { ActionRow(tr("New topic…"), Icons.Rounded.Autorenew, onClick = { asked = true }) }
+                },
             )
             card(
                 key = "test",

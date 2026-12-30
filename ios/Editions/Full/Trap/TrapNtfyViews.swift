@@ -95,7 +95,8 @@ struct TrapNtfyView: View {
 
     private func subscription(_ ntfy: TrapNtfy) -> some View {
         Section {
-            Link(destination: Self.app) { Label("Get the ntfy app", systemImage: "arrow.down.app") }
+            // ntfy for iPhone has no link scheme, so nobody can tell whether it is there. Its page in the store can.
+            Link(destination: Self.app) { Label("ntfy in the App Store", systemImage: "arrow.up.forward.app") }
             InfoRow("Topic") { Text(verbatim: ntfy.topic).font(.footnote.monospaced()).textSelection(.enabled) }
             if ntfy.server != TrapNtfy.publicServer { InfoRow("Server", value: ntfy.server) }
             Button(isCopied ? "Copied" : "Copy the topic", systemImage: isCopied ? "checkmark" : "doc.on.doc") {
@@ -106,7 +107,7 @@ struct TrapNtfyView: View {
         } header: {
             Text("On the phone that should hear")
         } footer: {
-            Text("Install ntfy, allow it notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own.")
+            Text("Allow ntfy notifications and subscribe to this topic. The name works like a password: whoever knows it can read the messages and send their own.")
         }
         .onChange(of: ntfy.topic) { isCopied = false }
     }
