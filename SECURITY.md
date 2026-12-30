@@ -55,7 +55,10 @@ or ones you have written permission to test. It is built to observe:
   guest itself is asked only when the owner presses a button for it. The summary of a guest
   tells the assistant's model how many passwords were tried and whether one is the owner's,
   not the passwords themselves, and so does the summary of the whole trap; what the guest says about itself is cleaned first, decides no
-  button and is not searched for on the web. The password of the trap's network lies in the sensor's flash
+  button and is not searched for on the web. An export of the guests has their addresses, device
+  names (the owner's own labels too), the names they tried to sign in with, what they asked for and times. It has no password a
+  guest tried, only whether one was a bait or the password of a saved network, and neither baits nor the
+  sensor's id. The file is not encrypted. The password of the trap's network lies in the sensor's flash
   without encryption.
 - A sensor with firmware 1.15.0 obeys only the phones it is paired with, over an encrypted
   Bluetooth link (LE Secure Connections). The first phone that pairs with a new or erased sensor

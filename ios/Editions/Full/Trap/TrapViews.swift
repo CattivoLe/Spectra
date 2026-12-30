@@ -230,6 +230,8 @@ struct TrapView: View {
     @State private var confirmScan = false
     @State private var confirmRemove = false
     @State private var confirmClear = false
+    @State private var confirmExport = false
+    @State private var exported: ShareItem?
     @State private var freshBait: TrapBait?
 
     var body: some View {
@@ -312,6 +314,9 @@ struct TrapView: View {
             Section {
                 Button("Settings…", systemImage: "slider.horizontal.3") { settingUp = true }
                 Button("Back to scanning", systemImage: "dot.radiowaves.left.and.right") { confirmScan = true }
+                if visitors.contains(where: { !$0.isOwn }) {
+                    Button("Export guests…", systemImage: "square.and.arrow.up") { confirmExport = true }
+                }
                 if !visitors.isEmpty {
                     Button("Clear guests", systemImage: "eraser") { confirmClear = true }
                 }
@@ -339,6 +344,12 @@ struct TrapView: View {
         } message: {
             Text("The sensor leaves the network and scans again. Its guests stay here if you set the trap again.")
         }
+        .confirmationDialog("Export the guests of this trap?", isPresented: $confirmExport, titleVisibility: .visible) {
+            Button("Export") { export(visitors.map { .init(visitor: $0, name: $0.ownName(lan, names, traps.journal)) }, secrets) }
+        } message: {
+            Text("The file will have addresses, device names, the names tried and times. It has no passwords.")
+        }
+        .shareSheet(item: $exported)
         .confirmationDialog("Clear the guests of this trap?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear guests", role: .destructive) { traps.clear(id) }
         }
@@ -355,6 +366,11 @@ struct TrapView: View {
         .onChange(of: traps.roster[id]?.isTrap == true) { _, isTrap in
             if !isTrap { dismiss() }
         }
+    }
+
+    private func export(_ guests: [TrapExport.Guest], _ secrets: TrapSecrets) {
+        let file = TrapExport.file(traps.journal.exported(id), guests: guests, secrets: secrets, from: UIDevice.current.name, source: "This iPhone")
+        exported = file.flatMap(writeExport).map { ShareItem(url: $0) }
     }
 }
 

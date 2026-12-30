@@ -10,6 +10,11 @@ notes name.
 - iPhone Duo and iPad: on a wide screen every tab shows its list on the left and what you open on the
   right, on the two sides of the fold. Folding the phone keeps the open page. The iPhone app from the
   App Store runs on an iPad as before.
+- Trap (Android, and iPhone except the App Store edition): "Export guests…" saves the guests of a trap
+  to a file that Plexis Graph Full can import. It has their addresses, names, the names they tried to
+  sign in with and times, and no passwords.
+- Android: importing a history file leaves out records of kinds the app does not know. Before, such a
+  record was counted as a new scan that no tab showed.
 - App Store edition: after a checkup with good news the app may ask for a rating, at most once in a
   version and once in four months. "About" has a link to rate it at any time.
 

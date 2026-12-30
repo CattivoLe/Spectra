@@ -93,4 +93,19 @@ nonisolated enum TrapRequest {
         let isPort = port.count <= 5 && port.allSatisfy { $0.isASCII && $0.isNumber } && (port.count < rest.count || request.count < limit)
         return isPort ? named : start + hidden
     }
+
+    /// Nothing of a sign-in in the address: `rtsp://admin:•••@host/live` becomes `rtsp://host/live`. Takes what
+    /// `hidingPassword` returns.
+    static func withoutSignIn(_ request: String) -> String {
+        guard let scheme = request.range(of: "://") else { return request }
+        let start = request[..<scheme.upperBound], rest = request[scheme.upperBound...]
+        if let mark = rest.range(of: ":\(hidden)") {
+            let after = rest[mark.upperBound...]
+            // Without an @ the host was cut off together with the end of the password.
+            return String(start + (after.hasPrefix("@") ? after.dropFirst() : ""))
+        }
+        // A name alone.
+        let host = rest.prefix { $0 != "/" }
+        return host.lastIndex(of: "@").map { String(start + rest[rest.index(after: $0)...]) } ?? request
+    }
 }

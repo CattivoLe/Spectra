@@ -996,6 +996,36 @@
         }
       }
     },
+    "Export guests…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт гостей…"
+          }
+        }
+      }
+    },
+    "Export the guests of this trap?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспортировать гостей этой ловушки?"
+          }
+        }
+      }
+    },
+    "The file will have addresses, device names, the names tried and times. It has no passwords.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле будут адреса, имена устройств, логины и время. Паролей в нём нет."
+          }
+        }
+      }
+    },
     "Clear guests": {
       "localizations": {
         "ru": {

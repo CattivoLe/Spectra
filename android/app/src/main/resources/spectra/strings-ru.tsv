@@ -2471,6 +2471,9 @@ Nobody has knocked yet.	Пока никто не стучался.
 The firmware is updated while the sensor scans.	Прошивка обновляется в режиме сканирования.
 Settings…##trap	Настроить…
 Back to scanning	Вернуть к сканированию
+Export guests…	Экспорт гостей…
+Export the guests of this trap?	Экспортировать гостей этой ловушки?
+The file will have addresses, device names, the names tried and times. It has no passwords.	В файле будут адреса, имена устройств, логины и время. Паролей в нём нет.
 Clear guests	Очистить гостей
 Switch the trap off?	Выключить ловушку?
 The sensor leaves the network and scans again. Its guests stay here if you set the trap again.	Сенсор выйдет из сети и снова начнёт сканировать. Гости сохранятся и вернутся на экран, если поставить ловушку снова.

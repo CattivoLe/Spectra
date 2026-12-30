@@ -107,6 +107,15 @@ final class TrapJournal {
         var baits: [TrapBait]?
         /// What visitors turned out to be called, by visitor.
         var names: [String: String]?
+        /// What an export says about each trap, by sensor.
+        var exports: [String: Export]?
+    }
+
+    nonisolated struct Export: Codable, Equatable, Sendable {
+        /// Made at the first export, so that a later one is known to be of the same trap.
+        var id: String?
+        /// The last known address of the trap: its status loses it while the sensor joins the network.
+        var ip: String?
     }
 
     nonisolated struct Forgotten: Codable, Equatable, Sendable {
@@ -204,6 +213,7 @@ final class TrapJournal {
         document.visits.removeAll { $0.sensor == sensor }
         document.forgotten[sensor] = nil
         document.statuses[sensor] = nil
+        document.exports?[sensor] = nil
         forgetNames()
         save()
     }
@@ -267,8 +277,28 @@ final class TrapJournal {
 
     func setStatus(_ status: TrapStatus, of sensor: String) {
         guard document.statuses[sensor] != status else { return }
+        if let ip = status.ip ?? document.statuses[sensor]?.ip { keepExport(sensor) { $0.ip = ip } }
         document.statuses[sensor] = status
         save()
+    }
+
+    // MARK: Export
+
+    /// The trap as an export names it.
+    func exported(_ sensor: String) -> TrapExport.Trap {
+        let id = document.exports?[sensor]?.id ?? UUID().uuidString.lowercased()
+        if document.exports?[sensor]?.id == nil {
+            keepExport(sensor) { $0.id = id }
+            save()
+        }
+        let status = status(of: sensor)
+        return .init(id: id, status: status, ip: status?.ip ?? document.exports?[sensor]?.ip)
+    }
+
+    private func keepExport(_ sensor: String, _ change: (inout Export) -> Void) {
+        var all = document.exports ?? [:]
+        change(&all[sensor, default: Export()])
+        document.exports = all
     }
 
     // MARK: File

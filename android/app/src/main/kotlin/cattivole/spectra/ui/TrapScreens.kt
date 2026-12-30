@@ -1,6 +1,7 @@
 package cattivole.spectra.ui
 
 import android.Manifest
+import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import cattivole.spectra.SpectraModel
 import cattivole.spectra.assistant.CardSubject
 import cattivole.spectra.core.LanDevice
+import cattivole.spectra.core.TrapExport
 import cattivole.spectra.core.TrapFind
 import cattivole.spectra.core.TrapJournal
 import cattivole.spectra.core.TrapLevel
@@ -79,6 +82,7 @@ import cattivole.spectra.core.TrapVisitor
 import cattivole.spectra.platform.NewDeviceNotifier
 import cattivole.spectra.platform.TrapGuard
 import cattivole.spectra.platform.TrapService
+import cattivole.spectra.platform.phoneName
 
 /** What to say about a trap now. */
 internal class TrapState(val short: String, val isGood: Boolean = false, val isBad: Boolean = false) {
@@ -269,7 +273,7 @@ private fun SavedNetworkChoice(names: List<String>, onChoose: (String) -> Unit) 
     }
 }
 
-private enum class TrapQuestion { SCAN, CLEAR, REMOVE }
+private enum class TrapQuestion { SCAN, EXPORT, CLEAR, REMOVE }
 
 /**
  * The notices of a trap go once its page is looked at, and so does the number on the app's icon. One that comes while
@@ -293,12 +297,14 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
     val isTrap = traps.roster[id]?.isTrap == true
     LaunchedEffect(isTrap) { if (!isTrap) nav.back() }
     SeenNotices(model, id)
+    val context = LocalContext.current
     var asked by remember { mutableStateOf<TrapQuestion?>(null) }
     asked?.let { question ->
         TrapDialog(question, onDismiss = { asked = null }) {
             asked = null
             when (question) {
                 TrapQuestion.SCAN -> traps.backToScanning(id)
+                TrapQuestion.EXPORT -> exportGuests(context, model, id)
                 TrapQuestion.CLEAR -> traps.clear(id)
                 TrapQuestion.REMOVE -> traps.remove(id)
             }
@@ -321,7 +327,6 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
     val visitors = traps.journal.visitors(id)
     val secrets = remember(model.generation) { traps.secrets() }
     val names = remember(model.generation) { TrapNames(model.lan.labels, model.lan.knownHosts) }
-    val context = LocalContext.current
     var namesBait by remember { mutableStateOf(false) }
     if (namesBait) {
         NewBaitDialog(onDismiss = { namesBait = false }) { place ->
@@ -402,6 +407,9 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
             rows = buildList {
                 add { ActionRow(tr("Settings…##trap"), Icons.Rounded.Tune, onClick = { nav.trapSetup(id) }) }
                 add { ActionRow(tr("Back to scanning"), Icons.Rounded.SettingsInputAntenna, onClick = { asked = TrapQuestion.SCAN }) }
+                if (visitors.any { !it.isOwn }) {
+                    add { ActionRow(tr("Export guests…"), Icons.Rounded.Share, onClick = { asked = TrapQuestion.EXPORT }) }
+                }
                 if (visitors.isNotEmpty()) {
                     add { ActionRow(tr("Clear guests"), Icons.Rounded.CleaningServices, onClick = { asked = TrapQuestion.CLEAR }) }
                 }
@@ -413,6 +421,14 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
     }
 }
 
+private fun exportGuests(context: Context, model: SpectraModel, id: String) {
+    val traps = model.traps
+    val names = TrapNames(model.lan.labels, model.lan.knownHosts)
+    val guests = traps.journal.visitors(id).map { TrapExport.Guest(it, it.ownName(model.lan.devices, names, traps.journal)) }
+    TrapExport.file(traps.journal.exported(id), guests, traps.secrets(), from = phoneName(context), source = "This phone")
+        ?.let { shareTextFile(context, it.name, it.text, mime = "application/json") }
+}
+
 @Composable
 private fun TrapDialog(question: TrapQuestion, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val (title, text, action) = when (question) {
@@ -420,6 +436,11 @@ private fun TrapDialog(question: TrapQuestion, onDismiss: () -> Unit, onConfirm:
             tr("Switch the trap off?"),
             tr("The sensor leaves the network and scans again. Its guests stay here if you set the trap again."),
             tr("Back to scanning"),
+        )
+        TrapQuestion.EXPORT -> Triple(
+            tr("Export the guests of this trap?"),
+            tr("The file will have addresses, device names, the names tried and times. It has no passwords."),
+            tr("Export"),
         )
         TrapQuestion.CLEAR -> Triple(tr("Clear the guests of this trap?"), null, tr("Clear guests"))
         TrapQuestion.REMOVE -> Triple(
@@ -434,7 +455,7 @@ private fun TrapDialog(question: TrapQuestion, onDismiss: () -> Unit, onConfirm:
         text = text?.let { { Text(it) } },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(action, color = if (question == TrapQuestion.SCAN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                Text(action, color = if (question == TrapQuestion.SCAN || question == TrapQuestion.EXPORT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },

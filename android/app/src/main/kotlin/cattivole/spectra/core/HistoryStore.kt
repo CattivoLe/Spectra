@@ -549,6 +549,9 @@ class HistoryStore(context: Context) {
             return JSONObject().put("from", from).put("entries", array).toString()
         }
 
+        /** What History shows. A file may hold other records, such as the guests of a trap: no tab has a place for them. */
+        private val KINDS = setOf("networks", "lan", "bluetooth", "lora")
+
         /**
          * Folds a shared file into [existing]. Received sessions are tagged with
          * the exporting device and stay off this phone's shelf. The pair is the
@@ -576,7 +579,7 @@ class HistoryStore(context: Context) {
             val (from, array) = parsed
             val decoded = (0 until array.length()).mapNotNull { index ->
                 array.optJSONObject(index)?.let { runCatching { decodeEntry(it) }.getOrNull() }
-            }
+            }.filter { it.kind in KINDS }
             if (decoded.isEmpty()) return null
             val origin = from ?: "Imported"
             decoded.forEach { entry ->

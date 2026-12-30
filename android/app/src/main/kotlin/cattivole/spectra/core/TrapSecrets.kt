@@ -121,4 +121,21 @@ object TrapRequest {
         val isPort = port.length <= 5 && port.all { it in '0'..'9' } && (port.length < rest.length || request.length < LIMIT)
         return if (isPort) text else start + HIDDEN
     }
+
+    /**
+     * Nothing of a sign-in in the address: `rtsp://admin:•••@host/live` becomes `rtsp://host/live`. Takes what
+     * [hidingPassword] returns.
+     */
+    fun withoutSignIn(request: String): String {
+        val scheme = request.indexOf("://")
+        if (scheme < 0) return request
+        val start = request.substring(0, scheme + 3)
+        val rest = request.substring(scheme + 3)
+        val mark = rest.indexOf(":$HIDDEN")
+        // Without an @ the host was cut off together with the end of the password.
+        if (mark >= 0) return start + rest.substring(mark + 1 + HIDDEN.length).let { if (it.startsWith("@")) it.drop(1) else "" }
+        // A name alone.
+        val at = rest.substringBefore('/').lastIndexOf('@')
+        return if (at >= 0) start + rest.substring(at + 1) else request
+    }
 }
