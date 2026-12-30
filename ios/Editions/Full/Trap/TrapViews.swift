@@ -273,7 +273,7 @@ struct TrapView: View {
             }
 
             switch traps.reach[id] {
-            case .refused(let reason): SensorRefusalSection(name: traps.roster.name(of: id), reason: reason) { traps.retry(id) }
+            case .refused(let reason): SensorRefusalSection(name: traps.roster.name(of: id), reason: reason, retry: { traps.retry(id) }, pairAnew: { traps.pairAnew(id) })
             case .addingPhone(let until): SensorAddingSection(until: until) { traps.retry(id) }
             default: EmptyView()
             }

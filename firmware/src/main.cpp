@@ -461,6 +461,10 @@ static volatile uint32_t linkSince = 0;
 static volatile bool linkRefused = false;   // it paired while pairing was closed
 static volatile bool linkPaired = false;    // its keys were let in; they are written in two steps
 static volatile bool ownerChanged = false;  // tell the phone with 0x2B
+static volatile bool linkIsNew = false;     // it paired over this link and has written nothing yet
+static volatile bool pairWanted = false;    // a phone that may pair is on the line
+static volatile uint32_t pairAt = 0;        // when to ask it to
+static volatile bool ownerForgot = false;   // a phone on the list asked to pair anew
 static volatile int phoneCount = 0;
 static volatile uint32_t acceptUntil = 0;   // 0: no other phone is taken
 static volatile uint32_t pairingCode = 0;   // on the screen while a phone pairs
@@ -1013,7 +1017,9 @@ class InfoCallbacks : public NimBLECharacteristicCallbacks {
       ownerChanged = true;
     } else {
       // A phone it knows may read before the link is encrypted.
-      const bool isKnown = NimBLEDevice::isBonded(info.getIdAddress());
+      // One that has lost the pairing cannot come back by itself: it hears that the sensor
+      // is another's, which is where the app tells of the button.
+      const bool isKnown = !ownerForgot && NimBLEDevice::isBonded(info.getIdAddress());
       snprintf(text, sizeof(text),
                "{\"proto\":%u,\"fw\":\"%s\",\"name\":\"%s\",\"chip\":\"" SPECTRA_CHIP_NAME
                "\",\"bands\":[" SPECTRA_BANDS_JSON "],\"interval\":%u,\"own\":%u}",
@@ -1102,6 +1108,8 @@ static void phoneId(const NimBLEAddress &phone, uint8_t *out) {
   out[6] = phone.getType();
 }
 
+static void sensorKey(uint8_t *key, bool isNew = false);
+
 // Which phones are paired with this firmware; see isListedPhone.
 static void savePhones() {
   uint8_t list[kPhonesMax * kPhoneIdLength];
@@ -1118,6 +1126,11 @@ static void savePhones() {
     prefs.remove("phones");
   }
   prefs.end();
+  if (length > 0) {
+    // Apps older than the key never ask for it, and are kept all the same.
+    uint8_t key[kSensorKeyLength];
+    sensorKey(key);
+  }
 }
 
 // Before Bluetooth starts: with nobody paired here, whatever lies there is not ours.
@@ -1125,7 +1138,11 @@ static void savePhones() {
 static bool dropForeignPairings() {
   Preferences prefs;
   prefs.begin("spectra", false);
-  const bool isOwned = prefs.isKey("phones");
+  // savePhones makes a key; without one no phone has finished pairing (1.15.0 kept such).
+  const bool isOwned = prefs.isKey("phones") && prefs.isKey("key");
+  if (!isOwned && prefs.isKey("phones")) {
+    prefs.remove("phones");
+  }
   prefs.end();
   if (!isOwned && prefs.begin("nimble_bond", false)) {
     prefs.clear();
@@ -1195,6 +1212,7 @@ template struct LibraryGap<&NimBLEServer::handleGapEvent>;
 
 static int guardedGapEvent(ble_gap_event *event, void *arg) {
   if (event->type == BLE_GAP_EVENT_REPEAT_PAIRING && !pairingAllowed()) {
+    ownerForgot = true;
     return BLE_GAP_REPEAT_PAIRING_IGNORE;
   }
   return libraryGap()(event, arg);
@@ -1205,6 +1223,9 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     linkTrusted = false;
     linkRefused = false;
     linkPaired = false;
+    linkIsNew = false;
+    pairWanted = false;
+    pairAt = 0;
     proofAsked = false;
     keyAsked = false;
     linkHandle = info.getConnHandle();
@@ -1213,9 +1234,13 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     linkChanged = true;
     ble_gap_set_event_cb(info.getConnHandle(), guardedGapEvent, nullptr);
     // The sensor asks for the encryption itself, and only where something can come of
-    // it: a stranger's phone does not even see a pairing request.
-    if (pairingAllowed() || NimBLEDevice::isBonded(info.getIdAddress())) {
+    // it: a stranger's phone does not even see a pairing request. A new phone is asked a
+    // little later: the app may read Info and leave, when it knew this sensor before the
+    // sensor was erased.
+    if (NimBLEDevice::isBonded(info.getIdAddress())) {
       NimBLEDevice::startSecurity(info.getConnHandle());
+    } else {
+      pairWanted = pairingAllowed();
     }
   }
 
@@ -1242,8 +1267,9 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     countPhones();
     if (phoneCount > before) {
       acceptUntil = 0;
-      phonesChanged = true;
+      linkIsNew = true;
     }
+    ownerForgot = false;
     infoChanged = true;
     ownerChanged = true;
     linkTrusted = true;
@@ -1255,7 +1281,15 @@ class ServerCallbacks : public NimBLEServerCallbacks {
 
   void onMTUChange(uint16_t mtu, NimBLEConnInfo &) override { attMtu = mtu; }
 
-  void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
+  void onDisconnect(NimBLEServer *, NimBLEConnInfo &info, int) override {
+    if (linkIsNew) {
+      // It left without a word: were it kept, nobody could pair with the sensor any more.
+      linkIsNew = false;
+      NimBLEDevice::deleteBond(info.getIdAddress());
+      countPhones();
+      infoChanged = true;
+    }
+    pairWanted = false;
     linkUp = false;
     linkTrusted = false;
     pairingCode = 0;
@@ -1289,6 +1323,7 @@ class ResultsCallbacks : public NimBLECharacteristicCallbacks {
     if (resultsSubscribed) {
       ownerChanged = true;
       captureFlushPending = true;
+      pairAt = millis() + kPairDelayMs;
     }
   }
 };
@@ -1298,6 +1333,11 @@ class ControlCallbacks : public NimBLECharacteristicCallbacks {
     const NimBLEAttValue value = c->getValue();
     if (!linkTrusted || value.size() < 1 || otaActive) {
       return;
+    }
+    if (linkIsNew) {
+      // The app stays: one that does not take the sensor for its own leaves without a word.
+      linkIsNew = false;
+      phonesChanged = true;
     }
     switch (value[0]) {
       case kCmdScanOnce:
@@ -5566,7 +5606,7 @@ static void forgetOtherPhones(const NimBLEAddress &current) {
 
 // The same for every phone of the owner. Made anew when phones are forgotten: with the
 // old one they could pose as this sensor.
-static void sensorKey(uint8_t *key, bool isNew = false) {
+static void sensorKey(uint8_t *key, bool isNew) {
   Preferences prefs;
   prefs.begin("spectra", false);
   if (isNew || !prefs.isKey("key") || prefs.getBytes("key", key, kSensorKeyLength) != kSensorKeyLength) {
@@ -5637,6 +5677,10 @@ static void serviceOwner() {
     savePhones();
   }
 
+  if (pairWanted && linkUp && resultsSubscribed && static_cast<int32_t>(millis() - pairAt) >= 0) {
+    pairWanted = false;
+    NimBLEDevice::startSecurity(linkHandle);
+  }
   if (linkUp && !linkTrusted && millis() - linkSince > (pairingAllowed() ? kPairingLinkMs : kStrangerLinkMs)) {
     linkSince = millis();
     server->disconnect(linkHandle);

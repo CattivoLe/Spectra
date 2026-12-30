@@ -64,6 +64,13 @@ struct SensorHandshakeTests {
         #expect(open.isPairing)
     }
 
+    @Test func onlyAUselessKeyAsksToPairAnew() {
+        #expect(SensorHandshake.Refusal.changed.asksToPairAnew)
+        #expect(SensorHandshake.Refusal.forgotten.asksToPairAnew)
+        #expect(!SensorHandshake.Refusal.foreign.asksToPairAnew)
+        #expect(!SensorHandshake.Refusal.notPaired.asksToPairAnew)
+    }
+
     @Test func oldFirmwareIsTakenAsItIs() {
         var hand = SensorHandshake(key: nil, nonce: nonce)
         #expect(hand.read(proto: 12, own: nil) == .wait)

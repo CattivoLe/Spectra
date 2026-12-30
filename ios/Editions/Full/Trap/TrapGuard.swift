@@ -193,6 +193,12 @@ final class TrapGuard: NSObject {
         connect(id)
     }
 
+    /// See `SensorLink.pairAnew`. The guests stay.
+    func pairAnew(_ id: String) {
+        keys.forget(id)
+        retry(id)
+    }
+
     func clear(_ id: String) {
         notices = notices.filter { $0.value.1.sensor != id }
         journal.clear(id)

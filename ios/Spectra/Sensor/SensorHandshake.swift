@@ -18,6 +18,9 @@ nonisolated struct SensorHandshake {
         case notPaired
         /// The sensor does not know this phone any more, and the phone's Bluetooth settings still hold it.
         case forgotten
+
+        /// The key this phone has is of no use any more, and trying again changes nothing.
+        var asksToPairAnew: Bool { self == .changed || self == .forgotten }
     }
 
     enum Step: Equatable {

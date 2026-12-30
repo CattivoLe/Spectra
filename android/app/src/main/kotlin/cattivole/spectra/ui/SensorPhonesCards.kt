@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PhonelinkErase
 import androidx.compose.material.icons.rounded.PhonelinkSetup
 import androidx.compose.material.icons.rounded.Refresh
@@ -77,12 +78,18 @@ internal fun LazyListScope.addingCard(until: Long, stop: () -> Unit) = card(
 )
 
 /** Why the sensor was let go of, and what to do. */
-internal fun LazyListScope.refusalCard(name: String, reason: SensorHandshake.Refusal, retry: () -> Unit) = card(
+internal fun LazyListScope.refusalCard(name: String, reason: SensorHandshake.Refusal, retry: () -> Unit, pairAnew: () -> Unit) = card(
     header = name,
     key = "refusal",
     rows = listOf(
         { NoteRow(refusalText(reason), warning = true) },
-        { ActionRow(tr("Try again"), Icons.Rounded.Refresh, onClick = retry) },
+        {
+            if (reason.asksToPairAnew) {
+                ActionRow(tr("Pair anew"), Icons.Rounded.Link, onClick = pairAnew)
+            } else {
+                ActionRow(tr("Try again"), Icons.Rounded.Refresh, onClick = retry)
+            }
+        },
     ),
 )
 
@@ -90,9 +97,9 @@ internal fun refusalText(reason: SensorHandshake.Refusal): String = when (reason
     SensorHandshake.Refusal.FOREIGN ->
         tr("This sensor belongs to another phone. On that phone open the sensor and tap Add a phone. If it is your sensor and that phone is gone, hold the BOOT button on the board (G0 on a Cardputer) for 5 seconds and let go: that erases the sensor.")
     SensorHandshake.Refusal.CHANGED ->
-        tr("This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, remove it from the list and add it again.")
+        tr("This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, tap Pair anew.")
     SensorHandshake.Refusal.NOT_PAIRED ->
         tr("The phone and the sensor did not pair. Try again and agree when the phone asks. If the sensor has a screen, type in the code it shows.")
     SensorHandshake.Refusal.FORGOTTEN ->
-        tr("The sensor does not know this phone any more. If you erased it yourself, unpair it in the Bluetooth settings, remove it from the list here and add it again.")
+        tr("The sensor does not know this phone any more. If you erased it yourself, unpair it in the Bluetooth settings, then tap Pair anew.")
 }

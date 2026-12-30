@@ -264,6 +264,12 @@ class TrapGuard private constructor(private val app: Context) {
         begin(id)
     }
 
+    /** See [SensorLink.pairAnew]. The guests stay. */
+    fun pairAnew(id: String) {
+        keys.forget(id)
+        retry(id)
+    }
+
     /** The person asks for something: worth another try. */
     private fun letGoOfRefusal(id: String) {
         if (reach[id] == Reach.REFUSED || reach[id] == Reach.ADDING_PHONE) reach.remove(id)

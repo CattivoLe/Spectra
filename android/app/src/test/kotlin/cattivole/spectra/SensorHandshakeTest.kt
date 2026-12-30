@@ -79,6 +79,14 @@ class SensorHandshakeTest {
     }
 
     @Test
+    fun onlyAUselessKeyAsksToPairAnew() {
+        assertTrue(Refusal.CHANGED.asksToPairAnew)
+        assertTrue(Refusal.FORGOTTEN.asksToPairAnew)
+        assertFalse(Refusal.FOREIGN.asksToPairAnew)
+        assertFalse(Refusal.NOT_PAIRED.asksToPairAnew)
+    }
+
+    @Test
     fun oldFirmwareIsTakenAsItIs() {
         val hand = SensorHandshake(null, nonce)
         assertEquals(Step.Wait, hand.read(12, null))

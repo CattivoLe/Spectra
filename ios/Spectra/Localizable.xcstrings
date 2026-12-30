@@ -3881,12 +3881,12 @@
         }
       }
     },
-    "The sensor does not know this phone any more. If you erased it yourself, forget it in Settings › Bluetooth, remove it from the list here and add it again.": {
+    "The sensor does not know this phone any more. If you erased it yourself, forget it in Settings › Bluetooth, then tap Pair anew.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сенсор больше не помнит этот телефон. Если вы сами его стёрли, забудьте его в «Настройки» › Bluetooth, удалите здесь из списка и добавьте снова."
+            "value": "Сенсор больше не помнит этот телефон. Если вы сами его стёрли, забудьте его в «Настройки» › Bluetooth, затем нажмите «Привязать заново»."
           }
         }
       }
@@ -5113,12 +5113,12 @@
         }
       }
     },
-    "This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, remove it from the list and add it again.": {
+    "This is not the sensor the phone was paired with, or it was erased since. If you erased or flashed it yourself, tap Pair anew.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Это не тот сенсор, к которому привязан телефон, или его с тех пор стёрли. Если вы сами стёрли или прошили его, удалите сенсор из списка и добавьте снова."
+            "value": "Это не тот сенсор, к которому привязан телефон, или его с тех пор стёрли. Если вы сами стёрли или прошили его, нажмите «Привязать заново»."
           }
         }
       }
@@ -18557,6 +18557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Доверенные устройства теряют пометку «Новое», их можно скрыть из списка. Подозрительные отмечаются красным."
+          }
+        }
+      }
+    },
+    "Pair anew": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Привязать заново"
           }
         }
       }

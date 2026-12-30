@@ -383,7 +383,7 @@ fun TrapScreen(model: SpectraModel, nav: Navigator, id: String) {
                 }
             },
         )
-        traps.refusal(id)?.let { reason -> refusalCard(traps.roster.name(id), reason) { traps.retry(id) } }
+        traps.refusal(id)?.let { reason -> refusalCard(traps.roster.name(id), reason, retry = { traps.retry(id) }, pairAnew = { traps.pairAnew(id) }) }
         traps.addingUntil(id)?.let { until -> addingCard(until) { traps.retry(id) } }
         val about = tr("Nothing on a home network has to go to the trap, so any guest is worth a look. A TV, a router or an app that scans the network can be one too.")
         // Above the guests: this phone joins them, and the result stays in its place.

@@ -250,7 +250,7 @@ fun SensorScreen(model: SpectraModel, onBack: (() -> Unit)? = null, onFlash: () 
         freeCard("status") { SensorStatus(model) }
         link.refusal?.takeIf { link.state is SensorLink.State.Idle }?.let { refused ->
             val name = if (link.roster[refused.address] != null) link.roster.name(refused.address) else refused.name
-            refusalCard(name, refused.reason) { link.connect(refused.address, refused.name) }
+            refusalCard(name, refused.reason, retry = { link.connect(refused.address, refused.name) }, pairAnew = { link.pairAnew(refused.address, refused.name) })
         }
         link.adding?.let { addingCard(it.until, link::stopAdding) }
         if (link.roster.sensors.isNotEmpty() && link.state !is SensorLink.State.Demo && link.state !is SensorLink.State.Searching) {

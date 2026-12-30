@@ -111,9 +111,13 @@ code (Just Works). A phone is taken only while the sensor has none, or for as
 long as `0x15` said. Otherwise no key is written, a known phone's key is not
 replaced, and a full list drops nobody. Pairings left in the flash by other
 firmware of the same board (Launcher keeps several on a Cardputer) do not count.
-The sensor asks for the encryption itself, but only when something can come of
-it. It hangs up on a phone it does not know after 10 seconds, or after 60 while
-it takes one.
+A new phone counts from its first command: one that pairs and leaves without a
+word is forgotten again, so the sensor does not end up with an owner that has no
+key. The sensor asks for the encryption itself, but only when something can come
+of it. A new phone is asked a second after it subscribed to Results, so that an
+app that finds `own` 0 where it expected its own sensor can leave first. It
+hangs up on a phone it does not know after 10 seconds, or after 60 while it
+takes one.
 
 **Connecting.** The phone reads Info and subscribes to Results. The first
 message of an encrypted link is `0x2B`, and the phone writes nothing before it.
@@ -132,7 +136,10 @@ one for all phones of the sensor.
 new key, which that phone gets in `0x2D` at once. `0x16` 1, or the button held
 for 5 to 15 seconds and let go (BOOT; G0 on a Cardputer), erases phones,
 passwords, captures, guests and settings, and restarts. A phone whose pairing
-the sensor has forgotten has to drop it in the system's Bluetooth settings.
+the sensor has forgotten has to drop it in the system's Bluetooth settings. The
+other way round, when the phone has lost the pairing, the sensor does not pair
+with it anew: anybody can call itself by its address. From then on it says `own`
+1 to it, until a phone it knows is back or the sensor is erased.
 
 An app that knows nothing of version 14 works too: the system pairs it when it
 first writes a command. It does not check the proof.
