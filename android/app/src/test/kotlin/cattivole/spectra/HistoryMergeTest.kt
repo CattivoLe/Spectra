@@ -202,6 +202,19 @@ class HistoryMergeTest {
         assertEquals(null, HistoryStore.mergeImport(emptyList(), "not a history"))
     }
 
+    /** A trap's guests go to Plexis Graph: no tab of History has a place for them. */
+    @Test
+    fun importLeavesOutRecordsOfOtherKinds() {
+        val day = 1_700_000_000_000L
+        val trap = """{"id": "trap", "kind": "trap", "savedAt": $day, "source": "This phone", "trap": {"version": 1, "guests": []}}"""
+        assertEquals(null, HistoryStore.mergeImport(emptyList(), """{"from": "Pixel 8", "entries": [$trap]}"""))
+        assertEquals(null, HistoryStore.mergeImport(emptyList(), trap))
+        val known = listOf("networks", "lan", "bluetooth", "lora").map { """{"id": "$it", "kind": "$it", "savedAt": $day, "source": "This phone"}""" }
+        val merged = HistoryStore.mergeImport(emptyList(), """{"from": "Pixel 8", "entries": [$trap, ${known.joinToString()}]}""")!!
+        assertEquals(4, merged.second)
+        assertEquals(setOf("networks", "lan", "bluetooth", "lora"), merged.first.map { it.kind }.toSet())
+    }
+
     @Test
     fun importStaysOffThisPhonesShelf() {
         val day = 1_700_000_000_000L

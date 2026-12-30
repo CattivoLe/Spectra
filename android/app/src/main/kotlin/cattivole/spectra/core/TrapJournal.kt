@@ -2,6 +2,7 @@ package cattivole.spectra.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 import java.util.concurrent.Executor
 
 /** A guest of a trap as the phone keeps it. */
@@ -99,9 +100,18 @@ class TrapJournal(
         val baits: List<TrapBait> = emptyList(),
         /** What visitors turned out to be called, by visitor. */
         val names: Map<String, String> = emptyMap(),
+        /** What an export says about each trap, by sensor. */
+        val exports: Map<String, Export> = emptyMap(),
     )
 
     data class Forgotten(val seq: Long, val revision: Int)
+
+    data class Export(
+        /** Made at the first export, so that a later one is known to be of the same trap. */
+        val id: String? = null,
+        /** The last known address of the trap: its status loses it while the sensor joins the network. */
+        val ip: String? = null,
+    )
 
     var document: Document = load()
         private set
@@ -176,6 +186,7 @@ class TrapJournal(
             names = before.names.of(kept),
             forgotten = before.forgotten - sensor,
             statuses = before.statuses - sensor,
+            exports = before.exports - sensor,
         )
     }
 
@@ -216,7 +227,23 @@ class TrapJournal(
 
     fun status(sensor: String): TrapStatus? = document.statuses[sensor]
 
-    fun setStatus(sensor: String, status: TrapStatus) = change { it.copy(statuses = it.statuses + (sensor to status)) }
+    fun setStatus(sensor: String, status: TrapStatus) = change { before ->
+        val ip = status.ip ?: before.statuses[sensor]?.ip
+        before.copy(
+            statuses = before.statuses + (sensor to status),
+            exports = if (ip == null) before.exports else before.exports + (sensor to (before.exports[sensor] ?: Export()).copy(ip = ip)),
+        )
+    }
+
+    // Export
+
+    /** The trap as an export names it. */
+    fun exported(sensor: String): TrapExport.Trap {
+        val id = document.exports[sensor]?.id ?: UUID.randomUUID().toString()
+        change { it.copy(exports = it.exports + (sensor to (it.exports[sensor] ?: Export()).copy(id = id))) }
+        val status = status(sensor)
+        return TrapExport.Trap(id, status, status?.ip ?: document.exports[sensor]?.ip)
+    }
 
     // File
 
@@ -254,6 +281,9 @@ internal object TrapCodec {
         .put("statuses", JSONObject().apply { document.statuses.forEach { (sensor, status) -> put(sensor, status(status)) } })
         .put("baits", JSONArray(document.baits.map(::bait)))
         .put("names", JSONObject(document.names))
+        .put("exports", JSONObject().apply {
+            document.exports.forEach { (sensor, export) -> put(sensor, JSONObject().put("id", export.id).put("ip", export.ip)) }
+        })
         .toString()
 
     fun decode(text: String): TrapJournal.Document? = runCatching {
@@ -273,6 +303,12 @@ internal object TrapCodec {
             },
             baits = root.optJSONArray("baits")?.objects().orEmpty().map(::bait),
             names = root.optJSONObject("names")?.let { all -> all.keys().asSequence().associateWith(all::getString) }.orEmpty(),
+            exports = root.optJSONObject("exports")?.let { all ->
+                all.keys().asSequence().associateWith { sensor ->
+                    val row = all.getJSONObject(sensor)
+                    TrapJournal.Export(if (row.has("id")) row.getString("id") else null, if (row.has("ip")) row.getString("ip") else null)
+                }
+            }.orEmpty(),
         )
     }.getOrNull()
 
